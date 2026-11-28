@@ -5,6 +5,15 @@ updates:
     directory: "/"
     schedule:
       interval: "daily"
+    groups:
+      browser-stack:
+        patterns:
+          - "camoufox"
+          - "@askjo/camofox-browser"
+          - "playwright-core"
+      other-packages:
+        patterns:
+          - "*"
     commit-message:
       prefix: "chore(deps)"
 
@@ -14,5 +23,9 @@ updates:
       - "/.github/actions/setup"
     schedule:
       interval: "weekly"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
     commit-message:
       prefix: "chore(deps)"
