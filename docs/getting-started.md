@@ -15,9 +15,15 @@ Install Stelz, run setup, and open a `work` browser.
 
 - Local macOS. Browser Start needs it to verify native window geometry. Tested on Apple Silicon with a native ARM64 terminal.
 - [Node.js](https://nodejs.org/en/download) 24 or later, including npm.
-- [Bun](https://bun.sh/docs/installation) 1.4.4 or later.
+- [Bun](https://bun.sh/docs/installation) from the exact `packageManager` pin in Stelz's `package.json`. The CLI and SDK check the full revision in `toolchain.json`.
 
-Use your runtime manager for Node.js and the official Bun instructions.
+Use your runtime manager for Node.js. Install the pinned Bun build:
+
+```sh
+npm install --global bun@1.4.5-canary.20261127.1
+```
+
+This package reports Bun `1.4.6`, revision `d82a8a7b96af659c2b516e73fd4e96aa592f4942`. Use this build for development and the installed service. Node.js remains necessary for Camofox and its native dependencies.
 
 ## 1. Install Stelz
 

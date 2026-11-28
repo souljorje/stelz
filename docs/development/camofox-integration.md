@@ -19,21 +19,21 @@ Camofox and Camoufox: see [Technology](architecture.md#technology). Request path
 - `src/versions.ts` records the upstream source commit.
 - Setup checks each patched location in the prepared source (`src/browser/camofox-adapter.ts`). It fails when a patch is missing, duplicated, or changed.
 
-| Area | Patch |
-| --- | --- |
-| Locator fill and type route | Forwards each call's typing mode: balanced, keyboard, bulk. |
-| Scroll tab activation | Activates the native tab, moves the pointer to the viewport center, then sends wheel input. Keeps tab lock and deadline. |
-| Click retry guard | Trial click first. See the click retry guard note below. |
-| Orphan page reaper | Closes only pages that Camofox created, registered, or tried to close. |
-| Browser health probe | Disabled. Its test context opens a visible window, and Stelz refuses the replacement browser it requests. |
-| Official launcher import | Imports `Camoufox`, `launchOptions`, and `VirtualDisplay` from `camoufox`. |
-| Virtual display | 1280x720x24 screen on the official display. Drops the Camofox cleanup code. |
-| Bundled downloader | Removes `postinstall.js`, `lib/camoufox-download.js`, and their scripts. |
-| Launch options | Prepared by the plugin. Replaces the GeoIP retry. A failed proxied launch never retries without GeoIP. |
-| Crashed tab and popup | Disabled. Camofox does not close a crashed tab or resize a popup. |
-| Browser start | Persistent profile and saved device handling. |
-| Context claim | Reuses the selected persistent profile context. |
-| Initial page claim | Original blank page becomes the first managed tab. Page leases and a separate initialization deadline protect startup. |
+| Area                        | Patch                                                                                                                    |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Locator fill and type route | Forwards each call's typing mode: balanced, keyboard, bulk.                                                              |
+| Scroll tab activation       | Activates the native tab, moves the pointer to the viewport center, then sends wheel input. Keeps tab lock and deadline. |
+| Click retry guard           | Trial click first. See the click retry guard note below.                                                                 |
+| Orphan page reaper          | Closes only pages that Camofox created, registered, or tried to close.                                                   |
+| Browser health probe        | Disabled. Its test context opens a visible window, and Stelz refuses the replacement browser it requests.                |
+| Official launcher import    | Imports `Camoufox`, `launchOptions`, and `VirtualDisplay` from `camoufox`.                                               |
+| Virtual display             | 1280x720x24 screen on the official display. Drops the Camofox cleanup code.                                              |
+| Bundled downloader          | Removes `postinstall.js`, `lib/camoufox-download.js`, and their scripts.                                                 |
+| Launch options              | Prepared by the plugin. Replaces the GeoIP retry. A failed proxied launch never retries without GeoIP.                   |
+| Crashed tab and popup       | Disabled. Camofox does not close a crashed tab or resize a popup.                                                        |
+| Browser start               | Persistent profile and saved device handling.                                                                            |
+| Context claim               | Reuses the selected persistent profile context.                                                                          |
+| Initial page claim          | Original blank page becomes the first managed tab. Page leases and a separate initialization deadline protect startup.   |
 
 Stelz does these without a patch:
 
@@ -107,6 +107,7 @@ Stelz does these without a patch:
 ## Native dependencies
 
 - `better-sqlite3` and `impit` are direct dependencies of the Stelz root package at pinned versions.
+- The pinned Bun runs the CLI, SDK, UI API, and supervisor. Camofox remains a Node.js child process because its upstream native dependencies use that runtime. Do not change those dependencies to force Bun compatibility.
 - The bundled Camofox manifests delegate native dependency installation to that package. Ordinary npm installation supplies native packages for the target machine.
 - Setup links them into the staged runtime.
 - `yazl` and `yauzl` also install as ordinary runtime dependencies.

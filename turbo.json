@@ -1,0 +1,43 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "globalDependencies": [
+    "bun.lock",
+    "bunfig.toml",
+    "toolchain.json",
+    "scripts/toolchain.ts",
+    "src/runtime/bun-runtime.ts",
+    ".turbo/runtime.json"
+  ],
+  "globalEnv": [
+    "CI",
+    "NODE_ENV",
+    "NODE_OPTIONS",
+    "BUN_OPTIONS",
+    "TZ",
+    "LANG",
+    "LC_ALL"
+  ],
+  "tasks": {
+    "format:check": { "outputs": [] },
+    "lint": { "outputs": [] },
+    "typecheck": { "outputs": [] },
+    "clean:build": { "inputs": [], "cache": false, "outputs": [] },
+    "build": {
+      "dependsOn": ["clean:build"],
+      "inputs": [
+        "src/**",
+        "ui/**",
+        "ui/.env*",
+        "assets/**",
+        "scripts/bundled-dependencies.ts",
+        "vite.config.ts",
+        "package.json",
+        "tsconfig.json"
+      ],
+      "env": ["VITE_*", "STELZ_DEV_API"],
+      "outputs": ["dist/**"]
+    },
+    "check:docs": { "outputs": [] },
+    "test": { "dependsOn": ["build"], "cache": false, "outputs": [] }
+  }
+}

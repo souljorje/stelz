@@ -1,25 +1,49 @@
 import { afterAll, expect, test } from "bun:test";
-import { chmodSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  linkSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  readlinkSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { prepareModel } from "../../src/browser/setup.ts";
 import { isPreparedModel } from "../../src/browser/camoufox.ts";
 import { fixtureModel } from "../helpers/geoip-fixture.ts";
 
-const root = resolve(import.meta.dir, "../.."), temporary: string[] = [];
+const root = resolve(import.meta.dir, "../.."),
+  temporary: string[] = [];
 const realNode = Bun.which("node")!;
-afterAll(() => { for (const path of temporary) rmSync(path, { recursive: true, force: true }); });
+afterAll(() => {
+  for (const path of temporary) rmSync(path, { recursive: true, force: true });
+});
 
 function file(path: string, value: string) {
   mkdirSync(resolve(path, ".."), { recursive: true });
   writeFileSync(path, value);
 }
 function fixture() {
-  const base = mkdtempSync(join(tmpdir(), "stelz-setup-test-")); temporary.push(base);
-  const project = join(base, "project"), home = join(base, "home"), browser = join(base, "browser");
-  mkdirSync(project); mkdirSync(home);
+  const base = mkdtempSync(join(tmpdir(), "stelz-setup-test-"));
+  temporary.push(base);
+  const project = join(base, "project"),
+    home = join(base, "home"),
+    browser = join(base, "browser");
+  mkdirSync(project);
+  mkdirSync(home);
   cpSync(join(root, "src"), join(project, "src"), { recursive: true });
-  file(join(project, "src/setup-driver.ts"), `import { setup } from "./browser/setup.ts";
+  cpSync(join(root, "toolchain.json"), join(project, "toolchain.json"));
+  file(
+    join(project, "src/setup-driver.ts"),
+    `import { setup } from "./browser/setup.ts";
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import { start } from "./runtime/runtime.ts";
@@ -39,12 +63,39 @@ if (process.argv[2] === "setup") console.log(JSON.stringify(await setup({ yes: t
 } })));
 else if (process.argv[2] === "setup-unconfirmed") await setup({ confirm: async downloads => { console.log(JSON.stringify(downloads)); return false; } });
 else await start(process.argv[3]!);
-`);
-  file(join(project, "package.json"), JSON.stringify({ type: "module", version: "0.2.0", dependencies: { "@askjo/camofox-browser": "1.18.1", "@modelcontextprotocol/sdk": "1.30.0", "better-sqlite3": "13.0.1", camoufox: "0.5.9", impit: "0.14.8" } }));
-  file(join(project, "dist/plugin.js"), "export function register() {}\nexport function launchProfileBrowser() {}\nexport function claimProfileContext() {}\nexport function protectProfileStartup() {}\nexport function prepareProfileLaunch() {}\nexport function typeIntoLocator() {}\nexport function clickWithFallback() {}\nexport function ownPage() {}\nexport function isOrphanPage() {}\n");
+`,
+  );
+  file(
+    join(project, "package.json"),
+    JSON.stringify({
+      type: "module",
+      version: "0.2.0",
+      dependencies: {
+        "@askjo/camofox-browser": "1.18.1",
+        "@modelcontextprotocol/sdk": "1.30.0",
+        "better-sqlite3": "13.0.1",
+        camoufox: "0.5.9",
+        impit: "0.14.8",
+      },
+    }),
+  );
+  file(
+    join(project, "dist/plugin.js"),
+    "export function register() {}\nexport function launchProfileBrowser() {}\nexport function claimProfileContext() {}\nexport function protectProfileStartup() {}\nexport function prepareProfileLaunch() {}\nexport function typeIntoLocator() {}\nexport function clickWithFallback() {}\nexport function ownPage() {}\nexport function isOrphanPage() {}\n",
+  );
   const upstream = join(project, "node_modules/@askjo/camofox-browser");
-  file(join(upstream, "package.json"), JSON.stringify({ name: "@askjo/camofox-browser", version: "1.18.1", type: "module", dependencies: { camoufox: "0.5.9", "playwright-core": "1.62.1" } }));
-  file(join(upstream, "server.js"), `import { Camoufox, launchOptions, VirtualDisplay } from 'camoufox';
+  file(
+    join(upstream, "package.json"),
+    JSON.stringify({
+      name: "@askjo/camofox-browser",
+      version: "1.18.1",
+      type: "module",
+      dependencies: { camoufox: "0.5.9", "playwright-core": "1.62.1" },
+    }),
+  );
+  file(
+    join(upstream, "server.js"),
+    `import { Camoufox, launchOptions, VirtualDisplay } from 'camoufox';
 import {
   isTimeoutError,
 } from './lib/browser-errors.js';
@@ -182,28 +233,72 @@ async function typeRoute(req, locator, tabState, selector, text, mode) {
     }
   }
 }
-`);
+`,
+  );
   file(join(upstream, "LICENSE"), "fixture license");
-  file(join(upstream, "lib/browser-errors.js"), "export function isTimeoutError() { return false; }\n");
+  file(
+    join(upstream, "lib/browser-errors.js"),
+    "export function isTimeoutError() { return false; }\n",
+  );
   file(join(upstream, "mcp/server.mjs"), "export {};\n");
-  file(join(upstream, "mcp/lib/tool-contracts.mjs"), "export const TOOL_DEFS = [];\nexport function runTool() {}\nexport function adaptResponse() {}\n");
-  file(join(upstream, "plugins/persistence/index.js"), "export async function register() {}\n");
+  file(
+    join(upstream, "mcp/lib/tool-contracts.mjs"),
+    "export const TOOL_DEFS = [];\nexport function runTool() {}\nexport function adaptResponse() {}\n",
+  );
+  file(
+    join(upstream, "plugins/persistence/index.js"),
+    "export async function register() {}\n",
+  );
   const camoufox = join(project, "node_modules/camoufox");
-  file(join(camoufox, "package.json"), JSON.stringify({ name: "camoufox", version: "0.5.9", type: "module" }));
+  file(
+    join(camoufox, "package.json"),
+    JSON.stringify({ name: "camoufox", version: "0.5.9", type: "module" }),
+  );
   file(join(camoufox, "dist/index.js"), "export {};\n");
-  file(join(camoufox, "dist/coherence.js"), "export function validate() { return []; }\n");
+  file(
+    join(camoufox, "dist/coherence.js"),
+    "export function validate() { return []; }\n",
+  );
   const fpgen = join(camoufox, "node_modules/fpgen-js");
-  file(join(fpgen, "package.json"), JSON.stringify({ name: "fpgen-js", version: "1.3.0", type: "module", main: "index.js" }));
-  file(join(fpgen, "index.js"), 'export const MODEL_PIN = { repo: "scrapfly/fingerprint-generator", tag: "model-2/2026", size: 1564571 };\n');
-  file(join(camoufox, "dist/data-files/browser-pin.json"), JSON.stringify({ version: "158.0.1", build: "beta.41" }));
-  for (const [name, version] of [["playwright-core", "1.62.1"], ["@modelcontextprotocol/sdk", "1.30.0"], ["better-sqlite3", "13.0.1"], ["impit", "0.14.8"]]) {
-    file(join(project, "node_modules", name!, "package.json"), JSON.stringify({ name, version }));
+  file(
+    join(fpgen, "package.json"),
+    JSON.stringify({
+      name: "fpgen-js",
+      version: "1.3.0",
+      type: "module",
+      main: "index.js",
+    }),
+  );
+  file(
+    join(fpgen, "index.js"),
+    'export const MODEL_PIN = { repo: "scrapfly/fingerprint-generator", tag: "model-2/2026", size: 1564571 };\n',
+  );
+  file(
+    join(camoufox, "dist/data-files/browser-pin.json"),
+    JSON.stringify({ version: "158.0.1", build: "beta.41" }),
+  );
+  for (const [name, version] of [
+    ["playwright-core", "1.62.1"],
+    ["@modelcontextprotocol/sdk", "1.30.0"],
+    ["better-sqlite3", "13.0.1"],
+    ["impit", "0.14.8"],
+  ]) {
+    file(
+      join(project, "node_modules", name!, "package.json"),
+      JSON.stringify({ name, version }),
+    );
   }
   file(browser, "browser executable fixture");
   file(join(base, "application.ini"), "[App]\nVersion=158.0.1-beta.41\n");
-  file(join(base, "version.json"), JSON.stringify({ version: "browser-fixture" }));
-  const bin = join(base, "bin"), wrapper = join(bin, "node");
-  file(wrapper, `#!${process.execPath}
+  file(
+    join(base, "version.json"),
+    JSON.stringify({ version: "browser-fixture" }),
+  );
+  const bin = join(base, "bin"),
+    wrapper = join(bin, "node");
+  file(
+    wrapper,
+    `#!${process.execPath}
 import { existsSync, writeFileSync } from "node:fs";
 const args = process.argv.slice(2);
 if (args[0] === "--check" && args[1]?.endsWith("/plugins/local-profile/index.js")) {
@@ -215,69 +310,168 @@ if (args[0] === "--check" && args[1]?.endsWith("/plugins/local-profile/index.js"
 }
 const child = Bun.spawn([process.env.SETUP_TEST_REAL_NODE, ...args], { stdin: "ignore", stdout: "inherit", stderr: "inherit" });
 process.exit(await child.exited);
-`);
+`,
+  );
   chmodSync(wrapper, 0o755);
-  return { base, project, home, browser, upstream, bin, gate: join(base, "gate"), release: join(base, "release") };
+  return {
+    base,
+    project,
+    home,
+    browser,
+    upstream,
+    bin,
+    gate: join(base, "gate"),
+    release: join(base, "release"),
+  };
 }
 type Fixture = ReturnType<typeof fixture>;
 function installedRuntime(f: Fixture) {
   file(join(f.home, "runtime/camofox-1.18.1/server.js"), "old server");
-  file(join(f.home, "runtime/versions.json"), JSON.stringify({ old: "successful manifest" }));
+  file(
+    join(f.home, "runtime/versions.json"),
+    JSON.stringify({ old: "successful manifest" }),
+  );
 }
-function launch(f: Fixture, command = "setup", extra: Record<string, string> = {}) {
+function launch(
+  f: Fixture,
+  command = "setup",
+  extra: Record<string, string> = {},
+) {
   // An empty CAMOUFOX_EXECUTABLE in `extra` removes the variable, so the secrets file decides.
-  const env: Record<string, string | undefined> = { ...process.env, STELZ_HOME: f.home, CAMOUFOX_EXECUTABLE: f.browser, PATH: `${f.bin}:${process.env.PATH}`, SETUP_TEST_REAL_NODE: realNode, ...extra };
+  const env: Record<string, string | undefined> = {
+    ...process.env,
+    STELZ_HOME: f.home,
+    CAMOUFOX_EXECUTABLE: f.browser,
+    PATH: `${f.bin}:${process.env.PATH}`,
+    SETUP_TEST_REAL_NODE: realNode,
+    ...extra,
+  };
   if (!env.CAMOUFOX_EXECUTABLE) delete env.CAMOUFOX_EXECUTABLE;
-  return Bun.spawn([process.execPath, "--no-env-file", join(f.project, "src/setup-driver.ts"), ...command.split(" ")], { cwd: f.project, env, stdout: "pipe", stderr: "pipe" });
+  return Bun.spawn(
+    [
+      process.execPath,
+      "--no-env-file",
+      join(f.project, "src/setup-driver.ts"),
+      ...command.split(" "),
+    ],
+    { cwd: f.project, env, stdout: "pipe", stderr: "pipe" },
+  );
 }
 async function finish(child: ReturnType<typeof launch>) {
-  const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
+  const [code, stdout, stderr] = await Promise.all([
+    child.exited,
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ]);
   return { code, stdout, stderr };
 }
 async function until(predicate: () => boolean, description: string) {
   const deadline = Date.now() + 10000;
-  while (Date.now() < deadline) { if (predicate()) return; await Bun.sleep(10); }
+  while (Date.now() < deadline) {
+    if (predicate()) return;
+    await Bun.sleep(10);
+  }
   throw Error(`Timed out waiting for ${description}`);
 }
 function oldRuntime(f: Fixture) {
-  expect(readFileSync(join(f.home, "runtime/camofox-1.18.1/server.js"), "utf8")).toBe("old server");
-  expect(JSON.parse(readFileSync(join(f.home, "runtime/versions.json"), "utf8"))).toEqual({ old: "successful manifest" });
+  expect(
+    readFileSync(join(f.home, "runtime/camofox-1.18.1/server.js"), "utf8"),
+  ).toBe("old server");
+  expect(
+    JSON.parse(readFileSync(join(f.home, "runtime/versions.json"), "utf8")),
+  ).toEqual({ old: "successful manifest" });
 }
-function releaseGate(f: Fixture) { file(f.release, "release"); }
+function releaseGate(f: Fixture) {
+  file(f.release, "release");
+}
 function stopGate(f: Fixture) {
   releaseGate(f);
 }
-const gated = (f: Fixture) => ({ SETUP_TEST_GATE: f.gate, SETUP_TEST_RELEASE: f.release });
+const gated = (f: Fixture) => ({
+  SETUP_TEST_GATE: f.gate,
+  SETUP_TEST_RELEASE: f.release,
+});
 const generations = (f: Fixture) => join(f.home, "runtime-generations");
-const current = (f: Fixture) => readlinkSync(join(f.home, "runtime")).replace(/^runtime-generations\//, "");
-const stages = (f: Fixture) => existsSync(generations(f)) ? readdirSync(generations(f)).filter(name => name.startsWith(".stage-")) : [];
+const current = (f: Fixture) =>
+  readlinkSync(join(f.home, "runtime")).replace(/^runtime-generations\//, "");
+const stages = (f: Fixture) =>
+  existsSync(generations(f))
+    ? readdirSync(generations(f)).filter((name) => name.startsWith(".stage-"))
+    : [];
 async function prepared(f: Fixture) {
   const result = await finish(launch(f));
   if (result.code) throw Error(result.stderr || result.stdout);
-  return (JSON.parse(result.stdout.trim().split("\n").at(-1)!) as { runtime: { id: string; status: "reused" | "prepared" } }).runtime;
+  return (
+    JSON.parse(result.stdout.trim().split("\n").at(-1)!) as {
+      runtime: { id: string; status: "reused" | "prepared" };
+    }
+  ).runtime;
 }
 /** A recorded service. The live PID has no start stamp, so its ownership is unverified and it counts as running. */
 function service(f: Fixture, id: string, extra: Record<string, unknown> = {}) {
-  file(join(f.home, "profiles", id, "running.json"), JSON.stringify({ version: 2, pid: process.pid, instanceId: "live", configurationHash: "fixture", ...extra }));
+  file(
+    join(f.home, "profiles", id, "running.json"),
+    JSON.stringify({
+      version: 2,
+      pid: process.pid,
+      instanceId: "live",
+      configurationHash: "fixture",
+      ...extra,
+    }),
+  );
 }
 
 test("activates a complete runtime generation, replacing the installed runtime, and reuses an unchanged one", async () => {
-  const f = fixture(); installedRuntime(f);
+  const f = fixture();
+  installedRuntime(f);
   const runtimes = [await prepared(f), await prepared(f)];
-  const manifest = JSON.parse(readFileSync(join(f.home, "runtime/versions.json"), "utf8"));
+  const manifest = JSON.parse(
+    readFileSync(join(f.home, "runtime/versions.json"), "utf8"),
+  );
   expect(manifest.upstreamVersion).toBe("1.18.1");
   expect(manifest.browserVersion).toEqual({ version: "browser-fixture" });
   expect(manifest.executableSha256).toHaveLength(64);
-  const server = readFileSync(join(f.home, "runtime/camofox-1.18.1/server.js"), "utf8");
+  const server = readFileSync(
+    join(f.home, "runtime/camofox-1.18.1/server.js"),
+    "utf8",
+  );
   expect(server).toContain("launchProfileBrowser");
-  expect(server).toContain("clickWithFallback, isOrphanPage, ownPage } from './plugins/local-profile/index.js';");
+  expect(server).toContain(
+    "clickWithFallback, isOrphanPage, ownPage } from './plugins/local-profile/index.js';",
+  );
   expect(server).toContain("typeIntoLocator(locator, text, typingMode)");
   // The native profile owns browser data, so Camofox loads only the local-profile plugin.
-  expect(existsSync(join(f.home, "runtime/camofox-1.18.1/plugins/persistence"))).toBe(false);
-  expect(JSON.parse(readFileSync(join(f.home, "runtime/camofox-1.18.1/camofox.config.json"), "utf8")).plugins).toEqual({ "local-profile": { enabled: true } });
-  expect(existsSync(join(f.home, "runtime/camofox-1.18.1/plugins/local-profile/index.js"))).toBe(true);
-  for (const name of ["better-sqlite3", "impit"]) expect(existsSync(join(f.home, "runtime/camofox-1.18.1/node_modules", name, "package.json"))).toBe(true);
-  expect(runtimes.map(runtime => runtime.status)).toEqual(["prepared", "reused"]);
+  expect(
+    existsSync(join(f.home, "runtime/camofox-1.18.1/plugins/persistence")),
+  ).toBe(false);
+  expect(
+    JSON.parse(
+      readFileSync(
+        join(f.home, "runtime/camofox-1.18.1/camofox.config.json"),
+        "utf8",
+      ),
+    ).plugins,
+  ).toEqual({ "local-profile": { enabled: true } });
+  expect(
+    existsSync(
+      join(f.home, "runtime/camofox-1.18.1/plugins/local-profile/index.js"),
+    ),
+  ).toBe(true);
+  for (const name of ["better-sqlite3", "impit"])
+    expect(
+      existsSync(
+        join(
+          f.home,
+          "runtime/camofox-1.18.1/node_modules",
+          name,
+          "package.json",
+        ),
+      ),
+    ).toBe(true);
+  expect(runtimes.map((runtime) => runtime.status)).toEqual([
+    "prepared",
+    "reused",
+  ]);
   expect(runtimes[1]!.id).toBe(runtimes[0]!.id);
   expect(runtimes[0]!.id).toMatch(/^[a-f0-9]{16}$/);
   expect(current(f)).toBe(runtimes[0]!.id);
@@ -288,40 +482,77 @@ test("setup without consent lists its downloads and changes nothing", async () =
   const f = fixture();
   const result = await finish(launch(f, "setup-unconfirmed"));
   expect(result.code).not.toBe(0);
-  const downloads = JSON.parse(result.stdout.trim()) as { name: string; size: string; purpose: string; source: string }[];
-  expect(downloads.map(item => item.name)).toEqual(["GeoIP AIO location data", "GeoLite2 City location data", "Fingerprint model"]);
-  expect(downloads.map(item => item.source)).toEqual(["https://github.com/daijro/geoip-all-in-one/releases/latest",
-    "https://github.com/P3TERX/GeoLite.mmdb/releases/latest", "https://github.com/scrapfly/fingerprint-generator/releases/tag/model-2/2026"]);
-  expect(downloads.every(item => item.size && item.purpose)).toBe(true);
+  const downloads = JSON.parse(result.stdout.trim()) as {
+    name: string;
+    size: string;
+    purpose: string;
+    source: string;
+  }[];
+  expect(downloads.map((item) => item.name)).toEqual([
+    "GeoIP AIO location data",
+    "GeoLite2 City location data",
+    "Fingerprint model",
+  ]);
+  expect(downloads.map((item) => item.source)).toEqual([
+    "https://github.com/daijro/geoip-all-in-one/releases/latest",
+    "https://github.com/P3TERX/GeoLite.mmdb/releases/latest",
+    "https://github.com/scrapfly/fingerprint-generator/releases/tag/model-2/2026",
+  ]);
+  expect(downloads.every((item) => item.size && item.purpose)).toBe(true);
   expect(result.stderr).toContain("Run stelz setup --yes to allow them.");
   expect(existsSync(join(f.home, "runtime"))).toBe(false);
 });
 
 test("the secrets file selects another browser build: setup asks, then installs the paired build and removes the setting", async () => {
-  const f = fixture(), secrets = join(f.home, "secrets.env"), stale = join(f.base, "old/camoufox");
-  file(stale, "old browser"); file(join(f.base, "old/application.ini"), "[App]\nVersion=156.0.1-beta.36\n");
+  const f = fixture(),
+    secrets = join(f.home, "secrets.env"),
+    stale = join(f.base, "old/camoufox");
+  file(stale, "old browser");
+  file(join(f.base, "old/application.ini"), "[App]\nVersion=156.0.1-beta.36\n");
   // Without the setting, setup looks for its own copy. The fixture package needs the upstream path names for that.
-  file(join(f.project, "node_modules/camoufox/dist/paths.js"), 'export const OS_NAME = "lin";\nexport const LAUNCH_FILE = { lin: "camoufox" };\n');
+  file(
+    join(f.project, "node_modules/camoufox/dist/paths.js"),
+    'export const OS_NAME = "lin";\nexport const LAUNCH_FILE = { lin: "camoufox" };\n',
+  );
   const text = `KEEP=1\nCAMOUFOX_EXECUTABLE=${stale}\nOTHER="two words"\n`;
   writeFileSync(secrets, text, { mode: 0o600 });
-  const refused = await finish(launch(f, "setup-unconfirmed", { CAMOUFOX_EXECUTABLE: "" }));
+  const refused = await finish(
+    launch(f, "setup-unconfirmed", { CAMOUFOX_EXECUTABLE: "" }),
+  );
   expect(refused.code).not.toBe(0);
-  expect(refused.stderr).toContain("Camoufox 156.0.1-beta.36 is installed, but it is not supported. Stelz requires Camoufox 158.0.1-beta.41.\n");
+  expect(refused.stderr).toContain(
+    "Camoufox 156.0.1-beta.36 is installed, but it is not supported. Stelz requires Camoufox 158.0.1-beta.41.\n",
+  );
   expect(readFileSync(secrets, "utf8")).toBe(text);
   // Consent removes only that line. The other secrets stay as they are.
-  const done = await finish(launch(f, "setup", { CAMOUFOX_EXECUTABLE: "", SETUP_TEST_BROWSER: f.browser }));
+  const done = await finish(
+    launch(f, "setup", {
+      CAMOUFOX_EXECUTABLE: "",
+      SETUP_TEST_BROWSER: f.browser,
+    }),
+  );
   expect(done.code, done.stderr).toBe(0);
   expect(readFileSync(secrets, "utf8")).toBe('KEEP=1\nOTHER="two words"\n');
-  expect(done.stderr).toContain("Removed the old CAMOUFOX_EXECUTABLE setting from ");
-  expect(JSON.parse(done.stdout.trim().split("\n").at(-1)!).browser).toEqual({ source: "downloaded", executable: f.browser });
+  expect(done.stderr).toContain(
+    "Removed the old CAMOUFOX_EXECUTABLE setting from ",
+  );
+  expect(JSON.parse(done.stdout.trim().split("\n").at(-1)!).browser).toEqual({
+    source: "downloaded",
+    executable: f.browser,
+  });
   // A setting in the process environment stays an error: setup cannot change it.
-  const environment = await finish(launch(f, "setup", { CAMOUFOX_EXECUTABLE: stale }));
+  const environment = await finish(
+    launch(f, "setup", { CAMOUFOX_EXECUTABLE: stale }),
+  );
   expect(environment.code).not.toBe(0);
-  expect(environment.stderr).toContain("Camoufox 156.0.1-beta.36 is installed, but it is not supported. Stelz requires Camoufox 158.0.1-beta.41. Unset CAMOUFOX_EXECUTABLE, then run stelz setup again.");
+  expect(environment.stderr).toContain(
+    "Camoufox 156.0.1-beta.36 is installed, but it is not supported. Stelz requires Camoufox 158.0.1-beta.41. Unset CAMOUFOX_EXECUTABLE, then run stelz setup again.",
+  );
 }, 30000);
 
 test("validation failure preserves the previous runtime and manifest", async () => {
-  const f = fixture(); installedRuntime(f);
+  const f = fixture();
+  installedRuntime(f);
   const result = await finish(launch(f, "setup", { SETUP_TEST_FAIL: "1" }));
   expect(result.code).not.toBe(0);
   expect(result.stderr).toContain("forced validation failure");
@@ -330,52 +561,92 @@ test("validation failure preserves the previous runtime and manifest", async () 
 });
 
 test("a failed location download cannot replace active data or unrelated settings", async () => {
-  const f = fixture(); installedRuntime(f);
-  const files = { "runtime/geoip/GeoLite2-City.mmdb": "previous validated bytes", "runtime/geoip/manifest.json": '{"release":"previous"}',
-    "profiles.json": '{"profiles":[]}', "secrets.env": "UNCHANGED=private-fixture\n" };
-  for (const [name, value] of Object.entries(files)) file(join(f.home, name), value);
-  const result = await finish(launch(f, "setup", { SETUP_TEST_GEOIP_FAIL: "1" }));
-  expect(result.code).not.toBe(0); expect(result.stderr).toContain("Location-data integrity");
+  const f = fixture();
+  installedRuntime(f);
+  const files = {
+    "runtime/geoip/GeoLite2-City.mmdb": "previous validated bytes",
+    "runtime/geoip/manifest.json": '{"release":"previous"}',
+    "profiles.json": '{"profiles":[]}',
+    "secrets.env": "UNCHANGED=private-fixture\n",
+  };
+  for (const [name, value] of Object.entries(files))
+    file(join(f.home, name), value);
+  const result = await finish(
+    launch(f, "setup", { SETUP_TEST_GEOIP_FAIL: "1" }),
+  );
+  expect(result.code).not.toBe(0);
+  expect(result.stderr).toContain("Location-data integrity");
   oldRuntime(f);
-  for (const [name, value] of Object.entries(files)) expect(readFileSync(join(f.home, name), "utf8")).toBe(value);
+  for (const [name, value] of Object.entries(files))
+    expect(readFileSync(join(f.home, name), "utf8")).toBe(value);
   expect(stages(f)).toEqual([]);
 });
 
 test("a failed model preparation preserves the active model and permits retry", async () => {
-  const f = fixture(); installedRuntime(f);
+  const f = fixture();
+  installedRuntime(f);
   file(join(f.home, "runtime/fpgen/values.dat"), "previous prepared model");
-  const result = await finish(launch(f, "setup", { SETUP_TEST_MODEL_FAIL: "1" }));
-  expect(result.code).not.toBe(0); expect(result.stderr).toContain("Fingerprint model preparation failed");
+  const result = await finish(
+    launch(f, "setup", { SETUP_TEST_MODEL_FAIL: "1" }),
+  );
+  expect(result.code).not.toBe(0);
+  expect(result.stderr).toContain("Fingerprint model preparation failed");
   oldRuntime(f);
-  expect(readFileSync(join(f.home, "runtime/fpgen/values.dat"), "utf8")).toBe("previous prepared model");
+  expect(readFileSync(join(f.home, "runtime/fpgen/values.dat"), "utf8")).toBe(
+    "previous prepared model",
+  );
   expect(stages(f)).toEqual([]);
   expect((await finish(launch(f))).code).toBe(0);
 });
 
 test("missing contract modules or required exports cannot replace the runtime", async () => {
   const contractExports = ["TOOL_DEFS", "runTool", "adaptResponse"];
-  const pluginExports = ["register", "launchProfileBrowser", "claimProfileContext", "protectProfileStartup", "prepareProfileLaunch", "typeIntoLocator",
-    "clickWithFallback", "ownPage", "isOrphanPage"];
-  const cases = ["missing-contract", "contract:runTool", "plugin:launchProfileBrowser"];
+  const pluginExports = [
+    "register",
+    "launchProfileBrowser",
+    "claimProfileContext",
+    "protectProfileStartup",
+    "prepareProfileLaunch",
+    "typeIntoLocator",
+    "clickWithFallback",
+    "ownPage",
+    "isOrphanPage",
+  ];
+  const cases = [
+    "missing-contract",
+    "contract:runTool",
+    "plugin:launchProfileBrowser",
+  ];
   for (const item of cases) {
     const f = fixture();
     installedRuntime(f);
-    if (item === "missing-contract") rmSync(join(f.upstream, "mcp/lib/tool-contracts.mjs"));
+    if (item === "missing-contract")
+      rmSync(join(f.upstream, "mcp/lib/tool-contracts.mjs"));
     if (item.startsWith("contract:")) {
       const missing = item.slice("contract:".length);
-      const code = contractExports.filter(name => name !== missing).map(name =>
-        name === "TOOL_DEFS" ? "export const TOOL_DEFS = [];" : `export function ${name}() {}`,
-      ).join("\n");
+      const code = contractExports
+        .filter((name) => name !== missing)
+        .map((name) =>
+          name === "TOOL_DEFS"
+            ? "export const TOOL_DEFS = [];"
+            : `export function ${name}() {}`,
+        )
+        .join("\n");
       file(join(f.upstream, "mcp/lib/tool-contracts.mjs"), code);
     }
     if (item.startsWith("plugin:")) {
       const missing = item.slice("plugin:".length);
-      const code = pluginExports.filter(name => name !== missing).map(name => `export function ${name}() {}`).join("\n");
+      const code = pluginExports
+        .filter((name) => name !== missing)
+        .map((name) => `export function ${name}() {}`)
+        .join("\n");
       file(join(f.project, "dist/plugin.js"), code);
     }
     const result = await finish(launch(f));
     expect(result.code).not.toBe(0);
-    expect(result.stderr).toMatch(/tool-contracts|Invalid Camofox tool contracts|Missing local-profile export/);
+    expect(result.stderr).toMatch(
+      /tool-contracts|Invalid Camofox tool contracts|Missing local-profile export/,
+    );
     oldRuntime(f);
   }
 }, 30000);
@@ -388,7 +659,14 @@ test("interruption after staging leaves the previous generation active and permi
   try {
     await until(() => existsSync(f.gate), "staged validation");
     expect(stages(f)).toHaveLength(1);
-    expect(JSON.parse(readFileSync(join(generations(f), stages(f)[0]!, "versions.json"), "utf8")).upstreamVersion).toBe("1.18.1");
+    expect(
+      JSON.parse(
+        readFileSync(
+          join(generations(f), stages(f)[0]!, "versions.json"),
+          "utf8",
+        ),
+      ).upstreamVersion,
+    ).toBe("1.18.1");
     child.kill("SIGKILL");
     await finish(child);
     stopGate(f);
@@ -398,30 +676,54 @@ test("interruption after staging leaves the previous generation active and permi
     expect(retried.id).not.toBe(previous);
     expect(current(f)).toBe(retried.id);
     expect(readdirSync(generations(f))).toEqual([retried.id]);
-  } finally { child.kill("SIGKILL"); stopGate(f); }
+  } finally {
+    child.kill("SIGKILL");
+    stopGate(f);
+  }
 }, 30000);
 
 test("interruption during old-runtime cleanup leaves the new runtime complete", async () => {
-  const f = fixture(); installedRuntime(f);
-  const bulk = join(f.home, "runtime/bulk"); mkdirSync(bulk);
+  const f = fixture();
+  installedRuntime(f);
+  const bulk = join(f.home, "runtime/bulk");
+  mkdirSync(bulk);
   for (let i = 0; i < 8000; i++) writeFileSync(join(bulk, String(i)), "old");
   const child = launch(f, "setup", gated(f));
   try {
     await until(() => existsSync(f.gate), "staged validation");
     releaseGate(f);
     // Retiring the old directory precedes activation. Interrupt only after the new link exists.
-    await until(() => lstatSync(join(f.home, "runtime"), { throwIfNoEntry: false })?.isSymbolicLink() === true, "new runtime activation");
+    await until(
+      () =>
+        lstatSync(join(f.home, "runtime"), {
+          throwIfNoEntry: false,
+        })?.isSymbolicLink() === true,
+      "new runtime activation",
+    );
     expect(child.exitCode).toBeNull();
-    child.kill("SIGKILL"); await finish(child);
-    const manifest = JSON.parse(readFileSync(join(f.home, "runtime/versions.json"), "utf8"));
+    child.kill("SIGKILL");
+    await finish(child);
+    const manifest = JSON.parse(
+      readFileSync(join(f.home, "runtime/versions.json"), "utf8"),
+    );
     expect(manifest.upstreamVersion).toBe("1.18.1");
-    expect(readFileSync(join(f.home, "runtime/camofox-1.18.1/server.js"), "utf8")).toContain("launchProfileBrowser");
-    expect(existsSync(join(f.home, "runtime/camofox-1.18.1/plugins/local-profile/index.js"))).toBe(true);
-  } finally { child.kill("SIGKILL"); stopGate(f); }
+    expect(
+      readFileSync(join(f.home, "runtime/camofox-1.18.1/server.js"), "utf8"),
+    ).toContain("launchProfileBrowser");
+    expect(
+      existsSync(
+        join(f.home, "runtime/camofox-1.18.1/plugins/local-profile/index.js"),
+      ),
+    ).toBe(true);
+  } finally {
+    child.kill("SIGKILL");
+    stopGate(f);
+  }
 }, 30000);
 
 test("setup serializes with another setup but does not block a real start operation", async () => {
-  const f = fixture(); installedRuntime(f);
+  const f = fixture();
+  installedRuntime(f);
   const first = launch(f, "setup", gated(f));
   let second: ReturnType<typeof launch> | undefined;
   try {
@@ -438,8 +740,14 @@ test("setup serializes with another setup but does not block a real start operat
     expect((await finish(first)).code).toBe(0);
     const result = await finish(second);
     expect(result.code).toBe(0);
-    expect(JSON.parse(result.stdout.trim().split("\n").at(-1)!).runtime.status).toBe("reused");
-  } finally { first.kill("SIGKILL"); second?.kill("SIGKILL"); stopGate(f); }
+    expect(
+      JSON.parse(result.stdout.trim().split("\n").at(-1)!).runtime.status,
+    ).toBe("reused");
+  } finally {
+    first.kill("SIGKILL");
+    second?.kill("SIGKILL");
+    stopGate(f);
+  }
 }, 30000);
 
 test("simultaneous first setups initialize and activate safely", async () => {
@@ -451,7 +759,10 @@ test("simultaneous first setups initialize and activate safely", async () => {
     if (result.code) throw Error(result.stderr || result.stdout);
     expect(result.code).toBe(0);
   }
-  expect(JSON.parse(readFileSync(join(f.home, "runtime/versions.json"), "utf8")).upstreamVersion).toBe("1.18.1");
+  expect(
+    JSON.parse(readFileSync(join(f.home, "runtime/versions.json"), "utf8"))
+      .upstreamVersion,
+  ).toBe("1.18.1");
 }, 30000);
 
 test("setup keeps the generations that running profiles use and removes the others", async () => {
@@ -464,17 +775,28 @@ test("setup keeps the generations that running profiles use and removes the othe
   expect(second.id).not.toBe(first);
   expect(current(f)).toBe(second.id);
   expect(readdirSync(generations(f)).sort()).toEqual([first, second.id].sort());
-  expect(readFileSync(join(generations(f), first, "camofox-1.18.1/server.js"), "utf8")).toContain("launchProfileBrowser");
+  expect(
+    readFileSync(
+      join(generations(f), first, "camofox-1.18.1/server.js"),
+      "utf8",
+    ),
+  ).toContain("launchProfileBrowser");
   // The service has exited, so its generation is no longer referenced.
   service(f, "profile-02", { pid: 99999999, runtime: first });
   file(f.browser, "third browser executable fixture");
   const third = await prepared(f);
   expect(readdirSync(generations(f))).toEqual([third.id]);
   // A start reservation holds its generation before its supervisor runs.
-  service(f, "profile-03", { pid: 0, serverState: "not-started", runtime: third.id });
+  service(f, "profile-03", {
+    pid: 0,
+    serverState: "not-started",
+    runtime: third.id,
+  });
   file(f.browser, "fourth browser executable fixture");
   const fourth = await prepared(f);
-  expect(readdirSync(generations(f)).sort()).toEqual([third.id, fourth.id].sort());
+  expect(readdirSync(generations(f)).sort()).toEqual(
+    [third.id, fourth.id].sort(),
+  );
   // A malformed record can hide a running service, so setup stops before it changes the current generation.
   file(join(f.home, "profiles", "profile-04", "running.json"), "{ malformed");
   file(f.browser, "fifth browser executable fixture");
@@ -483,7 +805,8 @@ test("setup keeps the generations that running profiles use and removes the othe
 }, 30000);
 
 test("an earlier plain runtime cannot be replaced after a profile starts during staging", async () => {
-  const f = fixture(); installedRuntime(f);
+  const f = fixture();
+  installedRuntime(f);
   const child = launch(f, "setup", gated(f));
   try {
     await until(() => existsSync(f.gate), "staged validation");
@@ -491,10 +814,15 @@ test("an earlier plain runtime cannot be replaced after a profile starts during 
     releaseGate(f);
     const result = await finish(child);
     expect(result.code).not.toBe(0);
-    expect(result.stderr).toContain("Stop running profiles from an earlier Stelz version before you run stelz setup.");
+    expect(result.stderr).toContain(
+      "Stop running profiles from an earlier Stelz version before you run stelz setup.",
+    );
     expect(lstatSync(join(f.home, "runtime")).isDirectory()).toBe(true);
     oldRuntime(f);
-  } finally { child.kill("SIGKILL"); stopGate(f); }
+  } finally {
+    child.kill("SIGKILL");
+    stopGate(f);
+  }
 }, 30000);
 
 test("a clean stopped record permits setup, but a matching marker cannot hide a live server", async () => {
@@ -502,7 +830,15 @@ test("a clean stopped record permits setup, but a matching marker cannot hide a 
     const f = fixture();
     installedRuntime(f);
     const base = join(f.home, "profiles/profile-02");
-    file(join(base, "running.json"), JSON.stringify({ version: 2, pid: 99999999, serverPid: live ? process.pid : undefined, instanceId: "clean" }));
+    file(
+      join(base, "running.json"),
+      JSON.stringify({
+        version: 2,
+        pid: 99999999,
+        serverPid: live ? process.pid : undefined,
+        instanceId: "clean",
+      }),
+    );
     file(join(base, "stopped.json"), JSON.stringify({ instanceId: "clean" }));
     const result = await finish(launch(f));
     if (live) {
@@ -516,14 +852,33 @@ test("a clean stopped record permits setup, but a matching marker cannot hide a 
 });
 
 test("symlinks in runtime, lock, profile state, and setup sources cannot be followed", async () => {
-  for (const kind of ["runtime", "lock", "hardlock", "profile", "source"] as const) {
-    const f = fixture(), outside = join(f.base, "outside");
+  for (const kind of [
+    "runtime",
+    "lock",
+    "hardlock",
+    "profile",
+    "source",
+  ] as const) {
+    const f = fixture(),
+      outside = join(f.base, "outside");
     file(outside, "untouched");
     if (kind === "runtime") symlinkSync(f.base, join(f.home, "runtime"));
-    if (kind === "lock") { mkdirSync(join(f.home, "profiles")); symlinkSync(outside, join(f.home, "profiles/admission.lock")); }
-    if (kind === "hardlock") { mkdirSync(join(f.home, "profiles")); linkSync(outside, join(f.home, "profiles/admission.lock")); }
-    if (kind === "profile") { mkdirSync(join(f.home, "profiles/profile-01"), { recursive: true }); symlinkSync(outside, join(f.home, "profiles/profile-01/running.json")); }
-    if (kind === "source") { installedRuntime(f); symlinkSync(outside, join(f.upstream, "lib/unsafe.js")); }
+    if (kind === "lock") {
+      mkdirSync(join(f.home, "profiles"));
+      symlinkSync(outside, join(f.home, "profiles/admission.lock"));
+    }
+    if (kind === "hardlock") {
+      mkdirSync(join(f.home, "profiles"));
+      linkSync(outside, join(f.home, "profiles/admission.lock"));
+    }
+    if (kind === "profile") {
+      mkdirSync(join(f.home, "profiles/profile-01"), { recursive: true });
+      symlinkSync(outside, join(f.home, "profiles/profile-01/running.json"));
+    }
+    if (kind === "source") {
+      installedRuntime(f);
+      symlinkSync(outside, join(f.upstream, "lib/unsafe.js"));
+    }
     const result = await finish(launch(f));
     expect(result.code).not.toBe(0);
     expect(readFileSync(outside, "utf8")).toBe("untouched");
@@ -532,33 +887,60 @@ test("symlinks in runtime, lock, profile state, and setup sources cannot be foll
 });
 
 for (const [before, after] of [
-  ["await (await import('./plugins/local-profile/index.js')).typeIntoLocator(locator, text, typingMode);", "await locator.fill(text, { timeout: 10000 });"],
+  [
+    "await (await import('./plugins/local-profile/index.js')).typeIntoLocator(locator, text, typingMode);",
+    "await locator.fill(text, { timeout: 10000 });",
+  ],
   ["await clickWithFallback({", "await oldClickFlow({"],
-]) test(`setup rejects an unpatched dependency without rewriting the installed package or old runtime: ${after}`, async () => {
-  const f = fixture(); installedRuntime(f);
-  const path = join(f.upstream, "server.js"), source = readFileSync(path, "utf8");
-  expect(source).toContain(before!);
-  const patched = source.replace(before!, after!);
-  writeFileSync(path, patched);
-  const result = await finish(launch(f));
-  expect(result.code).not.toBe(0); expect(result.stderr).toContain("missing a required Stelz patch");
-  expect(readFileSync(path, "utf8")).toBe(patched);
-  oldRuntime(f);
-});
+])
+  test(`setup rejects an unpatched dependency without rewriting the installed package or old runtime: ${after}`, async () => {
+    const f = fixture();
+    installedRuntime(f);
+    const path = join(f.upstream, "server.js"),
+      source = readFileSync(path, "utf8");
+    expect(source).toContain(before!);
+    const patched = source.replace(before!, after!);
+    writeFileSync(path, patched);
+    const result = await finish(launch(f));
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain("missing a required Stelz patch");
+    expect(readFileSync(path, "utf8")).toBe(patched);
+    oldRuntime(f);
+  });
 
 test("setup copies a prepared model without network access or changes to the current model", async () => {
-  const root = mkdtempSync(join(tmpdir(), "stelz-setup-model-")), current = join(root, "current"), stage = join(root, "stage");
-  fixtureModel(join(current, "fpgen")); mkdirSync(stage);
-  const snapshot = () => Object.fromEntries(readdirSync(join(current, "fpgen")).sort()
-    .map(name => [name, readFileSync(join(current, "fpgen", name)).toString("base64")]));
-  const before = snapshot(), request = globalThis.fetch;
+  const root = mkdtempSync(join(tmpdir(), "stelz-setup-model-")),
+    current = join(root, "current"),
+    stage = join(root, "stage");
+  fixtureModel(join(current, "fpgen"));
+  mkdirSync(stage);
+  const snapshot = () =>
+    Object.fromEntries(
+      readdirSync(join(current, "fpgen"))
+        .sort()
+        .map((name) => [
+          name,
+          readFileSync(join(current, "fpgen", name)).toString("base64"),
+        ]),
+    );
+  const before = snapshot(),
+    request = globalThis.fetch;
   let requests = 0;
-  globalThis.fetch = Object.assign(async () => { requests++; throw Error("Offline fixture"); }, { preconnect: request.preconnect });
+  globalThis.fetch = Object.assign(
+    async () => {
+      requests++;
+      throw Error("Offline fixture");
+    },
+    { preconnect: request.preconnect },
+  );
   try {
     await prepareModel(stage, current);
     expect(isPreparedModel(join(stage, "fpgen"))).toBe(true);
     expect(readFileSync(join(stage, "fpgen/values.dat"), "utf8")).toBe("{}");
     expect(snapshot()).toEqual(before);
     expect(requests).toBe(0);
-  } finally { globalThis.fetch = request; rmSync(root, { recursive: true, force: true }); }
+  } finally {
+    globalThis.fetch = request;
+    rmSync(root, { recursive: true, force: true });
+  }
 });

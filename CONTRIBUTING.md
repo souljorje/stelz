@@ -8,11 +8,12 @@ New code: TypeScript and Bun. Preserve other contributors' edits and client appr
 1. Install the runtimes and dependencies. See [Choose a check](docs/development/testing.md#choose-a-check). Then, from the repository root:
 
    ```sh
-   bunx lefthook install   # once per clone
+   bun run hooks:install   # once per clone
    ```
 
-   - Pre-commit: lint, typecheck, and the tests that import changed files, at the same time. Misses tests that reach a change only through a CLI subprocess.
-   - Pre-push: `bun run check`.
+   - Pre-commit: check the format and lint of staged files, check types, and run tests that import changed files. Hooks do not modify or stage files. Import selection misses changes reached only through a CLI subprocess.
+   - Pre-push: `bun run check`. Turbo reuses successful checks; unit tests always run.
+
 2. Make the change. Run `bun run check`. See [Choose a check](docs/development/testing.md#choose-a-check).
 3. Run more tests from [Testing](docs/development/testing.md) and [Acceptance](docs/development/acceptance.md).
    - Browser behavior: `bun run test:browser`. See [Browser suite](docs/development/testing.md#browser-suite).

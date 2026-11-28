@@ -1,5 +1,5 @@
 name: Setup Stelz
-description: Install the pinned Node, Bun, npm, and workspace dependencies without lifecycle scripts.
+description: Install pinned runtimes, then workspace dependencies without lifecycle scripts.
 inputs:
   registry-url:
     description: Optional npm registry for trusted publication.
@@ -12,9 +12,11 @@ runs:
         node-version: "24"
         registry-url: ${{ inputs.registry-url }}
         package-manager-cache: false
-    - uses: oven-sh/setup-bun@v2
-      with:
-        bun-version-file: package.json
+    # npm publishes immutable, dated Bun canaries; setup-bun resolves GitHub tags only.
+    - run: npm install --global "$(node -p 'require("./package.json").packageManager')" --no-audit --no-fund
+      shell: bash
+    - run: bun run check:toolchain
+      shell: bash
     - run: npm install --global npm@11.21.2 --ignore-scripts --no-audit --no-fund
       shell: bash
     # Publication installs without the cache, so a cached package cannot reach the publish credentials.
@@ -22,7 +24,7 @@ runs:
       uses: actions/cache@v6
       with:
         path: ~/.bun/install/cache
-        key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
-        restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
+        key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('toolchain.json') }}-${{ hashFiles('bun.lock') }}
+        restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('toolchain.json') }}-
     - run: bun install --frozen-lockfile --ignore-scripts
       shell: bash

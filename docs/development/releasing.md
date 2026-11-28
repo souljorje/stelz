@@ -19,11 +19,11 @@ modified: 2026-11-11T15:05:26Z
 2. Select `stelz`, choose the increment, and describe the effect on users.
 3. Include the generated `.changeset/*.md` file with the change.
 
-| Increment | Use |
-| --- | --- |
-| `patch` | A fix that preserves current contracts. |
-| `minor` | A feature, or a breaking change while the version starts with `0`. |
-| `major` | A breaking change after `1.0.0`. |
+| Increment | Use                                                                |
+| --------- | ------------------------------------------------------------------ |
+| `patch`   | A fix that preserves current contracts.                            |
+| `minor`   | A feature, or a breaking change while the version starts with `0`. |
+| `major`   | A breaking change after `1.0.0`.                                   |
 
 - Changesets uses the largest pending increment. `bun run changeset status` shows the plan.
 - Tests, internal tooling, and documentation alone need no Changeset.
@@ -58,7 +58,9 @@ Publish mode starts after the merged version PR:
 ## Archive contents
 
 - The root manifest defines package contents: the built runtime, README, and LICENSE. Documentation and the browser skill stay in the repository.
-- Only prepared Camofox is bundled. Preparation removes packages that no manifest reaches (such as `camoufox-js`), and bundled native packages and platform binaries. npm packs PR candidates; Changesets packs releases.
+- Only prepared Camofox is bundled. The first Bun packing pass materializes dependency links. Preparation then removes packages that no manifest reaches (such as `camoufox-js`), bundled native packages, and platform binaries. A second Bun pass packs PR candidates.
+- Changesets packs release candidates from the same prepared tree. Its pinned release adapter uses npm internally. Keep this publication boundary and its verified archive protocol; the publish job never repacks.
+- The archive includes `toolchain.json`. Archive checks require the same Bun package and revision as the source checkout.
 - `test:install` checks the archive. See [Native dependencies](camofox-integration.md#native-dependencies).
 
 ## Repository configuration

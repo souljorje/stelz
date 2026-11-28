@@ -21,13 +21,13 @@ It does not change runner size, dependency caches, release scheduling, or produc
 Sources: [baseline run 44271728495](https://github.com/souljorje/stelz/actions/runs/44271728495) and [candidate run 44272645723](https://github.com/souljorje/stelz/actions/runs/44272645723).
 Use only complete, successful attempts in this comparison. GitHub attempt numbers are explicit below.
 
-| Metric | Baseline 3 | Baseline 4 | Candidate 1 | Candidate 2 |
-| --- | ---: | ---: | ---: | ---: |
-| Workflow feedback | 68 s | 81 s | 65 s | 70 s |
-| Sum of runner durations | 108 s | 115 s | 106 s | 107 s |
-| Build and tests job | 45 s | 66 s | 61 s | 63 s |
-| Packed archive job | 63 s | 49 s | 45 s | 44 s |
-| Installation steps, combined | 34 s | 28 s | 11 s | 21 s |
+| Metric                       | Baseline 3 | Baseline 4 | Candidate 1 | Candidate 2 |
+| ---------------------------- | ---------: | ---------: | ----------: | ----------: |
+| Workflow feedback            |       68 s |       81 s |        65 s |        70 s |
+| Sum of runner durations      |      108 s |      115 s |       106 s |       107 s |
+| Build and tests job          |       45 s |       66 s |        61 s |        63 s |
+| Packed archive job           |       63 s |       49 s |        45 s |        44 s |
+| Installation steps, combined |       34 s |       28 s |        11 s |        21 s |
 
 Each attempt runs 876 tests: 875 pass and one existing platform-specific case is skipped.
 Both installation modes pass, including SQLite and Impit checks under Node.
@@ -86,7 +86,7 @@ The license-report follow-up took 251/269/231 ms in three warm builds. It reduce
 
 ## Packaging follow-up
 
-Vite builds the outputs. `prepare:package` stages patched Camofox in a temporary directory; npm packs PR candidates and Changesets packs releases.
+Vite builds the outputs. `prepare:package` stages patched Camofox in a temporary directory; Bun packs PR candidates and Changesets packs releases. Current commands and task caching: [Testing](testing.md).
 The custom pack wrapper, packer selection, and checksum-writing code are removed. Release CI uses `sha256sum` and publishes the tested archive.
 Installation smoke tests run the CLI, import the SDK, serve UI assets, and check native dependencies. Redundant file-presence lists are removed.
 The npm and Changesets commands produced identical candidate archives locally. No packaging speedup is claimed.

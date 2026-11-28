@@ -17,7 +17,7 @@ Runs on MCP. Powered by Camoufox.
 
 ## Quickstart
 
-Bun ≥1.4.4 and Node.js ≥24 required.
+Install the [required Bun build and Node.js](docs/getting-started.md#what-you-need) first.
 
 ```sh
 npm install --global stelz

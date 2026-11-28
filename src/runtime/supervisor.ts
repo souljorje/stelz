@@ -23,23 +23,39 @@ import { key, lock, processStart, rotateLog, type Running } from "./runtime.ts";
 import { assertRuntimePlugin } from "./runtime-plugin.ts";
 import { assertLocationCurrent } from "./location-preflight.ts";
 import { ACTION_LIMIT_MS } from "../browser/deadlines.ts";
-import { locationFailure, readLocationRecord, writeLocationRecord } from "../browser/location.ts";
-import { commitFingerprint, writeInitialized, type FingerprintOwner } from "../browser/fingerprint-transaction.ts";
+import {
+  locationFailure,
+  readLocationRecord,
+  writeLocationRecord,
+} from "../browser/location.ts";
+import {
+  commitFingerprint,
+  writeInitialized,
+  type FingerprintOwner,
+} from "../browser/fingerprint-transaction.ts";
+import { assertBunRuntime } from "./bun-runtime.ts";
 
+assertBunRuntime();
 process.umask(0o077);
 const p = profile(process.argv[2]!);
 initDir(p.id);
 const runtimeDir = dir(p.id),
   instanceId = process.argv[3];
-if (!instanceId) throw Error("A supervisor requires a reserved service instance.");
+if (!instanceId)
+  throw Error("A supervisor requires a reserved service instance.");
 const bootstrapToken = crypto.randomUUID() + crypto.randomUUID();
 for (const name of ["storage", "cookies", "uploads", "traces", "tmp"])
   mkdirSync(join(runtimeDir, name), { recursive: true, mode: 0o700 });
 const secrets: string[] = [];
 function redact(s: string) {
-  let value = s.replace(/(https?|socks5):\/\/[^\s/@]+:[^\s/@]+@/g, "$1://[redacted]@");
+  let value = s.replace(
+    /(https?|socks5):\/\/[^\s/@]+:[^\s/@]+@/g,
+    "$1://[redacted]@",
+  );
   for (const secret of secrets) {
-    value = value.replaceAll(secret, "[redacted]").replaceAll(encodeURIComponent(secret), "[redacted]");
+    value = value
+      .replaceAll(secret, "[redacted]")
+      .replaceAll(encodeURIComponent(secret), "[redacted]");
   }
   return value;
 }
@@ -50,7 +66,16 @@ function log(line: string) {
   appendFileSync(file, value, { mode: 0o600 });
 }
 const inherited: Record<string, string> = {};
-for (const name of ["PATH", "HOME", "LANG", "LC_ALL", "USER", "LOGNAME", "SHELL", "TMPDIR"])
+for (const name of [
+  "PATH",
+  "HOME",
+  "LANG",
+  "LC_ALL",
+  "USER",
+  "LOGNAME",
+  "SHELL",
+  "TMPDIR",
+])
   if (process.env[name]) inherited[name] = process.env[name]!;
 const env = {
   ...inherited,
@@ -157,43 +182,71 @@ const server = await lock(join(STATE, "admission.lock"), async () => {
     record.instanceId !== instanceId ||
     record.serverState !== "not-started" ||
     !supervisorStart ||
-    (record.pid && (record.pid !== process.pid || record.supervisorStart !== supervisorStart))
+    (record.pid &&
+      (record.pid !== process.pid ||
+        record.supervisorStart !== supervisorStart))
   )
     throw Error("The service reservation is no longer valid.");
   try {
     const current = profile(p.id);
-    if (record.configurationHash !== configurationHash(current)) throw Error("Profile configuration changed during startup.");
+    if (record.configurationHash !== configurationHash(current))
+      throw Error("Profile configuration changed during startup.");
     env.STELZ_CONFIGURATION_HASH = record.configurationHash;
     assertRuntimePlugin();
     const proxy = proxyEnvironment(current);
-    secrets.push(...[proxy.PROXY_USERNAME, proxy.PROXY_PASSWORD].filter(Boolean).flatMap(value => [value!, decodeURIComponent(value!)]));
-    Object.assign(env, proxy, { STELZ_EXPECTED_IP: current.expectedIPEnv ? secret(current.expectedIPEnv) || "" : "" });
+    secrets.push(
+      ...[proxy.PROXY_USERNAME, proxy.PROXY_PASSWORD]
+        .filter(Boolean)
+        .flatMap((value) => [value!, decodeURIComponent(value!)]),
+    );
+    Object.assign(env, proxy, {
+      STELZ_EXPECTED_IP: current.expectedIPEnv
+        ? secret(current.expectedIPEnv) || ""
+        : "",
+    });
     if (current.proxyEnv) {
       const location = readLocationRecord(runtimeDir);
-      if (!location?.prepared || location.attemptId !== instanceId || location.result.status !== "ready") throw Error("Location preflight is missing for this startup.");
+      if (
+        !location?.prepared ||
+        location.attemptId !== instanceId ||
+        location.result.status !== "ready"
+      )
+        throw Error("Location preflight is missing for this startup.");
       await assertLocationCurrent(current.id, location.inputId);
       Object.assign(env, { STELZ_LOCATION_LAUNCH: JSON.stringify(location) });
     }
   } catch (error) {
     const location = readLocationRecord(runtimeDir);
     if (location?.attemptId === instanceId) {
-      const failure = locationFailure("LOCATION_INPUT_CHANGED", location.result);
-      writeLocationRecord(runtimeDir, { ...location, result: failure.location });
+      const failure = locationFailure(
+        "LOCATION_INPUT_CHANGED",
+        location.result,
+      );
+      writeLocationRecord(runtimeDir, {
+        ...location,
+        result: failure.location,
+      });
     }
     // This owned reservation has not created a server or browser.
     save(join(runtimeDir, "stopped.json"), { instanceId });
-    save(join(runtimeDir, "status.json"), { profileId: p.id, phase: "stopped" });
+    save(join(runtimeDir, "status.json"), {
+      profileId: p.id,
+      phase: "stopped",
+    });
     throw error;
   }
   const reserved = { ...record, pid: process.pid, supervisorStart };
   save(file, reserved);
-  const child = Bun.spawn(["node", "-e", bootstrap, join(env.STELZ_UPSTREAM, "server.js")], {
-    cwd: env.STELZ_UPSTREAM,
-    env,
-    stdin: "pipe",
-    stdout: "pipe",
-    stderr: "pipe",
-  });
+  const child = Bun.spawn(
+    ["node", "-e", bootstrap, join(env.STELZ_UPSTREAM, "server.js")],
+    {
+      cwd: env.STELZ_UPSTREAM,
+      env,
+      stdin: "pipe",
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  );
   const serverStart = processStart(child.pid);
   if (!serverStart) {
     child.stdin.end();
@@ -234,7 +287,10 @@ async function capture(stream: ReadableStream<Uint8Array>) {
   if (dropping) log("[oversized log line omitted]");
   else if (pending) log(pending);
 }
-const logs = Promise.all([capture(server.stdout), capture(server.stderr)]).catch((e) => {
+const logs = Promise.all([
+  capture(server.stdout),
+  capture(server.stderr),
+]).catch((e) => {
   log(`Log capture failed: ${(e as Error).message}`);
 });
 let stopping = false;
@@ -263,40 +319,108 @@ process.on("SIGINT", stop);
 const initialize = async () => {
   for (let n = 0; n < 240 && !stopping; n++) {
     try {
-      const health = await fetch(`${base(p)}/health`, { signal: AbortSignal.timeout(1000) });
-      if (health.ok && (await health.json() as { browserRunning?: boolean }).browserRunning === true) {
+      const health = await fetch(`${base(p)}/health`, {
+        signal: AbortSignal.timeout(1000),
+      });
+      if (
+        health.ok &&
+        ((await health.json()) as { browserRunning?: boolean })
+          .browserRunning === true
+      ) {
         try {
           const r = await fetch(`${base(p)}/tabs`, {
             method: "POST",
-            headers: { Authorization: `Bearer ${key(p.id)}`, "Content-Type": "application/json", "x-stelz-bootstrap": bootstrapToken },
-            body: JSON.stringify({ userId: p.id, sessionKey: "default", stelzStartup: true }),
+            headers: {
+              Authorization: `Bearer ${key(p.id)}`,
+              "Content-Type": "application/json",
+              "x-stelz-bootstrap": bootstrapToken,
+            },
+            body: JSON.stringify({
+              userId: p.id,
+              sessionKey: "default",
+              stelzStartup: true,
+            }),
             signal: AbortSignal.timeout(65000),
           });
-          if (!r.ok) throw Error("Original browser context could not be initialized");
-          const response = await fetch(`${base(p)}/local-profile/status`, { headers: { Authorization: `Bearer ${key(p.id)}` },
-            signal: AbortSignal.timeout(2000) });
-          if (!response.ok) throw Error("Prepared browser status is unavailable.");
-          const prepared = await response.json() as { instanceId?: unknown; startupPrepared?: unknown; pinSha256?: unknown; phase?: unknown };
-          if (typeof prepared.instanceId !== "string" || typeof prepared.pinSha256 !== "string" ||
-              prepared.startupPrepared !== true || prepared.phase !== "starting") throw Error("Browser verification did not prepare startup.");
-          await lock(join(STATE, "admission.lock"), async () => lock(join(runtimeDir, "lifecycle.lock"), async () => {
-            const current = json<Running>(join(runtimeDir, "running.json"));
-            const status = json<typeof prepared>(join(runtimeDir, "status.json"));
-            if (stopping || !current || current.instanceId !== instanceId || current.pid !== process.pid ||
-                current.serverPid !== server.pid || current.supervisorStart !== processStart(process.pid) ||
-                current.serverStart !== processStart(server.pid) || current.serverState !== "started" ||
-                current.configurationHash !== configurationHash(profile(p.id)) || status?.instanceId !== prepared.instanceId ||
-                status?.startupPrepared !== true || status.phase !== "starting" || status.pinSha256 !== prepared.pinSha256)
-              throw Error("The service reservation changed before fingerprint admission.");
-            const owner: FingerprintOwner = { profileId: p.id, attemptId: instanceId, browserInstanceId: prepared.instanceId as string,
-              configurationHash: current.configurationHash, serverPid: server.pid };
-            commitFingerprint(runtimeDir, owner, prepared.pinSha256 as string);
-            writeInitialized(runtimeDir, { instanceId, browserInstanceId: owner.browserInstanceId,
-              configurationHash: owner.configurationHash, fingerprintSha256: prepared.pinSha256 as string });
-          }));
-          const ack = await fetch(`${base(p)}/local-profile/startup-ack`, { method: "POST",
-            headers: { Authorization: `Bearer ${key(p.id)}`, "Content-Type": "application/json", "x-stelz-bootstrap": bootstrapToken },
-            body: JSON.stringify({ instanceId, browserInstanceId: prepared.instanceId }), signal: AbortSignal.timeout(5000) });
+          if (!r.ok)
+            throw Error("Original browser context could not be initialized");
+          const response = await fetch(`${base(p)}/local-profile/status`, {
+            headers: { Authorization: `Bearer ${key(p.id)}` },
+            signal: AbortSignal.timeout(2000),
+          });
+          if (!response.ok)
+            throw Error("Prepared browser status is unavailable.");
+          const prepared = (await response.json()) as {
+            instanceId?: unknown;
+            startupPrepared?: unknown;
+            pinSha256?: unknown;
+            phase?: unknown;
+          };
+          if (
+            typeof prepared.instanceId !== "string" ||
+            typeof prepared.pinSha256 !== "string" ||
+            prepared.startupPrepared !== true ||
+            prepared.phase !== "starting"
+          )
+            throw Error("Browser verification did not prepare startup.");
+          await lock(join(STATE, "admission.lock"), async () =>
+            lock(join(runtimeDir, "lifecycle.lock"), async () => {
+              const current = json<Running>(join(runtimeDir, "running.json"));
+              const status = json<typeof prepared>(
+                join(runtimeDir, "status.json"),
+              );
+              if (
+                stopping ||
+                !current ||
+                current.instanceId !== instanceId ||
+                current.pid !== process.pid ||
+                current.serverPid !== server.pid ||
+                current.supervisorStart !== processStart(process.pid) ||
+                current.serverStart !== processStart(server.pid) ||
+                current.serverState !== "started" ||
+                current.configurationHash !==
+                  configurationHash(profile(p.id)) ||
+                status?.instanceId !== prepared.instanceId ||
+                status?.startupPrepared !== true ||
+                status.phase !== "starting" ||
+                status.pinSha256 !== prepared.pinSha256
+              )
+                throw Error(
+                  "The service reservation changed before fingerprint admission.",
+                );
+              const owner: FingerprintOwner = {
+                profileId: p.id,
+                attemptId: instanceId,
+                browserInstanceId: prepared.instanceId as string,
+                configurationHash: current.configurationHash,
+                serverPid: server.pid,
+              };
+              commitFingerprint(
+                runtimeDir,
+                owner,
+                prepared.pinSha256 as string,
+              );
+              writeInitialized(runtimeDir, {
+                instanceId,
+                browserInstanceId: owner.browserInstanceId,
+                configurationHash: owner.configurationHash,
+                fingerprintSha256: prepared.pinSha256 as string,
+              });
+            }),
+          );
+          const ack = await fetch(`${base(p)}/local-profile/startup-ack`, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${key(p.id)}`,
+              "Content-Type": "application/json",
+              "x-stelz-bootstrap": bootstrapToken,
+            },
+            body: JSON.stringify({
+              instanceId,
+              browserInstanceId: prepared.instanceId,
+            }),
+            signal: AbortSignal.timeout(5000),
+          });
           if (!ack.ok) throw Error("Browser startup acknowledgment failed.");
           return;
         } catch (error) {
@@ -314,7 +438,8 @@ const initialize = async () => {
 void initialize();
 const exitCode = await server.exited;
 await Promise.race([logs, Bun.sleep(1000)]);
-const old = json<Record<string, unknown>>(join(runtimeDir, "status.json")) || {};
+const old =
+  json<Record<string, unknown>>(join(runtimeDir, "status.json")) || {};
 const failed = old.phase === "blocked";
 const clean = exitCode === 0 && (old.phase === "stopped" || failed);
 save(join(runtimeDir, "status.json"), {
