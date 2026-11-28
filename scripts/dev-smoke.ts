@@ -15,9 +15,14 @@ const child = Bun.spawn([process.execPath, "--no-env-file", "scripts/dev.ts"], {
 });
 const reader = child.stdout.getReader();
 let buffer = "";
+async function within<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([work, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(Error(message)), ms); })]);
+  } finally { if (timer) clearTimeout(timer); }
+}
 try {
-  const token = await Promise.race([
-    (async () => {
+  const token = await within((async () => {
       const decoder = new TextDecoder();
       while (true) {
         const { done, value } = await reader.read();
@@ -26,9 +31,7 @@ try {
         const match = buffer.match(/stelz dev: http:\/\/127\.0\.0\.1:\d+\/#token=([a-f0-9]{64})/);
         if (match) return match[1]!;
       }
-    })(),
-    Bun.sleep(30_000).then(() => { throw Error("Development server startup timed out."); }),
-  ]);
+    })(), 30_000, "Development server startup timed out.");
   const html = await fetch(origin).then(r => r.text());
   assert.match(html, /\/src\/theme-init\.ts/);
   assert.match(html, /\/src\/main\.tsx/);
@@ -54,7 +57,7 @@ try {
   assert.deepEqual((await state.json()).profiles, []);
   assert.equal((await request("/api/shutdown", {}, "https://example.invalid", cookie)).status, 403);
   assert.equal((await request("/api/shutdown", {}, origin, cookie)).status, 200);
-  assert.equal(await Promise.race([child.exited, Bun.sleep(10_000).then(() => -1)]), 0);
+  assert.equal(await within(child.exited, 10_000, "Development server shutdown timed out."), 0);
   console.log("Development server: source assets, proxy, token, origin and shutdown checks passed.");
 } finally {
   child.kill();

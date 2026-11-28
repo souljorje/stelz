@@ -59,7 +59,7 @@ jobs:
       - name: Match release npm
         run: npm install --global npm@11.21.2 --ignore-scripts --no-audit --no-fund
       - name: Benchmark pinned and candidate toolchains
-        run: '"$RUNNER_TEMP/toolchain-bun/stable/bun" scripts/benchmark-toolchain.ts ${{ matrix.suite }}'
+        run: '"$RUNNER_TEMP/toolchain-bun/stable/bun" .github/benchmarks/toolchain.ts ${{ matrix.suite }}'
       - uses: actions/upload-artifact@v7
         if: always()
         with:
