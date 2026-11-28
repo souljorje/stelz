@@ -21,7 +21,11 @@
     "format:check": { "outputs": [] },
     "lint": { "outputs": [] },
     "typecheck": { "outputs": [] },
-    "clean:build": { "inputs": [], "cache": false, "outputs": [] },
+    "clean:build": {
+      "inputs": ["package.json"],
+      "cache": false,
+      "outputs": []
+    },
     "build": {
       "dependsOn": ["clean:build"],
       "inputs": [
