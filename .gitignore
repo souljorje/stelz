@@ -8,3 +8,4 @@ dist/
 *.tgz
 release-artifacts/
 .DS_Store
+.turbo/
