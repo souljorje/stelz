@@ -38,6 +38,20 @@ stelz setup
 - Remove the command: `bun unlink`.
 - Release acceptance uses the packed archive instead. See [Installed-package acceptance](docs/development/acceptance.md#installed-package-acceptance).
 
+## Develop the UI
+
+```sh
+bun run dev
+```
+
+Open the private URL that the command prints. Vite serves the React source and updates CSS without a rebuild. Other source changes reload the page. Restart the command after API changes.
+
+The API uses a new temporary service home by default. Set `STELZ_HOME` explicitly to use an existing development home. Run setup in that home before starting browsers. The command does not stop running profiles or delete their data.
+
+Both listeners bind to loopback. Set `STELZ_DEV_PORT` to change the Vite port. Keep the launch URL private.
+
+Run `bun run dev:smoke` to check the development server and API session without launching a browser.
+
 ## Documentation
 
 Start at the [documentation index](docs/index.md). Contributor documents: [Development](docs/development/index.md).

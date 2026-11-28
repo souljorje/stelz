@@ -1,13 +1,37 @@
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import { inspectBundledDependencies } from "./scripts/bundled-dependencies.ts";
 
 const root = import.meta.dirname;
 const dist = join(root, "dist"), ui = join(dist, "ui");
 
+// Development uses source assets and the real API on a separate loopback port.
+function devTheme(): Plugin {
+  return {
+    name: "stelz-dev-theme",
+    apply: "serve",
+    transformIndexHtml: {
+      order: "pre",
+      handler: html => html.replace('<script vite-ignore src="./theme.js"></script>', '<script type="module" src="/src/theme-init.ts"></script>'),
+    },
+  };
+}
+
 export default defineConfig({
   root: join(root, "ui"), base: "./", publicDir: false,
+  plugins: [devTheme()],
+  server: {
+    host: "127.0.0.1", strictPort: true, cors: false,
+    headers: { "Referrer-Policy": "no-referrer" },
+    fs: {
+      strict: true, allow: [join(root, "ui"), join(root, "assets", "brand"), join(root, "node_modules")],
+      deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/secrets.env", "**/profiles.json"],
+    },
+    proxy: process.env.STELZ_DEV_API ? {
+      "^/api(?:/|$)": { target: process.env.STELZ_DEV_API, changeOrigin: false },
+    } : undefined,
+  },
   build: { emptyOutDir: false, outDir: ui, assetsInlineLimit: 0, modulePreload: false },
   environments: {
     client: {

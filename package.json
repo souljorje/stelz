@@ -71,7 +71,11 @@
     "test:proxy": "bun --no-env-file tests/qa/proxy.ts",
     "test:public": "bun --no-env-file tests/qa/public-sites.ts",
     "test:human": "bun tests/qa/human.ts",
-    "release": "changeset publish --from-pack-dir release-artifacts"
+    "release": "changeset publish --from-pack-dir release-artifacts",
+    "dev": "bun --no-env-file scripts/dev.ts",
+    "dev:smoke": "bun --no-env-file scripts/dev-smoke.ts",
+    "format": "bun fmt src ui scripts tests vite.config.ts",
+    "format:check": "bun fmt --check src ui scripts tests vite.config.ts"
   },
   "dependencies": {
     "@askjo/camofox-browser": "1.19.0",
