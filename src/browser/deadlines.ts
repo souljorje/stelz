@@ -29,22 +29,33 @@ const REPLY_MARGIN_MS = 15_000;
 
 // A bad value never lengthens the limit. The argument check rejects it before the call.
 function argumentLimit(value: unknown, fallback: number, max: number) {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.min(value, max) : fallback;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? Math.min(value, max)
+    : fallback;
 }
 /** How long a tab_wait waits for its page, target, or text. */
-export const waitDuration = (args: Record<string, unknown>) => argumentLimit(args.timeout, WAIT_DEFAULT_MS, WAIT_MAX_MS);
+export const waitDuration = (args: Record<string, unknown>) =>
+  argumentLimit(args.timeout, WAIT_DEFAULT_MS, WAIT_MAX_MS);
 /** A wait with a target or a text polls snapshots. A poll can start just before the timeout. */
-export const waitLimit = (args: Record<string, unknown>) => waitDuration(args) + (args.target !== undefined || args.contains !== undefined ? OBSERVE_LIMIT_MS : 0);
+export const waitLimit = (args: Record<string, unknown>) =>
+  waitDuration(args) +
+  (args.target !== undefined || args.contains !== undefined
+    ? OBSERVE_LIMIT_MS
+    : 0);
 /**
  * The limit of an action that reads the page afterward, unless the call turns that off with `observe: "none"`. A caller waits this long.
  * The service deadline covers the action alone (`actionDeadline` in the catalog), and the read follows with its own timer.
  */
-export const observedLimit = (limit: number) => (args: Record<string, unknown>) => limit + (args.observe === "none" ? 0 : OBSERVE_LIMIT_MS);
-export const evaluateLimit = (args: Record<string, unknown>) => argumentLimit(args.timeoutMs, EVALUATE_DEFAULT_MS, EVALUATE_MAX_MS);
+export const observedLimit =
+  (limit: number) => (args: Record<string, unknown>) =>
+    limit + (args.observe === "none" ? 0 : OBSERVE_LIMIT_MS);
+export const evaluateLimit = (args: Record<string, unknown>) =>
+  argumentLimit(args.timeoutMs, EVALUATE_DEFAULT_MS, EVALUATE_MAX_MS);
 
 /** The service deadline for a control operation, such as an IP recheck. */
 export const SERVICE_DEADLINE_MS = ACTION_LIMIT_MS + SERVICE_MARGIN_MS;
 /** The service deadline for one browser tool call. `limit` is the catalog deadline of that call. */
 export const serviceDeadline = (limit: number) => limit + SERVICE_MARGIN_MS;
 /** How long a caller of the service waits for one browser tool call. */
-export const replyTimeout = (limit: number) => serviceDeadline(limit) + REPLY_MARGIN_MS;
+export const replyTimeout = (limit: number) =>
+  serviceDeadline(limit) + REPLY_MARGIN_MS;

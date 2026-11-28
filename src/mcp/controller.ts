@@ -2,7 +2,9 @@ import { alive } from "../profiles/config.ts";
 import type { ControllerSummary } from "./control-protocol.ts";
 export type Controller = { id: string; pid: number; label: string };
 // Ownership lives in the browser service. Client processes do not own browser lifetime.
-export function createControllerLease(isAlive: (pid: number) => boolean = alive) {
+export function createControllerLease(
+  isAlive: (pid: number) => boolean = alive,
+) {
   let owner: Controller | undefined;
   let releasing = false;
   let active = 0;
@@ -11,28 +13,56 @@ export function createControllerLease(isAlive: (pid: number) => boolean = alive)
   const unsettled = new Set<Promise<unknown>>();
 
   function status(): ControllerSummary | null {
-    return owner ? { pid: owner.pid, label: owner.label, activeActions: active + unsettled.size, releasing } : null;
+    return owner
+      ? {
+          pid: owner.pid,
+          label: owner.label,
+          activeActions: active + unsettled.size,
+          releasing,
+        }
+      : null;
   }
 
   function acquire(request: Controller) {
-    if (typeof request.id !== "string" || !request.id || !Number.isSafeInteger(request.pid) || request.pid < 1 || typeof request.label !== "string") {
+    if (
+      typeof request.id !== "string" ||
+      !request.id ||
+      !Number.isSafeInteger(request.pid) ||
+      request.pid < 1 ||
+      typeof request.label !== "string"
+    ) {
       throw Error("Controller details are invalid.");
     }
-    if (revoked.has(request.id)) throw Error("This controller ID has been revoked. Acquire with a new ID.");
-    if (owner?.id === request.id) throw Error("Profile has an active controller. Release that controller first.");
-    if (owner && !releasing && active === 0 && unsettled.size === 0 && !isAlive(owner.pid)) {
+    if (revoked.has(request.id))
+      throw Error(
+        "This controller ID has been revoked. Acquire with a new ID.",
+      );
+    if (owner?.id === request.id)
+      throw Error(
+        "Profile has an active controller. Release that controller first.",
+      );
+    if (
+      owner &&
+      !releasing &&
+      active === 0 &&
+      unsettled.size === 0 &&
+      !isAlive(owner.pid)
+    ) {
       revoked.add(owner.id);
       owner = undefined;
     }
     if (owner) {
-      throw Error("Profile has an active controller. Release that controller first.");
+      throw Error(
+        "Profile has an active controller. Release that controller first.",
+      );
     }
     owner = { id: request.id, pid: request.pid, label: request.label };
     return { acquired: true, controller: status() };
   }
 
   function assertOwner(id: string) {
-    if (!owner || owner.id !== id || releasing) throw Error("Acquire this profile before browser actions.");
+    if (!owner || owner.id !== id || releasing)
+      throw Error("Acquire this profile before browser actions.");
   }
 
   async function run<T>(id: string, action: () => Promise<T>): Promise<T> {
@@ -43,11 +73,17 @@ export function createControllerLease(isAlive: (pid: number) => boolean = alive)
   async function runExclusive<T>(action: () => Promise<T>): Promise<T> {
     const previous = tail;
     let finish!: () => void;
-    tail = new Promise<void>(resolve => { finish = resolve; });
+    tail = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
     active++;
     await previous;
-    try { return await action(); }
-    finally { active--; finish(); }
+    try {
+      return await action();
+    } finally {
+      active--;
+      finish();
+    }
   }
 
   async function release(id: string) {
@@ -77,8 +113,21 @@ export function createControllerLease(isAlive: (pid: number) => boolean = alive)
 
   function retain(work: Promise<unknown>) {
     unsettled.add(work);
-    void work.then(() => unsettled.delete(work), () => unsettled.delete(work));
+    void work.then(
+      () => unsettled.delete(work),
+      () => unsettled.delete(work),
+    );
   }
 
-  return { status, acquire, assertOwner, run, runExclusive, release, releaseCurrent, drain, retain };
+  return {
+    status,
+    acquire,
+    assertOwner,
+    run,
+    runExclusive,
+    release,
+    releaseCurrent,
+    drain,
+    retain,
+  };
 }

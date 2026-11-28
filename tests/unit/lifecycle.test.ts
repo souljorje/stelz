@@ -14,8 +14,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { configurationHash, type Profile } from "../../src/profiles/config.ts";
 import { lock, processStart } from "../../src/runtime/runtime.ts";
-import { createControllerLease, type Controller } from "../../src/mcp/controller.ts";
-import { commitFingerprint, stageFingerprint, writeInitialized } from "../../src/browser/fingerprint-transaction.ts";
+import {
+  createControllerLease,
+  type Controller,
+} from "../../src/mcp/controller.ts";
+import {
+  commitFingerprint,
+  stageFingerprint,
+  writeInitialized,
+} from "../../src/browser/fingerprint-transaction.ts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { UPSTREAM_VERSION } from "../../src/versions.ts";
@@ -25,7 +32,9 @@ import { createMockPackage } from "../helpers/mock-package.ts";
 const bun = Bun.which("bun")!,
   stamp = processStart(process.pid)!;
 const dead = 2147483647;
-type Fixture = { home: string; idDir: string; profile: Profile } & ReturnType<typeof createMockPackage>;
+type Fixture = { home: string; idDir: string; profile: Profile } & ReturnType<
+  typeof createMockPackage
+>;
 function fixture(port = 19471): Fixture {
   const home = mkdtempSync(join(tmpdir(), "stelz-lifecycle-")),
     idDir = join(home, "profiles", "test");
@@ -33,10 +42,16 @@ function fixture(port = 19471): Fixture {
   const packageFixture = createMockPackage(home);
   mkdirSync(idDir, { recursive: true });
   mkdirSync(join(home, "runtime"));
-  const plugin = join(home, `runtime/camofox-${UPSTREAM_VERSION}/plugins/local-profile`);
+  const plugin = join(
+    home,
+    `runtime/camofox-${UPSTREAM_VERSION}/plugins/local-profile`,
+  );
   mkdirSync(plugin, { recursive: true });
   writeFileSync(join(plugin, "index.js"), packageFixture.plugin);
-  writeFileSync(join(home, "profiles.json"), JSON.stringify({ profiles: [profile] }));
+  writeFileSync(
+    join(home, "profiles.json"),
+    JSON.stringify({ profiles: [profile] }),
+  );
   writeFileSync(join(home, "runtime/versions.json"), "{}");
   writeFileSync(join(idDir, "access-key"), "test-key");
   return { home, idDir, profile, ...packageFixture };
@@ -82,27 +97,48 @@ function ownedRecord(pid: number) {
 }
 
 test("startup rejects a stale installed plugin before a proxied browser can launch", async () => {
-    const f = fixture();
-    try {
-      const profile = { ...f.profile, proxyEnv: "UPGRADE_PROXY" };
-      writeFileSync(join(f.home, "profiles.json"), JSON.stringify({ profiles: [profile] }));
-      writeFileSync(join(f.home, "secrets.env"), "UPGRADE_PROXY=http://upgrade-user:upgrade-password@proxy.test:8080\n");
-      writeFileSync(join(f.home, `runtime/camofox-${UPSTREAM_VERSION}/plugins/local-profile/index.js`),
-        "export const proxied = process.env.STELZ_MODE === 'proxy';\n");
-      const result = await run(f, "start", "test");
-      expect(result.code).toBe(1);
-      expect(result.stderr).toContain("installed browser plugin does not match");
-      expect(result.stderr).toContain("stelz setup");
-      expect(result.stderr).not.toContain("upgrade-password");
-      expect(existsSync(join(f.idDir, "running.json"))).toBe(false);
-    } finally { dispose(f); }
+  const f = fixture();
+  try {
+    const profile = { ...f.profile, proxyEnv: "UPGRADE_PROXY" };
+    writeFileSync(
+      join(f.home, "profiles.json"),
+      JSON.stringify({ profiles: [profile] }),
+    );
+    writeFileSync(
+      join(f.home, "secrets.env"),
+      "UPGRADE_PROXY=http://upgrade-user:upgrade-password@proxy.test:8080\n",
+    );
+    writeFileSync(
+      join(
+        f.home,
+        `runtime/camofox-${UPSTREAM_VERSION}/plugins/local-profile/index.js`,
+      ),
+      "export const proxied = process.env.STELZ_MODE === 'proxy';\n",
+    );
+    const result = await run(f, "start", "test");
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("installed browser plugin does not match");
+    expect(result.stderr).toContain("stelz setup");
+    expect(result.stderr).not.toContain("upgrade-password");
+    expect(existsSync(join(f.idDir, "running.json"))).toBe(false);
+  } finally {
+    dispose(f);
+  }
 });
 
 test("the supervisor rechecks installed plugin compatibility before spawning its server", async () => {
   const f = fixture();
   try {
-    writeFileSync(join(f.home, `runtime/camofox-${UPSTREAM_VERSION}/plugins/local-profile/index.js`), "old plugin\n");
-    const result = await runScript(f, `
+    writeFileSync(
+      join(
+        f.home,
+        `runtime/camofox-${UPSTREAM_VERSION}/plugins/local-profile/index.js`,
+      ),
+      "old plugin\n",
+    );
+    const result = await runScript(
+      f,
+      `
       import { writeFileSync } from 'node:fs';
       import { join } from 'node:path';
       const config = await import(${JSON.stringify(join(f.packageRoot, "src/profiles/config.ts"))});
@@ -111,13 +147,22 @@ test("the supervisor rechecks installed plugin compatibility before spawning its
       process.argv = [process.execPath, 'supervisor', 'test', 'reserved'];
       try { await import(${JSON.stringify(join(f.packageRoot, "src/runtime/supervisor.ts"))}); }
       catch (error) { console.log(error.message); }
-    `);
+    `,
+    );
     expect(result.code).toBe(0);
     expect(result.stdout).toContain("installed browser plugin does not match");
-    const reserved = JSON.parse(readFileSync(join(f.idDir, "running.json"), "utf8"));
-    expect(reserved).toMatchObject({ pid: 0, instanceId: "reserved", serverState: "not-started" });
+    const reserved = JSON.parse(
+      readFileSync(join(f.idDir, "running.json"), "utf8"),
+    );
+    expect(reserved).toMatchObject({
+      pid: 0,
+      instanceId: "reserved",
+      serverState: "not-started",
+    });
     expect(reserved).not.toHaveProperty("serverPid");
-  } finally { dispose(f); }
+  } finally {
+    dispose(f);
+  }
 });
 
 test("an orphan is reported and blocks its own startup and recovery without contacting it", async () => {
@@ -137,14 +182,21 @@ test("an orphan is reported and blocks its own startup and recovery without cont
     const status = JSON.parse(result.stdout);
     expect(status.phase).toBe("orphaned");
     expect(status.serverPid).toBe(process.pid);
-    expect(status.ownership).toEqual({ supervisor: "missing", server: "owned" });
+    expect(status.ownership).toEqual({
+      supervisor: "missing",
+      server: "owned",
+    });
     const safety = await runScript(
       f,
       `import { running } from ${JSON.stringify(f.runtime)}; console.log(Boolean(running('test')));`,
     );
     expect(safety.stdout.trim()).toBe("true");
-    expect((await run(f, "start", "test")).stderr).toContain("needs inspection");
-    expect((await run(f, "recover", "test")).stderr).toContain("recorded process is live");
+    expect((await run(f, "start", "test")).stderr).toContain(
+      "needs inspection",
+    );
+    expect((await run(f, "recover", "test")).stderr).toContain(
+      "recorded process is live",
+    );
     expect((await run(f, "recheck", "test")).code).toBe(1);
     expect(calls).toBe(0);
   } finally {
@@ -165,13 +217,21 @@ test("reused and unverified PIDs are never controlled or signalled", async () =>
   const f = fixture(service.port!);
   try {
     record(f, { serverStart: `${stamp}-different` });
-    expect(JSON.parse((await run(f, "status", "test")).stdout).ownership.server).toBe("different");
-    expect((await run(f, "stop", "test")).stderr).toContain("cannot be verified");
+    expect(
+      JSON.parse((await run(f, "status", "test")).stdout).ownership.server,
+    ).toBe("different");
+    expect((await run(f, "stop", "test")).stderr).toContain(
+      "cannot be verified",
+    );
     expect((await run(f, "recheck", "test")).code).toBe(1);
     expect(calls).toBe(0);
     record(f, { supervisorStart: undefined, serverStart: undefined });
-    expect(JSON.parse((await run(f, "status", "test")).stdout).phase).toBe("ownership_unknown");
-    expect((await run(f, "recover", "test")).stderr).toContain("ownership is unknown");
+    expect(JSON.parse((await run(f, "status", "test")).stdout).phase).toBe(
+      "ownership_unknown",
+    );
+    expect((await run(f, "recover", "test")).stderr).toContain(
+      "ownership is unknown",
+    );
     expect((await run(f, "stop", "test")).code).toBe(1);
     expect(calls).toBe(0);
   } finally {
@@ -191,17 +251,30 @@ test("a changed configuration port cannot redirect control to another service", 
     async fetch(req) {
       intendedCalls++;
       const action = new URL(req.url).pathname.split("/").at(-1);
-      const status = () => ({ ...identity, phase: "ready", controller: controller.status() });
+      const status = () => ({
+        ...identity,
+        phase: "ready",
+        controller: controller.status(),
+      });
       if (action === "status") return Response.json(status());
       const text = await req.text();
-      if (!text && action === "check") return Response.json({ ...status(), checked: true });
-      const body = JSON.parse(text) as Controller & { profileId: string; instanceId: string; controllerId: string };
+      if (!text && action === "check")
+        return Response.json({ ...status(), checked: true });
+      const body = JSON.parse(text) as Controller & {
+        profileId: string;
+        instanceId: string;
+        controllerId: string;
+      };
       expect(body).toMatchObject(identity);
       if (action === "acquire") {
         acquiredId = body.id;
         return Response.json({ ...status(), ...controller.acquire(body) });
       }
-      if (action === "release") return Response.json({ ...await controller.release(body.controllerId), profileId: identity.profileId });
+      if (action === "release")
+        return Response.json({
+          ...(await controller.release(body.controllerId)),
+          profileId: identity.profileId,
+        });
       expect(action).toBe("check");
       controller.assertOwner(body.controllerId);
       return Response.json({ ...status(), checked: true });
@@ -226,38 +299,68 @@ test("a changed configuration port cannot redirect control to another service", 
     expect(result.code).toBe(0);
     expect(intendedCalls).toBe(1);
     expect(unrelatedCalls).toBe(0);
-    const contractDir = join(f.home, `runtime/camofox-${UPSTREAM_VERSION}/mcp/lib`);
+    const contractDir = join(
+      f.home,
+      `runtime/camofox-${UPSTREAM_VERSION}/mcp/lib`,
+    );
     mkdirSync(contractDir, { recursive: true });
     // The fake upstream has every listed tool, plus tools that Stelz holds or excludes.
-    const upstreamNames = [...entries.map(item => item.upstream), ...excluded];
-    writeFileSync(join(contractDir, "tool-contracts.mjs"), `
+    const upstreamNames = [
+      ...entries.map((item) => item.upstream),
+      ...excluded,
+    ];
+    writeFileSync(
+      join(contractDir, "tool-contracts.mjs"),
+      `
       export const TOOL_DEFS = ${JSON.stringify(upstreamNames)}
         .map(name => ({ name, description: name, inputSchema: { type: "object" } }));
-    `);
-    await client.connect(new StdioClientTransport({
-      command: bun,
-      args: ["--no-env-file", f.cli, "mcp"],
-      env: { ...process.env, STELZ_HOME: f.home } as Record<string, string>,
-    }));
-    const listed = (await client.listTools()).tools.map(tool => tool.name);
+    `,
+    );
+    await client.connect(
+      new StdioClientTransport({
+        command: bun,
+        args: ["--no-env-file", f.cli, "mcp"],
+        env: { ...process.env, STELZ_HOME: f.home } as Record<string, string>,
+      }),
+    );
+    const listed = (await client.listTools()).tools.map((tool) => tool.name);
     expect(listed).toContain("tab_snapshot");
     expect(listed).toContain("profile_recheck");
     // The default group is core. Scripts, held, and excluded tools are not listed.
-    for (const name of ["tab_evaluate", "tab_init_script", "tab_activate", "tab_forward"]) expect(listed).not.toContain(name);
-    expect(listed.filter(name => name.startsWith("camofox_"))).toEqual([]);
-    const acquired = await client.callTool({ name: "profile_acquire", arguments: { profileId: "test" } });
+    for (const name of [
+      "tab_evaluate",
+      "tab_init_script",
+      "tab_activate",
+      "tab_forward",
+    ])
+      expect(listed).not.toContain(name);
+    expect(listed.filter((name) => name.startsWith("camofox_"))).toEqual([]);
+    const acquired = await client.callTool({
+      name: "profile_acquire",
+      arguments: { profileId: "test" },
+    });
     expect(acquired.isError).not.toBe(true);
-    const { controlHandle } = JSON.parse((acquired.content as Array<{ text: string }>)[0]!.text);
+    const { controlHandle } = JSON.parse(
+      (acquired.content as Array<{ text: string }>)[0]!.text,
+    );
     expect(controlHandle).toBeString();
     expect(controlHandle).not.toBe(acquiredId);
     const owned = { profileId: "test", controlHandle };
-    expect((await client.callTool({ name: "profile_recheck", arguments: owned })).isError).not.toBe(true);
-    expect((await client.callTool({ name: "profile_release", arguments: owned })).isError).not.toBe(true);
+    expect(
+      (await client.callTool({ name: "profile_recheck", arguments: owned }))
+        .isError,
+    ).not.toBe(true);
+    expect(
+      (await client.callTool({ name: "profile_release", arguments: owned }))
+        .isError,
+    ).not.toBe(true);
     expect(intendedCalls).toBe(5);
     expect(unrelatedCalls).toBe(0);
     const missing = await run(f, "mcp", "--tools");
     expect(missing.code).toBe(1);
-    expect(missing.stderr).toContain("Use: stelz mcp [--tools core|full|NAME,NAME]");
+    expect(missing.stderr).toContain(
+      "Use: stelz mcp [--tools core|full|NAME,NAME]",
+    );
     // An unknown name stops the server before it connects.
     const unknown = await run(f, "mcp", "--tools", "tab_unknown");
     expect(unknown.code).toBe(1);
@@ -279,26 +382,43 @@ test("recovery archives only safe records and keeps profile data", async () => {
     mkdirSync(data);
     writeFileSync(join(data, "profile"), "keep");
     writeFileSync(join(f.idDir, "fingerprint.json"), "fingerprint");
-    record(f, { pid: dead, supervisorStart: "old", serverPid: dead, serverStart: "old" });
+    record(f, {
+      pid: dead,
+      supervisorStart: "old",
+      serverPid: dead,
+      serverStart: "old",
+    });
     const results = await Promise.all([
       run(f, "recover", "test"),
       run(f, "recover", "test"),
       run(f, "recover", "test"),
     ]);
     expect(results.every((r) => r.code === 0)).toBe(true);
-    const archives = readdirSync(f.idDir).filter((name) => name.startsWith("running.recovered-"));
+    const archives = readdirSync(f.idDir).filter((name) =>
+      name.startsWith("running.recovered-"),
+    );
     expect(archives).toHaveLength(1);
     expect(readFileSync(join(data, "profile"), "utf8")).toBe("keep");
-    expect(readFileSync(join(f.idDir, "fingerprint.json"), "utf8")).toBe("fingerprint");
+    expect(readFileSync(join(f.idDir, "fingerprint.json"), "utf8")).toBe(
+      "fingerprint",
+    );
     expect(existsSync(join(f.idDir, "running.json"))).toBe(false);
     writeFileSync(
       join(f.idDir, "running.json"),
-      JSON.stringify({ pid: dead, instanceId: "invalid", configurationHash: "" }),
+      JSON.stringify({
+        pid: dead,
+        instanceId: "invalid",
+        configurationHash: "",
+      }),
     );
-    expect((await run(f, "recover", "test")).stderr).toContain("invalid process record");
+    expect((await run(f, "recover", "test")).stderr).toContain(
+      "invalid process record",
+    );
     expect(existsSync(join(f.idDir, "running.json"))).toBe(true);
     writeFileSync(join(f.idDir, "running.json"), "null");
-    expect((await run(f, "recover", "test")).stderr).toContain("invalid process record");
+    expect((await run(f, "recover", "test")).stderr).toContain(
+      "invalid process record",
+    );
   } finally {
     dispose(f);
   }
@@ -312,7 +432,9 @@ test("concurrent stale-lock recovery serializes across processes", async () => {
     writeFileSync(lockFile, JSON.stringify({ pid: dead, token: "stale" }));
     const script = `import { lock } from ${JSON.stringify(f.runtime)}; import { appendFileSync } from 'node:fs';
       await lock(${JSON.stringify(lockFile)}, async () => { appendFileSync(${JSON.stringify(events)}, 'enter '+process.pid+'\\n'); await Bun.sleep(80); appendFileSync(${JSON.stringify(events)}, 'exit '+process.pid+'\\n'); });`;
-    const results = await Promise.all(Array.from({ length: 6 }, () => runScript(f, script)));
+    const results = await Promise.all(
+      Array.from({ length: 6 }, () => runScript(f, script)),
+    );
     expect(results.map((r) => r.stderr)).toEqual(Array(6).fill(""));
     const lines = readFileSync(events, "utf8").trim().split("\n");
     expect(lines).toHaveLength(12);
@@ -338,7 +460,9 @@ test("lock refuses symbolic and multiply linked files without modifying them", a
 
     const linked = join(f.home, "linked.lock");
     linkSync(target, linked);
-    await expect(lock(linked, async () => {})).rejects.toThrow("Invalid lock file");
+    await expect(lock(linked, async () => {})).rejects.toThrow(
+      "Invalid lock file",
+    );
     expect(readFileSync(target, "utf8")).toBe("untouched");
   } finally {
     dispose(f);
@@ -347,8 +471,11 @@ test("lock refuses symbolic and multiply linked files without modifying them", a
 
 test("lifecycle commands reject lock symlinks without overwriting configuration", async () => {
   for (const [command, name] of [
-    ["start", "admission.lock"], ["stop", "admission.lock"], ["recover", "admission.lock"],
-    ["stop", "test/lifecycle.lock"], ["recover", "test/lifecycle.lock"],
+    ["start", "admission.lock"],
+    ["stop", "admission.lock"],
+    ["recover", "admission.lock"],
+    ["stop", "test/lifecycle.lock"],
+    ["recover", "test/lifecycle.lock"],
   ]) {
     const f = fixture();
     try {
@@ -358,13 +485,16 @@ test("lifecycle commands reject lock symlinks without overwriting configuration"
       expect((await run(f, command!, "test")).code).toBe(1);
       expect(readFileSync(target, "utf8")).toBe(before);
       expect(existsSync(join(f.idDir, "running.json"))).toBe(false);
-    } finally { dispose(f); }
+    } finally {
+      dispose(f);
+    }
   }
 });
 
 test("a zombie server does not block recovery", async () => {
   const f = fixture();
-  const library = process.platform === "darwin" ? "/usr/lib/libSystem.B.dylib" : "libc.so.6";
+  const library =
+    process.platform === "darwin" ? "/usr/lib/libSystem.B.dylib" : "libc.so.6";
   // Execute the native child without returning into Bun's VM after fork.
   const script = `import {dlopen, FFIType, ptr} from 'bun:ffi';
     const libc=dlopen(${JSON.stringify(library)}, {
@@ -379,7 +509,11 @@ test("a zombie server does not block recovery", async () => {
     await Bun.stdin.text();
     if(libc.symbols.waitpid(pid,null,0)!==pid) throw Error('waitpid failed');
     libc.close();`;
-  const parent = Bun.spawn([bun, "-e", script], { stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+  const parent = Bun.spawn([bun, "-e", script], {
+    stdin: "pipe",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
   try {
     const output = await parent.stdout.getReader().read();
     const zombie = Number(new TextDecoder().decode(output.value).trim());
@@ -396,7 +530,12 @@ test("a zombie server does not block recovery", async () => {
     }
     expect(ready).toBe(true);
     process.kill(zombie, 0);
-    record(f, { pid: dead, supervisorStart: "dead", serverPid: zombie, serverStart: "old" });
+    record(f, {
+      pid: dead,
+      supervisorStart: "dead",
+      serverPid: zombie,
+      serverStart: "old",
+    });
     const report = JSON.parse((await run(f, "status", "test")).stdout);
     expect(report.ownership.server).toBe("missing");
     expect((await run(f, "recover", "test")).code).toBe(0);
@@ -416,20 +555,42 @@ test("recheck maps to the check endpoint and initialized verification failures c
     async fetch(req) {
       calls.push(`${req.method} ${new URL(req.url).pathname}`);
       if (req.method === "POST") await Bun.sleep(120);
-      return Response.json({ profileId: "test", instanceId: "test-browser-instance", pinSha256, phase: "verification_failed" });
+      return Response.json({
+        profileId: "test",
+        instanceId: "test-browser-instance",
+        pinSha256,
+        phase: "verification_failed",
+      });
     },
   });
   const f = fixture(service.port!);
   try {
     const running = record(f);
-    const owner = { profileId: "test", attemptId: running.instanceId, browserInstanceId: "test-browser-instance",
-      configurationHash: running.configurationHash, serverPid: process.pid };
-    const staged = stageFingerprint(f.idDir, owner, { version: 2, engineSha256: "a".repeat(64),
-      config: { "navigator.userAgent": "fixture browser" } }, "a".repeat(64));
+    const owner = {
+      profileId: "test",
+      attemptId: running.instanceId,
+      browserInstanceId: "test-browser-instance",
+      configurationHash: running.configurationHash,
+      serverPid: process.pid,
+    };
+    const staged = stageFingerprint(
+      f.idDir,
+      owner,
+      {
+        version: 2,
+        engineSha256: "a".repeat(64),
+        config: { "navigator.userAgent": "fixture browser" },
+      },
+      "a".repeat(64),
+    );
     commitFingerprint(f.idDir, owner, staged.sha256);
     pinSha256 = staged.sha256;
-    writeInitialized(f.idDir, { instanceId: owner.attemptId, browserInstanceId: owner.browserInstanceId,
-      configurationHash: owner.configurationHash, fingerprintSha256: pinSha256 });
+    writeInitialized(f.idDir, {
+      instanceId: owner.attemptId,
+      browserInstanceId: owner.browserInstanceId,
+      configurationHash: owner.configurationHash,
+      fingerprintSha256: pinSha256,
+    });
     const start = await run(f, "start", "test");
     expect(start.code).toBe(0);
     expect(JSON.parse(start.stdout).phase).toBe("verification_failed");
@@ -443,23 +604,38 @@ test("recheck maps to the check endpoint and initialized verification failures c
 });
 
 test("status does not report ready from an old or incomplete initialization marker", async () => {
-  const service = Bun.serve({ port: 0, fetch: () => Response.json({ profileId: "test", phase: "ready",
-    instanceId: "test-browser-instance", pinSha256: "a".repeat(64) }) });
+  const service = Bun.serve({
+    port: 0,
+    fetch: () =>
+      Response.json({
+        profileId: "test",
+        phase: "ready",
+        instanceId: "test-browser-instance",
+        pinSha256: "a".repeat(64),
+      }),
+  });
   const f = fixture(service.port!);
   try {
     record(f);
-    writeFileSync(join(f.idDir, "initialized.json"), JSON.stringify({ instanceId: "test-instance" }));
+    writeFileSync(
+      join(f.idDir, "initialized.json"),
+      JSON.stringify({ instanceId: "test-instance" }),
+    );
     const result = await run(f, "status", "test");
     expect(result.code).toBe(0);
     expect(JSON.parse(result.stdout).phase).toBe("starting");
-  } finally { service.stop(true); dispose(f); }
+  } finally {
+    service.stop(true);
+    dispose(f);
+  }
 });
 
 test("stop and interventions use deadlines longer than the action deadline", async () => {
   const service = Bun.serve({
     port: 0,
     async fetch(req) {
-      if (new URL(req.url).pathname.endsWith("stop")) return new Promise<Response>(() => {});
+      if (new URL(req.url).pathname.endsWith("stop"))
+        return new Promise<Response>(() => {});
       await Bun.sleep(100);
       return Response.json({ checked: true });
     },
@@ -490,7 +666,10 @@ test("stop signals only a reverified unresponsive orphan and recovery remains ex
   const f = fixture();
   const marker = join(f.home, "term"),
     script = `const {writeFileSync}=require('node:fs'); process.on('SIGTERM',()=>{writeFileSync(${JSON.stringify(marker)},'term'); process.exit(0)}); console.log('ready'); setInterval(()=>{},1000);`;
-  const child = Bun.spawn([bun, "-e", script], { stdout: "pipe", stderr: "pipe" });
+  const child = Bun.spawn([bun, "-e", script], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
   try {
     await child.stdout.getReader().read();
     record(f, {
@@ -512,31 +691,53 @@ test("stop signals only a reverified unresponsive orphan and recovery remains ex
   }
 }, 20000);
 
-for (const httpStatus of [401, 500]) test(`an HTTP ${httpStatus} error cannot authorize signalling an orphan`, async () => {
-  const service = Bun.serve({ hostname: "127.0.0.1", port: 0,
-    fetch: () => Response.json({ error: "ConnectionRefused", code: "ConnectionRefused" }, { status: httpStatus }) });
-  const f = fixture(service.port!);
-  const marker = join(f.home, "term");
-  const script = `const {writeFileSync}=require('node:fs'); process.on('SIGTERM',()=>{writeFileSync(${JSON.stringify(marker)},'term'); process.exit(0)}); console.log('ready'); setInterval(()=>{},1000);`;
-  const child = Bun.spawn([bun, "-e", script], { stdout: "pipe", stderr: "pipe" });
-  try {
-    await child.stdout.getReader().read();
-    record(f, { pid: dead, supervisorStart: "dead", serverPid: child.pid, serverStart: ownedRecord(child.pid) });
-    const result = await run(f, "stop", "test");
-    expect(result.code).toBe(1);
-    expect(result.stderr).toContain("stop request failed");
-    expect(existsSync(marker)).toBe(false);
-    expect(processStart(child.pid)).toBeTruthy();
-    expect(existsSync(join(f.idDir, "running.json"))).toBe(true);
-  } finally {
-    child.kill(); await child.exited; service.stop(true); dispose(f);
-  }
-});
+for (const httpStatus of [401, 500])
+  test(`an HTTP ${httpStatus} error cannot authorize signalling an orphan`, async () => {
+    const service = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: () =>
+        Response.json(
+          { error: "ConnectionRefused", code: "ConnectionRefused" },
+          { status: httpStatus },
+        ),
+    });
+    const f = fixture(service.port!);
+    const marker = join(f.home, "term");
+    const script = `const {writeFileSync}=require('node:fs'); process.on('SIGTERM',()=>{writeFileSync(${JSON.stringify(marker)},'term'); process.exit(0)}); console.log('ready'); setInterval(()=>{},1000);`;
+    const child = Bun.spawn([bun, "-e", script], {
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    try {
+      await child.stdout.getReader().read();
+      record(f, {
+        pid: dead,
+        supervisorStart: "dead",
+        serverPid: child.pid,
+        serverStart: ownedRecord(child.pid),
+      });
+      const result = await run(f, "stop", "test");
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain("stop request failed");
+      expect(existsSync(marker)).toBe(false);
+      expect(processStart(child.pid)).toBeTruthy();
+      expect(existsSync(join(f.idDir, "running.json"))).toBe(true);
+    } finally {
+      child.kill();
+      await child.exited;
+      service.stop(true);
+      dispose(f);
+    }
+  });
 
 test("doctor and logs provide bounded operational output", async () => {
   const f = fixture();
   try {
-    writeFileSync(join(f.idDir, "server.log"), Array.from({ length: 600 }, (_, n) => `line-${n}\n`).join(""));
+    writeFileSync(
+      join(f.idDir, "server.log"),
+      Array.from({ length: 600 }, (_, n) => `line-${n}\n`).join(""),
+    );
     writeFileSync(join(f.idDir, "supervisor.log"), "one\ntwo\n");
     const result = await run(f, "logs", "test", "--lines", "2");
     const value = JSON.parse(result.stdout);
@@ -544,7 +745,9 @@ test("doctor and logs provide bounded operational output", async () => {
     expect(value.supervisor).toBe("one\ntwo");
     expect((await run(f, "logs", "test", "--lines", "501")).code).toBe(1);
     writeFileSync(join(f.idDir, "server.log"), "x".repeat(100000));
-    expect(JSON.parse((await run(f, "logs", "test")).stdout).server.length).toBeLessThanOrEqual(65536);
+    expect(
+      JSON.parse((await run(f, "logs", "test")).stdout).server.length,
+    ).toBeLessThanOrEqual(65536);
     const report = JSON.parse((await run(f, "doctor", "test")).stdout);
     expect(report.initialized).toBe(true);
     expect(report.setup).toBe(true);
@@ -603,17 +806,36 @@ test("startup creates one blank tab before a supervisor crash leaves its server 
     }).listen(Number(process.env.CAMOFOX_PORT),'127.0.0.1');
     process.on('SIGTERM',()=>{fs.writeFileSync(status,JSON.stringify({profileId:'test',phase:'stopped'}));server.close(()=>process.exit(0))});`,
   );
-  let started: { pid: number; supervisorStart: string; serverPid: number; serverStart: string; instanceId: string } | undefined;
+  let started:
+    | {
+        pid: number;
+        supervisorStart: string;
+        serverPid: number;
+        serverStart: string;
+        instanceId: string;
+      }
+    | undefined;
   const hold = join(f.idDir, "hold-bootstrap");
   let starting: ReturnType<typeof run> | undefined;
   try {
     writeFileSync(hold, "");
     starting = run(f, "start", "test");
     const deadline = Date.now() + 10000;
-    while (!existsSync(join(f.idDir, "startup.json")) && Date.now() < deadline) await Bun.sleep(20);
+    while (!existsSync(join(f.idDir, "startup.json")) && Date.now() < deadline)
+      await Bun.sleep(20);
     expect(existsSync(join(f.idDir, "startup.json"))).toBe(true);
-    const denied = await fetch(`http://127.0.0.1:${port}/tabs`, { method: "POST", headers: { Authorization: "Bearer test-key",
-      "Content-Type": "application/json" }, body: JSON.stringify({ userId: "test", sessionKey: "default", stelzStartup: true }) });
+    const denied = await fetch(`http://127.0.0.1:${port}/tabs`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer test-key",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        userId: "test",
+        sessionKey: "default",
+        stelzStartup: true,
+      }),
+    });
     expect(denied.status).toBe(409);
     expect(existsSync(join(f.idDir, "initialized.json"))).toBe(false);
     rmSync(hold);
@@ -622,15 +844,29 @@ test("startup creates one blank tab before a supervisor crash leaves its server 
     expect(JSON.parse(start.stdout).phase).toBe("ready");
     started = JSON.parse(readFileSync(join(f.idDir, "running.json"), "utf8"));
     expect(processStart(started!.pid)).toBe(started!.supervisorStart);
-    expect(JSON.parse(readFileSync(join(f.idDir, "initialized.json"), "utf8"))).toMatchObject({ instanceId: started!.instanceId });
-    const startup = JSON.parse(readFileSync(join(f.idDir, "startup.json"), "utf8"));
+    expect(
+      JSON.parse(readFileSync(join(f.idDir, "initialized.json"), "utf8")),
+    ).toMatchObject({ instanceId: started!.instanceId });
+    const startup = JSON.parse(
+      readFileSync(join(f.idDir, "startup.json"), "utf8"),
+    );
     expect(startup.healthChecks).toBe(3);
-    expect(startup.requests).toEqual([{ body: { userId: "test", sessionKey: "default", stelzStartup: true },
-      authorization: "Bearer test-key", bootstrapAuthorized: true, markerAtTab: false }]);
+    expect(startup.requests).toEqual([
+      {
+        body: { userId: "test", sessionKey: "default", stelzStartup: true },
+        authorization: "Bearer test-key",
+        bootstrapAuthorized: true,
+        markerAtTab: false,
+      },
+    ]);
     expect(startup.markerAtAck).toBe(true);
     expect(startup.tabs).toEqual([{ tabId: "startup-1", url: "about:blank" }]);
     process.kill(started!.pid, "SIGKILL");
-    for (let n = 0; n < 50 && processStart(started!.pid) === started!.supervisorStart; n++)
+    for (
+      let n = 0;
+      n < 50 && processStart(started!.pid) === started!.supervisorStart;
+      n++
+    )
       await Bun.sleep(50);
     const report = JSON.parse((await run(f, "status", "test")).stdout);
     expect(report.phase).toBe("orphaned");

@@ -1,18 +1,42 @@
-import { closeSync, constants, fstatSync, ftruncateSync, lstatSync, openSync, readFileSync, writeSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  ftruncateSync,
+  lstatSync,
+  openSync,
+  readFileSync,
+  writeSync,
+} from "node:fs";
 import { join } from "node:path";
 import { dlopen, FFIType, ptr } from "bun:ffi";
-import { alive, dir, isRuntimeId, json, type Profile } from "../profiles/config.ts";
+import {
+  alive,
+  dir,
+  isRuntimeId,
+  json,
+  type Profile,
+} from "../profiles/config.ts";
 
 // Keep the lock inode in place. The kernel releases flock when a process dies,
 // so competing stale-lock recoveries cannot unlink each other's new lock.
-const system = dlopen(process.platform === "darwin" ? "/usr/lib/libSystem.B.dylib" : "libc.so.6", {
-  flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 },
-});
+const system = dlopen(
+  process.platform === "darwin" ? "/usr/lib/libSystem.B.dylib" : "libc.so.6",
+  {
+    flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 },
+  },
+);
 const proc =
   process.platform === "darwin"
     ? dlopen("/usr/lib/libproc.dylib", {
         proc_pidinfo: {
-          args: [FFIType.i32, FFIType.i32, FFIType.u64, FFIType.ptr, FFIType.i32],
+          args: [
+            FFIType.i32,
+            FFIType.i32,
+            FFIType.u64,
+            FFIType.ptr,
+            FFIType.i32,
+          ],
           returns: FFIType.i32,
         },
       })
@@ -21,21 +45,38 @@ const macSysctl =
   process.platform === "darwin"
     ? dlopen("/usr/lib/libSystem.B.dylib", {
         sysctl: {
-          args: [FFIType.ptr, FFIType.u32, FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.u64],
+          args: [
+            FFIType.ptr,
+            FFIType.u32,
+            FFIType.ptr,
+            FFIType.ptr,
+            FFIType.ptr,
+            FFIType.u64,
+          ],
           returns: FFIType.i32,
         },
       })
     : undefined;
 
-export async function lock<T>(path: string, action: () => Promise<T>, timeout = 45000, busy = "Profile operation is busy. Wait for the current action."): Promise<T> {
+export async function lock<T>(
+  path: string,
+  action: () => Promise<T>,
+  timeout = 45000,
+  busy = "Profile operation is busy. Wait for the current action.",
+): Promise<T> {
   const token = crypto.randomUUID(),
     end = Date.now() + timeout;
-  const flags = constants.O_CREAT | constants.O_RDWR | constants.O_APPEND | constants.O_NOFOLLOW;
+  const flags =
+    constants.O_CREAT |
+    constants.O_RDWR |
+    constants.O_APPEND |
+    constants.O_NOFOLLOW;
   const fd = openSync(path, flags, 0o600);
   let held = false;
   try {
     const opened = fstatSync(fd);
-    if (!opened.isFile() || opened.nlink !== 1) throw Error(`Invalid lock file: ${path}`);
+    if (!opened.isFile() || opened.nlink !== 1)
+      throw Error(`Invalid lock file: ${path}`);
     for (;;) {
       if (system.symbols.flock(fd, 2 | 4) === 0) {
         held = true;
@@ -45,7 +86,12 @@ export async function lock<T>(path: string, action: () => Promise<T>, timeout = 
           const a = fstatSync(fd);
           const b = lstatSync(path);
           same =
-            a.isFile() && b.isFile() && a.nlink === 1 && b.nlink === 1 && a.dev === b.dev && a.ino === b.ino;
+            a.isFile() &&
+            b.isFile() &&
+            a.nlink === 1 &&
+            b.nlink === 1 &&
+            a.dev === b.dev &&
+            a.ino === b.ino;
         } catch {}
         if (!same) throw Error(`Lock file changed during acquisition: ${path}`);
         ftruncateSync(fd, 0);
@@ -73,33 +119,41 @@ function isMacZombie(pid: number): boolean {
   const size = Buffer.alloc(8);
   size.writeBigUInt64LE(BigInt(data.length));
   return (
-    macSysctl.symbols.sysctl(ptr(mib), 4, ptr(data), ptr(size), null, 0) === 0 &&
+    macSysctl.symbols.sysctl(ptr(mib), 4, ptr(data), ptr(size), null, 0) ===
+      0 &&
     size.readBigUInt64LE() >= 44n &&
     data.readInt32LE(40) === pid &&
     data[36] === 5
   );
 }
 
-function processInfo(pid: number): { start?: string; zombie?: boolean } | undefined {
+function processInfo(
+  pid: number,
+): { start?: string; zombie?: boolean } | undefined {
   if (!Number.isInteger(pid) || pid <= 1) return;
   try {
     if (proc) {
       const data = Buffer.alloc(136);
       if (
-        proc.symbols.proc_pidinfo(pid, 3, 0, ptr(data), data.length) !== data.length ||
+        proc.symbols.proc_pidinfo(pid, 3, 0, ptr(data), data.length) !==
+          data.length ||
         data.readUInt32LE(12) !== pid
       )
         return isMacZombie(pid) ? { zombie: true } : undefined;
       if (data.readUInt32LE(4) === 5) return { zombie: true };
       if (process.getuid && data.readUInt32LE(20) !== process.getuid()) return;
-      return { start: `darwin:${data.readBigUInt64LE(120)}:${data.readBigUInt64LE(128)}` };
+      return {
+        start: `darwin:${data.readBigUInt64LE(120)}:${data.readBigUInt64LE(128)}`,
+      };
     }
     if (process.platform === "linux") {
       const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
       const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
       if (fields[0] === "Z") return { zombie: true };
       if (!fields[19]) return;
-      return { start: `linux:${readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim()}:${fields[19]}` };
+      return {
+        start: `linux:${readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim()}:${fields[19]}`,
+      };
     }
   } catch {}
 }
@@ -122,7 +176,10 @@ export type Running = {
   runtime?: string;
 };
 type Ownership = "owned" | "missing" | "different" | "unverified";
-export function ownership(pid: number | undefined, expected: string | undefined): Ownership {
+export function ownership(
+  pid: number | undefined,
+  expected: string | undefined,
+): Ownership {
   if (!Number.isInteger(pid) || !pid || pid <= 1) return "missing";
   const info = processInfo(pid);
   if (info?.zombie) return "missing";
@@ -145,10 +202,15 @@ export function observe(id: string, directory = dir(id)) {
       (record.serverPid !== undefined &&
         (!Number.isSafeInteger(record.serverPid) || record.serverPid <= 1)) ||
       (record.port !== undefined &&
-        (!Number.isInteger(record.port) || record.port < 1024 || record.port > 65535)) ||
-      (record.supervisorStart !== undefined && typeof record.supervisorStart !== "string") ||
-      (record.serverStart !== undefined && typeof record.serverStart !== "string") ||
-      (record.serverState !== undefined && !["started", "not-started"].includes(record.serverState)) ||
+        (!Number.isInteger(record.port) ||
+          record.port < 1024 ||
+          record.port > 65535)) ||
+      (record.supervisorStart !== undefined &&
+        typeof record.supervisorStart !== "string") ||
+      (record.serverStart !== undefined &&
+        typeof record.serverStart !== "string") ||
+      (record.serverState !== undefined &&
+        !["started", "not-started"].includes(record.serverState)) ||
       (record.runtime !== undefined && !isRuntimeId(record.runtime)) ||
       (record.serverState === "started" && !record.serverPid) ||
       (record.serverState === "not-started" && !!record.serverPid))
@@ -157,21 +219,32 @@ export function observe(id: string, directory = dir(id)) {
   const supervisor = ownership(record?.pid, record?.supervisorStart);
   const server = ownership(record?.serverPid, record?.serverStart);
   const clean =
-    !!record && json<{ instanceId: string }>(join(directory, "stopped.json"))?.instanceId === record.instanceId;
+    !!record &&
+    json<{ instanceId: string }>(join(directory, "stopped.json"))
+      ?.instanceId === record.instanceId;
   return { record, supervisor, server, clean };
 }
 export function assertStoppedProfile(id: string, directory = dir(id)) {
   const o = observe(id, directory);
-  if (o.record && (!o.clean ||
-      [o.supervisor, o.server].some(value => value === "owned" || value === "unverified")))
-    throw Error("Stop the profile cleanly before deleting it or changing its configuration.");
+  if (
+    o.record &&
+    (!o.clean ||
+      [o.supervisor, o.server].some(
+        (value) => value === "owned" || value === "unverified",
+      ))
+  )
+    throw Error(
+      "Stop the profile cleanly before deleting it or changing its configuration.",
+    );
 }
 export function running(id: string): Running | undefined {
   const o = observe(id);
   // A reservation may still be claimed by a supervisor waiting on admission.lock.
   if (
     o.record &&
-    ([o.supervisor, o.server].some((s) => s === "owned" || s === "unverified") ||
+    ([o.supervisor, o.server].some(
+      (s) => s === "owned" || s === "unverified",
+    ) ||
       (o.record.pid === 0 && !o.clean))
   )
     return o.record;
@@ -191,19 +264,33 @@ const runtimePhases = [
 ] as const;
 export type RuntimePhase = (typeof runtimePhases)[number];
 export function isRuntimePhase(value: unknown): value is RuntimePhase {
-  return typeof value === "string" && (runtimePhases as readonly string[]).includes(value);
+  return (
+    typeof value === "string" &&
+    (runtimePhases as readonly string[]).includes(value)
+  );
 }
 export function observeStatus(p: Profile) {
-  const id = p.id, o = observe(id);
-  const stored = json<Record<string, unknown>>(join(dir(id), "status.json")) || {};
+  const id = p.id,
+    o = observe(id);
+  const stored =
+    json<Record<string, unknown>>(join(dir(id), "status.json")) || {};
   let phase: RuntimePhase =
-    stored?.phase === undefined ? "starting" : isRuntimePhase(stored.phase) ? stored.phase : "unclean";
+    stored?.phase === undefined
+      ? "starting"
+      : isRuntimePhase(stored.phase)
+        ? stored.phase
+        : "unclean";
   if (!o.record) phase = "stopped";
-  else if (o.supervisor === "unverified" || o.server === "unverified") phase = "ownership_unknown";
+  else if (o.supervisor === "unverified" || o.server === "unverified")
+    phase = "ownership_unknown";
   else if (o.supervisor !== "owned" && o.server === "owned") phase = "orphaned";
-  else if (o.supervisor === "owned" && o.record.serverState === "not-started") phase = "starting";
+  else if (o.supervisor === "owned" && o.record.serverState === "not-started")
+    phase = "starting";
   else if (o.supervisor !== "owned" || o.server !== "owned")
-    phase = o.clean && o.server !== "owned" && o.supervisor !== "owned" ? "stopped" : "unclean";
+    phase =
+      o.clean && o.server !== "owned" && o.supervisor !== "owned"
+        ? "stopped"
+        : "unclean";
   return {
     profileId: id,
     ...stored,

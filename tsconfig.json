@@ -6,18 +6,10 @@
     "strict": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
-    "types": [
-      "bun",
-      "vite/client"
-    ],
+    "types": ["bun", "vite/client"],
     "skipLibCheck": true,
     "jsx": "react-jsx",
-    "lib": [
-      "ES2022",
-      "DOM",
-      "DOM.Iterable",
-      "DOM.AsyncIterable"
-    ]
+    "lib": ["ES2022", "DOM", "DOM.Iterable", "DOM.AsyncIterable"]
   },
   "include": [
     "src/**/*.ts",
