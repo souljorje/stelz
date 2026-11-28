@@ -78,7 +78,7 @@
     "@modelcontextprotocol/sdk": "1.30.0",
     "camoufox": "0.5.9",
     "hono": "4.13.16",
-    "playwright-core": "1.62.1",
+    "playwright-core": "1.65.1",
     "better-sqlite3": "13.0.1",
     "impit": "0.14.8",
     "yauzl": "3.4.0",
