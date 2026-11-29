@@ -346,18 +346,19 @@ if (process.argv.includes('--serve')) {
     viewport: { width: 1440, height: 900 },
     colorScheme: 'dark',
   });
+  type ThemeWindow = Window & { firstUiTheme?: Promise<string | undefined> };
   await browserContext.addInitScript(() => {
-    const record = () => {
-      if (!document.body) {
-        requestAnimationFrame(record);
-        return;
-      }
-      (window as unknown as { firstUiTheme?: string }).firstUiTheme =
-        document.documentElement.dataset.theme;
-    };
-    requestAnimationFrame(record);
+    (window as ThemeWindow).firstUiTheme = new Promise((resolve) => {
+      const record = () => {
+        if (document.body) resolve(document.documentElement.dataset.theme);
+        else requestAnimationFrame(record);
+      };
+      requestAnimationFrame(record);
+    });
   });
   const page = await browserContext.newPage();
+  const firstUiTheme = () =>
+    page.evaluate(() => (window as ThemeWindow).firstUiTheme);
   const errors: string[] = [],
     external: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -416,11 +417,7 @@ if (process.argv.includes('--serve')) {
       .waitFor();
     await page.getByText('profile-02', { exact: true }).first().waitFor();
     await expectTheme('dark');
-    if (
-      (await page.evaluate(
-        () => (window as unknown as { firstUiTheme?: string }).firstUiTheme,
-      )) !== 'dark'
-    )
+    if ((await firstUiTheme()) !== 'dark')
       throw Error(
         'The system theme was not applied before the first page frame.',
       );
@@ -1036,11 +1033,7 @@ if (process.argv.includes('--serve')) {
       .getByRole('heading', { name: 'Profiles', exact: true })
       .waitFor();
     await expectTheme('dark');
-    if (
-      (await page.evaluate(
-        () => (window as unknown as { firstUiTheme?: string }).firstUiTheme,
-      )) !== 'dark'
-    )
+    if ((await firstUiTheme()) !== 'dark')
       throw Error('The stored override flashed the system theme on reload.');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     if (
