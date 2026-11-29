@@ -1,26 +1,27 @@
-import { createServer, connect, type Socket } from "node:net";
-import { assert, type ProbeResult } from "./proxy-acceptance-helpers.ts";
+import { connect, createServer, type Socket } from 'node:net';
+
+import { assert, type ProbeResult } from './proxy-acceptance-helpers.ts';
 
 // Self-contained so the localhost fixture runs the same probe in the browser.
 export async function probeExit(
   request: (
     url: string,
-    init: { cache: "no-store"; signal: AbortSignal },
+    init: { cache: 'no-store'; signal: AbortSignal },
   ) => Promise<{ ok: boolean; text(): Promise<string> }>,
   nonce: string,
 ): Promise<ProbeResult> {
   const providers = [
-    { name: "ipify", url: "https://api.ipify.org?format=json" },
-    { name: "cloudflare", url: "https://www.cloudflare.com/cdn-cgi/trace" },
+    { name: 'ipify', url: 'https://api.ipify.org?format=json' },
+    { name: 'cloudflare', url: 'https://www.cloudflare.com/cdn-cgi/trace' },
   ];
   let invalid = false,
     httpError = false;
   for (const provider of providers) {
     try {
       const url = new URL(provider.url);
-      url.searchParams.set("proxy-acceptance", nonce);
+      url.searchParams.set('proxy-acceptance', nonce);
       const response = await request(url.href, {
-        cache: "no-store",
+        cache: 'no-store',
         signal: AbortSignal.timeout(8000),
       });
       if (!response.ok) {
@@ -30,23 +31,23 @@ export async function probeExit(
       try {
         const body = await response.text();
         const ip: unknown =
-          provider.name === "ipify"
+          provider.name === 'ipify'
             ? JSON.parse(body)?.ip
             : /^ip=([^\r\n]+)$/m.exec(body)?.[1]?.trim();
         const valid =
-          typeof ip === "string" &&
+          typeof ip === 'string' &&
           ((/^(\d{1,3}\.){3}\d{1,3}$/.test(ip) &&
             ip
-              .split(".")
+              .split('.')
               .every(
                 (part) => String(Number(part)) === part && Number(part) <= 255,
               )) ||
             (/^[\da-f:]+$/i.test(ip) &&
-              ip.includes(":") &&
+              ip.includes(':') &&
               URL.canParse(`http://[${ip}]/`)));
         if (valid)
           return {
-            outcome: "success",
+            outcome: 'success',
             ip: ip as string,
             provider: provider.name,
           };
@@ -56,10 +57,10 @@ export async function probeExit(
   }
   return {
     outcome: invalid
-      ? "invalid-response"
+      ? 'invalid-response'
       : httpError
-        ? "http-error"
-        : "network-error",
+        ? 'http-error'
+        : 'network-error',
   };
 }
 
@@ -71,7 +72,7 @@ export function proxyRelay(
   if (hostnameFixture)
     assert(
       /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(hostnameFixture.nonce),
-      "The hostname fixture nonce must be a DNS label.",
+      'The hostname fixture nonce must be a DNS label.',
     );
   const sockets = new Set<Socket>();
   let port = 0,
@@ -79,41 +80,41 @@ export function proxyRelay(
     received = 0;
   const server = createServer((incoming) => {
     sockets.add(incoming);
-    incoming.on("close", () => sockets.delete(incoming));
-    incoming.on("error", () => {});
-    incoming.on("data", (data) => {
+    incoming.on('close', () => sockets.delete(incoming));
+    incoming.on('error', () => {});
+    incoming.on('data', (data) => {
       sent += data.length;
     });
     if (observe) {
-      let header = "";
+      let header = '';
       const firstRequest = (data: Buffer) => {
-        header += data.toString("latin1");
-        if (!header.includes("\r\n") && header.length < 8192) return;
-        incoming.off("data", firstRequest);
-        const [method, target] = header.split("\r\n")[0]!.split(" ");
+        header += data.toString('latin1');
+        if (!header.includes('\r\n') && header.length < 8192) return;
+        incoming.off('data', firstRequest);
+        const [method, target] = header.split('\r\n')[0]!.split(' ');
         try {
           observe(
-            new URL(method === "CONNECT" ? `https://${target}` : target!)
+            new URL(method === 'CONNECT' ? `https://${target}` : target!)
               .hostname,
           );
         } catch {}
       };
-      incoming.on("data", firstRequest);
+      incoming.on('data', firstRequest);
     }
     function forward(buffer?: Buffer) {
       const upstream = connect(
         Number(endpoint.port || 80),
-        endpoint.hostname.replace(/^\[|\]$/g, ""),
+        endpoint.hostname.replace(/^\[|\]$/g, ''),
       );
       sockets.add(upstream);
-      upstream.on("close", () => sockets.delete(upstream));
-      upstream.on("data", (data) => {
+      upstream.on('close', () => sockets.delete(upstream));
+      upstream.on('data', (data) => {
         received += data.length;
       });
-      incoming.on("error", () => upstream.destroy());
-      upstream.on("error", () => incoming.destroy());
-      incoming.on("close", () => upstream.destroy());
-      upstream.on("close", () => incoming.destroy());
+      incoming.on('error', () => upstream.destroy());
+      upstream.on('error', () => incoming.destroy());
+      incoming.on('close', () => upstream.destroy());
+      upstream.on('close', () => incoming.destroy());
       if (buffer) upstream.write(buffer);
       incoming.pipe(upstream).pipe(incoming);
     }
@@ -124,20 +125,20 @@ export function proxyRelay(
     let buffered: Buffer = Buffer.alloc(0);
     const firstRequest = (data: Buffer) => {
       buffered = Buffer.concat([buffered, data]);
-      if (!buffered.includes("\r\n\r\n") && buffered.length < 8192) return;
-      incoming.off("data", firstRequest);
+      if (!buffered.includes('\r\n\r\n') && buffered.length < 8192) return;
+      incoming.off('data', firstRequest);
       const [method, target] = buffered
-        .toString("latin1")
-        .split("\r\n")[0]!
-        .split(" ");
+        .toString('latin1')
+        .split('\r\n')[0]!
+        .split(' ');
       let url: URL | undefined;
       try {
         url = new URL(target!);
       } catch {}
       if (
-        buffered.includes("\r\n\r\n") &&
-        method === "GET" &&
-        url?.protocol === "http:" &&
+        buffered.includes('\r\n\r\n') &&
+        method === 'GET' &&
+        url?.protocol === 'http:' &&
         url.hostname === `${hostnameFixture.nonce}.invalid`
       ) {
         const body = `<!doctype html><title>Hostname delegation</title><p>Proxy hostname nonce: ${hostnameFixture.nonce}</p>`;
@@ -146,28 +147,28 @@ export function proxyRelay(
         );
       } else forward(buffered);
     };
-    incoming.on("data", firstRequest);
+    incoming.on('data', firstRequest);
   });
   return {
     async start() {
-      assert(!server.listening, "Proxy relay is already listening.");
+      assert(!server.listening, 'Proxy relay is already listening.');
       await new Promise<void>((resolve, reject) => {
         const failed = () => {
-          server.off("listening", listening);
-          reject(Error("Cannot bind the test proxy relay."));
+          server.off('listening', listening);
+          reject(Error('Cannot bind the test proxy relay.'));
         };
         const listening = () => {
-          server.off("error", failed);
+          server.off('error', failed);
           resolve();
         };
-        server.once("error", failed);
-        server.once("listening", listening);
-        server.listen(port, "127.0.0.1");
+        server.once('error', failed);
+        server.once('listening', listening);
+        server.listen(port, '127.0.0.1');
       });
       const address = server.address();
       assert(
-        address && typeof address !== "string",
-        "Proxy relay has no address.",
+        address && typeof address !== 'string',
+        'Proxy relay has no address.',
       );
       port = address.port;
     },
@@ -176,7 +177,7 @@ export function proxyRelay(
         ? new Promise<void>((resolve, reject) =>
             server.close((error) =>
               error
-                ? reject(Error("Cannot close the test proxy relay."))
+                ? reject(Error('Cannot close the test proxy relay.'))
                 : resolve(),
             ),
           )
@@ -185,9 +186,9 @@ export function proxyRelay(
       await closed;
     },
     url() {
-      assert(port, "Proxy relay has not started.");
+      assert(port, 'Proxy relay has not started.');
       const url = new URL(endpoint);
-      url.hostname = "127.0.0.1";
+      url.hostname = '127.0.0.1';
       url.port = String(port);
       return url.href;
     },
@@ -217,26 +218,26 @@ export function networkProbe(timeoutMs = 25000) {
   };
   const channels = new Map<string, Job | undefined>();
   const server = Bun.serve({
-    hostname: "127.0.0.1",
+    hostname: '127.0.0.1',
     port: 0,
     async fetch(request) {
       const url = new URL(request.url),
-        token = url.searchParams.get("channel") || "";
-      const headers = { "Cache-Control": "no-store" };
+        token = url.searchParams.get('channel') || '';
+      const headers = { 'Cache-Control': 'no-store' };
       if (!channels.has(token))
-        return new Response("Unknown probe channel", { status: 404, headers });
-      if (url.pathname === "/next" && request.method === "GET") {
+        return new Response('Unknown probe channel', { status: 404, headers });
+      if (url.pathname === '/next' && request.method === 'GET') {
         const job = channels.get(token);
         if (!job || job.dispatched) return Response.json(null, { headers });
         job.dispatched = true;
         return Response.json({ id: job.id }, { headers });
       }
-      if (url.pathname === "/result" && request.method === "POST") {
+      if (url.pathname === '/result' && request.method === 'POST') {
         let value: { id?: string; result?: ProbeResult };
         try {
           value = (await request.json()) as typeof value;
         } catch {
-          return new Response("Invalid probe result", { status: 400, headers });
+          return new Response('Invalid probe result', { status: 400, headers });
         }
         const job = channels.get(token),
           result = value.result;
@@ -246,31 +247,31 @@ export function networkProbe(timeoutMs = 25000) {
           value.id !== job.id ||
           !result ||
           ![
-            "success",
-            "network-error",
-            "http-error",
-            "invalid-response",
+            'success',
+            'network-error',
+            'http-error',
+            'invalid-response',
           ].includes(result.outcome) ||
-          (result.outcome === "success" && typeof result.ip !== "string")
+          (result.outcome === 'success' && typeof result.ip !== 'string')
         )
-          return new Response("Invalid probe result", { status: 400, headers });
+          return new Response('Invalid probe result', { status: 400, headers });
         clearTimeout(job.timer);
         channels.set(token, undefined);
         job.resolve({
-          ...(result.outcome === "success"
-            ? { outcome: "success", ip: result.ip }
+          ...(result.outcome === 'success'
+            ? { outcome: 'success', ip: result.ip }
             : { outcome: result.outcome }),
-          ...(typeof result.webRTCEnabled === "boolean"
+          ...(typeof result.webRTCEnabled === 'boolean'
             ? { webRTCEnabled: result.webRTCEnabled }
             : {}),
-          ...(result.provider === "ipify" || result.provider === "cloudflare"
+          ...(result.provider === 'ipify' || result.provider === 'cloudflare'
             ? { provider: result.provider }
             : {}),
         });
         return new Response(null, { status: 204, headers });
       }
-      if (url.pathname !== "/probe")
-        return new Response("Not found", { status: 404, headers });
+      if (url.pathname !== '/probe')
+        return new Response('Not found', { status: 404, headers });
       return new Response(
         `<!doctype html><meta charset="utf-8"><title>Independent proxy network probe</title>
 <p>Browser routing probe. Keep this test tab open.</p><script type="module">
@@ -288,7 +289,7 @@ for (;;) {
   await new Promise(resolve => setTimeout(resolve, 100));
 }
 </script>`,
-        { headers: { ...headers, "Content-Type": "text/html; charset=utf-8" } },
+        { headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } },
       );
     },
   });
@@ -301,14 +302,14 @@ for (;;) {
         sample(): Promise<ProbeResult> {
           assert(
             channels.has(token) && !channels.get(token),
-            "Network probe channel is unavailable or busy.",
+            'Network probe channel is unavailable or busy.',
           );
           return new Promise((resolve, reject) => {
             const timer = setTimeout(() => {
               channels.set(token, undefined);
               reject(
                 Error(
-                  "The independent browser network probe did not report a result.",
+                  'The independent browser network probe did not report a result.',
                 ),
               );
             }, timeoutMs);
@@ -327,7 +328,7 @@ for (;;) {
       for (const job of channels.values())
         if (job) {
           clearTimeout(job.timer);
-          job.reject(Error("Network probe stopped."));
+          job.reject(Error('Network probe stopped.'));
         }
       channels.clear();
       server.stop(true);

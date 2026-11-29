@@ -1,4 +1,4 @@
-import type { TypingMode } from "../browser/typing.ts";
+import type { TypingMode } from '../browser/typing.ts';
 
 export type NetworkUpdate = {
   revision: string;

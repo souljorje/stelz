@@ -1,4 +1,4 @@
-import type { AriaHelpers, AriaNode } from "./aria.ts";
+import type { AriaHelpers, AriaNode } from './aria.ts';
 
 // Pure functions that turn parsed snapshots into the text of one reply: scope, contains, diff, collapse, and windows.
 // A view is a list of rows. A row that shows a ref carries that ref, so the caller knows which refs a reply showed.
@@ -35,16 +35,16 @@ const MAX_EDITS = 1_000;
 const MAX_SHAPE = 500;
 
 const DIFF_NOTE =
-  "# Diff from your last snapshot. + is a new or changed line, - is a removed line. " +
-  "Note that refs on unchanged lines may have shifted; target by role and name.";
-const NO_CHANGE_NOTE = "# No change since your last snapshot.";
+  '# Diff from your last snapshot. + is a new or changed line, - is a removed line. ' +
+  'Note that refs on unchanged lines may have shifted; target by role and name.';
+const NO_CHANGE_NOTE = '# No change since your last snapshot.';
 /** The first line of a window that shows interactive lines without a ref. */
 export const NO_REF_NOTE =
-  "# Interactive lines without a ref are past the 500-ref limit of this page.";
+  '# Interactive lines without a ref are past the 500-ref limit of this page.';
 
 /** The key that tells whether two requests read the same part of the page. An empty key means the whole page. */
 export function filterKey({ scope, contains }: Filter) {
-  if (!scope && contains === undefined) return "";
+  if (!scope && contains === undefined) return '';
   return JSON.stringify([
     scope
       ? [scope.role.trim().toLowerCase(), scope.name ?? null, scope.nth ?? null]
@@ -72,7 +72,7 @@ export function matchNodes(
 }
 
 const describe = ({ role, name }: Scope) =>
-  `role "${role}"${name === undefined ? "" : ` and name "${name}"`}`;
+  `role "${role}"${name === undefined ? '' : ` and name "${name}"`}`;
 
 /**
  * The one node that a selector names, for a scope or for a target. `nth` counts from 0 in page order.
@@ -82,24 +82,24 @@ export function findNode(
   nodes: AriaNode[],
   selector: Scope,
   helpers: AriaHelpers,
-  noun: "scope" | "target" = "scope",
+  noun: 'scope' | 'target' = 'scope',
 ): AriaNode {
   const hits = matchNodes(nodes, selector, helpers),
     described = describe(selector);
   if (!hits.length)
     throw new SelectorError(
-      `No element matches the ${noun}: ${described}.${noun === "target" ? nearby(nodes, selector, helpers) : ""}`,
+      `No element matches the ${noun}: ${described}.${noun === 'target' ? nearby(nodes, selector, helpers) : ''}`,
     );
   if (selector.nth === undefined) {
     if (hits.length > 1)
       throw new SelectorError(
-        `The ${noun} matches ${hits.length} elements: ${described}. Pass nth (0 to ${hits.length - 1})${noun === "scope" ? " or a more exact name" : ""}.`,
+        `The ${noun} matches ${hits.length} elements: ${described}. Pass nth (0 to ${hits.length - 1})${noun === 'scope' ? ' or a more exact name' : ''}.`,
       );
     return hits[0]!;
   }
   if (selector.nth >= hits.length)
     throw new SelectorError(
-      `The ${noun} matches ${hits.length} ${hits.length === 1 ? "element" : "elements"}: ${described}. nth must be 0 to ${hits.length - 1}.`,
+      `The ${noun} matches ${hits.length} ${hits.length === 1 ? 'element' : 'elements'}: ${described}. nth must be 0 to ${hits.length - 1}.`,
     );
   return hits[selector.nth]!;
 }
@@ -108,11 +108,11 @@ export function findNode(
 const CANDIDATES = 5;
 function nearby(
   nodes: AriaNode[],
-  { role, name = "" }: Scope,
+  { role, name = '' }: Scope,
   { normalize }: AriaHelpers,
 ) {
   const wanted = normalize(name),
-    words = new Set(wanted.split(" ").filter(Boolean)),
+    words = new Set(wanted.split(' ').filter(Boolean)),
     same = role.trim().toLowerCase();
   const close = nodes
     .filter((node) => node.role === same)
@@ -122,7 +122,7 @@ function nearby(
         node,
         order,
         score:
-          text.split(" ").filter((word) => words.has(word)).length +
+          text.split(' ').filter((word) => words.has(word)).length +
           (text && (text.includes(wanted) || wanted.includes(text))
             ? words.size + 1
             : 0),
@@ -131,7 +131,7 @@ function nearby(
     .sort((a, b) => b.score - a.score || a.order - b.order)
     .slice(0, CANDIDATES);
   if (!close.length) return ` The page has no element with the role "${role}".`;
-  return ` Elements with this role: ${close.map(({ node }) => `${node.role} ${JSON.stringify(node.name.length > 60 ? `${node.name.slice(0, 57)}...` : node.name)}`).join(", ")}.`;
+  return ` Elements with this role: ${close.map(({ node }) => `${node.role} ${JSON.stringify(node.name.length > 60 ? `${node.name.slice(0, 57)}...` : node.name)}`).join(', ')}.`;
 }
 
 /** Apply scope, then contains. A scope can match any node, also one that has no ref. The result is in document order. */
@@ -196,7 +196,7 @@ function collapseRows(lines: Line[]): Row[] {
       const kids: string[] = [];
       for (let k = i + 1; k < i + size(i); k += size(k)) kids.push(shape(k));
       found = (
-        lines[i]!.node.role + (kids.length ? `(${kids.join(",")})` : "")
+        lines[i]!.node.role + (kids.length ? `(${kids.join(',')})` : '')
       ).slice(0, MAX_SHAPE);
       shapes.set(i, found);
     }
@@ -219,7 +219,7 @@ function collapseRows(lines: Line[]): Row[] {
       walk(i + 1, i + span);
       if (count >= COLLAPSE_MIN) {
         rows.push({
-          text: `${" ".repeat(lines[i]!.indent)}- … ${count - 1} more like this`,
+          text: `${' '.repeat(lines[i]!.indent)}- … ${count - 1} more like this`,
         });
         i = next;
       } else i += span;
@@ -230,7 +230,7 @@ function collapseRows(lines: Line[]): Row[] {
 }
 
 /** One removed line (`a` is its index) or one inserted line (`b` is its index). The other index is the position in the other list. */
-type Edit = { kind: "-" | "+"; a: number; b: number };
+type Edit = { kind: '-' | '+'; a: number; b: number };
 
 /**
  * The shortest list of removals and insertions that turns `a` into `b` (Myers). It returns undefined past `limit` edits.
@@ -296,7 +296,7 @@ export function edits(
       py--;
     }
     result.push({
-      kind: px === fromX ? "+" : "-",
+      kind: px === fromX ? '+' : '-',
       a: start + fromX,
       b: start + fromY,
     });
@@ -308,8 +308,8 @@ export function edits(
 
 // Two edits are in one hunk when no equal line lies between them.
 const touches = (left: Edit, right: Edit) =>
-  right.a === left.a + (left.kind === "-" ? 1 : 0) &&
-  right.b === left.b + (left.kind === "+" ? 1 : 0);
+  right.a === left.a + (left.kind === '-' ? 1 : 0) &&
+  right.b === left.b + (left.kind === '+' ? 1 : 0);
 
 /**
  * The lines of `current` that changed since `previous`, as rows. An added or changed line has its current ref.
@@ -328,21 +328,21 @@ function diffRows(previous: Line[], current: Line[]): Row[] | undefined {
   let ai = 0,
     bi = 0;
   for (const edit of script) {
-    if (edit.kind === "-") for (; ai < edit.a; ai++, bi++) equal[ai] = bi;
+    if (edit.kind === '-') for (; ai < edit.a; ai++, bi++) equal[ai] = bi;
     else for (; bi < edit.b; ai++, bi++) equal[ai] = bi;
-    if (edit.kind === "-") ai++;
+    if (edit.kind === '-') ai++;
     else bi++;
   }
   for (; ai < previous.length && bi < current.length; ai++, bi++)
     equal[ai] = bi;
-  let shown = "";
+  let shown = '';
   for (let i = 0; i < script.length;) {
     let end = i + 1;
     while (end < script.length && touches(script[end - 1]!, script[end]!))
       end++;
     const hunk = script.slice(i, end),
       first = hunk[0]!;
-    const removed = first.kind === "-",
+    const removed = first.kind === '-',
       side = removed ? previous : current,
       parent = side[removed ? first.a : first.b]!.parent;
     // The parent line shows once for a run of hunks in the same parent. A parent that both pages have is the same line on both sides.
@@ -356,9 +356,9 @@ function diffRows(previous: Line[], current: Line[]): Row[] | undefined {
       shown = key;
     }
     for (const edit of hunk)
-      if (edit.kind === "-") rows.push({ text: `-${previous[edit.a]!.text}` });
+      if (edit.kind === '-') rows.push({ text: `-${previous[edit.a]!.text}` });
     for (const edit of hunk)
-      if (edit.kind === "+")
+      if (edit.kind === '+')
         rows.push({
           ...rowOf(current[edit.b]!),
           text: `+${current[edit.b]!.raw}`,
@@ -430,16 +430,16 @@ export function windowRows(
     at += row.text.length + 1;
   }
   const total = Math.max(0, at - 1),
-    text = rows.map((row) => row.text).join("\n");
+    text = rows.map((row) => row.text).join('\n');
   if (offset > 0 && offset >= total)
-    throw Error("offset is past the end of the view. Read a new tab_snapshot.");
+    throw Error('offset is past the end of the view. Read a new tab_snapshot.');
   let end = Math.min(total, offset + maxChars),
     next = end;
   if (end < total) {
     // Cut at the last line break in the window. Keep the cut inside a line that is longer than the window.
-    if (text[end] === "\n") next = end + 1;
+    if (text[end] === '\n') next = end + 1;
     else {
-      const cut = text.lastIndexOf("\n", end - 1);
+      const cut = text.lastIndexOf('\n', end - 1);
       if (cut >= offset) {
         end = cut;
         next = cut + 1;

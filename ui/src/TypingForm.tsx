@@ -1,18 +1,19 @@
-import { useState } from "react";
+import { useState } from 'react';
+
 import type {
   TypingMode,
   UiProfile,
   UiTypingUpdate,
-} from "../../src/api/contracts.ts";
-import { errorMessage } from "./api.ts";
-import { Notice, Select } from "./components";
+} from '../../src/api/contracts.ts';
+import { errorMessage } from './api.ts';
+import { Notice, Select } from './components';
 
 const help: Record<TypingMode, string> = {
   balanced:
-    "Paced typing for up to 10 seconds. Longer text is entered instantly.",
+    'Paced typing for up to 10 seconds. Longer text is entered instantly.',
   keyboard:
-    "Type with variable pauses and occasional corrected typos. One input can take up to 3 minutes.",
-  instant: "Enter the complete text at once.",
+    'Type with variable pauses and occasional corrected typos. One input can take up to 3 minutes.',
+  instant: 'Enter the complete text at once.',
 };
 
 export function TypingForm({
@@ -27,7 +28,7 @@ export function TypingForm({
   onSave: (id: string, update: UiTypingUpdate) => Promise<UiProfile>;
 }) {
   const [selection, setSelection] = useState<TypingMode | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const preference = profile.typing.mode ?? profile.typing.defaultMode;
   const selected = selection ?? preference;
@@ -36,7 +37,7 @@ export function TypingForm({
   const change = async (next: TypingMode) => {
     if (next === preference || !connected || pending || selection) return;
     setSelection(next);
-    setError("");
+    setError('');
     setSaved(false);
     try {
       await onSave(profile.id, {
@@ -76,14 +77,14 @@ export function TypingForm({
         </p>
         <p className="field-help" id={`${id}-status`} role="status">
           {selection
-            ? "Saving typing mode…"
+            ? 'Saving typing mode…'
             : !connected
-              ? "Reconnect to change the typing mode."
+              ? 'Reconnect to change the typing mode.'
               : pending
-                ? "Wait for the current service action to finish."
+                ? 'Wait for the current service action to finish.'
                 : saved
-                  ? "Typing mode saved. Applies to future typing actions."
-                  : ""}
+                  ? 'Typing mode saved. Applies to future typing actions.'
+                  : ''}
         </p>
       </div>
       {error && (

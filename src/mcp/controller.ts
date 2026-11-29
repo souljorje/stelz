@@ -1,5 +1,5 @@
-import { alive } from "../profiles/config.ts";
-import type { ControllerSummary } from "./control-protocol.ts";
+import { alive } from '../profiles/config.ts';
+import type { ControllerSummary } from './control-protocol.ts';
 export type Controller = { id: string; pid: number; label: string };
 // Ownership lives in the browser service. Client processes do not own browser lifetime.
 export function createControllerLease(
@@ -25,21 +25,21 @@ export function createControllerLease(
 
   function acquire(request: Controller) {
     if (
-      typeof request.id !== "string" ||
+      typeof request.id !== 'string' ||
       !request.id ||
       !Number.isSafeInteger(request.pid) ||
       request.pid < 1 ||
-      typeof request.label !== "string"
+      typeof request.label !== 'string'
     ) {
-      throw Error("Controller details are invalid.");
+      throw Error('Controller details are invalid.');
     }
     if (revoked.has(request.id))
       throw Error(
-        "This controller ID has been revoked. Acquire with a new ID.",
+        'This controller ID has been revoked. Acquire with a new ID.',
       );
     if (owner?.id === request.id)
       throw Error(
-        "Profile has an active controller. Release that controller first.",
+        'Profile has an active controller. Release that controller first.',
       );
     if (
       owner &&
@@ -53,7 +53,7 @@ export function createControllerLease(
     }
     if (owner) {
       throw Error(
-        "Profile has an active controller. Release that controller first.",
+        'Profile has an active controller. Release that controller first.',
       );
     }
     owner = { id: request.id, pid: request.pid, label: request.label };
@@ -62,7 +62,7 @@ export function createControllerLease(
 
   function assertOwner(id: string) {
     if (!owner || owner.id !== id || releasing)
-      throw Error("Acquire this profile before browser actions.");
+      throw Error('Acquire this profile before browser actions.');
   }
 
   async function run<T>(id: string, action: () => Promise<T>): Promise<T> {
@@ -87,7 +87,7 @@ export function createControllerLease(
   }
 
   async function release(id: string) {
-    if (typeof id !== "string" || !id) throw Error("Controller ID is invalid.");
+    if (typeof id !== 'string' || !id) throw Error('Controller ID is invalid.');
     // Cleanup can arrive before acquire, or after another controller takes over.
     // Retire only this ID for the whole service lifetime.
     revoked.add(id);

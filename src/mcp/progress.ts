@@ -1,8 +1,8 @@
-import type { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/protocol.js";
+import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import type {
   ServerNotification,
   ServerRequest,
-} from "@modelcontextprotocol/sdk/types.js";
+} from '@modelcontextprotocol/sdk/types.js';
 
 /** Send periodic progress while `work` runs, so that clients can reset their request timeouts. */
 export async function withProgress<T>(
@@ -19,7 +19,7 @@ export async function withProgress<T>(
     // Progress is elapsed seconds. A failed notification must not fail the tool call.
     extra
       .sendNotification({
-        method: "notifications/progress",
+        method: 'notifications/progress',
         params: {
           progressToken,
           progress: (++ticks * intervalMs) / 1000,

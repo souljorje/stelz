@@ -1,35 +1,35 @@
+import type { UiAction } from '../api/contracts.ts';
+import { profile } from '../profiles/config.ts';
 import {
-  start,
-  stop,
-  reportStatus,
   intervention,
   recheck,
+  reportStatus,
   running,
-} from "./runtime.ts";
-import { profile } from "../profiles/config.ts";
-import type { UiAction } from "../api/contracts.ts";
+  start,
+  stop,
+} from './runtime.ts';
 
 // Both operator interfaces use the same lifecycle and ownership checks.
 export async function runLifecycle(
-  command: UiAction | "status" | "restart",
+  command: UiAction | 'status' | 'restart',
   id: string,
   signal?: AbortSignal,
 ) {
   switch (command) {
-    case "restart":
+    case 'restart':
       return restart(id, signal);
-    case "start":
+    case 'start':
       return start(id, signal);
-    case "stop":
+    case 'stop':
       return stop(id);
-    case "status":
+    case 'status':
       return reportStatus(id);
-    case "release":
-      return intervention(id, "handoff");
-    case "recheck":
+    case 'release':
+      return intervention(id, 'handoff');
+    case 'recheck':
       return recheck(id, signal);
-    case "pause":
-    case "resume":
+    case 'pause':
+    case 'resume':
       return intervention(id, command);
     default:
       throw Error(`Unknown command: ${command}`);

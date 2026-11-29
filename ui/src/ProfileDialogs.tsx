@@ -1,14 +1,15 @@
-import { useId, useState } from "react";
-import type { FormEvent } from "react";
+import { useId, useState } from 'react';
+import type { FormEvent } from 'react';
+
 import type {
   UiProfile,
   UiProfileCreate,
   UiSnapshot,
-} from "../../src/api/contracts.ts";
-import { errorMessage } from "./api.ts";
-import { Modal, Notice } from "./components";
-import { deleteReason, type ActionContext } from "./model.ts";
-import { ProxyField } from "./ProxyField";
+} from '../../src/api/contracts.ts';
+import { errorMessage } from './api.ts';
+import { Modal, Notice } from './components';
+import { type ActionContext, deleteReason } from './model.ts';
+import { ProxyField } from './ProxyField';
 
 export function CreateProfile({
   snapshot,
@@ -24,20 +25,20 @@ export function CreateProfile({
   onCreate: (input: UiProfileCreate) => Promise<void>;
 }) {
   const prefix = useId();
-  const [id, setId] = useState("");
-  const [proxy, setProxy] = useState("");
+  const [id, setId] = useState('');
+  const [proxy, setProxy] = useState('');
   const [proxyValid, setProxyValid] = useState(true);
-  const [expectedIp, setExpectedIp] = useState("");
-  const [error, setError] = useState("");
+  const [expectedIp, setExpectedIp] = useState('');
+  const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const duplicate = snapshot.profiles.some((row) => row.id === id.trim());
-  const reserved = id.trim() === "all";
+  const reserved = id.trim() === 'all';
   const disabled = !connected || busy || saving;
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (disabled || duplicate || reserved || !proxyValid) return;
     setSaving(true);
-    setError("");
+    setError('');
     try {
       await onCreate({
         id: id.trim(),
@@ -76,10 +77,10 @@ export function CreateProfile({
             />
             <p id={`${prefix}-id-help`} className="field-help">
               {reserved
-                ? "The name all is reserved for lifecycle commands."
+                ? 'The name all is reserved for lifecycle commands.'
                 : duplicate
-                  ? "This profile name already exists."
-                  : "Use lowercase letters, digits, and hyphens. Start with a letter."}
+                  ? 'This profile name already exists.'
+                  : 'Use lowercase letters, digits, and hyphens. Start with a letter.'}
             </p>
           </div>
           <ProxyField
@@ -136,7 +137,7 @@ export function CreateProfile({
               disabled || duplicate || reserved || !proxyValid || !id.trim()
             }
           >
-            {saving ? "Creating…" : "Create profile"}
+            {saving ? 'Creating…' : 'Create profile'}
           </button>
         </div>
       </form>
@@ -160,17 +161,17 @@ export function DeleteProfile({
   onDelete: (id: string, revision: string) => Promise<void>;
 }) {
   const prefix = useId();
-  const [typed, setTyped] = useState("");
-  const [error, setError] = useState("");
+  const [typed, setTyped] = useState('');
+  const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const reason = profile
     ? deleteReason(profile, context)
-    : "This profile is no longer configured.";
+    : 'This profile is no longer configured.';
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (reason || busy || saving || typed !== original.id) return;
     setSaving(true);
-    setError("");
+    setError('');
     try {
       await onDelete(original.id, context.snapshot.catalogRevision);
     } catch (cause) {
@@ -229,7 +230,7 @@ export function DeleteProfile({
             className="button button-danger"
             disabled={!!reason || busy || saving || typed !== original.id}
           >
-            {saving ? "Deleting…" : "Delete profile"}
+            {saving ? 'Deleting…' : 'Delete profile'}
           </button>
         </div>
       </form>

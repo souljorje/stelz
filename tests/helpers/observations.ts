@@ -1,63 +1,63 @@
-import { isDeepStrictEqual } from "node:util";
+import { isDeepStrictEqual } from 'node:util';
 export type Observation = Record<string, unknown>;
 const STABLE_OBSERVATIONS = [
-  "userAgent",
-  "platform",
-  "hardwareConcurrency",
-  "languages",
-  "timezone",
-  "screen",
-  "window",
-  "webdriver",
-  "webgl",
-  "webgl2",
+  'userAgent',
+  'platform',
+  'hardwareConcurrency',
+  'languages',
+  'timezone',
+  'screen',
+  'window',
+  'webdriver',
+  'webgl',
+  'webgl2',
 ];
-const VARIABLE_OBSERVATIONS = ["canvas", "audio"];
+const VARIABLE_OBSERVATIONS = ['canvas', 'audio'];
 const FIELDS = [...STABLE_OBSERVATIONS, ...VARIABLE_OBSERVATIONS];
 
 const record = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
+  value !== null && typeof value === 'object' && !Array.isArray(value);
 const text = (value: unknown) =>
-  typeof value === "string" &&
+  typeof value === 'string' &&
   value.trim().length > 0 &&
-  value !== "unavailable";
+  value !== 'unavailable';
 const positive = (value: unknown) =>
-  typeof value === "number" && Number.isFinite(value) && value > 0;
+  typeof value === 'number' && Number.isFinite(value) && value > 0;
 
 /** Null WebGL means no exposed debug renderer. Probe errors are separate from that observation. */
 function observationProblem(
   value: Observation,
   key: string,
 ): string | undefined {
-  if (!Object.hasOwn(value, key) || value[key] === undefined) return "missing";
+  if (!Object.hasOwn(value, key) || value[key] === undefined) return 'missing';
   if (record(value.errors) && Object.hasOwn(value.errors, key))
     return `probe failed: ${String(value.errors[key])}`;
   const field = value[key];
   let valid: boolean;
   switch (key) {
-    case "hardwareConcurrency":
+    case 'hardwareConcurrency':
       valid = positive(field) && Number.isInteger(field);
       break;
-    case "webdriver":
-      valid = typeof field === "boolean";
+    case 'webdriver':
+      valid = typeof field === 'boolean';
       break;
-    case "languages":
+    case 'languages':
       valid =
         Array.isArray(field) &&
         field.length > 0 &&
         Array.from(field).every(text);
       break;
-    case "screen":
-    case "window": {
+    case 'screen':
+    case 'window': {
       const keys =
-        key === "screen"
-          ? ["width", "height", "availWidth", "availHeight", "colorDepth"]
+        key === 'screen'
+          ? ['width', 'height', 'availWidth', 'availHeight', 'colorDepth']
           : [
-              "innerWidth",
-              "innerHeight",
-              "outerWidth",
-              "outerHeight",
-              "devicePixelRatio",
+              'innerWidth',
+              'innerHeight',
+              'outerWidth',
+              'outerHeight',
+              'devicePixelRatio',
             ];
       valid =
         record(field) &&
@@ -66,8 +66,8 @@ function observationProblem(
         );
       break;
     }
-    case "webgl":
-    case "webgl2":
+    case 'webgl':
+    case 'webgl2':
       valid =
         field === null ||
         (record(field) && text(field.vendor) && text(field.renderer));
@@ -75,7 +75,7 @@ function observationProblem(
     default:
       valid = text(field);
   }
-  return valid ? undefined : "invalid or unavailable";
+  return valid ? undefined : 'invalid or unavailable';
 }
 
 export function compareObservations(before: Observation, after: Observation) {

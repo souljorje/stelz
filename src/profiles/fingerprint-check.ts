@@ -1,29 +1,30 @@
-import { createHash } from "node:crypto";
-import { constants } from "node:fs";
-import { lstat, open, stat } from "node:fs/promises";
+import { createHash } from 'node:crypto';
+import { constants } from 'node:fs';
+import { lstat, open, stat } from 'node:fs/promises';
+
 import {
-  normalizeFingerprintDiagnostics,
-  validateSavedFingerprint,
   type FingerprintDiagnostic,
   type FingerprintValidationOptions,
   type FingerprintValidationResult,
-} from "../browser/fingerprint-validation.ts";
+  normalizeFingerprintDiagnostics,
+  validateSavedFingerprint,
+} from '../browser/fingerprint-validation.ts';
 
 const MAX_PIN_BYTES = 16 * 1024 ** 2;
 
 export type SavedFingerprintRead =
   | {
-      readonly status: "present";
+      readonly status: 'present';
       readonly pin: unknown;
       readonly sha256: string;
     }
-  | { readonly status: "missing" }
-  | { readonly status: "unsafe"; readonly message: string }
-  | { readonly status: "unreadable"; readonly message: string }
-  | { readonly status: "invalid_json"; readonly message: string };
+  | { readonly status: 'missing' }
+  | { readonly status: 'unsafe'; readonly message: string }
+  | { readonly status: 'unreadable'; readonly message: string }
+  | { readonly status: 'invalid_json'; readonly message: string };
 export type ExistingFingerprintRead = Exclude<
   SavedFingerprintRead,
-  { readonly status: "missing" }
+  { readonly status: 'missing' }
 >;
 
 /** Hash the configured executable without changing it. */
@@ -35,8 +36,8 @@ export async function engineFileSha256(
   const handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
     const before = await handle.stat();
-    if (!before.isFile()) throw Error("The executable is not a regular file.");
-    const hash = createHash("sha256");
+    if (!before.isFile()) throw Error('The executable is not a regular file.');
+    const hash = createHash('sha256');
     for await (const chunk of handle.createReadStream({
       autoClose: false,
       emitClose: false,
@@ -58,8 +59,8 @@ export async function engineFileSha256(
       current.mtimeMs !== after.mtimeMs ||
       current.ctimeMs !== after.ctimeMs
     )
-      throw Error("The executable changed while it was read.");
-    return hash.digest("hex");
+      throw Error('The executable changed while it was read.');
+    return hash.digest('hex');
   } finally {
     await handle.close();
   }
@@ -73,11 +74,11 @@ export async function readSavedFingerprint(
   try {
     initial = await lstat(path);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT")
-      return { status: "missing" };
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT')
+      return { status: 'missing' };
     return {
-      status: "unreadable",
-      message: "The fingerprint pin cannot be read.",
+      status: 'unreadable',
+      message: 'The fingerprint pin cannot be read.',
     };
   }
   if (
@@ -88,8 +89,8 @@ export async function readSavedFingerprint(
     (process.getuid && initial.uid !== process.getuid())
   )
     return {
-      status: "unsafe",
-      message: "The fingerprint pin is unsafe or exceeds 16 MiB.",
+      status: 'unsafe',
+      message: 'The fingerprint pin is unsafe or exceeds 16 MiB.',
     };
 
   let handle: Awaited<ReturnType<typeof open>> | undefined;
@@ -108,8 +109,8 @@ export async function readSavedFingerprint(
       (process.getuid && opened.uid !== process.getuid())
     )
       return {
-        status: "unsafe",
-        message: "The fingerprint pin changed before it could be read.",
+        status: 'unsafe',
+        message: 'The fingerprint pin changed before it could be read.',
       };
     const buffer = Buffer.alloc(opened.size + 1);
     let length = 0;
@@ -141,36 +142,36 @@ export async function readSavedFingerprint(
       current.ctimeMs !== after.ctimeMs
     )
       return {
-        status: "unsafe",
-        message: "The fingerprint pin changed while it was read.",
+        status: 'unsafe',
+        message: 'The fingerprint pin changed while it was read.',
       };
-    const text = bytes.toString("utf8");
+    const text = bytes.toString('utf8');
     if (!Buffer.from(text).equals(bytes))
       return {
-        status: "invalid_json",
-        message: "The fingerprint pin is not valid UTF-8 JSON.",
+        status: 'invalid_json',
+        message: 'The fingerprint pin is not valid UTF-8 JSON.',
       };
     try {
       return {
-        status: "present",
+        status: 'present',
         pin: JSON.parse(text) as unknown,
-        sha256: createHash("sha256").update(bytes).digest("hex"),
+        sha256: createHash('sha256').update(bytes).digest('hex'),
       };
     } catch {
       return {
-        status: "invalid_json",
-        message: "The fingerprint pin is not valid JSON.",
+        status: 'invalid_json',
+        message: 'The fingerprint pin is not valid JSON.',
       };
     }
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT")
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT')
       return {
-        status: "unsafe",
-        message: "The fingerprint pin changed while it was read.",
+        status: 'unsafe',
+        message: 'The fingerprint pin changed while it was read.',
       };
     return {
-      status: "unreadable",
-      message: "The fingerprint pin cannot be read.",
+      status: 'unreadable',
+      message: 'The fingerprint pin cannot be read.',
     };
   } finally {
     await handle?.close();
@@ -180,14 +181,14 @@ export async function readSavedFingerprint(
 export function fingerprintReadDiagnostic(
   read: SavedFingerprintRead,
 ): FingerprintDiagnostic | undefined {
-  if (read.status === "present" || read.status === "missing") return undefined;
+  if (read.status === 'present' || read.status === 'missing') return undefined;
   const code =
-    read.status === "invalid_json"
-      ? "pin.json.parse"
-      : read.status === "unsafe"
-        ? "pin.file.unsafe"
-        : "pin.file.unreadable";
-  return { code, path: "pin", severity: "error", message: read.message };
+    read.status === 'invalid_json'
+      ? 'pin.json.parse'
+      : read.status === 'unsafe'
+        ? 'pin.file.unsafe'
+        : 'pin.file.unreadable';
+  return { code, path: 'pin', severity: 'error', message: read.message };
 }
 
 /** Use the shared validator and retain one file-boundary diagnostic when reading failed. */
@@ -196,7 +197,7 @@ export function checkSavedFingerprint(
   options: FingerprintValidationOptions = {},
 ): FingerprintValidationResult {
   const result = validateSavedFingerprint(
-    read.status === "present" ? read.pin : undefined,
+    read.status === 'present' ? read.pin : undefined,
     options,
   );
   const diagnostic = fingerprintReadDiagnostic(read);
@@ -212,6 +213,6 @@ export function isEngineHashMismatch(
   result: FingerprintValidationResult,
 ): boolean {
   return result.diagnostics.some(
-    (diagnostic) => diagnostic.code === "engineSha256.mismatch",
+    (diagnostic) => diagnostic.code === 'engineSha256.mismatch',
   );
 }

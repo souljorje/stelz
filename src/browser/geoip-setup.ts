@@ -1,26 +1,27 @@
-import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import {
+  GEOIP_REFRESH_DAYS,
+  GEOIP_SOURCES,
+  type GeoipDataset,
+  geoipFile,
+  type GeoipManifest,
+  type GeoipRole,
+  managedGeoip,
+  validateGeoip,
+} from './location.ts';
 import {
   downloadReleaseAsset,
   readRelease,
-  withReleaseFallback,
   type Release,
   type ReleaseAssetRequest,
-} from "./release-asset.ts";
-import {
-  managedGeoip,
-  validateGeoip,
-  geoipFile,
-  GEOIP_SOURCES,
-  GEOIP_REFRESH_DAYS,
-  type GeoipDataset,
-  type GeoipManifest,
-  type GeoipRole,
-} from "./location.ts";
+  withReleaseFallback,
+} from './release-asset.ts';
 
 const MAX_BYTES = 256 * 1024 * 1024,
   DAY_MS = 86_400_000;
-export type GeoipStatus = "reused" | "downloaded" | "kept";
+export type GeoipStatus = 'reused' | 'downloaded' | 'kept';
 async function existingDatasets(current: string) {
   try {
     return (await managedGeoip(current)).manifest.datasets;
@@ -35,7 +36,7 @@ function geoipReleases(role: GeoipRole): ReleaseAssetRequest[] {
   const { sources, asset } = GEOIP_SOURCES[role];
   return sources.map((url) => ({
     url,
-    label: "location-data",
+    label: 'location-data',
     match: (name) => name === asset,
     maxBytes: MAX_BYTES,
     timeoutMs: 300_000,
@@ -58,7 +59,7 @@ export async function geoipPlan(
 ): Promise<GeoipRole[]> {
   const existing = await existingDatasets(current),
     roles: GeoipRole[] = [];
-  for (const role of ["selection", "comparison"] as const) {
+  for (const role of ['selection', 'comparison'] as const) {
     const previous = existing?.[role];
     if (recent(previous, now)) continue;
     const unchanged =
@@ -85,12 +86,12 @@ export async function prepareGeoip(
     progress = console.error,
   }: GeoipOptions = {},
 ) {
-  const target = join(stage, "geoip");
+  const target = join(stage, 'geoip');
   mkdirSync(target, { mode: 0o700 });
   const existing = await existingDatasets(current);
   const datasets = {} as Record<GeoipRole, GeoipDataset>,
     status = {} as Record<GeoipRole, GeoipStatus>;
-  for (const role of ["selection", "comparison"] as const) {
+  for (const role of ['selection', 'comparison'] as const) {
     const previous = existing?.[role];
     const keep = (result: GeoipStatus) => {
       copyFileSync(geoipFile(current, role), geoipFile(stage, role));
@@ -99,7 +100,7 @@ export async function prepareGeoip(
       status[role] = result;
     };
     if (recent(previous, now)) {
-      keep("reused");
+      keep('reused');
       continue;
     }
     try {
@@ -131,7 +132,7 @@ export async function prepareGeoip(
           };
         },
       );
-      if (!downloaded) keep("reused");
+      if (!downloaded) keep('reused');
       else if (
         previous &&
         Date.parse(downloaded.buildEpoch) < Date.parse(previous.buildEpoch)
@@ -139,10 +140,10 @@ export async function prepareGeoip(
         progress(
           `Kept the existing ${GEOIP_SOURCES[role].name} data because it is newer.`,
         );
-        keep("reused");
+        keep('reused');
       } else {
         datasets[role] = downloaded;
-        status[role] = "downloaded";
+        status[role] = 'downloaded';
       }
     } catch (error) {
       // An offline setup keeps validated older data. Preflight reports its age.
@@ -150,13 +151,13 @@ export async function prepareGeoip(
       progress(
         `Kept the existing ${GEOIP_SOURCES[role].name} data: ${(error as Error).message}`,
       );
-      keep("kept");
+      keep('kept');
     }
   }
   writeFileSync(
-    join(target, "manifest.json"),
+    join(target, 'manifest.json'),
     JSON.stringify({ version: 2, datasets } satisfies GeoipManifest, null, 2),
-    { mode: 0o600, flag: "wx" },
+    { mode: 0o600, flag: 'wx' },
   );
   return { datasets, status };
 }

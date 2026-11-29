@@ -1,6 +1,6 @@
 // Browser checks reuse one installed browser at its real path. They install one only when none is there.
 // The browser, the location data, and the fingerprint model stay between runs in the cache folder of the project.
-import { spawnSync } from "node:child_process";
+import { spawnSync } from 'node:child_process';
 import {
   cpSync,
   existsSync,
@@ -9,25 +9,26 @@ import {
   realpathSync,
   renameSync,
   rmSync,
-} from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+} from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+
 import {
   browserPlan,
   prepareBrowser,
-} from "../../src/browser/browser-setup.ts";
-import { browserExecutable } from "../../src/browser/camoufox.ts";
-import { assertTestHome } from "./test-home.ts";
+} from '../../src/browser/browser-setup.ts';
+import { browserExecutable } from '../../src/browser/camoufox.ts';
+import { assertTestHome } from './test-home.ts';
 
 /** `.cache/` in the main checkout. Git ignores it, and all worktrees of the project share it, so each download happens once. */
 function projectCache() {
-  const root = resolve(import.meta.dir, "../..");
+  const root = resolve(import.meta.dir, '../..');
   const git = spawnSync(
-    "git",
-    ["rev-parse", "--path-format=absolute", "--git-common-dir"],
-    { cwd: root, encoding: "utf8" },
+    'git',
+    ['rev-parse', '--path-format=absolute', '--git-common-dir'],
+    { cwd: root, encoding: 'utf8' },
   );
-  return join(git.status === 0 ? dirname(git.stdout.trim()) : root, ".cache");
+  return join(git.status === 0 ? dirname(git.stdout.trim()) : root, '.cache');
 }
 const cache = projectCache();
 
@@ -44,7 +45,7 @@ export async function useRuntimeCache(
   if (process.env.STELZ_TEST_SEED_HOME) {
     const source = assertTestHome(process.env.STELZ_TEST_SEED_HOME);
     const manifest = JSON.parse(
-      readFileSync(join(source, "runtime/versions.json"), "utf8"),
+      readFileSync(join(source, 'runtime/versions.json'), 'utf8'),
     );
     return {
       CAMOUFOX_EXECUTABLE: realpathSync(
@@ -53,18 +54,18 @@ export async function useRuntimeCache(
     };
   }
   // A plan only reads. The download below writes to the project cache only.
-  const plan = [join(homedir(), ".local/share/stelz"), cache]
+  const plan = [join(homedir(), '.local/share/stelz'), cache]
     .map((directory) => browserPlan(directory, process.env.CAMOUFOX_EXECUTABLE))
-    .find((plan) => plan.source !== "downloaded");
+    .find((plan) => plan.source !== 'downloaded');
   const executable = !plan
     ? (await prepareBrowser(cache)).executable
-    : plan.source === "upstream-cache"
+    : plan.source === 'upstream-cache'
       ? browserExecutable(plan.cached)
       : plan.executable;
   // Setup reads the cached location data as the current runtime. Without it, setup downloads, as in a new home.
   return {
     CAMOUFOX_EXECUTABLE: realpathSync(executable),
-    ...(existsSync(join(cache, "geoip")) ? { STELZ_RUNTIME: cache } : {}),
+    ...(existsSync(join(cache, 'geoip')) ? { STELZ_RUNTIME: cache } : {}),
   };
 }
 
@@ -72,15 +73,15 @@ export async function useRuntimeCache(
 export function saveRuntimeCache(home: string) {
   assertTestHome(home);
   mkdirSync(cache, { recursive: true, mode: 0o700 });
-  for (const name of ["geoip", "fpgen"]) {
-    const from = join(home, "runtime", name),
+  for (const name of ['geoip', 'fpgen']) {
+    const from = join(home, 'runtime', name),
       to = join(cache, name),
       stage = `${to}.tmp`,
       retired = `${to}.old`;
     for (const path of [stage, retired])
       rmSync(path, { recursive: true, force: true });
     // APFS clones share storage and copy instantly. Other filesystems fall back to a plain copy.
-    if (spawnSync("/bin/cp", ["-cR", from, stage]).status !== 0)
+    if (spawnSync('/bin/cp', ['-cR', from, stage]).status !== 0)
       cpSync(from, stage, { recursive: true, verbatimSymlinks: true });
     if (existsSync(to)) renameSync(to, retired);
     renameSync(stage, to);

@@ -1,50 +1,51 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import {
-  hash,
-  readLocationFile,
-  managedGeoip,
-  validateLocationConfig,
-  locationsMatch,
-  resolveLocation,
-  locationEvidence,
-  assertCredibleLocation,
-  locationFailure,
-  LocationError,
-  checkBrowserLocation,
-  writeLocationRecord,
-  type LocationRecord,
-  type LocationResult,
-} from "./location.ts";
-import {
-  readLaunchConfig,
-  type LaunchOptions,
-  type Fingerprint,
-} from "./fingerprint.ts";
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
 import {
   fingerprintModel,
   isPreparedModel,
   launcher,
   pairedBrowser,
-} from "./camoufox.ts";
+} from './camoufox.ts';
+import {
+  type Fingerprint,
+  type LaunchOptions,
+  readLaunchConfig,
+} from './fingerprint.ts';
+import {
+  assertCredibleLocation,
+  checkBrowserLocation,
+  hash,
+  LocationError,
+  locationEvidence,
+  locationFailure,
+  type LocationRecord,
+  type LocationResult,
+  locationsMatch,
+  managedGeoip,
+  readLocationFile,
+  resolveLocation,
+  validateLocationConfig,
+  writeLocationRecord,
+} from './location.ts';
 
 export function launchLocation(): LocationRecord | undefined {
   if (!process.env.PROXY_HOST) return;
   try {
     const value = JSON.parse(
-      process.env.STELZ_LOCATION_LAUNCH || "",
+      process.env.STELZ_LOCATION_LAUNCH || '',
     ) as LocationRecord;
     if (
       !value.prepared ||
       value.version !== 1 ||
-      value.result.status !== "ready" ||
+      value.result.status !== 'ready' ||
       value.attemptId !== process.env.STELZ_START_ID
     )
       throw Error();
     validateLocationConfig(value.prepared.config);
     return value;
   } catch {
-    throw locationFailure("LOCATION_INPUT_CHANGED");
+    throw locationFailure('LOCATION_INPUT_CHANGED');
   }
 }
 export function saveLaunchLocation(
@@ -56,12 +57,12 @@ export function saveLaunchLocation(
 /** The version of an installed Camoufox, or undefined when it has none to read. macOS bundles keep application.ini under Resources. */
 export function browserVersion(executable: string): string | undefined {
   for (const file of [
-    join(dirname(executable), "application.ini"),
-    join(dirname(executable), "../Resources/application.ini"),
+    join(dirname(executable), 'application.ini'),
+    join(dirname(executable), '../Resources/application.ini'),
   ]) {
     let text: string;
     try {
-      text = readFileSync(file, "utf8");
+      text = readFileSync(file, 'utf8');
     } catch {
       continue;
     }
@@ -81,14 +82,14 @@ export function engineVersion(executable: string) {
     throw Error(
       `Camoufox ${version} at ${executable} is not supported. Stelz requires Camoufox ${paired}. Run stelz setup.`,
     );
-  return version.split(".")[0]!;
+  return version.split('.')[0]!;
 }
 /** Launch uses prepared files only. A missing prerequisite fails instead of downloading. */
 async function launcherOptions(options: Record<string, unknown>) {
   const executable = process.env.STELZ_CAMOUFOX_EXECUTABLE,
     model = process.env.CAMOUFOX_FPGEN_DATA;
   if (!executable || !model || !isPreparedModel(model))
-    throw Error("Browser prerequisites are missing. Run stelz setup.");
+    throw Error('Browser prerequisites are missing. Run stelz setup.');
   const version = engineVersion(executable);
   // Import the launcher first: its paths module sets a model directory during initialization.
   launcher();
@@ -107,9 +108,9 @@ export async function prepareProfileLaunch(
   prepare: (options: Record<string, unknown>) => Promise<unknown>,
 ) {
   // Runtime geometry admission supports macOS only. Reject before upstream can create Linux home/cache files.
-  if (process.platform !== "darwin")
+  if (process.platform !== 'darwin')
     throw Error(
-      "Browser Start requires macOS. This platform has no supported startup geometry contract.",
+      'Browser Start requires macOS. This platform has no supported startup geometry contract.',
     );
   // Desktop window and screen bounds. A proxied browser never leaks its real address through WebRTC.
   // The canonical placeholder mode avoids an unowned browser launch to probe the host GPU.
@@ -136,7 +137,7 @@ export async function prepareProfileLaunch(
         prepared.engineId ||
       !options.proxy
     )
-      throw locationFailure("LOCATION_INPUT_CHANGED");
+      throw locationFailure('LOCATION_INPUT_CHANGED');
     // Location comes from the preflight, so the launcher must not look up the IP again.
     // The pinned browser can retain the host zone from CAMOU_CONFIG alone.
     // Playwright applies this native context option before the first page.
@@ -153,10 +154,10 @@ export async function prepareProfileLaunch(
     const failure =
       error instanceof LocationError
         ? error
-        : locationFailure("LOCATION_PREPARATION_FAILED", record?.result);
+        : locationFailure('LOCATION_PREPARATION_FAILED', record?.result);
     if (record) saveLaunchLocation(record, failure.location);
     // Prewarm must not leave a failed server available for a replacement launch.
-    setTimeout(() => process.kill(process.pid, "SIGTERM"), 20).unref();
+    setTimeout(() => process.kill(process.pid, 'SIGTERM'), 20).unref();
     throw failure;
   }
 }
@@ -166,7 +167,7 @@ export function checkLaunchLocation(
 ) {
   const config = readLaunchConfig(options);
   if (!config || !locationsMatch(record.prepared!.config, config))
-    throw locationFailure("BROWSER_LOCATION_MISMATCH", record.result);
+    throw locationFailure('BROWSER_LOCATION_MISMATCH', record.result);
 }
 export type LocationPage = {
   evaluate<T>(callback: () => T): Promise<T>;
@@ -185,12 +186,12 @@ export async function verifyLaunchLocation(
       data.sha256 !== prepared.dataId ||
       !locationsMatch(prepared.config, resolveLocation(data.reader, ip))
     )
-      throw locationFailure("BROWSER_LOCATION_MISMATCH");
+      throw locationFailure('BROWSER_LOCATION_MISMATCH');
     // A rotated exit needs its own evidence. Staleness is a setup matter, so only a conflict blocks here.
     evidence = locationEvidence(data, ip, prepared.config);
     assertCredibleLocation(
       { ...evidence, stale: false },
-      prepared.policy ?? "warn",
+      prepared.policy ?? 'warn',
       record.result,
     );
   }

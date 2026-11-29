@@ -1,18 +1,19 @@
 #!/usr/bin/env bun
 // Generic MCP diagnostic client. No model or harness is required.
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { entry, HOME_DIR } from "../src/profiles/config.ts";
-import { STELZ_VERSION } from "../src/versions.ts";
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+
+import { entry, HOME_DIR } from '../src/profiles/config.ts';
+import { STELZ_VERSION } from '../src/versions.ts';
 import {
   redactControlHandles,
   requiresControl,
   routeProfileTools,
-} from "../tests/helpers/mcp-client.ts";
-const [id, name = "profile_status", input = "{}"] = process.argv.slice(2);
-if (!id) throw Error("Select a profile: bun scripts/call.ts ID [TOOL] [JSON]");
+} from '../tests/helpers/mcp-client.ts';
+const [id, name = 'profile_status', input = '{}'] = process.argv.slice(2);
+if (!id) throw Error('Select a profile: bun scripts/call.ts ID [TOOL] [JSON]');
 const client = routeProfileTools(
-  new Client({ name: "stelz-diagnostic", version: STELZ_VERSION }),
+  new Client({ name: 'stelz-diagnostic', version: STELZ_VERSION }),
   id,
 );
 try {
@@ -20,9 +21,9 @@ try {
     new StdioClientTransport({
       command: process.execPath,
       args: [
-        "--no-env-file",
-        process.env.STELZ_TEST_CLI || entry("cli"),
-        "mcp",
+        '--no-env-file',
+        process.env.STELZ_TEST_CLI || entry('cli'),
+        'mcp',
       ],
       env: {
         ...Object.fromEntries(
@@ -34,16 +35,16 @@ try {
       },
     }),
   );
-  if (name === "tools")
+  if (name === 'tools')
     console.log(JSON.stringify(await client.listTools(), null, 2));
   else {
     const args = JSON.parse(input) as Record<string, unknown>;
-    if (!args || typeof args !== "object" || Array.isArray(args))
-      throw Error("Tool arguments must be a JSON object.");
-    if (requiresControl(name) && !Object.hasOwn(args, "controlHandle")) {
+    if (!args || typeof args !== 'object' || Array.isArray(args))
+      throw Error('Tool arguments must be a JSON object.');
+    if (requiresControl(name) && !Object.hasOwn(args, 'controlHandle')) {
       const acquired = await client.callTool(
         {
-          name: "profile_acquire",
+          name: 'profile_acquire',
           arguments: { profileId: args.profileId ?? id },
         },
         undefined,

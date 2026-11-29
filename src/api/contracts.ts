@@ -1,27 +1,27 @@
-import type { TypingMode } from "../browser/typing.ts";
-import type { LocationResult } from "../browser/location.ts";
-export type { TypingMode } from "../browser/typing.ts";
+import type { LocationResult } from '../browser/location.ts';
+import type { TypingMode } from '../browser/typing.ts';
+export type { TypingMode } from '../browser/typing.ts';
 
 export const UI_ACTIONS = [
-  "start",
-  "stop",
-  "pause",
-  "resume",
-  "release",
-  "recheck",
+  'start',
+  'stop',
+  'pause',
+  'resume',
+  'release',
+  'recheck',
 ] as const;
 export type UiAction = (typeof UI_ACTIONS)[number];
 export type UiPhase =
-  | "starting"
-  | "ready"
-  | "paused"
-  | "verification_failed"
-  | "blocked"
-  | "stopping"
-  | "stopped"
-  | "orphaned"
-  | "ownership_unknown"
-  | "unclean";
+  | 'starting'
+  | 'ready'
+  | 'paused'
+  | 'verification_failed'
+  | 'blocked'
+  | 'stopping'
+  | 'stopped'
+  | 'orphaned'
+  | 'ownership_unknown'
+  | 'unclean';
 
 export type UiNetwork = {
   revision: string;
@@ -45,7 +45,7 @@ export type UiProfile = {
   id: string;
   name: string;
   port: number;
-  storage: "native";
+  storage: 'native';
   typingMode: TypingMode;
   typing: UiTyping;
   /** Only a person sets this switch. MCP cannot change it. */
@@ -75,13 +75,13 @@ export type UiProfile = {
   network: UiNetwork;
   pendingAction?:
     | UiAction
-    | "save"
-    | "typing"
-    | "scripts"
-    | "rename"
-    | "delete"
-    | "show"
-    | "export";
+    | 'save'
+    | 'typing'
+    | 'scripts'
+    | 'rename'
+    | 'delete'
+    | 'show'
+    | 'export';
 };
 
 export type UiSnapshot = {
@@ -126,21 +126,19 @@ export type UiDiagnostics = {
 export type {
   NetworkUpdate as UiNetworkUpdate,
   ProfileCreate as UiProfileCreate,
-} from "../profiles/profile-configuration-types.ts";
+} from '../profiles/profile-configuration-types.ts';
 export type {
   TypingUpdate as UiTypingUpdate,
   ScriptsUpdate as UiScriptsUpdate,
-} from "../profiles/profile-configuration-types.ts";
-export type { ProfileRename as UiProfileRename } from "../profiles/profile-configuration-types.ts";
-import type {
-  TypingUpdate,
-  ScriptsUpdate,
-} from "../profiles/profile-configuration-types.ts";
-import type { ProfileRename as UiProfileRename } from "../profiles/profile-configuration-types.ts";
+} from '../profiles/profile-configuration-types.ts';
+export type { ProfileRename as UiProfileRename } from '../profiles/profile-configuration-types.ts';
 import type {
   NetworkUpdate as UiNetworkUpdate,
   ProfileCreate as UiProfileCreate,
-} from "../profiles/profile-configuration-types.ts";
+  ProfileRename as UiProfileRename,
+  ScriptsUpdate,
+  TypingUpdate,
+} from '../profiles/profile-configuration-types.ts';
 
 export type UiModel = {
   snapshot(): Promise<UiSnapshot>;
@@ -156,12 +154,12 @@ export type UiModel = {
 
 // Shared by the browser extension and the local UI. Profile colors are not status colors.
 const colors = [
-  "#495cc9",
-  "#8550b5",
-  "#257d8d",
-  "#a65d2b",
-  "#a34978",
-  "#596d36",
+  '#495cc9',
+  '#8550b5',
+  '#257d8d',
+  '#a65d2b',
+  '#a34978',
+  '#596d36',
 ];
 
 export function profileAppearance(id: string) {
@@ -172,15 +170,15 @@ export function profileAppearance(id: string) {
   const badge = suffix
     ? suffix.slice(-3)
     : id
-        .split("-")
+        .split('-')
         .map((part) => part[0])
-        .join("")
+        .join('')
         .slice(0, 3)
         .toUpperCase();
   return {
     color: colors[hash % colors.length]!,
     badge,
-    titlePrefix: "[" + id + "] ",
+    titlePrefix: '[' + id + '] ',
   };
 }
 

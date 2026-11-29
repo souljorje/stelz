@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { join } from 'node:path';
 
 /** Execute native addons from the installation, or from its staged runtime after setup. */
 export async function nativeSmoke(
@@ -39,19 +39,19 @@ export async function nativeSmoke(
   const child = Bun.spawn(
     [
       node,
-      "--input-type=module",
-      "-e",
+      '--input-type=module',
+      '-e',
       probe,
-      join(installed, "package.json"),
+      join(installed, 'package.json'),
       ...(options.stagedServer
-        ? [join(options.stagedServer, "package.json")]
+        ? [join(options.stagedServer, 'package.json')]
         : []),
     ],
     {
       cwd: options.cwd,
       env: options.env,
-      stdout: "pipe",
-      stderr: "pipe",
+      stdout: 'pipe',
+      stderr: 'pipe',
     },
   );
   const [out, err, code] = await Promise.all([

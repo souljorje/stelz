@@ -1,4 +1,18 @@
 [fmt]
-singleQuote = false
-printWidth = 80
-sortPackageJson = false
+singleQuote = true
+sortPackageJson = true
+sortImports = true
+# Start with an empty scope, then include these root paths.
+ignorePatterns = [
+  "/*",
+  "!/src/",
+  "!/ui/",
+  "!/scripts/",
+  "!/tests/",
+  "!/vite.config.ts",
+  "!/package.json",
+  "!/bunfig.toml",
+  "!/tsconfig.json",
+  "!/lefthook.yml",
+  "!/.oxlintrc.json",
+]

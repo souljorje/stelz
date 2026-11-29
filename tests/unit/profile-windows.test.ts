@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, test } from 'bun:test';
 import {
   mkdirSync,
   mkdtempSync,
@@ -7,17 +7,18 @@ import {
   statSync,
   symlinkSync,
   writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { runInNewContext } from "node:vm";
-import { profileAppearance } from "../../src/api/contracts.ts";
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
+
+import { profileAppearance } from '../../src/api/contracts.ts';
+import { launcher } from '../../src/browser/camoufox.ts';
 import {
   addProfileExtension,
   createProfileWindows,
-} from "../../src/browser/profile-windows.ts";
-import { profileBrowserPid } from "../../src/browser/window-activation.ts";
-import { launcher } from "../../src/browser/camoufox.ts";
+} from '../../src/browser/profile-windows.ts';
+import { profileBrowserPid } from '../../src/browser/window-activation.ts';
 
 const folders: string[] = [];
 afterEach(() => {
@@ -29,10 +30,10 @@ const noopActions = (
 ) =>
   Object.fromEntries(
     [
-      "setTitle",
-      "setBadgeText",
-      "setBadgeBackgroundColor",
-      "setBadgeTextColor",
+      'setTitle',
+      'setBadgeText',
+      'setBadgeBackgroundColor',
+      'setBadgeTextColor',
     ].map((name) => [
       name,
       async (value: unknown) => {
@@ -41,39 +42,39 @@ const noopActions = (
     ]),
   );
 function fixture(timeoutMs = 100) {
-  const directory = mkdtempSync(join(tmpdir(), "stelz-windows-"));
+  const directory = mkdtempSync(join(tmpdir(), 'stelz-windows-'));
   folders.push(directory);
   let now = 10_000,
-    phase = "ready";
+    phase = 'ready';
   const bridge = createProfileWindows({
-    id: "profile-02",
-    instanceId: "lifetime-a",
+    id: 'profile-02',
+    instanceId: 'lifetime-a',
     directory,
     port: 9378,
-    accessKey: "private-test-key",
+    accessKey: 'private-test-key',
     phase: () => phase,
     now: () => now,
     timeoutMs,
   });
   const inventory = {
-    instanceId: "lifetime-a",
+    instanceId: 'lifetime-a',
     windows: [
       {
         id: 2,
-        title: "[profile-02] Two",
+        title: '[profile-02] Two',
         focused: false,
-        state: "minimized",
+        state: 'minimized',
         tabs: [
-          { id: 20, title: "Two", url: "https://two.test/", active: true },
+          { id: 20, title: 'Two', url: 'https://two.test/', active: true },
         ],
       },
       {
         id: 1,
-        title: "[profile-02] One",
+        title: '[profile-02] One',
         focused: true,
-        state: "normal",
+        state: 'normal',
         tabs: [
-          { id: 10, title: "One", url: "https://one.test/", active: true },
+          { id: 10, title: 'One', url: 'https://one.test/', active: true },
         ],
       },
     ],
@@ -91,258 +92,258 @@ function fixture(timeoutMs = 100) {
   };
 }
 
-test("profile presentation is stable, readable, and distinct for the default pair", () => {
-  expect(profileAppearance("profile-02")).toEqual(
-    profileAppearance("profile-02"),
+test('profile presentation is stable, readable, and distinct for the default pair', () => {
+  expect(profileAppearance('profile-02')).toEqual(
+    profileAppearance('profile-02'),
   );
-  expect(profileAppearance("profile-02").titlePrefix).toBe("[profile-02] ");
-  expect(profileAppearance("profile-02").badge).toBe("02");
-  expect(profileAppearance("profile-01").color).not.toBe(
-    profileAppearance("profile-02").color,
+  expect(profileAppearance('profile-02').titlePrefix).toBe('[profile-02] ');
+  expect(profileAppearance('profile-02').badge).toBe('02');
+  expect(profileAppearance('profile-01').color).not.toBe(
+    profileAppearance('profile-02').color,
   );
-  expect(profileAppearance("personal-work").badge).toBe("PW");
+  expect(profileAppearance('personal-work').badge).toBe('PW');
 });
 
 test("application activation selects only the exact browser child of this profile's service", () => {
   const rows =
-    " 201 100 /Applications/Camoufox.app/browser\n 202 101 /Applications/Camoufox.app/browser\n 203 100 /another/browser\n";
+    ' 201 100 /Applications/Camoufox.app/browser\n 202 101 /Applications/Camoufox.app/browser\n 203 100 /another/browser\n';
   expect(
-    profileBrowserPid(rows, 100, "/Applications/Camoufox.app/browser"),
+    profileBrowserPid(rows, 100, '/Applications/Camoufox.app/browser'),
   ).toBe(201);
   expect(() =>
-    profileBrowserPid(rows, 102, "/Applications/Camoufox.app/browser"),
-  ).toThrow("verified");
+    profileBrowserPid(rows, 102, '/Applications/Camoufox.app/browser'),
+  ).toThrow('verified');
   expect(() =>
     profileBrowserPid(
-      rows + "204 100 /Applications/Camoufox.app/browser\n",
+      rows + '204 100 /Applications/Camoufox.app/browser\n',
       100,
-      "/Applications/Camoufox.app/browser",
+      '/Applications/Camoufox.app/browser',
     ),
-  ).toThrow("verified");
+  ).toThrow('verified');
 });
 
-test("runtime add-on preserves current launch configuration and never changes saved preferences", () => {
-  const directory = mkdtempSync(join(tmpdir(), "stelz-window-config-"));
+test('runtime add-on preserves current launch configuration and never changes saved preferences', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'stelz-window-config-'));
   folders.push(directory);
-  mkdirSync(join(directory, "fontconfig/linux"), { recursive: true });
+  mkdirSync(join(directory, 'fontconfig/linux'), { recursive: true });
   writeFileSync(
-    join(directory, "fontconfig/linux/fonts.conf"),
+    join(directory, 'fontconfig/linux/fonts.conf'),
     '<fontconfig><dir prefix="cwd">fonts</dir></fontconfig>',
   );
   const config = {
-    addons: ["/existing/addon"],
-    "canvas:seed": 42,
-    text: "x".repeat(40_000),
+    addons: ['/existing/addon'],
+    'canvas:seed': 42,
+    text: 'x'.repeat(40_000),
   };
   const serialized = JSON.stringify(config);
   const options = {
-    executablePath: join(directory, "browser"),
+    executablePath: join(directory, 'browser'),
     env: {
       CAMOU_CONFIG_1: serialized.slice(0, 32767),
       CAMOU_CONFIG_2: serialized.slice(32767),
-      KEEP: "yes",
+      KEEP: 'yes',
     },
-    firefoxUserPrefs: { "media.peerconnection.enabled": false },
+    firefoxUserPrefs: { 'media.peerconnection.enabled': false },
   };
   // Exercise Linux serialization on every host without reading or writing the user's browser cache.
   const deps = launcher().utilsDeps,
     original = { osName: deps.osName, installDir: deps.installDir };
   try {
-    deps.osName = () => "lin";
-    deps.installDir = () => join(directory, "cache");
-    addProfileExtension(options, "/profile/addon");
-    addProfileExtension(options, "/profile/addon");
+    deps.osName = () => 'lin';
+    deps.installDir = () => join(directory, 'cache');
+    addProfileExtension(options, '/profile/addon');
+    addProfileExtension(options, '/profile/addon');
   } finally {
     Object.assign(deps, original);
   }
   const chunks = Object.entries(options.env)
-    .filter(([key]) => key.startsWith("CAMOU_CONFIG_"))
+    .filter(([key]) => key.startsWith('CAMOU_CONFIG_'))
     .sort(([a], [b]) => a.localeCompare(b));
-  expect(JSON.parse(chunks.map(([, value]) => value).join(""))).toEqual({
+  expect(JSON.parse(chunks.map(([, value]) => value).join(''))).toEqual({
     ...config,
-    addons: ["/existing/addon", "/profile/addon"],
+    addons: ['/existing/addon', '/profile/addon'],
   });
   expect(chunks.every(([, value]) => value.length <= 32767)).toBe(true);
   expect(options.firefoxUserPrefs).toEqual({
-    "media.peerconnection.enabled": false,
+    'media.peerconnection.enabled': false,
   });
-  expect(options.env.KEEP).toBe("yes");
+  expect(options.env.KEEP).toBe('yes');
   expect(() =>
-    addProfileExtension({ env: { CAMOU_CONFIG_2: "{}" } }, "/addon"),
-  ).toThrow("Missing");
+    addProfileExtension({ env: { CAMOU_CONFIG_2: '{}' } }, '/addon'),
+  ).toThrow('Missing');
 });
 
-test("generated extension keeps its service key private and refuses a symlink destination", () => {
+test('generated extension keeps its service key private and refuses a symlink destination', () => {
   const f = fixture();
   expect(statSync(f.extensionPath).mode & 0o777).toBe(0o700);
-  expect(statSync(join(f.extensionPath, "background.js")).mode & 0o777).toBe(
+  expect(statSync(join(f.extensionPath, 'background.js')).mode & 0o777).toBe(
     0o600,
   );
   const manifest = JSON.parse(
-    readFileSync(join(f.extensionPath, "manifest.json"), "utf8"),
+    readFileSync(join(f.extensionPath, 'manifest.json'), 'utf8'),
   );
-  expect(manifest.permissions).toEqual(["tabs", "theme", "http://127.0.0.1/*"]);
+  expect(manifest.permissions).toEqual(['tabs', 'theme', 'http://127.0.0.1/*']);
   expect(manifest.web_accessible_resources).toBeUndefined();
   expect(
-    readFileSync(join(f.extensionPath, "profile.html"), "utf8"),
-  ).not.toContain("private-test-key");
+    readFileSync(join(f.extensionPath, 'profile.html'), 'utf8'),
+  ).not.toContain('private-test-key');
   rmSync(f.extensionPath, { recursive: true });
   symlinkSync(tmpdir(), f.extensionPath);
   expect(() =>
     createProfileWindows({
-      id: "profile-02",
-      instanceId: "other",
+      id: 'profile-02',
+      instanceId: 'other',
       directory: f.directory,
       port: 9378,
-      accessKey: "key",
-      phase: () => "ready",
+      accessKey: 'key',
+      phase: () => 'ready',
     }),
-  ).toThrow("unsafe");
+  ).toThrow('unsafe');
 });
 
-test("network verification grants only its fixed providers to the private background add-on", () => {
+test('network verification grants only its fixed providers to the private background add-on', () => {
   const f = fixture();
   const bridge = createProfileWindows({
-    id: "profile-02",
-    instanceId: "lifetime-a",
+    id: 'profile-02',
+    instanceId: 'lifetime-a',
     directory: f.directory,
     port: 9378,
-    accessKey: "private-network-key",
-    phase: () => "starting",
+    accessKey: 'private-network-key',
+    phase: () => 'starting',
     verifyNetwork: true,
   });
   const manifest = JSON.parse(
-    readFileSync(join(bridge.extensionPath, "manifest.json"), "utf8"),
+    readFileSync(join(bridge.extensionPath, 'manifest.json'), 'utf8'),
   );
   expect(manifest.permissions).toEqual([
-    "tabs",
-    "theme",
-    "http://127.0.0.1/*",
-    "https://api.ipify.org/*",
-    "https://www.cloudflare.com/*",
+    'tabs',
+    'theme',
+    'http://127.0.0.1/*',
+    'https://api.ipify.org/*',
+    'https://www.cloudflare.com/*',
   ]);
   expect(manifest.web_accessible_resources).toBeUndefined();
   expect(
-    readFileSync(join(bridge.extensionPath, "background.js"), "utf8"),
-  ).toContain("/local-profile/network-bridge");
+    readFileSync(join(bridge.extensionPath, 'background.js'), 'utf8'),
+  ).toContain('/local-profile/network-bridge');
   expect(
-    readFileSync(join(bridge.extensionPath, "profile.html"), "utf8"),
-  ).not.toContain("private-network-key");
+    readFileSync(join(bridge.extensionPath, 'profile.html'), 'utf8'),
+  ).not.toContain('private-network-key');
   const auth = bridge.prepare({
-    server: "http://proxy.test:3128",
-    username: "private-proxy-user",
-    password: "already decoded@password",
+    server: 'http://proxy.test:3128',
+    username: 'private-proxy-user',
+    password: 'already decoded@password',
   });
   expect(auth).toEqual({
-    host: "proxy.test",
+    host: 'proxy.test',
     port: 3128,
-    username: "private-proxy-user",
-    password: "already decoded@password",
+    username: 'private-proxy-user',
+    password: 'already decoded@password',
   });
   const authenticated = JSON.parse(
-    readFileSync(join(bridge.extensionPath, "manifest.json"), "utf8"),
+    readFileSync(join(bridge.extensionPath, 'manifest.json'), 'utf8'),
   );
   expect(authenticated.permissions.slice(-2)).toEqual([
-    "webRequest",
-    "webRequestBlocking",
+    'webRequest',
+    'webRequestBlocking',
   ]);
   for (const file of [
-    "manifest.json",
-    "profile.html",
-    "profile.svg",
-    "background.js",
+    'manifest.json',
+    'profile.html',
+    'profile.svg',
+    'background.js',
   ]) {
     expect(
-      readFileSync(join(bridge.extensionPath, file), "utf8"),
-    ).not.toContain("private-proxy-user");
+      readFileSync(join(bridge.extensionPath, file), 'utf8'),
+    ).not.toContain('private-proxy-user');
     expect(
-      readFileSync(join(bridge.extensionPath, file), "utf8"),
-    ).not.toContain("already decoded@password");
+      readFileSync(join(bridge.extensionPath, file), 'utf8'),
+    ).not.toContain('already decoded@password');
   }
   const script = readFileSync(
-    join(bridge.extensionPath, "background.js"),
-    "utf8",
+    join(bridge.extensionPath, 'background.js'),
+    'utf8',
   );
   expect(script).toContain('"proxyAuthentication":true');
   expect(script).not.toContain('"host":"proxy.test"');
   expect(
-    statSync(join(bridge.extensionPath, "background.js")).mode & 0o777,
+    statSync(join(bridge.extensionPath, 'background.js')).mode & 0o777,
   ).toBe(0o600);
 });
 
-test("window selection is delivered once, requires acknowledgement, and rejects stale or foreign pages", async () => {
+test('window selection is delivered once, requires acknowledgement, and rejects stale or foreign pages', async () => {
   const f = fixture();
   f.exchange(f.inventory);
   const selection = f.show({
-    instanceId: "lifetime-a",
+    instanceId: 'lifetime-a',
     windowId: 2,
     tabId: 20,
   });
   const command = f.exchange(f.inventory).command!;
   expect(command).toMatchObject({ windowId: 2, tabId: 20 });
   expect(f.exchange(f.inventory)).toEqual({});
-  await expect(f.show({ instanceId: "lifetime-a" })).rejects.toThrow(
-    "already pending",
+  await expect(f.show({ instanceId: 'lifetime-a' })).rejects.toThrow(
+    'already pending',
   );
   f.exchange({
     ...f.inventory,
     acknowledgement: { id: command.id, error: null },
   });
   await selection;
-  const focused = f.show({ instanceId: "lifetime-a" });
+  const focused = f.show({ instanceId: 'lifetime-a' });
   const next = f.exchange(f.inventory).command!;
   expect(next.windowId).toBe(1);
   f.exchange({ ...f.inventory, acknowledgement: { id: next.id, error: null } });
   await focused;
-  await expect(f.show({ instanceId: "older", windowId: 2 })).rejects.toThrow(
-    "Refresh",
+  await expect(f.show({ instanceId: 'older', windowId: 2 })).rejects.toThrow(
+    'Refresh',
   );
   await expect(
-    f.show({ instanceId: "lifetime-a", windowId: 2, tabId: 10 }),
-  ).rejects.toThrow("no longer available");
+    f.show({ instanceId: 'lifetime-a', windowId: 2, tabId: 10 }),
+  ).rejects.toThrow('no longer available');
   expect(() =>
-    f.exchange({ ...f.inventory, instanceId: "other-profile" }),
-  ).toThrow("Invalid");
+    f.exchange({ ...f.inventory, instanceId: 'other-profile' }),
+  ).toThrow('Invalid');
 });
 
-test("stale inventory, browser loss, focus failure, and missing acknowledgements fail without replay", async () => {
+test('stale inventory, browser loss, focus failure, and missing acknowledgements fail without replay', async () => {
   const f = fixture(15);
   f.exchange(f.inventory);
   f.advance(5_000);
   expect(f.snapshot().available).toBe(false);
   expect(f.snapshot().windows).toEqual([]);
-  await expect(f.show({ instanceId: "lifetime-a" })).rejects.toThrow(
-    "unavailable",
+  await expect(f.show({ instanceId: 'lifetime-a' })).rejects.toThrow(
+    'unavailable',
   );
   f.exchange(f.inventory);
-  f.phase("blocked");
-  await expect(f.show({ instanceId: "lifetime-a" })).rejects.toThrow(
-    "unavailable",
+  f.phase('blocked');
+  await expect(f.show({ instanceId: 'lifetime-a' })).rejects.toThrow(
+    'unavailable',
   );
-  f.phase("paused");
-  const failed = f.show({ instanceId: "lifetime-a" });
+  f.phase('paused');
+  const failed = f.show({ instanceId: 'lifetime-a' });
   const command = f.exchange(f.inventory).command!;
   f.exchange({
     ...f.inventory,
-    acknowledgement: { id: command.id, error: "closed" },
+    acknowledgement: { id: command.id, error: 'closed' },
   });
-  await expect(failed).rejects.toThrow("closed");
-  const timedOut = f.show({ instanceId: "lifetime-a" });
+  await expect(failed).rejects.toThrow('closed');
+  const timedOut = f.show({ instanceId: 'lifetime-a' });
   f.exchange(f.inventory);
-  await expect(timedOut).rejects.toThrow("did not confirm");
+  await expect(timedOut).rejects.toThrow('did not confirm');
   expect(f.exchange(f.inventory)).toEqual({});
   expect(() =>
     f.exchange({
       ...f.inventory,
       windows: [...f.inventory.windows, f.inventory.windows[0]],
     }),
-  ).toThrow("Duplicate");
+  ).toThrow('Duplicate');
 });
 
-test("startup geometry binds one fresh blank tab to its privileged window", async () => {
+test('startup geometry binds one fresh blank tab to its privileged window', async () => {
   const f = fixture();
-  f.phase("starting");
-  const token = "stelz-startup:11111111-1111-1111-1111-111111111111";
+  f.phase('starting');
+  const token = 'stelz-startup:11111111-1111-1111-1111-111111111111';
   const window = {
     ...f.inventory.windows[1]!,
     width: 1200,
@@ -351,7 +352,7 @@ test("startup geometry binds one fresh blank tab to its privileged window", asyn
       {
         ...f.inventory.windows[1]!.tabs[0]!,
         title: token,
-        url: "about:blank",
+        url: 'about:blank',
         width: 1200,
         height: 740,
         zoom: 1,
@@ -361,15 +362,15 @@ test("startup geometry binds one fresh blank tab to its privileged window", asyn
   f.exchange(f.inventory);
   const waiting = f.observeStartup(token);
   f.exchange({
-    instanceId: "lifetime-a",
+    instanceId: 'lifetime-a',
     sampledAt: 10_000,
     windows: [window],
   });
   expect(await waiting).toEqual({
-    instanceId: "lifetime-a",
+    instanceId: 'lifetime-a',
     windowId: 1,
     tabId: 10,
-    state: "normal",
+    state: 'normal',
     outerWidth: 1200,
     outerHeight: 800,
     viewportWidth: 1200,
@@ -379,18 +380,18 @@ test("startup geometry binds one fresh blank tab to its privileged window", asyn
     receivedAt: 10_000,
   });
   expect(f.snapshot().windows).toEqual([]);
-  f.phase("ready");
-  expect(f.snapshot().windows[0]).not.toHaveProperty("width");
+  f.phase('ready');
+  expect(f.snapshot().windows[0]).not.toHaveProperty('width');
 });
 
-test("startup geometry waits for complete fresh evidence without extending its deadline", async () => {
+test('startup geometry waits for complete fresh evidence without extending its deadline', async () => {
   const f = fixture();
-  f.phase("starting");
-  const token = "stelz-startup:11111111-1111-1111-1111-111111111111";
+  f.phase('starting');
+  const token = 'stelz-startup:11111111-1111-1111-1111-111111111111';
   const tab = {
     id: 10,
     title: token,
-    url: "about:blank",
+    url: 'about:blank',
     active: true,
     width: 1200,
     height: 740,
@@ -398,38 +399,38 @@ test("startup geometry waits for complete fresh evidence without extending its d
   };
   const window = {
     id: 1,
-    title: "window",
+    title: 'window',
     focused: true,
-    state: "normal",
+    state: 'normal',
     width: 1200,
     height: 800,
     tabs: [tab],
   };
   const ambiguous = f.observeStartup(token);
   f.exchange({
-    instanceId: "lifetime-a",
+    instanceId: 'lifetime-a',
     sampledAt: 10_000,
     windows: [window, { ...window, id: 2, tabs: [{ ...tab, id: 11 }] }],
   });
-  await expect(ambiguous).rejects.toThrow("ambiguous");
+  await expect(ambiguous).rejects.toThrow('ambiguous');
   const incomplete = f.observeStartup(token);
   f.exchange({
-    instanceId: "lifetime-a",
+    instanceId: 'lifetime-a',
     sampledAt: 10_000,
     windows: [{ ...window, tabs: [{ ...tab, zoom: null }] }],
   });
-  f.exchange({ instanceId: "lifetime-a", sampledAt: 7_000, windows: [window] });
+  f.exchange({ instanceId: 'lifetime-a', sampledAt: 7_000, windows: [window] });
   f.exchange({
-    instanceId: "lifetime-a",
+    instanceId: 'lifetime-a',
     sampledAt: 10_000,
     windows: [window],
   });
   expect(await incomplete).toMatchObject({ zoom: 1, sampledAt: 10_000 });
   // A caller that brackets a page read accepts only a sample taken after that read.
   const later = f.observeStartup(token, 8000, 10_000);
-  f.exchange({ instanceId: "lifetime-a", sampledAt: 9_999, windows: [window] });
+  f.exchange({ instanceId: 'lifetime-a', sampledAt: 9_999, windows: [window] });
   f.exchange({
-    instanceId: "lifetime-a",
+    instanceId: 'lifetime-a',
     sampledAt: 10_000,
     windows: [window],
   });
@@ -437,67 +438,67 @@ test("startup geometry waits for complete fresh evidence without extending its d
   const stale = f.observeStartup(token);
   f.advance(8001);
   f.exchange({
-    instanceId: "lifetime-a",
+    instanceId: 'lifetime-a',
     sampledAt: 10_000,
     windows: [window],
   });
-  await expect(stale).rejects.toThrow("incomplete or stale");
+  await expect(stale).rejects.toThrow('incomplete or stale');
   const missing = f.observeStartup(token, 10);
   for (let attempt = 0; attempt < 3; attempt++)
     f.exchange({
-      instanceId: "lifetime-a",
+      instanceId: 'lifetime-a',
       sampledAt: 18_001,
       windows: [{ ...window, tabs: [{ ...tab, zoom: null }] }],
     });
-  await expect(missing).rejects.toThrow("unavailable");
+  await expect(missing).rejects.toThrow('unavailable');
   f.exchange({
-    instanceId: "lifetime-a",
+    instanceId: 'lifetime-a',
     sampledAt: 18_001,
     windows: [window],
   });
   const absent = f.observeStartup(token, 10);
   f.exchange(f.inventory);
-  await expect(absent).rejects.toThrow("unavailable");
+  await expect(absent).rejects.toThrow('unavailable');
   for (const invalid of [
-    { ...tab, url: "https://example.test/" },
+    { ...tab, url: 'https://example.test/' },
     { ...tab, active: false },
   ]) {
     const changed = f.observeStartup(token);
     f.exchange({
-      instanceId: "lifetime-a",
+      instanceId: 'lifetime-a',
       sampledAt: 18_001,
       windows: [{ ...window, tabs: [{ ...invalid, zoom: null }] }],
     });
-    await expect(changed).rejects.toThrow("incomplete or stale");
+    await expect(changed).rejects.toThrow('incomplete or stale');
   }
   const changedPhase = f.observeStartup(token);
-  f.phase("ready");
+  f.phase('ready');
   f.exchange({
-    instanceId: "lifetime-a",
+    instanceId: 'lifetime-a',
     sampledAt: 18_001,
     windows: [window],
   });
-  await expect(changedPhase).rejects.toThrow("incomplete or stale");
+  await expect(changedPhase).rejects.toThrow('incomplete or stale');
 });
 
-test("the extension reports startup window, tab, and zoom measurements", async () => {
+test('the extension reports startup window, tab, and zoom measurements', async () => {
   const f = fixture();
-  f.phase("starting");
-  const token = "stelz-startup:11111111-1111-1111-1111-111111111111",
+  f.phase('starting');
+  const token = 'stelz-startup:11111111-1111-1111-1111-111111111111',
     zoomed: number[] = [];
   const native = [
     {
       id: 1,
-      title: "Window",
+      title: 'Window',
       focused: true,
-      state: "normal",
+      state: 'normal',
       width: 1200,
       height: 800,
       tabs: [
         {
           id: 10,
           title: token,
-          url: "about:blank",
+          url: 'about:blank',
           active: true,
           width: 1200,
           height: 740,
@@ -527,7 +528,7 @@ test("the extension reports startup window, tab, and zoom measurements", async (
   };
   const waiting = f.observeStartup(token);
   runInNewContext(
-    readFileSync(join(f.extensionPath, "background.js"), "utf8"),
+    readFileSync(join(f.extensionPath, 'background.js'), 'utf8'),
     {
       browser,
       AbortSignal,
@@ -552,22 +553,22 @@ test("the extension reports startup window, tab, and zoom measurements", async (
   expect(zoomed).toEqual([10, 10]);
 });
 
-test("startup waits when the extension observes a window resize before its zoom confirmation", async () => {
+test('startup waits when the extension observes a window resize before its zoom confirmation', async () => {
   const f = fixture();
-  f.phase("starting");
-  const token = "stelz-startup:11111111-1111-1111-1111-111111111111";
+  f.phase('starting');
+  const token = 'stelz-startup:11111111-1111-1111-1111-111111111111';
   const window = {
     id: 1,
-    title: "Window",
+    title: 'Window',
     focused: true,
-    state: "normal",
+    state: 'normal',
     width: 1200,
     height: 800,
     tabs: [
       {
         id: 10,
         title: token,
-        url: "about:blank",
+        url: 'about:blank',
         active: true,
         width: 1200,
         height: 740,
@@ -608,7 +609,7 @@ test("startup waits when the extension observes a window resize before its zoom 
     },
   );
   runInNewContext(
-    readFileSync(join(f.extensionPath, "background.js"), "utf8"),
+    readFileSync(join(f.extensionPath, 'background.js'), 'utf8'),
     {
       browser,
       AbortSignal,
@@ -634,7 +635,7 @@ test("startup waits when the extension observes a window resize before its zoom 
   });
 });
 
-test("the generated background script labels every window and restores a selected minimized page", async () => {
+test('the generated background script labels every window and restores a selected minimized page', async () => {
   const f = fixture();
   const updates: unknown[] = [],
     settings: unknown[] = [],
@@ -661,16 +662,16 @@ test("the generated background script labels every window and restores a selecte
       },
       onCreated: {
         addListener: (fn: (...args: any[]) => unknown) =>
-          events.set("created", fn),
+          events.set('created', fn),
       },
       onFocusChanged: {
         addListener: (fn: (...args: any[]) => unknown) =>
-          events.set("focus", fn),
+          events.set('focus', fn),
       },
     },
     tabs: {
       update: async (id: number, value: unknown) => {
-        updates.push(["tab", id, value]);
+        updates.push(['tab', id, value]);
       },
     },
     theme: {
@@ -680,9 +681,9 @@ test("the generated background script labels every window and restores a selecte
     },
     browserAction: noopActions((name, value) => settings.push([name, value])),
   };
-  let command: unknown = { id: "focus-once", windowId: 2, tabId: 20 };
+  let command: unknown = { id: 'focus-once', windowId: 2, tabId: 20 };
   runInNewContext(
-    readFileSync(join(f.extensionPath, "background.js"), "utf8"),
+    readFileSync(join(f.extensionPath, 'background.js'), 'utf8'),
     {
       browser,
       AbortSignal,
@@ -692,10 +693,10 @@ test("the generated background script labels every window and restores a selecte
         tick = fn;
       },
       fetch: async (url: string, options: RequestInit) => {
-        expect(url).toBe("http://127.0.0.1:9378/local-profile/window-bridge");
-        expect(options.redirect).toBe("error");
+        expect(url).toBe('http://127.0.0.1:9378/local-profile/window-bridge');
+        expect(options.redirect).toBe('error');
         expect((options.headers as Record<string, string>).Authorization).toBe(
-          "Bearer private-test-key",
+          'Bearer private-test-key',
         );
         posts.push(JSON.parse(String(options.body)));
         const current = command;
@@ -706,51 +707,51 @@ test("the generated background script labels every window and restores a selecte
   );
   for (let n = 0; n < 30 && !tick; n++) await Bun.sleep(1);
   expect(tick).toBeDefined();
-  expect(updates).toContainEqual([2, { titlePreface: "[profile-02] " }]);
-  expect(updates).toContainEqual([1, { titlePreface: "[profile-02] " }]);
+  expect(updates).toContainEqual([2, { titlePreface: '[profile-02] ' }]);
+  expect(updates).toContainEqual([1, { titlePreface: '[profile-02] ' }]);
   expect(updates.slice(-3)).toEqual([
-    ["tab", 20, { active: true }],
-    [2, { state: "normal" }],
+    ['tab', 20, { active: true }],
+    [2, { state: 'normal' }],
     [2, { focused: true }],
   ]);
-  expect(settings).toContainEqual(["setBadgeText", { text: "02" }]);
+  expect(settings).toContainEqual(['setBadgeText', { text: '02' }]);
   expect(settings).toContainEqual({
     colors: {
-      frame: profileAppearance("profile-02").color,
-      frame_inactive: profileAppearance("profile-02").color,
-      tab_background_text: "#ffffff",
+      frame: profileAppearance('profile-02').color,
+      frame_inactive: profileAppearance('profile-02').color,
+      tab_background_text: '#ffffff',
     },
   });
   expect(posts[0]!.windows[0].id).toBe(1);
   await tick!();
-  expect(posts[1]!.acknowledgement).toEqual({ id: "focus-once", error: null });
+  expect(posts[1]!.acknowledgement).toEqual({ id: 'focus-once', error: null });
   native.push({
     id: 3,
-    title: "New window",
+    title: 'New window',
     focused: false,
-    state: "normal",
+    state: 'normal',
     tabs: [],
   });
-  events.get("created")!(native[2]);
+  events.get('created')!(native[2]);
   await tick!();
-  expect(updates).toContainEqual([3, { titlePreface: "[profile-02] " }]);
+  expect(updates).toContainEqual([3, { titlePreface: '[profile-02] ' }]);
   acceptFocus = false;
   for (const window of native) window.focused = false;
-  command = { id: "os-denied", windowId: 1 };
+  command = { id: 'os-denied', windowId: 1 };
   await tick!();
   await tick!();
-  expect(posts.at(-1)!.acknowledgement.error).toContain("foreground");
-  const longSecret = "sensitive-password".repeat(40),
+  expect(posts.at(-1)!.acknowledgement.error).toContain('foreground');
+  const longSecret = 'sensitive-password'.repeat(40),
     longUrl = `https://private-user:${longSecret}@example.test/`;
-  native[0]!.title = "Title " + longSecret;
-  native[0]!.tabs[0]!.title = "Page " + longSecret;
+  native[0]!.title = 'Title ' + longSecret;
+  native[0]!.tabs[0]!.title = 'Page ' + longSecret;
   native[0]!.tabs[0]!.url = longUrl;
   await tick!();
   const sent = posts
     .at(-1)!
     .windows.find((window: { id: number }) => window.id === native[0]!.id);
-  expect(sent.title).toBe("Title " + longSecret);
-  expect(sent.tabs[0].title).toBe("Page " + longSecret);
+  expect(sent.title).toBe('Title ' + longSecret);
+  expect(sent.tabs[0].title).toBe('Page ' + longSecret);
   expect(sent.tabs[0].url).toBe(longUrl);
   f.exchange(posts.at(-1));
   expect(
@@ -763,13 +764,13 @@ test("the generated background script labels every window and restores a selecte
     ...Array.from({ length: 100 }, (_, index) => ({
       id: index + 1,
       focused: false,
-      state: "normal",
-      title: "長いタイトル".repeat(100),
+      state: 'normal',
+      title: '長いタイトル'.repeat(100),
       tabs: [
         {
           id: index + 1,
-          title: "長いタイトル".repeat(100),
-          url: "https://example.com/" + "長いパス".repeat(200),
+          title: '長いタイトル'.repeat(100),
+          url: 'https://example.com/' + '長いパス'.repeat(200),
           active: true,
         },
       ],
@@ -779,5 +780,5 @@ test("the generated background script labels every window and restores a selecte
   expect(
     new TextEncoder().encode(JSON.stringify(posts.at(-1))).length,
   ).toBeLessThanOrEqual(90_000);
-  expect(posts.at(-1)!.error).toContain("shortened");
+  expect(posts.at(-1)!.error).toContain('shortened');
 });

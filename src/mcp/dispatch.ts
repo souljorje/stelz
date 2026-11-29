@@ -1,31 +1,31 @@
-import { HOME_DIR, settings } from "../profiles/config.ts";
-import { ensureProfile } from "../profiles/profile-configuration.ts";
+import {
+  browserTools,
+  type Tool,
+  toolArguments,
+  type ToolResult,
+} from '../browser/catalog.ts';
 import {
   anyProfileAllowsScripts,
   assertScriptsAllowed,
-} from "../profiles/allow-scripts.ts";
-import { runLifecycle } from "../runtime/operations.ts";
-import { reportStatus } from "../runtime/runtime.ts";
-import {
-  browserTools,
-  toolArguments,
-  type Tool,
-  type ToolResult,
-} from "../browser/catalog.ts";
-import type { createControlRegistry } from "./control-registry.ts";
+} from '../profiles/allow-scripts.ts';
+import { HOME_DIR, settings } from '../profiles/config.ts';
+import { ensureProfile } from '../profiles/profile-configuration.ts';
+import { runLifecycle } from '../runtime/operations.ts';
+import { reportStatus } from '../runtime/runtime.ts';
+import type { createControlRegistry } from './control-registry.ts';
 
 // Argument checks and routing for every Stelz tool. The MCP server and the SDK both call it.
 // It returns raw payloads. Only mcp.ts turns them into text and images.
 const profileProperty = {
-  type: "string",
-  pattern: "^[a-z][a-z0-9-]{0,63}$",
-  description: "Profile ID from profile_list or profile_create.",
+  type: 'string',
+  pattern: '^[a-z][a-z0-9-]{0,63}$',
+  description: 'Profile ID from profile_list or profile_create.',
 };
 const handleProperty = {
-  type: "string",
+  type: 'string',
   minLength: 1,
   description:
-    "Opaque controlHandle returned by profile_acquire on this connection for this profile and browser lifetime.",
+    'Opaque controlHandle returned by profile_acquire on this connection for this profile and browser lifetime.',
 };
 const profileId = /^[a-z][a-z0-9-]{0,63}$/;
 
@@ -37,7 +37,7 @@ function publicStatus(value: Record<string, unknown>) {
     accessKey: _key,
     ...result
   } = value;
-  if (result.controller && typeof result.controller === "object") {
+  if (result.controller && typeof result.controller === 'object') {
     const { pid, label, activeActions, releasing } =
       result.controller as Record<string, unknown>;
     result.controller = { pid, label, activeActions, releasing };
@@ -46,7 +46,7 @@ function publicStatus(value: Record<string, unknown>) {
 }
 function local(name: string, description: string, owned = false): Tool {
   const properties =
-    name === "profile_list"
+    name === 'profile_list'
       ? {}
       : {
           profileId: profileProperty,
@@ -56,7 +56,7 @@ function local(name: string, description: string, owned = false): Tool {
     name,
     description,
     inputSchema: {
-      type: "object",
+      type: 'object',
       properties,
       required: Object.keys(properties),
       additionalProperties: false,
@@ -66,43 +66,43 @@ function local(name: string, description: string, owned = false): Tool {
 /** The nine profile tools. They are in every group. */
 export const profileTools: Tool[] = [
   local(
-    "profile_list",
-    "List current profiles and their statuses. This tool does not acquire control or start browsers.",
+    'profile_list',
+    'List current profiles and their statuses. This tool does not acquire control or start browsers.',
   ),
   local(
-    "profile_create",
-    "Create a direct native profile, or reuse an existing profile without changing its configuration. This tool does not start a browser.",
+    'profile_create',
+    'Create a direct native profile, or reuse an existing profile without changing its configuration. This tool does not start a browser.',
   ),
   local(
-    "profile_start",
-    "Explicitly start this profile through the browser service. Repeated starts preserve the existing browser.",
+    'profile_start',
+    'Explicitly start this profile through the browser service. Repeated starts preserve the existing browser.',
   ),
   local(
-    "profile_status",
-    "Read this profile and controller status without acquiring control or starting a browser.",
+    'profile_status',
+    'Read this profile and controller status without acquiring control or starting a browser.',
   ),
   local(
-    "profile_acquire",
-    "Acquire exclusive control of a running profile. Save the returned controlHandle for all owned operations. An existing or pending controller cannot acquire again.",
+    'profile_acquire',
+    'Acquire exclusive control of a running profile. Save the returned controlHandle for all owned operations. An existing or pending controller cannot acquire again.',
   ),
   local(
-    "profile_release",
-    "Block new operations, finish admitted work, and release this handle. Preserve the browser, pages, storage, and fingerprint configuration.",
+    'profile_release',
+    'Block new operations, finish admitted work, and release this handle. Preserve the browser, pages, storage, and fingerprint configuration.',
     true,
   ),
   local(
-    "profile_pause",
-    "Pause actions immediately, then wait for admitted work to finish before human work in the same window. Keep this controller.",
+    'profile_pause',
+    'Pause actions immediately, then wait for admitted work to finish before human work in the same window. Keep this controller.',
     true,
   ),
   local(
-    "profile_resume",
-    "Resume after human work. Read a fresh snapshot before the next action.",
+    'profile_resume',
+    'Resume after human work. Read a fresh snapshot before the next action.',
     true,
   ),
   local(
-    "profile_recheck",
-    "Check the browser exit IP after a verification failure.",
+    'profile_recheck',
+    'Check the browser exit IP after a verification failure.',
     true,
   ),
 ];
@@ -121,8 +121,8 @@ function owned(tool: Tool): Tool {
       required: [
         ...new Set([
           ...(tool.inputSchema.required || []),
-          "profileId",
-          "controlHandle",
+          'profileId',
+          'controlHandle',
         ]),
       ],
       additionalProperties: false,
@@ -136,21 +136,21 @@ function routedArguments(tool: Tool, args: Record<string, unknown>) {
     )
   )
     throw Error(
-      "Unknown tool argument. Internal routing and controller fields are not accepted.",
+      'Unknown tool argument. Internal routing and controller fields are not accepted.',
     );
   for (const key of tool.inputSchema.required || [])
     if (!Object.hasOwn(args, key))
       throw Error(`Missing required argument: ${key}.`);
   if (
-    tool.name !== "profile_list" &&
-    (typeof args.profileId !== "string" || !profileId.test(args.profileId))
+    tool.name !== 'profile_list' &&
+    (typeof args.profileId !== 'string' || !profileId.test(args.profileId))
   )
-    throw Error("profileId must be a valid profile ID.");
+    throw Error('profileId must be a valid profile ID.');
   if (
-    "controlHandle" in (tool.inputSchema.properties || {}) &&
-    (typeof args.controlHandle !== "string" || !args.controlHandle)
+    'controlHandle' in (tool.inputSchema.properties || {}) &&
+    (typeof args.controlHandle !== 'string' || !args.controlHandle)
   )
-    throw Error("controlHandle must be the value returned by profile_acquire.");
+    throw Error('controlHandle must be the value returned by profile_acquire.');
   const { profileId: id, controlHandle, ...canonical } = args;
   return {
     profileId: id as string,
@@ -165,14 +165,14 @@ function routedArguments(tool: Tool, args: Record<string, unknown>) {
  */
 function selectTools(
   selection: string,
-  all: readonly { tool: Tool; group: "core" | "full"; scripts: boolean }[],
+  all: readonly { tool: Tool; group: 'core' | 'full'; scripts: boolean }[],
   scriptsAllowed: boolean,
 ): Tool[] {
   const chosen = new Set<string>();
-  for (const token of selection.split(",").map((item) => item.trim())) {
-    if (token === "core" || token === "full")
+  for (const token of selection.split(',').map((item) => item.trim())) {
+    if (token === 'core' || token === 'full')
       all
-        .filter((item) => token === "full" || item.group === "core")
+        .filter((item) => token === 'full' || item.group === 'core')
         .forEach((item) => chosen.add(item.tool.name));
     else if (all.some((item) => item.tool.name === token)) chosen.add(token);
     else
@@ -189,7 +189,7 @@ function selectTools(
 
 type Registry = Pick<
   ReturnType<typeof createControlRegistry>,
-  "acquire" | "run" | "release"
+  'acquire' | 'run' | 'release'
 >;
 export type DispatchOptions = {
   defs: readonly Tool[];
@@ -214,23 +214,23 @@ export function createDispatch(options: DispatchOptions): Dispatch {
   const { registry, home = HOME_DIR } = options;
   const browser = browserTools(options.defs);
   const tools = selectTools(
-    options.tools ?? "core",
+    options.tools ?? 'core',
     [
       ...profileTools.map((tool) => ({
         tool,
-        group: "core" as const,
+        group: 'core' as const,
         scripts: false,
       })),
       ...[...browser.values()].map(({ entry, tool }) => ({
         tool: owned(tool),
         group: entry.group,
-        scripts: entry.policy === "scripts",
+        scripts: entry.policy === 'scripts',
       })),
     ],
     anyProfileAllowsScripts(home),
   );
   const listed = new Map(tools.map((tool) => [tool.name, tool]));
-  const json = (payload: unknown): ToolResult => ({ kind: "json", payload });
+  const json = (payload: unknown): ToolResult => ({ kind: 'json', payload });
 
   async function call(
     name: string,
@@ -238,13 +238,13 @@ export function createDispatch(options: DispatchOptions): Dispatch {
     signal?: AbortSignal,
   ): Promise<ToolResult> {
     const tool = listed.get(name);
-    if (!tool) throw Error("Unknown tool.");
+    if (!tool) throw Error('Unknown tool.');
     const {
       profileId: id,
       controlHandle,
       canonical,
     } = routedArguments(tool, args);
-    if (name === "profile_list") {
+    if (name === 'profile_list') {
       return json({
         profiles: await Promise.all(
           settings().profiles.map(async (profile) => {
@@ -253,7 +253,7 @@ export function createDispatch(options: DispatchOptions): Dispatch {
             } catch (error) {
               return {
                 profileId: profile.id,
-                phase: "unavailable",
+                phase: 'unavailable',
                 error: (error as Error).message,
               };
             }
@@ -261,7 +261,7 @@ export function createDispatch(options: DispatchOptions): Dispatch {
         ),
       });
     }
-    if (name === "profile_create") {
+    if (name === 'profile_create') {
       const created = await ensureProfile({ id });
       return json({
         profileId: id,
@@ -269,14 +269,14 @@ export function createDispatch(options: DispatchOptions): Dispatch {
         ...publicStatus(await reportStatus(id)),
       });
     }
-    if (name === "profile_start")
-      return json(publicStatus(await runLifecycle("start", id, signal)));
-    if (name === "profile_status")
+    if (name === 'profile_start')
+      return json(publicStatus(await runLifecycle('start', id, signal)));
+    if (name === 'profile_status')
       return json(publicStatus(await reportStatus(id)));
-    if (name === "profile_acquire") {
+    if (name === 'profile_acquire') {
       const acquired = await registry.acquire(
         id,
-        options.label?.() || "MCP client",
+        options.label?.() || 'MCP client',
         signal,
       );
       return json({
@@ -284,25 +284,25 @@ export function createDispatch(options: DispatchOptions): Dispatch {
         controlHandle: acquired.controlHandle,
       });
     }
-    if (name === "profile_release")
+    if (name === 'profile_release')
       return json(await registry.release(id, controlHandle));
-    if (["profile_pause", "profile_resume", "profile_recheck"].includes(name))
+    if (['profile_pause', 'profile_resume', 'profile_recheck'].includes(name))
       return json(
         publicStatus(
           await registry.run(
             id,
             controlHandle,
-            name === "profile_recheck"
-              ? "check"
-              : name.slice("profile_".length),
+            name === 'profile_recheck'
+              ? 'check'
+              : name.slice('profile_'.length),
           ),
         ),
       );
     const { entry, tool: exposed } = browser.get(name)!;
     const toolArgs = toolArguments(exposed, canonical);
     // The service checks the switch again on each call. This check refuses the call before it enters the queue.
-    if (entry.policy === "scripts") assertScriptsAllowed(home, id, name);
-    return (await registry.run(id, controlHandle, "tool", {
+    if (entry.policy === 'scripts') assertScriptsAllowed(home, id, name);
+    return (await registry.run(id, controlHandle, 'tool', {
       name,
       args: toolArgs,
     })) as ToolResult;

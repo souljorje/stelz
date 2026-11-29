@@ -1,12 +1,14 @@
-import { setTimeout as delay } from "node:timers/promises";
-import type { Locator } from "playwright-core";
-import { TYPING_LIMIT_MS } from "./deadlines.ts";
+import { setTimeout as delay } from 'node:timers/promises';
 
-export const TYPING_MODES = ["balanced", "keyboard", "instant"] as const;
+import type { Locator } from 'playwright-core';
+
+import { TYPING_LIMIT_MS } from './deadlines.ts';
+
+export const TYPING_MODES = ['balanced', 'keyboard', 'instant'] as const;
 export type TypingMode = (typeof TYPING_MODES)[number];
 type Target = Pick<
   Locator,
-  "evaluate" | "fill" | "pressSequentially" | "press"
+  'evaluate' | 'fill' | 'pressSequentially' | 'press'
 >;
 type Timing = {
   random(): number;
@@ -21,48 +23,48 @@ const timing: Timing = {
   },
 };
 const textInputs = new Set([
-  "text",
-  "search",
-  "email",
-  "url",
-  "tel",
-  "password",
-  "number",
+  'text',
+  'search',
+  'email',
+  'url',
+  'tel',
+  'password',
+  'number',
 ]);
-const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-const words = new Intl.Segmenter("en", { granularity: "word" });
+const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+const words = new Intl.Segmenter('en', { granularity: 'word' });
 // Playwright's work for each key step, beyond the planned hold and gap.
 const STEP_OVERHEAD_MS = 20;
 export const BALANCED_TYPING_BUDGET_MS = 10_000;
 
 // Adjacent letter keys on a US QWERTY keyboard. Preserve the requested case.
 const neighbors: Record<string, string> = {
-  q: "wa",
-  w: "qeas",
-  e: "wrsd",
-  r: "etdf",
-  t: "ryfg",
-  y: "tugh",
-  u: "yihj",
-  i: "uojk",
-  o: "ipkl",
-  p: "ol",
-  a: "qwsz",
-  s: "weadzx",
-  d: "ersfxc",
-  f: "rtdgcv",
-  g: "tyfhvb",
-  h: "yugjbn",
-  j: "uihknm",
-  k: "iojlm",
-  l: "opk",
-  z: "asx",
-  x: "zsdc",
-  c: "xdfv",
-  v: "cfgb",
-  b: "vghn",
-  n: "bhjm",
-  m: "njk",
+  q: 'wa',
+  w: 'qeas',
+  e: 'wrsd',
+  r: 'etdf',
+  t: 'ryfg',
+  y: 'tugh',
+  u: 'yihj',
+  i: 'uojk',
+  o: 'ipkl',
+  p: 'ol',
+  a: 'qwsz',
+  s: 'weadzx',
+  d: 'ersfxc',
+  f: 'rtdgcv',
+  g: 'tyfhvb',
+  h: 'yugjbn',
+  j: 'uihknm',
+  k: 'iojlm',
+  l: 'opk',
+  z: 'asx',
+  x: 'zsdc',
+  c: 'xdfv',
+  v: 'cfgb',
+  b: 'vghn',
+  n: 'bhjm',
+  m: 'njk',
 };
 type Correction = { correct: string; typo: string };
 type Step =
@@ -110,9 +112,9 @@ export function isTypingMode(value: unknown): value is TypingMode {
 }
 
 export function parseTypingMode(value?: string): TypingMode {
-  if (value === undefined) return "keyboard";
+  if (value === undefined) return 'keyboard';
   if (isTypingMode(value)) return value;
-  throw Error("STELZ_TYPING_MODE must be balanced, keyboard, or instant.");
+  throw Error('STELZ_TYPING_MODE must be balanced, keyboard, or instant.');
 }
 
 function typingError(message: string, code: string, statusCode = 409) {
@@ -127,54 +129,54 @@ export async function typeIntoLocator(
   clock: Timing = timing,
 ) {
   if (!isTypingMode(mode))
-    throw Error("Typing mode must be balanced, keyboard, or instant.");
-  if (mode === "instant") return target.fill(text, { timeout: 10_000 });
+    throw Error('Typing mode must be balanced, keyboard, or instant.');
+  if (mode === 'instant') return target.fill(text, { timeout: 10_000 });
   const deadline = clock.now() + TYPING_LIMIT_MS;
   const remaining = () => {
     const ms = deadline - clock.now();
     if (ms <= 0)
       throw typingError(
-        "Typing timeout. Stop and start the profile before another browser action.",
-        "typing_timeout",
+        'Typing timeout. Stop and start the profile before another browser action.',
+        'typing_timeout',
       );
     return Math.min(ms, 10_000);
   };
   const field = await target.evaluate(
     (el) => ({
       tag: el.tagName.toLowerCase(),
-      type: (el.getAttribute("type") || "text").toLowerCase(),
+      type: (el.getAttribute('type') || 'text').toLowerCase(),
       maxLength: (el as HTMLInputElement).maxLength ?? -1,
-      autocomplete: (el.getAttribute("autocomplete") || "").toLowerCase(),
-      inputMode: (el.getAttribute("inputmode") || "").toLowerCase(),
+      autocomplete: (el.getAttribute('autocomplete') || '').toLowerCase(),
+      inputMode: (el.getAttribute('inputmode') || '').toLowerCase(),
       // Live suggestions can react to each key, so a typo could select another value.
       suggestions:
-        el.getAttribute("role") === "combobox" ||
-        el.hasAttribute("list") ||
-        ["list", "both", "inline"].includes(
-          (el.getAttribute("aria-autocomplete") || "").toLowerCase(),
+        el.getAttribute('role') === 'combobox' ||
+        el.hasAttribute('list') ||
+        ['list', 'both', 'inline'].includes(
+          (el.getAttribute('aria-autocomplete') || '').toLowerCase(),
         ),
     }),
     undefined,
     { timeout: remaining() },
   );
   // Date and similar controls require Playwright's specialized fill behavior.
-  if (field.tag === "input" && !textInputs.has(field.type))
+  if (field.tag === 'input' && !textInputs.has(field.type))
     return target.fill(text, { timeout: remaining() });
   // Match the native newline normalization performed by fill().
   const value =
-    field.tag === "input"
-      ? text.replace(/[\r\n]/g, "")
-      : text.replace(/\r\n?/g, "\n");
+    field.tag === 'input'
+      ? text.replace(/[\r\n]/g, '')
+      : text.replace(/\r\n?/g, '\n');
   const base = 55 + clock.random() * 35;
   // A typo needs plain text in a field without a length limit, code entry, or suggestions. Rich editors are excluded.
   const editableText =
-    (field.tag === "textarea" ||
-      (field.tag === "input" && field.type === "text")) &&
+    (field.tag === 'textarea' ||
+      (field.tag === 'input' && field.type === 'text')) &&
     !((field.maxLength ?? -1) >= 0) &&
-    !field.autocomplete?.includes("one-time-code") &&
+    !field.autocomplete?.includes('one-time-code') &&
     !field.suggestions &&
-    !["numeric", "decimal", "tel", "email", "url", "search"].includes(
-      field.inputMode ?? "",
+    !['numeric', 'decimal', 'tel', 'email', 'url', 'search'].includes(
+      field.inputMode ?? '',
     );
   const mistakes = editableText
     ? corrections(value, clock)
@@ -214,7 +216,7 @@ export async function typeIntoLocator(
       skipUntil = index + mistake.correct.length;
     }
     // Select bulk entry before clearing the field. Never fall back after typing.
-    if (mode === "balanced" && duration > BALANCED_TYPING_BUDGET_MS)
+    if (mode === 'balanced' && duration > BALANCED_TYPING_BUDGET_MS)
       return target.fill(text, { timeout: remaining() });
   }
   // Refuse text that cannot finish within the limit before the field changes.
@@ -223,40 +225,40 @@ export async function typeIntoLocator(
     throw typingError(
       `This text needs about ${Math.ceil(estimate / 1000)} seconds of keyboard typing, more than the ` +
         `${TYPING_LIMIT_MS / 1000}-second limit. The field is unchanged. Use mode balanced or instant, or type shorter text.`,
-      "typing_too_long",
+      'typing_too_long',
     );
   }
   remaining();
   try {
     // Preserve replacement and empty-string semantics. This also checks editability.
-    await target.fill("", { timeout: remaining() });
+    await target.fill('', { timeout: remaining() });
     for (const step of plan) {
-      if ("backspace" in step)
-        await target.press("Backspace", {
+      if ('backspace' in step)
+        await target.press('Backspace', {
           delay: step.hold,
           timeout: remaining(),
         });
-      else if ("text" in step)
+      else if ('text' in step)
         await target.pressSequentially(step.text, {
           delay: step.hold,
           timeout: remaining(),
         });
-      const gap = "pause" in step ? step.pause : step.gap;
+      const gap = 'pause' in step ? step.pause : step.gap;
       if (gap >= remaining())
-        throw typingError("Typing timeout.", "typing_timeout");
+        throw typingError('Typing timeout.', 'typing_timeout');
       await clock.sleep(gap);
     }
     remaining();
   } catch (error) {
     if (/timeout|timed out/i.test((error as Error).message)) {
       throw typingError(
-        "Typing timeout. Input may be incomplete. Stop and start the profile before another browser action.",
-        "typing_timeout",
+        'Typing timeout. Input may be incomplete. Stop and start the profile before another browser action.',
+        'typing_timeout',
       );
     }
     throw typingError(
-      "Typing stopped. The field may contain incomplete text. Read a fresh snapshot before another action.",
-      "typing_incomplete",
+      'Typing stopped. The field may contain incomplete text. Read a fresh snapshot before another action.',
+      'typing_incomplete',
     );
   }
 }

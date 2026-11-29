@@ -3,7 +3,7 @@
 // See docs/development/camofox-integration.md#internal-tab-state.
 
 export const TAB_STATE_CHANGED =
-  "Stelz cannot read the page state of Camofox, because its internal tab state has changed. Update Stelz.";
+  'Stelz cannot read the page state of Camofox, because its internal tab state has changed. Update Stelz.';
 
 /** The identity of one ref: the locator that resolves it. Two refs with the same key resolve to the same element. */
 export function identityKey(entry: unknown): string {
@@ -12,10 +12,10 @@ export function identityKey(entry: unknown): string {
     unknown
   >;
   const text = (value: unknown) =>
-    value === undefined || value === null || typeof value === "string";
+    value === undefined || value === null || typeof value === 'string';
   if (
-    typeof role !== "string" ||
-    typeof name !== "string" ||
+    typeof role !== 'string' ||
+    typeof name !== 'string' ||
     !Number.isInteger(nth) ||
     !text(frameName) ||
     !text(frameUrl)
@@ -42,7 +42,7 @@ export function readTab(
   if (session === undefined) return undefined;
   if (
     !session ||
-    typeof session !== "object" ||
+    typeof session !== 'object' ||
     !(session.tabGroups instanceof Map)
   )
     throw Error(TAB_STATE_CHANGED);
@@ -51,11 +51,11 @@ export function readTab(
     const tab = group.get(tabId) as
       { refs?: unknown; lastSnapshot?: unknown } | undefined;
     if (tab === undefined) continue;
-    if (!tab || typeof tab !== "object" || !(tab.refs instanceof Map))
+    if (!tab || typeof tab !== 'object' || !(tab.refs instanceof Map))
       throw Error(TAB_STATE_CHANGED);
     const refs = new Map<string, string>();
     for (const [ref, entry] of tab.refs) {
-      if (typeof ref !== "string") throw Error(TAB_STATE_CHANGED);
+      if (typeof ref !== 'string') throw Error(TAB_STATE_CHANGED);
       refs.set(ref, identityKey(entry));
     }
     return { refs, lastSnapshot: tab.lastSnapshot };

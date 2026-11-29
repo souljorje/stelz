@@ -1,15 +1,15 @@
-import { HOME_DIR, settings } from "../profiles/config.ts";
-import { loadContracts } from "../mcp/contracts.ts";
-import { serviceTransport } from "../mcp/service-binding.ts";
+import { loadContracts } from '../mcp/contracts.ts';
+import { serviceTransport } from '../mcp/service-binding.ts';
+import { HOME_DIR, settings } from '../profiles/config.ts';
 import {
-  createLink,
-  createSdk,
   type AcquireOptions,
   type Browser,
+  createLink,
+  createSdk,
   type Link,
   type ProfileStatus,
   type StartOptions,
-} from "./client.ts";
+} from './client.ts';
 
 // The script SDK of Stelz. Run it with Bun, on the machine of the browser service. See docs/sdk.md.
 // STELZ_HOME selects the service directory when the module loads: `STELZ_HOME=... bun job.ts`.
@@ -25,8 +25,8 @@ export type {
   TargetOptions,
   TypeOptions,
   TimeoutOptions,
-} from "./client.ts";
-export { LocationError } from "../browser/location.ts";
+} from './client.ts';
+export { LocationError } from '../browser/location.ts';
 
 async function connect(label: string): Promise<Link> {
   settings(); // Fails with "Run stelz setup first." when the service directory has no catalog.

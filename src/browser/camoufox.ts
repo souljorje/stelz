@@ -1,33 +1,34 @@
+import { readFileSync, statSync } from 'node:fs';
 /**
  * The only Stelz module that imports camoufox internals. `package.json` pins camoufox exactly,
  * and tests/unit/camoufox.test.ts checks every name used here.
  * Coherence is pure. The launcher utilities import native addons, so they load on first use only.
  */
-import { createRequire } from "node:module";
-import { readFileSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { zstdDecompressSync } from "node:zlib";
-import { validate } from "camoufox/dist/coherence.js";
+import { createRequire } from 'node:module';
+import { join, resolve } from 'node:path';
+import { zstdDecompressSync } from 'node:zlib';
+
+import { validate } from 'camoufox/dist/coherence.js';
 
 const load = createRequire(import.meta.url);
 export const coherenceViolations = validate;
 export const launcher = () =>
-  load("camoufox/dist/utils.js") as typeof import("camoufox/dist/utils.js");
+  load('camoufox/dist/utils.js') as typeof import('camoufox/dist/utils.js');
 export const hostRendering = () =>
   load(
-    "camoufox/dist/host_rendering.js",
-  ) as typeof import("camoufox/dist/host_rendering.js");
+    'camoufox/dist/host_rendering.js',
+  ) as typeof import('camoufox/dist/host_rendering.js');
 export const fingerprintModel = () => {
-  const model = createRequire(load.resolve("camoufox/package.json"))(
-    "fpgen-js",
-  ) as typeof import("fpgen-js");
+  const model = createRequire(load.resolve('camoufox/package.json'))(
+    'fpgen-js',
+  ) as typeof import('fpgen-js');
   // fpgen-js exposes preparation publicly, but not its read-only installation check.
   return {
     ...model,
     isModelInstalled(directory: string) {
       try {
         return (
-          readFileSync(join(directory, ".pinned-model"), "utf8").trim() ===
+          readFileSync(join(directory, '.pinned-model'), 'utf8').trim() ===
             model.MODEL_PIN.sha256 &&
           model.MODEL_PIN.files.every((file) =>
             statSync(join(directory, file)).isFile(),
@@ -45,10 +46,10 @@ export function isPreparedModel(directory: string): boolean {
   try {
     const values: unknown = JSON.parse(
       zstdDecompressSync(
-        readFileSync(join(directory, "values.json.zst")),
-      ).toString("utf8"),
+        readFileSync(join(directory, 'values.json.zst')),
+      ).toString('utf8'),
     );
-    if (!values || typeof values !== "object" || Array.isArray(values))
+    if (!values || typeof values !== 'object' || Array.isArray(values))
       return false;
     let size = 0;
     for (const [offset, length] of Object.entries(values)) {
@@ -56,7 +57,7 @@ export function isPreparedModel(directory: string): boolean {
       if (
         !/^[a-f\d]+$/i.test(offset) ||
         !Number.isSafeInteger(start) ||
-        typeof length !== "number" ||
+        typeof length !== 'number' ||
         !Number.isSafeInteger(length) ||
         length < 0 ||
         !Number.isSafeInteger(start + length)
@@ -64,7 +65,7 @@ export function isPreparedModel(directory: string): boolean {
         return false;
       size = Math.max(size, start + length);
     }
-    const data = statSync(join(directory, "values.dat"));
+    const data = statSync(join(directory, 'values.dat'));
     return size > 0 && data.isFile() && data.size === size;
   } catch {
     return false;
@@ -73,7 +74,7 @@ export function isPreparedModel(directory: string): boolean {
 /** The browser release that this launcher pairs with. A copy, so no caller can change the cached pin. */
 export function browserPin() {
   const { tag, repo, version, build } = load(
-    "camoufox/dist/data-files/browser-pin.json",
+    'camoufox/dist/data-files/browser-pin.json',
   ) as Record<string, string>;
   return { tag: tag!, repo: repo!, version: version!, build: build! };
 }
@@ -84,23 +85,23 @@ export function pairedBrowser() {
 }
 // Package helpers that work on a caller-chosen directory. Stelz never calls the ones that write the shared cache.
 const pkgman = () =>
-  load("camoufox/dist/pkgman.js") as typeof import("camoufox/dist/pkgman.js");
+  load('camoufox/dist/pkgman.js') as typeof import('camoufox/dist/pkgman.js');
 /** Upstream's release asset rule for this platform: `{name}-{version}-{build}-{os}.{arch}.zip`. */
 export const browserAssetPattern = () =>
   pkgman().RepoConfig.getDefault().buildPattern();
 export const browserPackage = () => {
   const { unzip, makeExecutable } = pkgman();
   const { listInstalled } = load(
-    "camoufox/dist/multiversion.js",
-  ) as typeof import("camoufox/dist/multiversion.js");
+    'camoufox/dist/multiversion.js',
+  ) as typeof import('camoufox/dist/multiversion.js');
   return { unzip, makeExecutable, listInstalled };
 };
 /** The executable inside a browser directory, by upstream's per-platform layout. Unlike `launchPath`, it does not require the file. */
 export function browserExecutable(directory: string) {
   const { OS_NAME, LAUNCH_FILE } = load(
-    "camoufox/dist/paths.js",
-  ) as typeof import("camoufox/dist/paths.js");
-  return OS_NAME === "mac"
-    ? resolve(directory, "Camoufox.app/Contents/Resources", LAUNCH_FILE.mac)
+    'camoufox/dist/paths.js',
+  ) as typeof import('camoufox/dist/paths.js');
+  return OS_NAME === 'mac'
+    ? resolve(directory, 'Camoufox.app/Contents/Resources', LAUNCH_FILE.mac)
     : join(directory, LAUNCH_FILE[OS_NAME]);
 }

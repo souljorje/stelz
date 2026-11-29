@@ -47,7 +47,7 @@
   -webkit-font-smoothing: antialiased;
   scrollbar-color: var(--control) var(--surface);
 }
-:root[data-theme="dark"] {
+:root[data-theme='dark'] {
   color-scheme: dark;
   --ground: #111112;
   --surface: #18181a;
@@ -217,12 +217,12 @@ code {
   height: 24px;
   flex: none;
   background: var(--text);
-  mask: url("../../assets/brand/stelz-logo.svg") center / contain no-repeat;
+  mask: url('../../assets/brand/stelz-logo.svg') center / contain no-repeat;
 }
 .brand-mark-full {
   width: 90px;
   height: 36px;
-  mask-image: url("../../assets/brand/stelz-logo-full.svg");
+  mask-image: url('../../assets/brand/stelz-logo-full.svg');
 }
 .desktop-navigation nav {
   display: flex;
@@ -598,7 +598,7 @@ code {
   white-space: nowrap;
   flex: none;
 }
-.tabs button[aria-selected="true"] {
+.tabs button[aria-selected='true'] {
   color: var(--text);
   border-bottom-color: var(--text);
 }
@@ -908,7 +908,7 @@ select:disabled {
 .proxy-import .select-control {
   max-width: none;
 }
-.proxy-import input[type="file"] {
+.proxy-import input[type='file'] {
   padding: 8px;
   font-size: 12px;
   overflow: hidden;
@@ -1242,7 +1242,7 @@ select:disabled {
   cursor: not-allowed;
   color: var(--faint);
 }
-.check-label input[type="checkbox"],
+.check-label input[type='checkbox'],
 .profile-export-check input {
   display: inline-block;
   flex: none;
@@ -1307,7 +1307,7 @@ select:disabled {
 .transfer-modal > .modal-actions {
   flex: none;
 }
-.transfer-modal .button[aria-disabled="true"] {
+.transfer-modal .button[aria-disabled='true'] {
   background: var(--raised);
   color: var(--faint);
   border-color: var(--border);
@@ -1447,7 +1447,7 @@ select:disabled {
   min-height: 34px;
   padding: 5px 8px;
 }
-.transfer-fields input[aria-invalid="true"] {
+.transfer-fields input[aria-invalid='true'] {
   border-color: var(--warning);
 }
 .transfer-profile > .field-help,
@@ -1723,7 +1723,7 @@ select:disabled {
     padding: 0;
     min-width: 0;
   }
-  .profile-table th[scope="row"] {
+  .profile-table th[scope='row'] {
     grid-column: 1;
     grid-row: 1;
   }
@@ -1767,7 +1767,7 @@ select:disabled {
     align-self: center;
     padding: 0;
   }
-  .profile-table.has-selection th[scope="row"],
+  .profile-table.has-selection th[scope='row'],
   .profile-table.has-selection .browser-phase,
   .profile-table.has-selection .profile-connection {
     grid-column: 2;

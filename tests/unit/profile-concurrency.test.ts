@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from 'bun:test';
 import {
   existsSync,
   mkdirSync,
@@ -6,41 +6,42 @@ import {
   readFileSync,
   rmSync,
   writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { NO_MEMORY_RESTART } from '../../src/profiles/config.ts';
 import {
   processStart,
   type Running,
-} from "../../src/runtime/profile-process.ts";
-import { UPSTREAM_VERSION } from "../../src/versions.ts";
-import { NO_MEMORY_RESTART } from "../../src/profiles/config.ts";
-import { fixtureLocation } from "../helpers/geoip-fixture.ts";
-import { createMockPackage } from "../helpers/mock-package.ts";
+} from '../../src/runtime/profile-process.ts';
+import { UPSTREAM_VERSION } from '../../src/versions.ts';
+import { fixtureLocation } from '../helpers/geoip-fixture.ts';
+import { createMockPackage } from '../helpers/mock-package.ts';
 
 function fixture() {
-  const home = mkdtempSync(join(tmpdir(), "stelz-concurrency-"));
+  const home = mkdtempSync(join(tmpdir(), 'stelz-concurrency-'));
   const packageFixture = createMockPackage(home);
   const sockets = Array.from({ length: 3 }, () =>
-    Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() }),
+    Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response() }),
   );
   const profiles = sockets.map((socket, index) => ({
     id: `concurrent-${index}`,
     port: socket.port!,
   }));
   for (const socket of sockets) socket.stop(true);
-  mkdirSync(join(home, "profiles"));
-  writeFileSync(join(home, "profiles.json"), JSON.stringify({ profiles }));
-  const upstream = join(home, "runtime", `camofox-${UPSTREAM_VERSION}`);
+  mkdirSync(join(home, 'profiles'));
+  writeFileSync(join(home, 'profiles.json'), JSON.stringify({ profiles }));
+  const upstream = join(home, 'runtime', `camofox-${UPSTREAM_VERSION}`);
   mkdirSync(upstream, { recursive: true });
-  mkdirSync(join(upstream, "plugins/local-profile"), { recursive: true });
+  mkdirSync(join(upstream, 'plugins/local-profile'), { recursive: true });
   writeFileSync(
-    join(upstream, "plugins/local-profile/index.js"),
+    join(upstream, 'plugins/local-profile/index.js'),
     packageFixture.plugin,
   );
-  writeFileSync(join(home, "runtime/versions.json"), "{}");
+  writeFileSync(join(home, 'runtime/versions.json'), '{}');
   writeFileSync(
-    join(upstream, "server.js"),
+    join(upstream, 'server.js'),
     `
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const dir = process.env.STELZ_PROFILE_DIR, id = process.env.STELZ_PROFILE_ID;
@@ -92,7 +93,7 @@ process.on('SIGTERM', stop);
   );
   const record = (id: string): Running =>
     JSON.parse(
-      readFileSync(join(home, "profiles", id, "running.json"), "utf8"),
+      readFileSync(join(home, 'profiles', id, 'running.json'), 'utf8'),
     );
   async function command(
     action: string,
@@ -100,14 +101,14 @@ process.on('SIGTERM', stop);
     overrides: Record<string, string> = {},
   ) {
     const child = Bun.spawn(
-      [process.execPath, "--no-env-file", packageFixture.cli, action, id],
+      [process.execPath, '--no-env-file', packageFixture.cli, action, id],
       {
         env: { ...process.env, STELZ_HOME: home, ...overrides },
-        stdout: "pipe",
-        stderr: "pipe",
+        stdout: 'pipe',
+        stderr: 'pipe',
       },
     );
-    const timeout = setTimeout(() => child.kill("SIGTERM"), 15000);
+    const timeout = setTimeout(() => child.kill('SIGTERM'), 15000);
     try {
       const [code, out, error] = await Promise.all([
         child.exited,
@@ -126,14 +127,14 @@ process.on('SIGTERM', stop);
     record,
     command,
     launches: () =>
-      readFileSync(join(home, "launches.jsonl"), "utf8")
+      readFileSync(join(home, 'launches.jsonl'), 'utf8')
         .trim()
-        .split("\n")
+        .split('\n')
         .map((line) => JSON.parse(line)),
     async dispose() {
       for (const p of profiles) {
-        if (!existsSync(join(home, "profiles", p.id, "running.json"))) continue;
-        const result = await command("stop", p.id);
+        if (!existsSync(join(home, 'profiles', p.id, 'running.json'))) continue;
+        const result = await command('stop', p.id);
         const saved = record(p.id);
         if (
           (saved.serverPid &&
@@ -149,24 +150,24 @@ process.on('SIGTERM', stop);
   };
 }
 
-test("three profiles start concurrently with an unrelated orphan", async () => {
+test('three profiles start concurrently with an unrelated orphan', async () => {
   const f = fixture();
-  const removed = join(f.home, "profiles/removed");
+  const removed = join(f.home, 'profiles/removed');
   mkdirSync(removed);
   const orphan = JSON.stringify({
     version: 2,
     pid: 2147483647,
-    supervisorStart: "dead",
+    supervisorStart: 'dead',
     serverPid: process.pid,
     serverStart: processStart(process.pid),
-    serverState: "started",
-    instanceId: "removed",
-    configurationHash: "old",
+    serverState: 'started',
+    instanceId: 'removed',
+    configurationHash: 'old',
   });
-  writeFileSync(join(removed, "running.json"), orphan);
+  writeFileSync(join(removed, 'running.json'), orphan);
   try {
     const results = await Promise.all(
-      f.profiles.map((p) => f.command("start", p.id)),
+      f.profiles.map((p) => f.command('start', p.id)),
     );
     for (const result of results)
       expect(result, result.error).toMatchObject({ code: 0 });
@@ -178,18 +179,18 @@ test("three profiles start concurrently with an unrelated orphan", async () => {
       expect(processStart(record.serverPid!)).toBe(record.serverStart);
     }
     expect(f.launches()).toHaveLength(3);
-    expect(readFileSync(join(removed, "running.json"), "utf8")).toBe(orphan);
+    expect(readFileSync(join(removed, 'running.json'), 'utf8')).toBe(orphan);
   } finally {
     await f.dispose();
   }
 }, 45000);
 
-test("racing starts reserve one supervisor, server, and lifetime for a profile", async () => {
+test('racing starts reserve one supervisor, server, and lifetime for a profile', async () => {
   const f = fixture(),
     id = f.profiles[0]!.id;
   try {
     const results = await Promise.all(
-      Array.from({ length: 8 }, () => f.command("start", id)),
+      Array.from({ length: 8 }, () => f.command('start', id)),
     );
     for (const result of results)
       expect(result, result.error).toMatchObject({ code: 0 });
@@ -206,12 +207,12 @@ test("racing starts reserve one supervisor, server, and lifetime for a profile",
       results.map((result) => JSON.parse(result.out).instanceId),
     );
     const initialized = JSON.parse(
-      readFileSync(join(f.home, "profiles", id, "initialized.json"), "utf8"),
+      readFileSync(join(f.home, 'profiles', id, 'initialized.json'), 'utf8'),
     );
     expect(initialized.instanceId).toBe(record.instanceId);
     expect(initialized.browserInstanceId).toBe(`browser-${record.instanceId}`);
     expect(browserInstances).toEqual(new Set([initialized.browserInstanceId]));
-    const repeated = await f.command("start", id);
+    const repeated = await f.command('start', id);
     expect(repeated.code).toBe(0);
     expect(JSON.parse(repeated.out).instanceId).toBe(
       initialized.browserInstanceId,
@@ -223,24 +224,24 @@ test("racing starts reserve one supervisor, server, and lifetime for a profile",
   }
 }, 45000);
 
-test("a stalled profile startup does not hold admission for another profile", async () => {
+test('a stalled profile startup does not hold admission for another profile', async () => {
   const f = fixture(),
     slow = f.profiles[0]!,
     fast = f.profiles[1]!;
   const hold = join(f.home, `hold-${slow.id}`),
     waiting = join(f.home, `waiting-${slow.id}`);
-  writeFileSync(hold, "");
+  writeFileSync(hold, '');
   let slowStart: ReturnType<typeof f.command> | undefined;
   try {
-    slowStart = f.command("start", slow.id);
+    slowStart = f.command('start', slow.id);
     const deadline = Date.now() + 10000;
     while (!existsSync(waiting) && Date.now() < deadline) await Bun.sleep(20);
     expect(existsSync(waiting)).toBe(true);
-    const result = await f.command("start", fast.id);
+    const result = await f.command('start', fast.id);
     expect(result, result.error).toMatchObject({ code: 0 });
-    expect(JSON.parse(result.out).phase).toBe("ready");
+    expect(JSON.parse(result.out).phase).toBe('ready');
     expect(
-      existsSync(join(f.home, "profiles", slow.id, "fingerprint.json")),
+      existsSync(join(f.home, 'profiles', slow.id, 'fingerprint.json')),
     ).toBe(false);
     rmSync(hold);
     const completed = await slowStart;
@@ -252,31 +253,31 @@ test("a stalled profile startup does not hold admission for another profile", as
   }
 }, 45000);
 
-test("stopping a stalled startup leaves admission available to another profile", async () => {
+test('stopping a stalled startup leaves admission available to another profile', async () => {
   const f = fixture(),
     slow = f.profiles[0]!,
     fast = f.profiles[1]!;
   const hold = join(f.home, `hold-${slow.id}`),
     waiting = join(f.home, `waiting-${slow.id}`);
-  writeFileSync(hold, "");
+  writeFileSync(hold, '');
   let start: ReturnType<typeof f.command> | undefined,
     stop: ReturnType<typeof f.command> | undefined;
   try {
-    start = f.command("start", slow.id);
+    start = f.command('start', slow.id);
     const deadline = Date.now() + 10000;
     while (!existsSync(waiting) && Date.now() < deadline) await Bun.sleep(20);
     expect(existsSync(waiting)).toBe(true);
-    stop = f.command("stop", slow.id);
-    const stopped = join(f.home, "profiles", slow.id, "status.json");
+    stop = f.command('stop', slow.id);
+    const stopped = join(f.home, 'profiles', slow.id, 'status.json');
     const stopDeadline = Date.now() + 10000;
     while (
       (!existsSync(stopped) ||
-        JSON.parse(readFileSync(stopped, "utf8")).phase !== "stopped") &&
+        JSON.parse(readFileSync(stopped, 'utf8')).phase !== 'stopped') &&
       Date.now() < stopDeadline
     )
       await Bun.sleep(20);
-    expect(JSON.parse(readFileSync(stopped, "utf8")).phase).toBe("stopped");
-    const other = await f.command("start", fast.id);
+    expect(JSON.parse(readFileSync(stopped, 'utf8')).phase).toBe('stopped');
+    const other = await f.command('start', fast.id);
     expect(other, other.error).toMatchObject({ code: 0 });
     rmSync(hold);
     await Promise.all([start, stop]);
@@ -292,71 +293,71 @@ test("stopping a stalled startup leaves admission available to another profile",
   }
 }, 45000);
 
-test("supervisors discard ambient proxy variables and forward only validated profile routing", async () => {
+test('supervisors discard ambient proxy variables and forward only validated profile routing', async () => {
   const f = fixture(),
     [direct, proxy] = f.profiles;
   fixtureLocation(f.home, f.packageRoot);
-  writeFileSync(join(f.home, "browser"), "fixture browser");
+  writeFileSync(join(f.home, 'browser'), 'fixture browser');
   try {
     writeFileSync(
-      join(f.home, "profiles.json"),
+      join(f.home, 'profiles.json'),
       JSON.stringify({
-        profiles: [direct, { ...proxy, proxyEnv: "ENV_TEST_PROXY" }],
+        profiles: [direct, { ...proxy, proxyEnv: 'ENV_TEST_PROXY' }],
       }),
     );
     writeFileSync(
-      join(f.home, "secrets.env"),
-      "ENV_TEST_PROXY=https://fixture-user:fixture-password@configured.test:9443\n",
+      join(f.home, 'secrets.env'),
+      'ENV_TEST_PROXY=https://fixture-user:fixture-password@configured.test:9443\n',
     );
     const ambient = Object.fromEntries(
       [
-        "PROXY_HOST",
-        "PROXY_PORT",
-        "PROXY_PROTOCOL",
-        "STELZ_MODE",
-        "HTTP_PROXY",
-        "HTTPS_PROXY",
-        "ALL_PROXY",
-        "NO_PROXY",
-        "http_proxy",
-        "https_proxy",
-        "all_proxy",
-        "no_proxy",
-      ].map((name) => [name, "untrusted-value"]),
+        'PROXY_HOST',
+        'PROXY_PORT',
+        'PROXY_PROTOCOL',
+        'STELZ_MODE',
+        'HTTP_PROXY',
+        'HTTPS_PROXY',
+        'ALL_PROXY',
+        'NO_PROXY',
+        'http_proxy',
+        'https_proxy',
+        'all_proxy',
+        'no_proxy',
+      ].map((name) => [name, 'untrusted-value']),
     );
-    ambient.CAMOUFOX_EXECUTABLE = join(f.home, "browser");
+    ambient.CAMOUFOX_EXECUTABLE = join(f.home, 'browser');
     ambient.CAMOUFOX_EXECUTABLE_PATH = ambient.CAMOFOX_EXECUTABLE_PATH =
-      "untrusted-value";
-    ambient.NO_PROXY = ambient.no_proxy = "127.0.0.1,localhost";
+      'untrusted-value';
+    ambient.NO_PROXY = ambient.no_proxy = '127.0.0.1,localhost';
     for (const p of [direct!, proxy!]) {
-      const result = await f.command("start", p.id, ambient);
+      const result = await f.command('start', p.id, ambient);
       expect(result, result.error).toMatchObject({ code: 0 });
     }
     const environment = (id: string) =>
       JSON.parse(
         readFileSync(
-          join(f.home, "profiles", id, "launch-environment.json"),
-          "utf8",
+          join(f.home, 'profiles', id, 'launch-environment.json'),
+          'utf8',
         ),
       );
     // Camofox must not see an executable variable, because it would run its own executable shim. It gets no memory-restart limit either.
     const upstream = (id: string) =>
       JSON.parse(
         readFileSync(
-          join(f.home, "profiles", id, "upstream-environment.json"),
-          "utf8",
+          join(f.home, 'profiles', id, 'upstream-environment.json'),
+          'utf8',
         ),
       );
     for (const p of [direct!, proxy!])
       expect(upstream(p.id)).toEqual({
-        STELZ_CAMOUFOX_EXECUTABLE: join(f.home, "browser"),
+        STELZ_CAMOUFOX_EXECUTABLE: join(f.home, 'browser'),
         ...NO_MEMORY_RESTART,
       });
     expect(environment(direct!.id)).toEqual({});
     expect(environment(proxy!.id)).toEqual({
-      PROXY_HOST: "configured.test",
-      PROXY_PORT: "9443",
-      PROXY_PROTOCOL: "https",
+      PROXY_HOST: 'configured.test',
+      PROXY_PORT: '9443',
+      PROXY_PROTOCOL: 'https',
     });
   } finally {
     await f.dispose();

@@ -1,7 +1,7 @@
 import type {
   Binding,
   ControlTransport,
-} from "../../src/mcp/control-registry.ts";
+} from '../../src/mcp/control-registry.ts';
 
 export function deferred() {
   let resolve!: () => void, reject!: (error: Error) => void;
@@ -37,7 +37,7 @@ export function service() {
         recordChanged ||
         binding.instanceId !== lifetimes.get(binding.profileId)
       )
-        throw Error("Recorded service changed.");
+        throw Error('Recorded service changed.');
     },
     ended(binding) {
       return binding.instanceId !== lifetimes.get(binding.profileId);
@@ -45,27 +45,27 @@ export function service() {
     async request(binding, action, body) {
       transport.assertCurrent(binding);
       sent.push({ binding, action, body });
-      if (action === "acquire") {
+      if (action === 'acquire') {
         if (owners.has(binding.profileId) || revoked.has(String(body.id)))
-          throw Error("Already controlled.");
+          throw Error('Already controlled.');
         owners.set(binding.profileId, String(body.id));
         await acquireGate?.promise;
-        if (loseAcquireResponse) throw Error("Lost acquire response.");
+        if (loseAcquireResponse) throw Error('Lost acquire response.');
         return {
           acquired: true,
           profileId: binding.profileId,
-          controller: { label: "test" },
+          controller: { label: 'test' },
         };
       }
-      if (action === "release") {
-        if (failRelease) throw Error("Release unavailable.");
+      if (action === 'release') {
+        if (failRelease) throw Error('Release unavailable.');
         revoked.add(String(body.controllerId));
         if (owners.get(binding.profileId) === body.controllerId)
           owners.delete(binding.profileId);
         return { released: true };
       }
       if (owners.get(binding.profileId) !== body.controllerId)
-        throw Error("Wrong controller.");
+        throw Error('Wrong controller.');
       await workGate?.promise;
       return { completed: true, profileId: binding.profileId };
     },

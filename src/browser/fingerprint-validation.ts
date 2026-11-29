@@ -1,9 +1,9 @@
 /** Pure fingerprint checks. Upstream coherence owns device plausibility; Stelz adds OS agreement and pin checks. */
-import { coherenceViolations } from "./camoufox.ts";
+import { coherenceViolations } from './camoufox.ts';
 
-export type DiagnosticSeverity = "error" | "warning";
-export type CheckStatus = "PASS" | "FAIL" | "NOT_RUN" | "NOT_APPLICABLE";
-export type RuntimeStatus = "NOT_RUN" | "PASS" | "FAIL";
+export type DiagnosticSeverity = 'error' | 'warning';
+export type CheckStatus = 'PASS' | 'FAIL' | 'NOT_RUN' | 'NOT_APPLICABLE';
+export type RuntimeStatus = 'NOT_RUN' | 'PASS' | 'FAIL';
 
 export interface FingerprintDiagnostic {
   readonly code: string;
@@ -48,49 +48,49 @@ export type RuntimeValidationResult = Readonly<{
   diagnostics: readonly FingerprintDiagnostic[];
 }>;
 
-type CheckKind = "schema" | "identity" | "engine";
+type CheckKind = 'schema' | 'identity' | 'engine';
 type InternalDiagnostic = FingerprintDiagnostic & { readonly kind: CheckKind };
 type RecordValue = Readonly<Record<string, unknown>>;
-type OsFamily = "android" | "chromeos" | "ios" | "linux" | "macos" | "windows";
+type OsFamily = 'android' | 'chromeos' | 'ios' | 'linux' | 'macos' | 'windows';
 const COHERENCE_OS: Partial<Record<OsFamily, string>> = {
-  macos: "mac",
-  windows: "win",
-  linux: "lin",
+  macos: 'mac',
+  windows: 'win',
+  linux: 'lin',
 };
 
 const PIN_VERSION = 2;
 const ENGINE_SHA256 = /^[0-9a-f]{64}$/;
 const RUNTIME_PATHS = [
-  "navigator.userAgent",
-  "navigator.platform",
-  "navigator.oscpu",
-  "navigator.hardwareConcurrency",
-  "navigator.deviceMemory",
-  "screen.width",
-  "screen.height",
-  "screen.availWidth",
-  "screen.availHeight",
-  "screen.colorDepth",
-  "screen.pixelDepth",
-  "window.innerWidth",
-  "window.innerHeight",
-  "window.outerWidth",
-  "window.outerHeight",
-  "window.devicePixelRatio",
-  "webGl:vendor",
-  "webGl:renderer",
-  "webGl:version",
-  "webGl2:vendor",
-  "webGl2:renderer",
-  "webGl2:version",
+  'navigator.userAgent',
+  'navigator.platform',
+  'navigator.oscpu',
+  'navigator.hardwareConcurrency',
+  'navigator.deviceMemory',
+  'screen.width',
+  'screen.height',
+  'screen.availWidth',
+  'screen.availHeight',
+  'screen.colorDepth',
+  'screen.pixelDepth',
+  'window.innerWidth',
+  'window.innerHeight',
+  'window.outerWidth',
+  'window.outerHeight',
+  'window.devicePixelRatio',
+  'webGl:vendor',
+  'webGl:renderer',
+  'webGl:version',
+  'webGl2:vendor',
+  'webGl2:renderer',
+  'webGl2:version',
 ] as const;
 const WEBGL_PREFERENCE_PATHS = [
-  "webgl.disabled",
-  "webgl.enable-webgl2",
-  "webgl.force-enabled",
+  'webgl.disabled',
+  'webgl.enable-webgl2',
+  'webgl.force-enabled',
 ] as const;
 function isRecord(value: unknown): value is RecordValue {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function hasOwn(value: object, key: string): boolean {
@@ -134,50 +134,50 @@ export function normalizeFingerprintDiagnostics(
 }
 
 function detectUserAgentOs(userAgent: string): OsFamily | undefined {
-  if (/\bWindows\b/i.test(userAgent)) return "windows";
-  if (/\bAndroid\b/i.test(userAgent)) return "android";
-  if (/\b(?:iPhone|iPad|iPod)\b/i.test(userAgent)) return "ios";
-  if (/\bCrOS\b/i.test(userAgent)) return "chromeos";
-  if (/\bMacintosh\b|\bMac OS X\b/i.test(userAgent)) return "macos";
-  if (/\bLinux\b|\bX11\b/i.test(userAgent)) return "linux";
+  if (/\bWindows\b/i.test(userAgent)) return 'windows';
+  if (/\bAndroid\b/i.test(userAgent)) return 'android';
+  if (/\b(?:iPhone|iPad|iPod)\b/i.test(userAgent)) return 'ios';
+  if (/\bCrOS\b/i.test(userAgent)) return 'chromeos';
+  if (/\bMacintosh\b|\bMac OS X\b/i.test(userAgent)) return 'macos';
+  if (/\bLinux\b|\bX11\b/i.test(userAgent)) return 'linux';
   return undefined;
 }
 
 function detectPlatformOs(platform: string): OsFamily | undefined {
-  if (/^mac/i.test(platform)) return "macos";
-  if (/^win/i.test(platform)) return "windows";
-  if (/^linux|^x11/i.test(platform)) return "linux";
-  if (/^cros/i.test(platform)) return "chromeos";
-  if (/^iphone|^ipad|^ipod/i.test(platform)) return "ios";
+  if (/^mac/i.test(platform)) return 'macos';
+  if (/^win/i.test(platform)) return 'windows';
+  if (/^linux|^x11/i.test(platform)) return 'linux';
+  if (/^cros/i.test(platform)) return 'chromeos';
+  if (/^iphone|^ipad|^ipod/i.test(platform)) return 'ios';
   return undefined;
 }
 
 function detectOscpuOs(oscpu: string): OsFamily | undefined {
   const value = oscpu.trim();
-  if (/^(?:Windows NT|Windows)\b/i.test(value)) return "windows";
+  if (/^(?:Windows NT|Windows)\b/i.test(value)) return 'windows';
   if (/^(?:Intel Mac OS X|PPC Mac OS X|Mac OS X|Macintosh)\b/i.test(value))
-    return "macos";
-  if (/^(?:Linux|X11)\b/i.test(value)) return "linux";
-  if (/^(?:CrOS)\b/i.test(value)) return "chromeos";
-  if (/^(?:Android)\b/i.test(value)) return "android";
-  if (/^(?:iPhone|iPad|iPod)\b/i.test(value)) return "ios";
+    return 'macos';
+  if (/^(?:Linux|X11)\b/i.test(value)) return 'linux';
+  if (/^(?:CrOS)\b/i.test(value)) return 'chromeos';
+  if (/^(?:Android)\b/i.test(value)) return 'android';
+  if (/^(?:iPhone|iPad|iPod)\b/i.test(value)) return 'ios';
   return undefined;
 }
 
 function detectUserAgentDataOs(platform: string): OsFamily | undefined {
   switch (platform.toLowerCase()) {
-    case "macos":
-      return "macos";
-    case "windows":
-      return "windows";
-    case "linux":
-      return "linux";
-    case "android":
-      return "android";
-    case "ios":
-      return "ios";
-    case "chrome os":
-      return "chromeos";
+    case 'macos':
+      return 'macos';
+    case 'windows':
+      return 'windows';
+    case 'linux':
+      return 'linux';
+    case 'android':
+      return 'android';
+    case 'ios':
+      return 'ios';
+    case 'chrome os':
+      return 'chromeos';
     default:
       return undefined;
   }
@@ -186,18 +186,18 @@ function detectUserAgentDataOs(platform: string): OsFamily | undefined {
 function compatibleOs(left: OsFamily, right: OsFamily): boolean {
   if (left === right) return true;
   if (
-    (left === "android" && right === "linux") ||
-    (left === "linux" && right === "android")
+    (left === 'android' && right === 'linux') ||
+    (left === 'linux' && right === 'android')
   )
     return true;
   if (
-    (left === "chromeos" && right === "linux") ||
-    (left === "linux" && right === "chromeos")
+    (left === 'chromeos' && right === 'linux') ||
+    (left === 'linux' && right === 'chromeos')
   )
     return true;
   if (
-    (left === "ios" && right === "macos") ||
-    (left === "macos" && right === "ios")
+    (left === 'ios' && right === 'macos') ||
+    (left === 'macos' && right === 'ios')
   )
     return true;
   return false;
@@ -211,14 +211,14 @@ function checkString(
 ): string | undefined {
   if (!hasOwn(identity, key)) return undefined;
   const value = identity[key];
-  if (typeof value !== "string" || !value) {
+  if (typeof value !== 'string' || !value) {
     add(
       diagnostics,
-      "identity",
-      "identity.value.invalid",
+      'identity',
+      'identity.value.invalid',
       `${prefix}${key}`,
-      "error",
-      "The value must be a non-empty string.",
+      'error',
+      'The value must be a non-empty string.',
     );
     return undefined;
   }
@@ -230,25 +230,25 @@ function checkPositiveNumber(
   key: string,
   prefix: string,
   diagnostics: InternalDiagnostic[],
-  mode: "finite" | "integer" = "integer",
+  mode: 'finite' | 'integer' = 'integer',
 ): number | undefined {
   if (!hasOwn(identity, key)) return undefined;
   const value = identity[key];
   if (
-    typeof value !== "number" ||
+    typeof value !== 'number' ||
     !Number.isFinite(value) ||
     value <= 0 ||
-    (mode === "integer" && !Number.isInteger(value))
+    (mode === 'integer' && !Number.isInteger(value))
   ) {
     add(
       diagnostics,
-      "identity",
-      "geometry.value.invalid",
+      'identity',
+      'geometry.value.invalid',
       `${prefix}${key}`,
-      "error",
-      mode === "integer"
-        ? "The value must be a positive integer."
-        : "The value must be a positive finite number.",
+      'error',
+      mode === 'integer'
+        ? 'The value must be a positive integer.'
+        : 'The value must be a positive finite number.',
     );
     return undefined;
   }
@@ -263,50 +263,50 @@ function validateIdentity(
   if (!isRecord(identity)) {
     add(
       diagnostics,
-      "schema",
-      "identity.object",
+      'schema',
+      'identity.object',
       prefix.slice(0, -1),
-      "error",
-      "The fingerprint identity must be an object.",
+      'error',
+      'The fingerprint identity must be an object.',
     );
     return;
   }
 
   const userAgent = checkString(
     identity,
-    "navigator.userAgent",
+    'navigator.userAgent',
     prefix,
     diagnostics,
   );
-  if (!hasOwn(identity, "navigator.userAgent")) {
+  if (!hasOwn(identity, 'navigator.userAgent')) {
     add(
       diagnostics,
-      "identity",
-      "identity.userAgent.missing",
+      'identity',
+      'identity.userAgent.missing',
       `${prefix}navigator.userAgent`,
-      "error",
-      "The fingerprint needs a user agent.",
+      'error',
+      'The fingerprint needs a user agent.',
     );
   }
   const platformValue = checkString(
     identity,
-    "navigator.platform",
+    'navigator.platform',
     prefix,
     diagnostics,
   );
-  const oscpu = checkString(identity, "navigator.oscpu", prefix, diagnostics);
+  const oscpu = checkString(identity, 'navigator.oscpu', prefix, diagnostics);
 
   let userAgentData: RecordValue | undefined;
-  if (hasOwn(identity, "navigator.userAgentData")) {
-    const value = identity["navigator.userAgentData"];
+  if (hasOwn(identity, 'navigator.userAgentData')) {
+    const value = identity['navigator.userAgentData'];
     if (!isRecord(value)) {
       add(
         diagnostics,
-        "schema",
-        "identity.userAgentData.object",
+        'schema',
+        'identity.userAgentData.object',
         `${prefix}navigator.userAgentData`,
-        "error",
-        "The user agent data must be an object.",
+        'error',
+        'The user agent data must be an object.',
       );
     } else {
       userAgentData = value;
@@ -315,7 +315,7 @@ function validateIdentity(
   const userAgentDataPlatform = userAgentData
     ? checkString(
         userAgentData,
-        "platform",
+        'platform',
         `${prefix}navigator.userAgentData.`,
         diagnostics,
       )
@@ -325,11 +325,11 @@ function validateIdentity(
   if (userAgent && !userAgentOs) {
     add(
       diagnostics,
-      "identity",
-      "identity.userAgent.os.unknown",
+      'identity',
+      'identity.userAgent.os.unknown',
       `${prefix}navigator.userAgent`,
-      "warning",
-      "The operating system is not known from the user agent.",
+      'warning',
+      'The operating system is not known from the user agent.',
     );
   }
   if (userAgentOs && platformValue) {
@@ -337,20 +337,20 @@ function validateIdentity(
     if (!platformOs) {
       add(
         diagnostics,
-        "identity",
-        "identity.platform.unknown",
+        'identity',
+        'identity.platform.unknown',
         `${prefix}navigator.platform`,
-        "warning",
-        "The platform is not one of the supported forms.",
+        'warning',
+        'The platform is not one of the supported forms.',
       );
     } else if (!compatibleOs(userAgentOs, platformOs)) {
       add(
         diagnostics,
-        "identity",
-        "identity.platform.os.mismatch",
+        'identity',
+        'identity.platform.os.mismatch',
         `${prefix}navigator.platform`,
-        "error",
-        "The platform disagrees with the user agent operating system.",
+        'error',
+        'The platform disagrees with the user agent operating system.',
       );
     }
   }
@@ -359,20 +359,20 @@ function validateIdentity(
     if (!dataOs) {
       add(
         diagnostics,
-        "identity",
-        "identity.userAgentData.platform.unknown",
+        'identity',
+        'identity.userAgentData.platform.unknown',
         `${prefix}navigator.userAgentData.platform`,
-        "warning",
-        "The user agent data platform is not known.",
+        'warning',
+        'The user agent data platform is not known.',
       );
     } else if (!compatibleOs(userAgentOs, dataOs)) {
       add(
         diagnostics,
-        "identity",
-        "identity.userAgentData.platform.mismatch",
+        'identity',
+        'identity.userAgentData.platform.mismatch',
         `${prefix}navigator.userAgentData.platform`,
-        "error",
-        "The user agent data platform disagrees with the user agent.",
+        'error',
+        'The user agent data platform disagrees with the user agent.',
       );
     }
   }
@@ -381,31 +381,31 @@ function validateIdentity(
     if (cpuOs && !compatibleOs(userAgentOs, cpuOs)) {
       add(
         diagnostics,
-        "identity",
-        "identity.oscpu.os.mismatch",
+        'identity',
+        'identity.oscpu.os.mismatch',
         `${prefix}navigator.oscpu`,
-        "error",
-        "The operating system field disagrees with the user agent.",
+        'error',
+        'The operating system field disagrees with the user agent.',
       );
     }
   }
 
   for (const key of [
-    "screen.width",
-    "screen.height",
-    "screen.availWidth",
-    "screen.availHeight",
+    'screen.width',
+    'screen.height',
+    'screen.availWidth',
+    'screen.availHeight',
   ])
     checkPositiveNumber(identity, key, prefix, diagnostics);
   const colorDepth = checkPositiveNumber(
     identity,
-    "screen.colorDepth",
+    'screen.colorDepth',
     prefix,
     diagnostics,
   );
   const pixelDepth = checkPositiveNumber(
     identity,
-    "screen.pixelDepth",
+    'screen.pixelDepth',
     prefix,
     diagnostics,
   );
@@ -416,35 +416,35 @@ function validateIdentity(
   ) {
     add(
       diagnostics,
-      "identity",
-      "screen.depth.mismatch",
+      'identity',
+      'screen.depth.mismatch',
       `${prefix}screen.pixelDepth`,
-      "error",
-      "The pixel depth disagrees with the color depth.",
+      'error',
+      'The pixel depth disagrees with the color depth.',
     );
   }
 
   const innerWidth = checkPositiveNumber(
     identity,
-    "window.innerWidth",
+    'window.innerWidth',
     prefix,
     diagnostics,
   );
   const innerHeight = checkPositiveNumber(
     identity,
-    "window.innerHeight",
+    'window.innerHeight',
     prefix,
     diagnostics,
   );
   const outerWidth = checkPositiveNumber(
     identity,
-    "window.outerWidth",
+    'window.outerWidth',
     prefix,
     diagnostics,
   );
   const outerHeight = checkPositiveNumber(
     identity,
-    "window.outerHeight",
+    'window.outerHeight',
     prefix,
     diagnostics,
   );
@@ -455,11 +455,11 @@ function validateIdentity(
   ) {
     add(
       diagnostics,
-      "identity",
-      "window.geometry.width.invalid",
+      'identity',
+      'window.geometry.width.invalid',
       `${prefix}window.innerWidth`,
-      "error",
-      "The inner width exceeds the outer width.",
+      'error',
+      'The inner width exceeds the outer width.',
     );
   }
   if (
@@ -469,56 +469,56 @@ function validateIdentity(
   ) {
     add(
       diagnostics,
-      "identity",
-      "window.geometry.height.invalid",
+      'identity',
+      'window.geometry.height.invalid',
       `${prefix}window.innerHeight`,
-      "error",
-      "The inner height exceeds the outer height.",
+      'error',
+      'The inner height exceeds the outer height.',
     );
   }
   checkPositiveNumber(
     identity,
-    "window.devicePixelRatio",
+    'window.devicePixelRatio',
     prefix,
     diagnostics,
-    "finite",
+    'finite',
   );
   checkPositiveNumber(
     identity,
-    "navigator.hardwareConcurrency",
+    'navigator.hardwareConcurrency',
     prefix,
     diagnostics,
   );
   checkPositiveNumber(
     identity,
-    "navigator.deviceMemory",
+    'navigator.deviceMemory',
     prefix,
     diagnostics,
-    "finite",
+    'finite',
   );
 
   // Upstream rules cover GPU, cores, color depth, touch, DPR, screen shape, available bounds, and architecture.
   // Window chrome is advisory: saved identities may predate the rule, and the real window is checked at startup.
-  const targetOs = (userAgentOs && COHERENCE_OS[userAgentOs]) ?? "";
+  const targetOs = (userAgentOs && COHERENCE_OS[userAgentOs]) ?? '';
   const violations = coherenceViolations(identity, targetOs);
   for (const { rule, detail } of violations) {
     add(
       diagnostics,
-      "identity",
+      'identity',
       `coherence.${rule}`,
       prefix.slice(0, -1),
-      rule === "window-chrome" ? "warning" : "error",
+      rule === 'window-chrome' ? 'warning' : 'error',
       detail,
     );
   }
   // Coherence reads the WebGL1 renderer only. Check a distinct WebGL2 renderer against the same device rules.
   if (
-    typeof identity["webGl2:renderer"] === "string" &&
-    identity["webGl2:renderer"] !== identity["webGl:renderer"]
+    typeof identity['webGl2:renderer'] === 'string' &&
+    identity['webGl2:renderer'] !== identity['webGl:renderer']
   ) {
     const webGl2 = {
       ...identity,
-      "webGl:renderer": identity["webGl2:renderer"],
+      'webGl:renderer': identity['webGl2:renderer'],
     };
     for (const { rule, detail } of coherenceViolations(webGl2, targetOs)) {
       if (
@@ -529,16 +529,16 @@ function validateIdentity(
         continue;
       add(
         diagnostics,
-        "identity",
+        'identity',
         `coherence.${rule}`,
         `${prefix}webGl2:renderer`,
-        rule === "window-chrome" ? "warning" : "error",
+        rule === 'window-chrome' ? 'warning' : 'error',
         detail,
       );
     }
   }
-  for (const prefixName of ["webGl:", "webGl2:"]) {
-    for (const suffix of ["vendor", "renderer", "version"])
+  for (const prefixName of ['webGl:', 'webGl2:']) {
+    for (const suffix of ['vendor', 'renderer', 'version'])
       checkString(identity, `${prefixName}${suffix}`, prefix, diagnostics);
     if (
       hasOwn(identity, `${prefixName}parameters`) &&
@@ -546,26 +546,26 @@ function validateIdentity(
     ) {
       add(
         diagnostics,
-        "schema",
-        "webgl.parameters.object",
+        'schema',
+        'webgl.parameters.object',
         `${prefix}${prefixName}parameters`,
-        "error",
-        "The WebGL parameters must be an object.",
+        'error',
+        'The WebGL parameters must be an object.',
       );
     }
     if (hasOwn(identity, `${prefixName}supportedExtensions`)) {
       const extensions = identity[`${prefixName}supportedExtensions`];
       if (
         !Array.isArray(extensions) ||
-        extensions.some((extension) => typeof extension !== "string")
+        extensions.some((extension) => typeof extension !== 'string')
       ) {
         add(
           diagnostics,
-          "schema",
-          "webgl.extensions.array",
+          'schema',
+          'webgl.extensions.array',
           `${prefix}${prefixName}supportedExtensions`,
-          "error",
-          "The supported extensions must be an array of strings.",
+          'error',
+          'The supported extensions must be an array of strings.',
         );
       }
     }
@@ -581,79 +581,79 @@ function validatePreferences(
   if (!isRecord(preferences)) {
     add(
       diagnostics,
-      "schema",
-      "preferences.object",
+      'schema',
+      'preferences.object',
       prefix.slice(0, -1),
-      "error",
-      "The fingerprint preferences must be an object.",
+      'error',
+      'The fingerprint preferences must be an object.',
     );
     return;
   }
   for (const key of WEBGL_PREFERENCE_PATHS) {
-    if (hasOwn(preferences, key) && typeof preferences[key] !== "boolean") {
+    if (hasOwn(preferences, key) && typeof preferences[key] !== 'boolean') {
       add(
         diagnostics,
-        "schema",
-        "preferences.value.type",
+        'schema',
+        'preferences.value.type',
         `${prefix}${key}`,
-        "error",
-        "The WebGL preference must be a boolean.",
+        'error',
+        'The WebGL preference must be a boolean.',
       );
     }
   }
 
-  const hasWebGl1Parameters = hasOwn(identity, "webGl:parameters");
+  const hasWebGl1Parameters = hasOwn(identity, 'webGl:parameters');
   const webGl2Keys = Object.keys(identity).filter((key) =>
-    key.startsWith("webGl2:"),
+    key.startsWith('webGl2:'),
   );
-  const hasWebGl2Parameters = hasOwn(identity, "webGl2:parameters");
-  const enableWebGl2 = preferences["webgl.enable-webgl2"];
+  const hasWebGl2Parameters = hasOwn(identity, 'webGl2:parameters');
+  const enableWebGl2 = preferences['webgl.enable-webgl2'];
   if (enableWebGl2 === false && webGl2Keys.length > 0) {
     add(
       diagnostics,
-      "identity",
-      "webgl.pref.enable2.disabled",
+      'identity',
+      'webgl.pref.enable2.disabled',
       `${prefix}webgl.enable-webgl2`,
-      "error",
-      "The WebGL2 preference is disabled while WebGL2 fields are present.",
+      'error',
+      'The WebGL2 preference is disabled while WebGL2 fields are present.',
     );
   }
   if (enableWebGl2 === true && hasWebGl1Parameters && !hasWebGl2Parameters) {
     add(
       diagnostics,
-      "identity",
-      "webgl.pref.enable2.capabilities.missing",
+      'identity',
+      'webgl.pref.enable2.capabilities.missing',
       `${prefix}webgl.enable-webgl2`,
-      "error",
-      "The WebGL2 preference is enabled while the saved GPU has no WebGL2 parameters.",
+      'error',
+      'The WebGL2 preference is enabled while the saved GPU has no WebGL2 parameters.',
     );
   }
-  if (preferences["webgl.disabled"] === true) {
+  if (preferences['webgl.disabled'] === true) {
     const webGlKeys = Object.keys(identity).filter(
-      (key) => key.startsWith("webGl:") || key.startsWith("webGl2:"),
+      (key) => key.startsWith('webGl:') || key.startsWith('webGl2:'),
     );
     if (webGlKeys.length > 0) {
       add(
         diagnostics,
-        "identity",
-        "webgl.pref.disabled.contradiction",
+        'identity',
+        'webgl.pref.disabled.contradiction',
         `${prefix}webgl.disabled`,
-        "error",
-        "WebGL is disabled while WebGL fingerprint fields are present.",
+        'error',
+        'WebGL is disabled while WebGL fingerprint fields are present.',
       );
     }
   }
   if (
-    preferences["webgl.disabled"] === true &&
-    preferences["webgl.force-enabled"] === true
+    preferences['webgl.disabled'] === true &&
+    preferences['webgl.force-enabled'] === true
   ) {
     add(
       diagnostics,
-      "identity",
-      "webgl.pref.force.conflict",
+      'identity',
+      'webgl.pref.force.conflict',
       `${prefix}webgl.force-enabled`,
-      "error",
-      "WebGL cannot be disabled and force-enabled at the same time.",
+      'error',
+      'WebGL cannot be disabled and force-enabled at the same time.',
     );
   }
 }
@@ -695,39 +695,39 @@ export function validateFingerprint(
   if (!isRecord(input)) {
     add(
       diagnostics,
-      "schema",
-      "input.object",
-      "input",
-      "error",
-      "The validator input must be an object.",
+      'schema',
+      'input.object',
+      'input',
+      'error',
+      'The validator input must be an object.',
     );
   } else {
-    if (hasOwn(input, "pin")) {
+    if (hasOwn(input, 'pin')) {
       sourceCount++;
       pinPresent = true;
       if (!isRecord(input.pin)) {
         add(
           diagnostics,
-          "schema",
-          "pin.object",
-          "pin",
-          "error",
-          "The fingerprint pin must be an object.",
+          'schema',
+          'pin.object',
+          'pin',
+          'error',
+          'The fingerprint pin must be an object.',
         );
       } else {
         const pin = input.pin;
         if (pin.version !== PIN_VERSION) {
           add(
             diagnostics,
-            "schema",
-            "pin.version",
-            "pin.version",
-            "error",
-            "The fingerprint pin must use schema version 2.",
+            'schema',
+            'pin.version',
+            'pin.version',
+            'error',
+            'The fingerprint pin must use schema version 2.',
           );
         }
         if (
-          typeof pin.engineSha256 === "string" &&
+          typeof pin.engineSha256 === 'string' &&
           ENGINE_SHA256.test(pin.engineSha256)
         ) {
           pinEngineValid = true;
@@ -735,30 +735,30 @@ export function validateFingerprint(
         } else {
           add(
             diagnostics,
-            "schema",
-            "pin.engineSha256.format",
-            "pin.engineSha256",
-            "error",
-            "The engine SHA-256 must use 64 lowercase hexadecimal digits.",
+            'schema',
+            'pin.engineSha256.format',
+            'pin.engineSha256',
+            'error',
+            'The engine SHA-256 must use 64 lowercase hexadecimal digits.',
           );
         }
         if (isRecord(pin.config)) {
           pinConfig = pin.config;
-          validateIdentity(pin.config, "pin.config.", diagnostics);
+          validateIdentity(pin.config, 'pin.config.', diagnostics);
         } else {
           add(
             diagnostics,
-            "schema",
-            "pin.config.object",
-            "pin.config",
-            "error",
-            "The fingerprint pin config must be an object.",
+            'schema',
+            'pin.config.object',
+            'pin.config',
+            'error',
+            'The fingerprint pin config must be an object.',
           );
         }
-        if (hasOwn(pin, "preferences") && pin.preferences !== undefined) {
+        if (hasOwn(pin, 'preferences') && pin.preferences !== undefined) {
           validatePreferences(
             pin.preferences,
-            "pin.preferences.",
+            'pin.preferences.',
             pinConfig ?? {},
             diagnostics,
           );
@@ -766,148 +766,148 @@ export function validateFingerprint(
       }
     }
 
-    if (hasOwn(input, "newIdentity")) {
+    if (hasOwn(input, 'newIdentity')) {
       sourceCount++;
-      validateIdentity(input.newIdentity, "new.", diagnostics);
+      validateIdentity(input.newIdentity, 'new.', diagnostics);
       if (
         isRecord(input.newIdentity) &&
-        hasOwn(input, "newPreferences") &&
+        hasOwn(input, 'newPreferences') &&
         input.newPreferences !== undefined
       ) {
         validatePreferences(
           input.newPreferences,
-          "newPreferences.",
+          'newPreferences.',
           input.newIdentity,
           diagnostics,
         );
       }
     } else if (
-      hasOwn(input, "newPreferences") &&
+      hasOwn(input, 'newPreferences') &&
       input.newPreferences !== undefined
     ) {
       add(
         diagnostics,
-        "schema",
-        "newPreferences.unbound",
-        "newPreferences",
-        "error",
-        "New preferences need a new identity.",
+        'schema',
+        'newPreferences.unbound',
+        'newPreferences',
+        'error',
+        'New preferences need a new identity.',
       );
     }
 
-    if (hasOwn(input, "effectiveIdentity")) {
+    if (hasOwn(input, 'effectiveIdentity')) {
       sourceCount++;
-      validateIdentity(input.effectiveIdentity, "effective.", diagnostics);
+      validateIdentity(input.effectiveIdentity, 'effective.', diagnostics);
       if (
         isRecord(input.effectiveIdentity) &&
-        hasOwn(input, "effectivePreferences") &&
+        hasOwn(input, 'effectivePreferences') &&
         input.effectivePreferences !== undefined
       ) {
         validatePreferences(
           input.effectivePreferences,
-          "effectivePreferences.",
+          'effectivePreferences.',
           input.effectiveIdentity,
           diagnostics,
         );
       }
     } else if (
-      hasOwn(input, "effectivePreferences") &&
+      hasOwn(input, 'effectivePreferences') &&
       input.effectivePreferences !== undefined
     ) {
       add(
         diagnostics,
-        "schema",
-        "effectivePreferences.unbound",
-        "effectivePreferences",
-        "error",
-        "Effective preferences need an effective identity.",
+        'schema',
+        'effectivePreferences.unbound',
+        'effectivePreferences',
+        'error',
+        'Effective preferences need an effective identity.',
       );
     }
 
     if (sourceCount === 0) {
       add(
         diagnostics,
-        "schema",
-        "input.source.missing",
-        "input",
-        "error",
-        "The validator needs a pin or an identity.",
+        'schema',
+        'input.source.missing',
+        'input',
+        'error',
+        'The validator needs a pin or an identity.',
       );
     }
   }
 
-  let engineSha256: CheckStatus = pinPresent ? "FAIL" : "NOT_APPLICABLE";
+  let engineSha256: CheckStatus = pinPresent ? 'FAIL' : 'NOT_APPLICABLE';
   if (pinPresent && pinEngineValid) {
     if (options.expectedEngineSha256 === undefined) {
-      engineSha256 = "NOT_RUN";
+      engineSha256 = 'NOT_RUN';
       add(
         diagnostics,
-        "engine",
-        "engineSha256.NOT_RUN",
-        "engineSha256",
-        options.admissionRequired ? "error" : "warning",
-        "The executable SHA-256 was not supplied.",
+        'engine',
+        'engineSha256.NOT_RUN',
+        'engineSha256',
+        options.admissionRequired ? 'error' : 'warning',
+        'The executable SHA-256 was not supplied.',
       );
     } else if (!ENGINE_SHA256.test(options.expectedEngineSha256)) {
       add(
         diagnostics,
-        "engine",
-        "engineSha256.expected.format",
-        "engineSha256.expected",
-        "error",
-        "The executable SHA-256 must use 64 lowercase hexadecimal digits.",
+        'engine',
+        'engineSha256.expected.format',
+        'engineSha256.expected',
+        'error',
+        'The executable SHA-256 must use 64 lowercase hexadecimal digits.',
       );
     } else if (options.expectedEngineSha256 === pinEngineValue) {
-      engineSha256 = "PASS";
+      engineSha256 = 'PASS';
     } else {
       add(
         diagnostics,
-        "engine",
-        "engineSha256.mismatch",
-        "pin.engineSha256",
-        "error",
-        "The pinned engine SHA-256 differs from the executable SHA-256.",
+        'engine',
+        'engineSha256.mismatch',
+        'pin.engineSha256',
+        'error',
+        'The pinned engine SHA-256 differs from the executable SHA-256.',
       );
     }
   }
 
   const schemaFailed = diagnostics.some(
     (diagnostic) =>
-      diagnostic.kind === "schema" && diagnostic.severity === "error",
+      diagnostic.kind === 'schema' && diagnostic.severity === 'error',
   );
   const identityFailed = diagnostics.some(
     (diagnostic) =>
-      diagnostic.kind === "identity" && diagnostic.severity === "error",
+      diagnostic.kind === 'identity' && diagnostic.severity === 'error',
   );
   const staticValid =
-    !schemaFailed && !identityFailed && engineSha256 !== "FAIL";
-  const runtime = options.runtime?.status ?? "NOT_RUN";
+    !schemaFailed && !identityFailed && engineSha256 !== 'FAIL';
+  const runtime = options.runtime?.status ?? 'NOT_RUN';
   if (options.runtime)
     diagnostics.push(
       ...options.runtime.diagnostics.map((diagnostic) => ({
         ...diagnostic,
-        kind: "identity" as const,
+        kind: 'identity' as const,
       })),
     );
-  if (runtime === "NOT_RUN") {
+  if (runtime === 'NOT_RUN') {
     add(
       diagnostics,
-      "identity",
-      "runtime.NOT_RUN",
-      "runtime",
-      options.admissionRequired ? "error" : "warning",
-      "Headed runtime observations were not checked.",
+      'identity',
+      'runtime.NOT_RUN',
+      'runtime',
+      options.admissionRequired ? 'error' : 'warning',
+      'Headed runtime observations were not checked.',
     );
   }
   const admissionBlocked =
     !staticValid ||
-    runtime === "FAIL" ||
+    runtime === 'FAIL' ||
     (options.admissionRequired === true &&
-      (runtime !== "PASS" || (pinPresent && engineSha256 !== "PASS")));
+      (runtime !== 'PASS' || (pinPresent && engineSha256 !== 'PASS')));
 
   return Object.freeze({
     staticValid,
-    schema: schemaFailed ? "FAIL" : "PASS",
+    schema: schemaFailed ? 'FAIL' : 'PASS',
     engineSha256,
     runtime,
     admissionBlocked,
@@ -959,18 +959,18 @@ function runtimeDiagnostics(
 ) {
   const diagnostics: InternalDiagnostic[] = [];
   const supported = input.supportedPaths ?? [];
-  if (supported.some((path) => typeof path !== "string" || !path)) {
+  if (supported.some((path) => typeof path !== 'string' || !path)) {
     add(
       diagnostics,
-      "identity",
-      "runtime.supportedPath.invalid",
-      "supportedPaths",
-      "error",
-      "Every supported runtime path must be a non-empty string.",
+      'identity',
+      'runtime.supportedPath.invalid',
+      'supportedPaths',
+      'error',
+      'Every supported runtime path must be a non-empty string.',
     );
   }
   const required = new Set<string>(
-    supported.filter((path) => typeof path === "string" && Boolean(path)),
+    supported.filter((path) => typeof path === 'string' && Boolean(path)),
   );
   for (const path of RUNTIME_PATHS) {
     if (hasOwn(expected, path)) required.add(path);
@@ -979,29 +979,29 @@ function runtimeDiagnostics(
     if (!hasOwn(expected, path)) {
       add(
         diagnostics,
-        "identity",
-        "runtime.expectedPath.missing",
+        'identity',
+        'runtime.expectedPath.missing',
         `expected.${path}`,
-        "error",
-        "The expected identity does not contain the supported runtime path.",
+        'error',
+        'The expected identity does not contain the supported runtime path.',
       );
     } else if (!hasOwn(observed, path)) {
       add(
         diagnostics,
-        "identity",
-        "runtime.observedPath.missing",
+        'identity',
+        'runtime.observedPath.missing',
         `observed.${path}`,
-        "error",
-        "The headed observation did not contain a supported runtime path.",
+        'error',
+        'The headed observation did not contain a supported runtime path.',
       );
     } else if (!deepEqual(expected[path], observed[path])) {
       add(
         diagnostics,
-        "identity",
-        "runtime.value.mismatch",
+        'identity',
+        'runtime.value.mismatch',
         `observed.${path}`,
-        "error",
-        "The headed observation differs from the expected identity.",
+        'error',
+        'The headed observation differs from the expected identity.',
       );
     }
   }
@@ -1009,11 +1009,11 @@ function runtimeDiagnostics(
     if (hasOwn(observed, path) && !hasOwn(expected, path)) {
       add(
         diagnostics,
-        "identity",
-        "runtime.observedPath.unexpected",
+        'identity',
+        'runtime.observedPath.unexpected',
         `observed.${path}`,
-        "warning",
-        "The headed observation has a stable path that the expected identity does not contain.",
+        'warning',
+        'The headed observation has a stable path that the expected identity does not contain.',
       );
     }
   }
@@ -1027,21 +1027,21 @@ function runtimeDiagnostics(
   if (input.expectedPreferences !== undefined && !expectedPreferences) {
     add(
       diagnostics,
-      "identity",
-      "runtime.expectedPreferences.object",
-      "expectedPreferences",
-      "error",
-      "The expected preferences must be an object.",
+      'identity',
+      'runtime.expectedPreferences.object',
+      'expectedPreferences',
+      'error',
+      'The expected preferences must be an object.',
     );
   }
   if (input.observedPreferences !== undefined && !observedPreferences) {
     add(
       diagnostics,
-      "identity",
-      "runtime.observedPreferences.object",
-      "observedPreferences",
-      "error",
-      "The observed preferences must be an object.",
+      'identity',
+      'runtime.observedPreferences.object',
+      'observedPreferences',
+      'error',
+      'The observed preferences must be an object.',
     );
   }
   if (expectedPreferences) {
@@ -1051,22 +1051,22 @@ function runtimeDiagnostics(
       if (!observedPreferences || !hasOwn(observedPreferences, path)) {
         add(
           diagnostics,
-          "identity",
-          "runtime.preference.missing",
+          'identity',
+          'runtime.preference.missing',
           `observedPreferences.${path}`,
-          "error",
-          "The headed observation did not contain a supported WebGL preference.",
+          'error',
+          'The headed observation did not contain a supported WebGL preference.',
         );
       } else if (
         !deepEqual(expectedPreferences[path], observedPreferences[path])
       ) {
         add(
           diagnostics,
-          "identity",
-          "runtime.preference.mismatch",
+          'identity',
+          'runtime.preference.mismatch',
           `observedPreferences.${path}`,
-          "error",
-          "The headed WebGL preference differs from the expected preference.",
+          'error',
+          'The headed WebGL preference differs from the expected preference.',
         );
       }
     }
@@ -1080,19 +1080,19 @@ export function validateRuntimeObservation(
 ): RuntimeValidationResult {
   if (!isRecord(input.expectedIdentity)) {
     return Object.freeze({
-      status: "FAIL",
+      status: 'FAIL',
       diagnostics: normalizeFingerprintDiagnostics([
         {
-          code: "runtime.expectedIdentity.object",
-          path: "expectedIdentity",
-          severity: "error",
-          message: "The expected identity must be an object.",
+          code: 'runtime.expectedIdentity.object',
+          path: 'expectedIdentity',
+          severity: 'error',
+          message: 'The expected identity must be an object.',
         },
       ]),
     });
   }
   if (!isRecord(input.observedIdentity)) {
-    return Object.freeze({ status: "NOT_RUN", diagnostics: Object.freeze([]) });
+    return Object.freeze({ status: 'NOT_RUN', diagnostics: Object.freeze([]) });
   }
   const result = runtimeDiagnostics(
     input.expectedIdentity,
@@ -1100,10 +1100,10 @@ export function validateRuntimeObservation(
     input,
   );
   const failed = result.diagnostics.some(
-    (diagnostic) => diagnostic.severity === "error",
+    (diagnostic) => diagnostic.severity === 'error',
   );
   return Object.freeze({
-    status: failed ? "FAIL" : result.compared > 0 ? "PASS" : "NOT_RUN",
+    status: failed ? 'FAIL' : result.compared > 0 ? 'PASS' : 'NOT_RUN',
     diagnostics: normalizeFingerprintDiagnostics(result.diagnostics),
   });
 }

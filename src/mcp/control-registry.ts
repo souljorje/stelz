@@ -16,7 +16,7 @@ type Lease<B> = {
   profileId: string;
   handle: string;
   controllerId: string;
-  state: "pending" | "active" | "releasing" | "uncertain" | "released";
+  state: 'pending' | 'active' | 'releasing' | 'uncertain' | 'released';
   binding?: B;
   pending?: Promise<unknown>;
   release?: Promise<{ profileId: string; released: true }>;
@@ -34,13 +34,13 @@ export function createControlRegistry<B extends Binding>(
     closed: Promise<void> | undefined;
 
   function assertOpen() {
-    if (closing) throw Error("This MCP connection is closing.");
+    if (closing) throw Error('This MCP connection is closing.');
   }
   function find(profileId: string, handle: string) {
     const lease = handles.get(handle);
     if (!lease || lease.profileId !== profileId)
       throw Error(
-        "The controlHandle does not belong to this profile and connection.",
+        'The controlHandle does not belong to this profile and connection.',
       );
     return lease;
   }
@@ -52,7 +52,7 @@ export function createControlRegistry<B extends Binding>(
     };
   }
   function finish(lease: Lease<B>) {
-    lease.state = "released";
+    lease.state = 'released';
     if (profiles.get(lease.profileId) === lease)
       profiles.delete(lease.profileId);
     return { profileId: lease.profileId, released: true as const };
@@ -60,21 +60,21 @@ export function createControlRegistry<B extends Binding>(
   function detach(
     lease: Lease<B>,
   ): Promise<{ profileId: string; released: true }> {
-    if (lease.state === "released") return Promise.resolve(finish(lease));
+    if (lease.state === 'released') return Promise.resolve(finish(lease));
     if (lease.release) return lease.release;
-    lease.state = "releasing"; // Close admission before waiting for outstanding work.
+    lease.state = 'releasing'; // Close admission before waiting for outstanding work.
     lease.release = (async () => {
       await Promise.allSettled([...lease.operations]);
       if (lease.binding && !transport.ended(lease.binding)) {
         transport.assertCurrent(lease.binding);
-        await transport.request(lease.binding, "release", envelope(lease));
+        await transport.request(lease.binding, 'release', envelope(lease));
       }
       return finish(lease);
     })()
       .catch(() => {
-        lease.state = "uncertain";
+        lease.state = 'uncertain';
         throw Error(
-          "Controller cleanup is unconfirmed. Control remains unavailable. Inspect the profile with stelz doctor before operator release or recovery.",
+          'Controller cleanup is unconfirmed. Control remains unavailable. Inspect the profile with stelz doctor before operator release or recovery.',
         );
       })
       .finally(() => {
@@ -95,33 +95,33 @@ export function createControlRegistry<B extends Binding>(
       // A proven exit retires the old capability locally. Never contact a
       // replacement service with an old controller credential.
       if (
-        previous.state !== "pending" &&
+        previous.state !== 'pending' &&
         previous.binding &&
         transport.ended(previous.binding)
       )
         finish(previous);
-      else if (previous.state === "uncertain" && !previous.pending) {
+      else if (previous.state === 'uncertain' && !previous.pending) {
         await detach(previous);
         return acquire(profileId, label, signal);
       } else
         throw Error(
-          "This connection already has pending, active, or unconfirmed control of the profile. Release it first.",
+          'This connection already has pending, active, or unconfirmed control of the profile. Release it first.',
         );
     }
     const lease: Lease<B> = {
       profileId,
       handle: crypto.randomUUID(),
       controllerId: crypto.randomUUID(),
-      state: "pending",
+      state: 'pending',
       operations: new Set(),
     };
     profiles.set(profileId, lease); // Reserve before the first asynchronous step.
     const pending = (async () => {
       try {
         lease.binding = await transport.bind(profileId);
-        if (closing) throw Error("This MCP connection is closing.");
+        if (closing) throw Error('This MCP connection is closing.');
         signal?.throwIfAborted();
-        const status = await transport.request(lease.binding, "acquire", {
+        const status = await transport.request(lease.binding, 'acquire', {
           profileId,
           instanceId: lease.binding.instanceId,
           id: lease.controllerId,
@@ -129,9 +129,9 @@ export function createControlRegistry<B extends Binding>(
           label,
         });
         transport.assertCurrent(lease.binding);
-        if (closing) throw Error("This MCP connection is closing.");
+        if (closing) throw Error('This MCP connection is closing.');
         signal?.throwIfAborted();
-        lease.state = "active";
+        lease.state = 'active';
         handles.set(lease.handle, lease);
         return { ...status, controlHandle: lease.handle };
       } catch (error) {
@@ -157,14 +157,14 @@ export function createControlRegistry<B extends Binding>(
   ) {
     assertOpen();
     const lease = find(profileId, handle);
-    if (lease.state !== "active")
+    if (lease.state !== 'active')
       throw Error(
-        "This controlHandle is released, releasing, or unavailable. Acquire fresh control before browser actions.",
+        'This controlHandle is released, releasing, or unavailable. Acquire fresh control before browser actions.',
       );
     try {
       transport.assertCurrent(lease.binding!);
     } catch (error) {
-      lease.state = "uncertain";
+      lease.state = 'uncertain';
       throw error;
     }
     const operation = transport.request(lease.binding!, action, {
@@ -190,9 +190,9 @@ export function createControlRegistry<B extends Binding>(
           await detach(lease);
         }),
       );
-      if (results.some((result) => result.status === "rejected"))
+      if (results.some((result) => result.status === 'rejected'))
         throw Error(
-          "Some controller cleanup is unconfirmed. Inspect the affected profiles with stelz doctor.",
+          'Some controller cleanup is unconfirmed. Inspect the affected profiles with stelz doctor.',
         );
     })());
   }

@@ -1,18 +1,19 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+
 import {
+  emptyProxyFields,
   MAX_PROXY_INPUT,
   MAX_PROXY_LIST_BYTES,
-  emptyProxyFields,
   parseProxyInput,
   parseProxyList,
   proxyFromFields,
-} from "../../src/profiles/proxy-input.ts";
+} from '../../src/profiles/proxy-input.ts';
 import type {
   ParsedProxy,
   ProxyFields,
-} from "../../src/profiles/proxy-input.ts";
-import { Modal, Notice, Select } from "./components";
+} from '../../src/profiles/proxy-input.ts';
+import { Modal, Notice, Select } from './components';
 
 export function ProxyField({
   value,
@@ -41,14 +42,14 @@ export function ProxyField({
   const valid =
     !manual &&
     !importing &&
-    (unchanged || parsed.kind === "proxy" || parsed.kind === "empty");
+    (unchanged || parsed.kind === 'proxy' || parsed.kind === 'empty');
   useEffect(() => {
     onValidityChange(valid);
   }, [valid, onValidityChange]);
   const manualResult = manual ? proxyFromFields(manual) : null;
   const openManual = () =>
     setManual(
-      "fields" in parsed && parsed.fields
+      'fields' in parsed && parsed.fields
         ? { ...parsed.fields }
         : emptyProxyFields(),
     );
@@ -57,33 +58,33 @@ export function ProxyField({
     onChange(next);
   };
   const apply = () => {
-    if (disabled || manualResult?.kind !== "proxy") return;
+    if (disabled || manualResult?.kind !== 'proxy') return;
     // Opening the fields must not replace hidden saved credentials with empty values.
     if (
       !unchanged ||
-      parsed.kind !== "proxy" ||
+      parsed.kind !== 'proxy' ||
       JSON.stringify(manualResult.fields) !== JSON.stringify(parsed.fields)
     )
       onChange(manualResult.url);
     setManual(null);
     input.current?.focus();
   };
-  const preview = !focused && !unchanged && parsed.kind === "proxy";
-  const problem = !unchanged && parsed.kind === "invalid" && !focused;
+  const preview = !focused && !unchanged && parsed.kind === 'proxy';
+  const problem = !unchanged && parsed.kind === 'invalid' && !focused;
 
   return (
     <div className="form-field proxy-field">
       <label htmlFor={id}>
-        Proxy{" "}
+        Proxy{' '}
         <span className="label-note">
-          {readOnly ? "Managed externally" : "Optional"}
+          {readOnly ? 'Managed externally' : 'Optional'}
         </span>
       </label>
       <input
         ref={input}
         id={id}
-        type={unchanged || preview ? "text" : "password"}
-        value={preview && parsed.kind === "proxy" ? parsed.display : value}
+        type={unchanged || preview ? 'text' : 'password'}
+        value={preview && parsed.kind === 'proxy' ? parsed.display : value}
         autoComplete="off"
         maxLength={MAX_PROXY_INPUT}
         spellCheck={false}
@@ -95,14 +96,14 @@ export function ProxyField({
         onFocus={() => setFocused(true)}
         onBlur={() => {
           setFocused(false);
-          if (!unchanged && parsed.kind === "invalid" && !readOnly)
+          if (!unchanged && parsed.kind === 'invalid' && !readOnly)
             openManual();
         }}
         onChange={(event) => change(event.target.value)}
         onPaste={(event) => {
           if (readOnly || disabled) return;
           event.preventDefault();
-          change(event.clipboardData.getData("text"));
+          change(event.clipboardData.getData('text'));
         }}
       />
       <div id={`${id}-help`} className="proxy-help">
@@ -116,26 +117,26 @@ export function ProxyField({
               </p>
             )}
             {!unchanged &&
-              parsed.kind === "proxy" &&
+              parsed.kind === 'proxy' &&
               (parsed.assumedProtocol ||
                 parsed.fields.username ||
                 parsed.fields.password) && (
                 <p className="field-help" role="status">
                   {[
-                    parsed.assumedProtocol && "HTTP assumed",
+                    parsed.assumedProtocol && 'HTTP assumed',
                     (parsed.fields.username || parsed.fields.password) &&
-                      "Credentials hidden",
+                      'Credentials hidden',
                   ]
                     .filter(Boolean)
-                    .join(" · ")}
+                    .join(' · ')}
                 </p>
               )}
             {!unchanged &&
-              (parsed.kind === "link" || parsed.kind === "list") && (
+              (parsed.kind === 'link' || parsed.kind === 'list') && (
                 <p className="field-help" role="status">
-                  {parsed.kind === "link"
-                    ? "This looks like a download link. Import its file to choose a proxy."
-                    : "This contains a list. Choose one proxy to use."}
+                  {parsed.kind === 'link'
+                    ? 'This looks like a download link. Import its file to choose a proxy.'
+                    : 'This contains a list. Choose one proxy to use.'}
                 </p>
               )}
             {!manual && (
@@ -146,7 +147,7 @@ export function ProxyField({
                   disabled={disabled}
                   onClick={openManual}
                 >
-                  {parsed.kind === "proxy" ? "Edit details" : "Enter manually"}
+                  {parsed.kind === 'proxy' ? 'Edit details' : 'Enter manually'}
                 </button>
                 <button
                   type="button"
@@ -167,7 +168,7 @@ export function ProxyField({
           disabled={disabled}
           onKeyDown={(event) => {
             if (
-              event.key === "Enter" &&
+              event.key === 'Enter' &&
               event.target instanceof HTMLInputElement
             ) {
               event.preventDefault();
@@ -189,8 +190,8 @@ export function ProxyField({
                 value={manual.protocol}
                 onChange={(event) => {
                   const protocol = event.target
-                    .value as ProxyFields["protocol"];
-                  const ports = { http: "80", https: "443", socks5: "1080" };
+                    .value as ProxyFields['protocol'];
+                  const ports = { http: '80', https: '443', socks5: '1080' };
                   setManual({
                     ...manual,
                     protocol,
@@ -262,7 +263,7 @@ export function ProxyField({
               />
             </div>
           </div>
-          {manualResult?.kind === "invalid" && manual.host && (
+          {manualResult?.kind === 'invalid' && manual.host && (
             <p className="field-help inline-attention" role="status">
               {manualResult.message}
             </p>
@@ -278,7 +279,7 @@ export function ProxyField({
             <button
               type="button"
               className="button"
-              disabled={disabled || manualResult?.kind !== "proxy"}
+              disabled={disabled || manualResult?.kind !== 'proxy'}
               onClick={apply}
             >
               Use details
@@ -288,8 +289,8 @@ export function ProxyField({
       )}
       {importing && (
         <ProxyListImport
-          initial={parsed.kind === "list" ? value : ""}
-          link={parsed.kind === "link" ? parsed.url : undefined}
+          initial={parsed.kind === 'list' ? value : ''}
+          link={parsed.kind === 'link' ? parsed.url : undefined}
           disabled={disabled}
           onClose={() => setImporting(false)}
           onSelect={(proxy) => {
@@ -320,8 +321,8 @@ function ProxyListImport({
     alive = useRef(true),
     generation = useRef(0);
   const [text, setText] = useState(initial);
-  const [selection, setSelection] = useState("");
-  const [error, setError] = useState("");
+  const [selection, setSelection] = useState('');
+  const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   useEffect(() => {
     alive.current = true;
@@ -331,20 +332,20 @@ function ProxyListImport({
   }, []);
   const result = useMemo(() => {
     try {
-      return { ...parseProxyList(text), error: "" };
+      return { ...parseProxyList(text), error: '' };
     } catch (cause) {
       return { proxies: [], errors: [], error: (cause as Error).message };
     }
   }, [text]);
   const choose = () => {
     const proxy = result.proxies[Number(selection)];
-    if (!disabled && !loading && selection !== "" && proxy) onSelect(proxy);
+    if (!disabled && !loading && selection !== '' && proxy) onSelect(proxy);
   };
   const paste = (value: string) => {
     generation.current++;
     setLoading(false);
-    setError("");
-    setSelection("");
+    setError('');
+    setSelection('');
     setText(value);
   };
   return (
@@ -353,9 +354,9 @@ function ProxyListImport({
         className="modal-body proxy-import"
         onKeyDown={(event) => {
           if (
-            event.key === "Enter" &&
+            event.key === 'Enter' &&
             event.target instanceof HTMLInputElement &&
-            event.target.type === "password"
+            event.target.type === 'password'
           ) {
             event.preventDefault();
             choose();
@@ -385,16 +386,16 @@ function ProxyListImport({
             onChange={async (event) => {
               const file = event.target.files?.[0],
                 current = ++generation.current;
-              setSelection("");
-              setText("");
-              setError("");
+              setSelection('');
+              setText('');
+              setError('');
               if (!file) {
                 setLoading(false);
                 return;
               }
               if (file.size > MAX_PROXY_LIST_BYTES) {
                 setLoading(false);
-                setError("Choose a proxy list smaller than 1 MB.");
+                setError('Choose a proxy list smaller than 1 MB.');
                 return;
               }
               setLoading(true);
@@ -405,7 +406,7 @@ function ProxyListImport({
               } catch {
                 if (alive.current && current === generation.current)
                   setError(
-                    "Cannot read this file. Choose a text file with one proxy per line.",
+                    'Cannot read this file. Choose a text file with one proxy per line.',
                   );
               } finally {
                 if (alive.current && current === generation.current)
@@ -426,7 +427,7 @@ function ProxyListImport({
             onChange={(event) => paste(event.target.value)}
             onPaste={(event) => {
               event.preventDefault();
-              paste(event.clipboardData.getData("text"));
+              paste(event.clipboardData.getData('text'));
             }}
           />
         </div>
@@ -442,15 +443,15 @@ function ProxyListImport({
         )}
         {!!result.errors.length && (
           <p className="field-help inline-attention" role="status">
-            {result.errors.length}{" "}
-            {result.errors.length === 1 ? "line could" : "lines could"} not be
+            {result.errors.length}{' '}
+            {result.errors.length === 1 ? 'line could' : 'lines could'} not be
             read. Line {result.errors[0]!.line}: {result.errors[0]!.message}
           </p>
         )}
         {!!result.proxies.length && (
           <div className="form-field">
             <label htmlFor={`${id}-selection`}>
-              Choose proxy{" "}
+              Choose proxy{' '}
               <span className="label-note">
                 {result.proxies.length} available
               </span>
@@ -466,9 +467,9 @@ function ProxyListImport({
                 <option key={index} value={index}>
                   {index + 1}. {proxy.display}
                   {proxy.fields.username || proxy.fields.password
-                    ? " · Authenticated"
-                    : ""}
-                  {proxy.assumedProtocol ? " · HTTP assumed" : ""}
+                    ? ' · Authenticated'
+                    : ''}
+                  {proxy.assumedProtocol ? ' · HTTP assumed' : ''}
                 </option>
               ))}
             </Select>
@@ -494,7 +495,7 @@ function ProxyListImport({
           disabled={
             disabled ||
             loading ||
-            selection === "" ||
+            selection === '' ||
             !result.proxies[Number(selection)]
           }
           onClick={choose}

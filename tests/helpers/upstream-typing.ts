@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 
 type Response = { code: number; payload: Record<string, unknown> };
 type RouteResponse = {
@@ -17,16 +17,16 @@ type Handler = (
 export function upstreamTyping(fill: (text: string) => Promise<void>) {
   const root = dirname(
     createRequire(import.meta.url).resolve(
-      "@askjo/camofox-browser/package.json",
+      '@askjo/camofox-browser/package.json',
     ),
   );
-  const source = readFileSync(join(root, "server.js"), "utf8");
-  const lockStart = source.indexOf("class TabLock {");
-  const lockEnd = source.indexOf("function requestTimeoutMs(", lockStart);
+  const source = readFileSync(join(root, 'server.js'), 'utf8');
+  const lockStart = source.indexOf('class TabLock {');
+  const lockEnd = source.indexOf('function requestTimeoutMs(', lockStart);
   const routeStart = source.indexOf("app.post('/tabs/:tabId/type',");
-  const routeEnd = source.indexOf("\n/**", routeStart);
+  const routeEnd = source.indexOf('\n/**', routeStart);
   if ([lockStart, lockEnd, routeStart, routeEnd].some((index) => index < 0))
-    throw Error("The upstream typing fixture no longer matches.");
+    throw Error('The upstream typing fixture no longer matches.');
   const timers = new Map<number, { at: number; run: () => void }>();
   const events: string[] = [];
   let now = 0,
@@ -38,7 +38,7 @@ export function upstreamTyping(fill: (text: string) => Promise<void>) {
     page: {
       locator: () => ({}),
       isClosed: () => false,
-      url: () => "https://example.test/",
+      url: () => 'https://example.test/',
       keyboard: {
         press: async (key: string) => {
           events.push(key);
@@ -60,14 +60,14 @@ export function upstreamTyping(fill: (text: string) => Promise<void>) {
     refreshTabLockQueueDepth: () => {},
     tabLockTimeoutsTotal: { inc() {} },
     isTimeoutError: (error: Error) => /timed out|timeout/i.test(error.message),
-    sessions: new Map([["profile-01", {}]]),
+    sessions: new Map([['profile-01', {}]]),
     normalizeUserId: String,
     findTab: () => ({ tabState }),
     selectorValidationError: () => null,
     invalidSelectorError: Error,
     StaleRefsError: Error,
     tabNotFoundResponse: () => {
-      throw Error("Unexpected missing tab");
+      throw Error('Unexpected missing tab');
     },
     refToLocator: () => ({}),
     fillLocator: async (_locator: unknown, text: string) => fill(text),
@@ -75,7 +75,7 @@ export function upstreamTyping(fill: (text: string) => Promise<void>) {
       refreshes++;
       return new Map();
     },
-    safePageUrl: () => "https://example.test/",
+    safePageUrl: () => 'https://example.test/',
     log: () => {},
     pluginEvents: { emit() {} },
     typeEventPayload: (value: unknown) => value,
@@ -89,8 +89,8 @@ export function upstreamTyping(fill: (text: string) => Promise<void>) {
         .json({ error: error.message, code: error.code }),
   };
   const handler = new Function(
-    "scope",
-    `const { ${Object.keys(scope).join(",")} } = scope;
+    'scope',
+    `const { ${Object.keys(scope).join(',')} } = scope;
     let handler;
     const app = { post(_path, callback) { handler = callback; } };
     ${source.slice(lockStart, lockEnd)}
@@ -114,7 +114,7 @@ export function upstreamTyping(fill: (text: string) => Promise<void>) {
     },
     async call(body: Record<string, unknown> = {}): Promise<Response> {
       let code = 200,
-        payload: Response["payload"] | undefined;
+        payload: Response['payload'] | undefined;
       const response: RouteResponse = {
         status(value) {
           code = value;
@@ -126,17 +126,17 @@ export function upstreamTyping(fill: (text: string) => Promise<void>) {
       };
       await handler(
         {
-          params: { tabId: "test-tab" },
+          params: { tabId: 'test-tab' },
           body: {
-            userId: "profile-01",
-            selector: "#message",
-            text: "hello",
+            userId: 'profile-01',
+            selector: '#message',
+            text: 'hello',
             ...body,
           },
         },
         response,
       );
-      if (!payload) throw Error("The upstream typing handler did not respond.");
+      if (!payload) throw Error('The upstream typing handler did not respond.');
       return { code, payload };
     },
   };

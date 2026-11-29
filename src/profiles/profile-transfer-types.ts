@@ -1,9 +1,9 @@
-import type { TypingMode } from "../browser/typing.ts";
-import type { FingerprintValidationResult } from "../browser/fingerprint-validation.ts";
+import type { FingerprintValidationResult } from '../browser/fingerprint-validation.ts';
+import type { TypingMode } from '../browser/typing.ts';
 
 export type TransferFingerprint =
-  | { status: "uninitialized" }
-  | { status: "checked"; validation: FingerprintValidationResult };
+  | { status: 'uninitialized' }
+  | { status: 'checked'; validation: FingerprintValidationResult };
 export type TransferFingerprintDiagnostic = {
   sourceId: string;
   fingerprint: TransferFingerprint;
@@ -13,14 +13,14 @@ export type TransferFingerprintDiagnostic = {
 export type PortableProfile = {
   id: string;
   name?: string;
-  storage: "native";
+  storage: 'native';
   typingMode?: TypingMode;
   proxy?: { url?: string };
   expectedIp?: string;
 };
 export type ArchiveFile = { path: string; size: number; sha256: string };
 export type ProfileArchiveManifest = {
-  format: "stelz-profiles";
+  format: 'stelz-profiles';
   version: 1;
   createdAt: string;
   source: {
@@ -35,7 +35,7 @@ export type ProfileArchiveManifest = {
 };
 export type ArchiveMetadata = Omit<
   ProfileArchiveManifest,
-  "files" | "directories"
+  'files' | 'directories'
 >;
 export type TransferProgress = {
   bytes: number;
@@ -64,10 +64,10 @@ export function transferLimits(): TransferLimits {
     return Number(value);
   };
   return {
-    archiveBytes: limit("STELZ_TRANSFER_ARCHIVE_BYTES", 10 * 1024 ** 3),
-    expandedBytes: limit("STELZ_TRANSFER_EXPANDED_BYTES", 10 * 1024 ** 3),
-    entries: limit("STELZ_TRANSFER_ENTRIES", 100_000),
-    manifestBytes: limit("STELZ_TRANSFER_MANIFEST_BYTES", 64 * 1024 ** 2),
+    archiveBytes: limit('STELZ_TRANSFER_ARCHIVE_BYTES', 10 * 1024 ** 3),
+    expandedBytes: limit('STELZ_TRANSFER_EXPANDED_BYTES', 10 * 1024 ** 3),
+    entries: limit('STELZ_TRANSFER_ENTRIES', 100_000),
+    manifestBytes: limit('STELZ_TRANSFER_MANIFEST_BYTES', 64 * 1024 ** 2),
   };
 }
 export class ProfileTransferError extends Error {
@@ -76,20 +76,20 @@ export class ProfileTransferError extends Error {
     message: string,
   ) {
     super(message);
-    this.name = "ProfileTransferError";
+    this.name = 'ProfileTransferError';
   }
 }
 export type ImportSelection = { sourceId: string; id: string; name?: string };
 export type ProfileImportPreview = {
   revision: string;
-  source: ProfileArchiveManifest["source"];
+  source: ProfileArchiveManifest['source'];
   compatible: boolean;
   issues: string[];
   profiles: {
     sourceId: string;
     id: string;
     name: string;
-    storage: "native";
+    storage: 'native';
     proxyDisplay: string | null;
     proxyUnavailable: boolean;
     issues: string[];

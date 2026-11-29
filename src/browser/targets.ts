@@ -1,11 +1,11 @@
-import type { AriaHelpers, AriaNode } from "./aria.ts";
+import type { AriaHelpers, AriaNode } from './aria.ts';
 import {
-  REF_LIMIT,
-  SelectorError,
   findNode,
   matchNodes,
+  REF_LIMIT,
   type Scope,
-} from "./snapshot-view.ts";
+  SelectorError,
+} from './snapshot-view.ts';
 
 // What the service looks for in one fresh snapshot: the element that a role/name target names, or the text that tab_wait waits for.
 // Both work on a parsed snapshot. They do not change what a controller has seen.
@@ -22,9 +22,9 @@ export function resolveTarget(
   target: Target,
   helpers: AriaHelpers,
 ): string {
-  const node = findNode(nodes, target, helpers, "target");
+  const node = findNode(nodes, target, helpers, 'target');
   const named = `${node.role} ${JSON.stringify(node.name)}`;
-  if (node.attributes.includes("disabled"))
+  if (node.attributes.includes('disabled'))
     throw new SelectorError(
       `The element is disabled: ${named}. Wait until the page enables it, or choose another element.`,
     );
@@ -50,7 +50,7 @@ export function findCondition(
   helpers: AriaHelpers,
 ): string | undefined {
   let node: AriaNode | undefined;
-  if ("target" in condition)
+  if ('target' in condition)
     node = matchNodes(nodes, condition.target, helpers)[
       condition.target.nth ?? 0
     ];

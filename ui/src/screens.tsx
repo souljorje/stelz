@@ -3,7 +3,7 @@ import type {
   UiDiagnostics,
   UiProfile,
   UiSnapshot,
-} from "../../src/api/contracts.ts";
+} from '../../src/api/contracts.ts';
 import {
   ActionButton,
   CopyCommand,
@@ -12,24 +12,24 @@ import {
   Notice,
   Phase,
   Select,
-} from "./components";
+} from './components';
 import {
   actionReason,
   hasProxy,
   homeCommand,
+  locationLabel,
+  mcpCommand,
   profileAttention,
   profileCommand,
-  mcpCommand,
   proxyDisplay,
   redact,
-  locationLabel,
-} from "./model.ts";
-import type { ActionContext } from "./model.ts";
-import { useResource } from "./use-service.ts";
-import type { ThemePreference } from "./theme.ts";
-import { ProfileMark } from "./ProfileMark";
-import { ShowWindowButton, type ShowWindow } from "./ProfileWindows";
-import { exportUnavailable } from "./use-transfer.ts";
+} from './model.ts';
+import type { ActionContext } from './model.ts';
+import { ProfileMark } from './ProfileMark';
+import { type ShowWindow, ShowWindowButton } from './ProfileWindows';
+import type { ThemePreference } from './theme.ts';
+import { useResource } from './use-service.ts';
+import { exportUnavailable } from './use-transfer.ts';
 
 export function Profiles({
   snapshot,
@@ -52,7 +52,7 @@ export function Profiles({
   return (
     <div className="profile-table-wrap">
       <table
-        className={`profile-table${exportSelection ? " has-selection" : ""}`}
+        className={`profile-table${exportSelection ? ' has-selection' : ''}`}
       >
         <caption className="sr-only">Browser profiles</caption>
         <thead>
@@ -73,21 +73,21 @@ export function Profiles({
         <tbody>
           {snapshot.profiles.map((profile) => {
             const action =
-              profile.phase === "stopped" || profile.phase === "unclean"
-                ? "start"
-                : "stop";
+              profile.phase === 'stopped' || profile.phase === 'unclean'
+                ? 'start'
+                : 'stop';
             const reason = actionReason(profile, action, context);
             const issue =
               profileAttention(profile) ??
-              (profile.phase === "stopped" &&
+              (profile.phase === 'stopped' &&
               context.connected &&
               !context.pending
                 ? reason
                 : null);
             const exportReason = !context.connected
-              ? "Refresh the connection before exporting."
+              ? 'Refresh the connection before exporting.'
               : context.pending
-                ? "Wait for the current UI operation."
+                ? 'Wait for the current UI operation.'
                 : exportUnavailable(profile);
             return (
               <tr
@@ -97,7 +97,7 @@ export function Profiles({
                 onClick={(event) => {
                   if (
                     (event.target as Element).closest(
-                      "button, a, input, select, textarea, summary, [data-row-control]",
+                      'button, a, input, select, textarea, summary, [data-row-control]',
                     ) ||
                     window.getSelection()?.toString()
                   )
@@ -161,7 +161,7 @@ export function Profiles({
                   )}
                   {profile.controller && (
                     <span className="cell-secondary">
-                      {profile.controller.releasing ? "Releasing " : ""}
+                      {profile.controller.releasing ? 'Releasing ' : ''}
                       {redact(profile.controller.label)}
                     </span>
                   )}
@@ -184,9 +184,9 @@ export function Profiles({
                   >
                     {hasProxy(profile.network)
                       ? profile.network.proxyConfigured
-                        ? "Proxy"
-                        : "Proxy missing"
-                      : "Direct"}
+                        ? 'Proxy'
+                        : 'Proxy missing'
+                      : 'Direct'}
                   </span>
                   <span
                     className="cell-secondary"
@@ -226,7 +226,7 @@ export function FirstRun({ snapshot }: { snapshot: UiSnapshot }) {
     <section className="first-run">
       <h2>Set up Stelz</h2>
       <p>Setup downloads the missing parts after you confirm.</p>
-      <CopyCommand command={homeCommand("setup", snapshot.home)} />
+      <CopyCommand command={homeCommand('setup', snapshot.home)} />
     </section>
   );
 }
@@ -238,8 +238,8 @@ export function Diagnostics({
   snapshot: UiSnapshot;
   mutationVersion: number;
 }) {
-  const version = `${mutationVersion}:${snapshot.profiles.map((row) => `${row.id}:${row.phase}:${row.configurationError}`).join("|")}`;
-  const diagnostics = useResource<UiDiagnostics>("/api/diagnostics", version);
+  const version = `${mutationVersion}:${snapshot.profiles.map((row) => `${row.id}:${row.phase}:${row.configurationError}`).join('|')}`;
+  const diagnostics = useResource<UiDiagnostics>('/api/diagnostics', version);
   const data = diagnostics.data;
   return (
     <div className="page-content">
@@ -252,7 +252,7 @@ export function Diagnostics({
           disabled={diagnostics.loading}
         >
           <Icon name="refresh" />
-          {diagnostics.loading ? "Checking…" : "Check again"}
+          {diagnostics.loading ? 'Checking…' : 'Check again'}
         </button>
       </div>
       {diagnostics.error && (
@@ -276,9 +276,9 @@ export function Diagnostics({
         <>
           <KeyValues
             rows={[
-              { label: "Service home", value: data.home, mono: true },
+              { label: 'Service home', value: data.home, mono: true },
               {
-                label: "Configuration",
+                label: 'Configuration',
                 value: (
                   <Check
                     ok={data.initialized}
@@ -288,19 +288,19 @@ export function Diagnostics({
                 ),
               },
               {
-                label: "Runtime",
+                label: 'Runtime',
                 value: (
                   <Check ok={data.setup} yes="Installed" no="Run stelz setup" />
                 ),
               },
               {
-                label: "Node.js",
+                label: 'Node.js',
                 value: (
                   <Check ok={data.node} yes="Available" no="Not available" />
                 ),
               },
               {
-                label: "Browser",
+                label: 'Browser',
                 value: (
                   <Check
                     ok={data.browserExecutable}
@@ -323,11 +323,11 @@ export function Diagnostics({
                   <KeyValues
                     rows={[
                       {
-                        label: "Configuration",
+                        label: 'Configuration',
                         value: redact(profile.configuration),
                       },
                       {
-                        label: "Access key",
+                        label: 'Access key',
                         value: (
                           <Check
                             ok={profile.accessKeyPresent}
@@ -337,28 +337,28 @@ export function Diagnostics({
                         ),
                       },
                       {
-                        label: "Supervisor PID",
+                        label: 'Supervisor PID',
                         value: profile.supervisorPid,
                         mono: true,
                       },
                       {
-                        label: "Server PID",
+                        label: 'Server PID',
                         value: profile.serverPid,
                         mono: true,
                       },
                       {
-                        label: "Supervisor ownership",
+                        label: 'Supervisor ownership',
                         value: profile.ownership?.supervisor,
                       },
                       {
-                        label: "Server ownership",
+                        label: 'Server ownership',
                         value: profile.ownership?.server,
                       },
                     ]}
                   />
                   <CopyCommand
                     command={profileCommand(
-                      "doctor",
+                      'doctor',
                       profile.id,
                       snapshot.home,
                     )}
@@ -374,7 +374,7 @@ export function Diagnostics({
       )}
       <details className="disclosure">
         <summary>Terminal diagnostics</summary>
-        <CopyCommand command={homeCommand("doctor", snapshot.home)} />
+        <CopyCommand command={homeCommand('doctor', snapshot.home)} />
       </details>
     </div>
   );
@@ -382,7 +382,7 @@ export function Diagnostics({
 
 function Check({ ok, yes, no }: { ok: boolean; yes: string; no: string }) {
   return (
-    <span className={ok ? undefined : "inline-attention"}>{ok ? yes : no}</span>
+    <span className={ok ? undefined : 'inline-attention'}>{ok ? yes : no}</span>
   );
 }
 
@@ -416,10 +416,10 @@ export function Settings({
         <h2>Service</h2>
         <KeyValues
           rows={[
-            { label: "Home", value: snapshot.home, mono: true },
-            { label: "stelz", value: snapshot.version, mono: true },
-            { label: "Camofox", value: snapshot.upstreamVersion, mono: true },
-            { label: "Browsers per profile", value: 1 },
+            { label: 'Home', value: snapshot.home, mono: true },
+            { label: 'stelz', value: snapshot.version, mono: true },
+            { label: 'Camofox', value: snapshot.upstreamVersion, mono: true },
+            { label: 'Browsers per profile', value: 1 },
           ]}
         />
       </section>
