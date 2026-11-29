@@ -6,6 +6,8 @@ glob_matcher: doublestar
 pre-commit:
   parallel: true
   jobs:
+    - name: format
+      run: bun run format --staged --check
     - name: lint
       glob: ["**/*.{ts,tsx}"]
       run: bun run oxlint -- {staged_files}

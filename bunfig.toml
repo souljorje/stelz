@@ -1,0 +1,4 @@
+[fmt]
+singleQuote = false
+printWidth = 80
+sortPackageJson = false

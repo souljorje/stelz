@@ -11,7 +11,7 @@ New code: TypeScript and Bun. Preserve other contributors' edits and client appr
    bunx lefthook install   # once per clone
    ```
 
-   - Pre-commit: lint, typecheck, and the tests that import changed files, at the same time. Misses tests that reach a change only through a CLI subprocess.
+   - Pre-commit checks staged formatting, runs Oxlint, checks types, and runs tests that import changed files. Pre-push also covers CLI subprocess tests.
    - Pre-push: `bun run check`.
 2. Make the change. Run `bun run check`. See [Choose a check](docs/development/testing.md#choose-a-check).
 3. Run more tests from [Testing](docs/development/testing.md) and [Acceptance](docs/development/acceptance.md).

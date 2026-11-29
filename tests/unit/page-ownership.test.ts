@@ -4,8 +4,12 @@ import * as ownership from "../../src/browser/page-ownership.ts";
 // The plugin decides which pages the orphan page reaper may close. The patched server imports it.
 
 test("the reaper closes only pages that Camofox owned and no longer tracks", () => {
-  const managed = {}, dropped = {}, leased = {}, person = {};
-  for (const page of [managed, dropped, leased]) expect(ownership.ownPage(page)).toBe(page);
+  const managed = {},
+    dropped = {},
+    leased = {},
+    person = {};
+  for (const page of [managed, dropped, leased])
+    expect(ownership.ownPage(page)).toBe(page);
   const registered = new Set([managed]);
   expect(ownership.isOrphanPage(dropped, registered, false)).toBe(true);
   expect(ownership.isOrphanPage(managed, registered, false)).toBe(false);

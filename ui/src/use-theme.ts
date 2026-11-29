@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { applyTheme, DARK_SCHEME, readThemePreference, THEME_STORAGE_KEY, themePreference } from "./theme.ts";
+import {
+  applyTheme,
+  DARK_SCHEME,
+  readThemePreference,
+  THEME_STORAGE_KEY,
+  themePreference,
+} from "./theme.ts";
 import type { ThemePreference } from "./theme.ts";
 
 export function useTheme() {
@@ -7,7 +13,9 @@ export function useTheme() {
   useEffect(() => {
     applyTheme(preference);
     const media = window.matchMedia(DARK_SCHEME);
-    const followSystem = () => { if (preference === "system") applyTheme(preference); };
+    const followSystem = () => {
+      if (preference === "system") applyTheme(preference);
+    };
     const followStorage = (event: StorageEvent) => {
       if (event.key !== THEME_STORAGE_KEY && event.key !== null) return;
       const next = readThemePreference();
@@ -25,7 +33,9 @@ export function useTheme() {
     const next = themePreference(value);
     applyTheme(next);
     setPreference(next);
-    try { localStorage.setItem(THEME_STORAGE_KEY, next); } catch {}
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch {}
   }, []);
   return { preference, change };
 }

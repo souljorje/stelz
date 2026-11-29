@@ -4,9 +4,14 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { loadAriaHelpers } from "../../src/browser/aria.ts";
 
-const upstreamDir = dirname(createRequire(import.meta.url).resolve("@askjo/camofox-browser/package.json"));
+const upstreamDir = dirname(
+  createRequire(import.meta.url).resolve("@askjo/camofox-browser/package.json"),
+);
 export const helpers = await loadAriaHelpers(upstreamDir);
-const lib = (file: string) => import(pathToFileURL(join(upstreamDir, "lib", file)).href) as Promise<Record<string, any>>;
+const lib = (file: string) =>
+  import(pathToFileURL(join(upstreamDir, "lib", file)).href) as Promise<
+    Record<string, any>
+  >;
 const { annotateAriaSnapshotRefs } = await lib("aria-annotate.js");
 const { INTERACTIVE_ROLES } = await lib("interactive-roles.js");
 
@@ -15,13 +20,18 @@ const LIMIT = 500;
 
 /** The refs that buildRefs of Camofox assigns to a plain YAML page, and the annotated YAML. */
 export function annotate(plain: string, limit = LIMIT) {
-  const refs = new Map<string, RefEntry>(), seen = new Map<string, number>();
+  const refs = new Map<string, RefEntry>(),
+    seen = new Map<string, number>();
   let counter = 1;
   for (const line of plain.split("\n")) {
     if (counter > limit) break;
     const match = line.match(/^\s*-\s+(\w+)(?:\s+"([^"]*)")?/);
-    if (!match || !INTERACTIVE_ROLES.includes(match[1]!.toLowerCase())) continue;
-    const role = match[1]!.toLowerCase(), name = match[2] ?? "", key = `${role}:${name}`, nth = seen.get(key) ?? 0;
+    if (!match || !INTERACTIVE_ROLES.includes(match[1]!.toLowerCase()))
+      continue;
+    const role = match[1]!.toLowerCase(),
+      name = match[2] ?? "",
+      key = `${role}:${name}`,
+      nth = seen.get(key) ?? 0;
     seen.set(key, nth + 1);
     refs.set(`e${counter++}`, { role, name, nth });
   }
@@ -37,7 +47,11 @@ export const product = (n: number, price = 20) => [
 ];
 
 /** A shop page. The results list has a container without a ref, and a run of similar items. */
-export function shop({ items = 12, top = [] as string[], change = {} as Record<number, number> } = {}) {
+export function shop({
+  items = 12,
+  top = [] as string[],
+  change = {} as Record<number, number>,
+} = {}) {
   return [
     "- banner:",
     '  - heading "Shop" [level=1]',
@@ -54,7 +68,9 @@ export function shop({ items = 12, top = [] as string[], change = {} as Record<n
     "- main:",
     '  - heading "Results" [level=2]',
     '  - list "Results":',
-    ...Array.from({ length: items }, (_, i) => product(i + 1, change[i + 1] ?? 20)).flat(),
+    ...Array.from({ length: items }, (_, i) =>
+      product(i + 1, change[i + 1] ?? 20),
+    ).flat(),
     "  - form:",
     '    - textbox "Email"',
     '    - button "Subscribe" [disabled]',
