@@ -1,6 +1,9 @@
-import { readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { getRequestListener } from '@hono/node-server';
 import { defineConfig, type Plugin } from 'vite';
 
 import { inspectBundledDependencies } from './scripts/bundled-dependencies.ts';
@@ -9,43 +12,66 @@ const root = import.meta.dirname;
 const dist = join(root, 'dist'),
   ui = join(dist, 'ui');
 
-// Development uses source assets and the real API on a separate loopback port.
-function devTheme(): Plugin {
-  return {
-    name: 'stelz-dev-theme',
-    apply: 'serve',
-    transformIndexHtml: {
-      order: 'pre',
-      handler: (html) =>
-        html.replace(
-          '<script vite-ignore src="./theme.js"></script>',
-          '<script type="module" src="/src/theme-init.ts"></script>',
-        ),
-    },
-  };
-}
+const stelzUi: Plugin = {
+  name: 'stelz-ui',
+  apply: 'serve',
+  async configureServer(vite) {
+    process.env.STELZ_HOME ||= mkdtempSync(join(tmpdir(), 'stelz-dev-'));
+    const { initialize } = await import('./src/profiles/config.ts');
+    const { createUiApp, createUiSessionState } =
+      await import('./src/api/ui-app.ts');
+    initialize();
+    const sessionState = createUiSessionState();
+    const app = createUiApp({ assets: {}, sessionState });
+    let origin: string;
+    vite.httpServer!.once('listening', () => {
+      const { port } = vite.httpServer!.address() as AddressInfo;
+      origin = 'http://127.0.0.1:' + port;
+      vite.config.logger.info(
+        'stelz dev: ' + origin + '/#token=' + sessionState.bootstrapToken,
+      );
+    });
+    const api = getRequestListener(
+      (request, { outgoing }) =>
+        app.fetch(request, {
+          origin,
+          onShutdown: () => outgoing.once('finish', () => void vite.close()),
+        }),
+      { overrideGlobalObjects: false },
+    );
+    vite.middlewares.use((req, res, next) => {
+      if (req.url?.startsWith('/api/')) return api(req, res);
+      next();
+    });
+  },
+  transformIndexHtml: {
+    order: 'pre',
+    handler: (html) =>
+      html.replace(
+        '<script vite-ignore src="./theme.js"></script>',
+        '<script type="module" src="/src/theme-init.ts"></script>',
+      ),
+  },
+};
 
 export default defineConfig({
   root: join(root, 'ui'),
   base: './',
   publicDir: false,
-  plugins: [devTheme()],
+  plugins: [stelzUi],
   server: {
     host: '127.0.0.1',
     strictPort: true,
     cors: false,
     headers: { 'Referrer-Policy': 'no-referrer' },
     fs: {
-      strict: true,
-      allow: [
-        join(root, 'ui'),
-        join(root, 'assets', 'brand'),
-        join(root, 'node_modules'),
-      ],
+      allow: ['.', '../assets/brand', '../node_modules'],
       deny: [
         '.env',
         '.env.*',
-        '*.{crt,pem}',
+        '*.{crt,pem,key,p12,pfx,cer,der}',
+        '.npmrc',
+        '.yarnrc.yml',
         '**/.git/**',
         '**/secrets.env',
         '**/profiles.json',
@@ -64,16 +90,13 @@ export default defineConfig({
       build: { license: { fileName: 'licenses.json' } },
     },
     plugin: {
-      consumer: 'server',
       resolve: { external: true },
       build: {
         ssr: join(root, 'src/browser/plugin.ts'),
         target: 'node24',
         outDir: dist,
-        minify: false,
         rolldownOptions: {
           output: {
-            format: 'es',
             entryFileNames: 'plugin.js',
             codeSplitting: false,
           },
@@ -83,13 +106,12 @@ export default defineConfig({
     theme: {
       consumer: 'client',
       build: {
-        ssr: false,
         lib: {
           entry: join(root, 'ui/src/theme-init.ts'),
           formats: ['iife'],
           name: 'StelzTheme',
+          fileName: () => 'theme.js',
         },
-        rolldownOptions: { output: { entryFileNames: 'theme.js' } },
       },
     },
   },

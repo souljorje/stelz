@@ -60,7 +60,6 @@ export type UiAppOptions = {
     signal?: AbortSignal,
   ) => Promise<unknown>;
   transfers?: ProfileTransferManager;
-  onShutdown?: () => void;
 };
 
 const contentTypes: Record<string, string> = {
@@ -171,7 +170,7 @@ export function createUiSessionState(): UiSessionState {
   };
 }
 
-type UiEnvironment = { Bindings: { origin: string } };
+type UiEnvironment = { Bindings: { origin: string; onShutdown?: () => void } };
 type ErrorStatus = 400 | 401 | 403 | 404 | 409 | 413 | 415 | 500;
 const errorStatuses = new Set<number>([400, 401, 403, 404, 409, 413, 415]);
 const profilePath = '/api/profiles/:id{[a-z][a-z0-9-]{0,63}}';
@@ -332,7 +331,7 @@ export function createUiApp(options: UiAppOptions = {}) {
       sameSite: 'Strict',
       path: '/',
     });
-    options.onShutdown?.();
+    c.env.onShutdown?.();
     return c.json({ stopped: true });
   });
   app.all('/api/shutdown', (c) => methodNotAllowed(c, 'POST'));

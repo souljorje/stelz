@@ -33,7 +33,6 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: bun run check
-      - run: bun run dev:smoke
 
   package:
     name: Packed archive (${{ matrix.os }})

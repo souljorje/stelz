@@ -11,32 +11,26 @@ export {
   type UiSessionState,
 } from './ui-app.ts';
 
-type Options = UiAppOptions & { port?: number };
+type Options = UiAppOptions & { port?: number; onShutdown?: () => void };
 
 export function createUiServer(options: Options = {}) {
   const port = options.port ?? 9380;
   if (!Number.isInteger(port) || port < 0 || port > 65535)
     throw Error('The UI port must be between 0 and 65535.');
   const state = options.sessionState ?? createUiSessionState();
-  const app = createUiApp({
-    ...options,
-    sessionState: state,
-    onShutdown: () => {
-      // Wait for HTTP responses before closing every keep-alive connection.
-      void (async () => {
-        while (server.pendingRequests) await Bun.sleep(1);
-        await server.stop(true);
-        options.onShutdown?.();
-      })();
-    },
-  });
+  const app = createUiApp({ ...options, sessionState: state });
+  async function onShutdown() {
+    while (server.pendingRequests) await Bun.sleep(1);
+    await server.stop(true);
+    options.onShutdown?.();
+  }
   const server = Bun.serve({
     hostname: '127.0.0.1',
     port,
     idleTimeout: 255,
     maxRequestBodySize: Math.max(16 * 1024 ** 2, transferLimits().archiveBytes),
     fetch: (request): Response | Promise<Response> =>
-      app.fetch(request, { origin: `http://127.0.0.1:${server.port}` }),
+      app.fetch(request, { origin: url, onShutdown }),
   });
   const url = `http://127.0.0.1:${server.port}`;
   return {
