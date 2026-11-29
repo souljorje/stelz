@@ -24,6 +24,13 @@ New code: TypeScript and Bun. Preserve other contributors' edits and client appr
 
 Dependency patches: [Camofox integration](docs/development/camofox-integration.md).
 
+## Develop the UI
+
+Run `bun run dev` and open the printed URL. Vite reloads the UI when you edit its source files.
+The server uses a temporary Stelz home by default. Set `STELZ_HOME` to reuse a development home.
+Set `STELZ_DEV_PORT` to change the default loopback port, 5173.
+Run `bun run dev:smoke` to check startup, the API session, and shutdown.
+
 ## Run Stelz from a checkout
 
 ```sh
