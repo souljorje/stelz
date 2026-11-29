@@ -40,7 +40,7 @@
   "scripts": {
     "changeset": "changeset",
     "version:packages": "changeset version && bun install --lockfile-only --ignore-scripts",
-    "build": "bun --bun vite build",
+    "build": "bun --bun vite build --configLoader native",
     "prepare:package": "bun scripts/prepare-package.ts",
     "check:archive": "bun scripts/check-archive.ts",
     "setup": "bun src/cli/cli.ts setup",
@@ -69,8 +69,7 @@
     "release": "changeset publish --from-pack-dir release-artifacts",
     "format": "bun fmt --no-script",
     "format:check": "bun run format --check",
-    "dev": "bun --no-env-file scripts/dev.ts",
-    "dev:smoke": "bun --no-env-file scripts/dev-smoke.ts"
+    "dev": "bun --no-env-file --bun vite"
   },
   "dependencies": {
     "@askjo/camofox-browser": "1.19.0",
@@ -88,6 +87,7 @@
     "@changesets/cli": "3.0.3",
     "@fontsource/ibm-plex-mono": "5.3.0",
     "@fontsource/ibm-plex-sans": "5.3.0",
+    "@hono/node-server": "2.1.6",
     "@types/bun": "1.4.5",
     "@types/react": "19.3.2",
     "@types/react-dom": "19.3.0",
