@@ -1,25 +1,26 @@
-import { useEffect, useId, useRef, useState } from "react";
-import type { ComponentProps, ReactNode } from "react";
-import type { UiAction, UiProfile, UiPhase } from "../../src/api/contracts.ts";
-import type { ActionContext } from "./model.ts";
-import { actionLabels, actionReason, phaseLabels, redact } from "./model.ts";
+import { useEffect, useId, useRef, useState } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
+
+import type { UiAction, UiPhase, UiProfile } from '../../src/api/contracts.ts';
+import type { ActionContext } from './model.ts';
+import { actionLabels, actionReason, phaseLabels, redact } from './model.ts';
 
 type IconName =
-  | "refresh"
-  | "play"
-  | "stop"
-  | "back"
-  | "copy"
-  | "close"
-  | "menu"
-  | "pause"
-  | "power"
-  | "window"
-  | "edit"
-  | "check"
-  | "chevron-down";
+  | 'refresh'
+  | 'play'
+  | 'stop'
+  | 'back'
+  | 'copy'
+  | 'close'
+  | 'menu'
+  | 'pause'
+  | 'power'
+  | 'window'
+  | 'edit'
+  | 'check'
+  | 'chevron-down';
 const paths: Record<IconName, ReactNode> = {
-  "chevron-down": <path d="m6 9 6 6 6-6" />,
+  'chevron-down': <path d="m6 9 6 6 6-6" />,
   edit: (
     <>
       <path d="m15 4 5 5M4 20l5-1L21 7a2.1 2.1 0 0 0-4-4L5 15z" />
@@ -62,7 +63,7 @@ const paths: Record<IconName, ReactNode> = {
 
 export function Icon({
   name,
-  className = "",
+  className = '',
 }: {
   name: IconName;
   className?: string;
@@ -86,10 +87,10 @@ export function Icon({
 }
 
 export function Select({
-  className = "",
+  className = '',
   children,
   ...props
-}: ComponentProps<"select">) {
+}: ComponentProps<'select'>) {
   return (
     <div className={`select-control ${className}`}>
       <select {...props}>{children}</select>
@@ -101,7 +102,7 @@ export function Select({
 export function Mark({ full = false }: { full?: boolean }) {
   return (
     <span
-      className={`brand-mark${full ? " brand-mark-full" : ""}`}
+      className={`brand-mark${full ? ' brand-mark-full' : ''}`}
       aria-hidden="true"
     />
   );
@@ -109,16 +110,16 @@ export function Mark({ full = false }: { full?: boolean }) {
 
 export function Phase({ phase }: { phase: UiPhase }) {
   const warning = [
-    "paused",
-    "verification_failed",
-    "blocked",
-    "orphaned",
-    "ownership_unknown",
-    "unclean",
+    'paused',
+    'verification_failed',
+    'blocked',
+    'orphaned',
+    'ownership_unknown',
+    'unclean',
   ].includes(phase);
   return (
     <span
-      className={`phase${warning ? " phase-attention" : ""}${phase === "ready" ? " phase-ready" : ""}`}
+      className={`phase${warning ? ' phase-attention' : ''}${phase === 'ready' ? ' phase-ready' : ''}`}
     >
       <span className="status-dot" />
       {phaseLabels[phase]}
@@ -128,15 +129,15 @@ export function Phase({ phase }: { phase: UiPhase }) {
 
 export function Notice({
   children,
-  kind = "neutral",
+  kind = 'neutral',
   alert = false,
 }: {
   children: ReactNode;
-  kind?: "neutral" | "warning" | "error";
+  kind?: 'neutral' | 'warning' | 'error';
   alert?: boolean;
 }) {
   return (
-    <div className={`notice notice-${kind}`} role={alert ? "alert" : "status"}>
+    <div className={`notice notice-${kind}`} role={alert ? 'alert' : 'status'}>
       {children}
     </div>
   );
@@ -144,12 +145,12 @@ export function Notice({
 
 export function CopyCommand({
   command,
-  label = "Copy command",
+  label = 'Copy command',
 }: {
   command: string;
   label?: string;
 }) {
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState('');
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const code = useRef<HTMLElement>(null);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -157,9 +158,9 @@ export function CopyCommand({
     clearTimeout(timer.current);
     try {
       await navigator.clipboard.writeText(command);
-      setMessage("Copied");
+      setMessage('Copied');
     } catch {
-      setMessage("Select the command to copy it.");
+      setMessage('Select the command to copy it.');
       const selection = window.getSelection();
       if (code.current && selection) {
         const range = document.createRange();
@@ -168,7 +169,7 @@ export function CopyCommand({
         selection.addRange(range);
       }
     }
-    timer.current = setTimeout(() => setMessage(""), 3_000);
+    timer.current = setTimeout(() => setMessage(''), 3_000);
   };
   return (
     <div className="command-wrap">
@@ -203,7 +204,7 @@ export function KeyValues({
       {rows.map(({ label, value, mono }) => (
         <div className="key-value" key={label}>
           <dt>{label}</dt>
-          <dd className={mono ? "mono" : undefined}>
+          <dd className={mono ? 'mono' : undefined}>
             {value ?? <span className="muted">—</span>}
           </dd>
         </div>
@@ -232,22 +233,22 @@ export function ActionButton({
   const reasonId = useId();
   const reason = disabledReason ?? actionReason(profile, action, context);
   const icon =
-    action === "start" || action === "resume"
-      ? "play"
-      : action === "stop"
-        ? "stop"
-        : action === "pause"
-          ? "pause"
+    action === 'start' || action === 'resume'
+      ? 'play'
+      : action === 'stop'
+        ? 'stop'
+        : action === 'pause'
+          ? 'pause'
           : null;
   return (
     <span
-      className={`action-with-reason${compact ? " compact" : ""}`}
+      className={`action-with-reason${compact ? ' compact' : ''}`}
       data-row-control
       title={reason ?? undefined}
     >
       <button
         type="button"
-        className={`button${action === "stop" ? " button-stop" : ""}${primary ? " button-primary" : ""}`}
+        className={`button${action === 'stop' ? ' button-stop' : ''}${primary ? ' button-primary' : ''}`}
         disabled={!!reason}
         aria-label={`${actionLabels[action]} ${profile.name}`}
         aria-describedby={reason ? reasonId : undefined}
@@ -255,8 +256,8 @@ export function ActionButton({
         onClick={() => onAction(profile, action)}
       >
         {icon && <Icon name={icon} />}
-        {action === "start" && profile.location?.status === "checking"
-          ? "Checking…"
+        {action === 'start' && profile.location?.status === 'checking'
+          ? 'Checking…'
           : actionLabels[action]}
       </button>
       {reason && (
@@ -273,7 +274,7 @@ export function Modal({
   title,
   onClose,
   busy = false,
-  className = "",
+  className = '',
 }: {
   children: ReactNode;
   title: string;
@@ -334,7 +335,7 @@ export function ConfirmAction({
 }: {
   original: UiProfile;
   profile: UiProfile | undefined;
-  action: "stop" | "release";
+  action: 'stop' | 'release';
   context: ActionContext;
   busy: boolean;
   error: string;
@@ -344,32 +345,32 @@ export function ConfirmAction({
   const changed =
     !profile ||
     profile.instanceId !== original.instanceId ||
-    (action === "release" &&
+    (action === 'release' &&
       (profile.controller?.pid !== original.controller?.pid ||
         profile.controller?.label !== original.controller?.label));
   const reason = changed
-    ? "The browser or controller changed. Cancel and review the latest profile state."
+    ? 'The browser or controller changed. Cancel and review the latest profile state.'
     : profile
       ? actionReason(profile, action, { ...context, pending: false })
-      : "The profile is no longer configured.";
+      : 'The profile is no longer configured.';
   return (
     <Modal
-      title={`${action === "stop" ? "Stop" : "Release controller from"} ${original.name}?`}
+      title={`${action === 'stop' ? 'Stop' : 'Release controller from'} ${original.name}?`}
       onClose={onClose}
       busy={busy}
     >
       <div className="modal-body">
-        {action === "stop" ? (
+        {action === 'stop' ? (
           <p>
-            This closes the browser and its open pages for{" "}
+            This closes the browser and its open pages for{' '}
             <strong>{original.name}</strong>. Saved profile data remains.
           </p>
         ) : (
           <p>
-            Release{" "}
+            Release{' '}
             <strong>
-              {redact(original.controller?.label ?? "the controller")}
-            </strong>{" "}
+              {redact(original.controller?.label ?? 'the controller')}
+            </strong>{' '}
             from <strong>{original.name}</strong> after current actions finish.
             The browser and its pages stay open.
           </p>
@@ -398,15 +399,15 @@ export function ConfirmAction({
         </button>
         <button
           type="button"
-          className={`button ${action === "stop" ? "button-danger" : "button-primary"}`}
+          className={`button ${action === 'stop' ? 'button-danger' : 'button-primary'}`}
           onClick={onConfirm}
           disabled={busy || !!reason}
         >
           {busy
-            ? "Waiting…"
-            : action === "stop"
-              ? "Stop profile"
-              : "Release controller"}
+            ? 'Waiting…'
+            : action === 'stop'
+              ? 'Stop profile'
+              : 'Release controller'}
         </button>
       </div>
     </Modal>

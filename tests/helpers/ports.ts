@@ -1,5 +1,5 @@
-import { createServer } from "node:net";
-import assert from "node:assert/strict";
+import assert from 'node:assert/strict';
+import { createServer } from 'node:net';
 
 export async function unusedPorts(count: number) {
   const servers: ReturnType<typeof createServer>[] = [];
@@ -9,13 +9,13 @@ export async function unusedPorts(count: number) {
       const server = createServer();
       servers.push(server);
       await new Promise<void>((resolve, reject) => {
-        server.once("error", reject);
-        server.listen(0, "127.0.0.1", resolve);
+        server.once('error', reject);
+        server.listen(0, '127.0.0.1', resolve);
       });
       const address = server.address();
       assert(
-        address && typeof address !== "string",
-        "Test port reservation failed.",
+        address && typeof address !== 'string',
+        'Test port reservation failed.',
       );
       ports.push(address.port);
     }

@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, test } from 'bun:test';
 import {
   existsSync,
   mkdirSync,
@@ -6,34 +6,34 @@ import {
   readFileSync,
   rmSync,
   writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { parseEnv } from "node:util";
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { parseEnv } from 'node:util';
 
-const root = resolve(import.meta.dir, "../.."),
+const root = resolve(import.meta.dir, '../..'),
   homes: string[] = [];
 function fixture() {
-  const home = mkdtempSync(join(tmpdir(), "stelz-configuration-"));
+  const home = mkdtempSync(join(tmpdir(), 'stelz-configuration-'));
   homes.push(home);
-  mkdirSync(join(home, "profiles/test"), { recursive: true });
+  mkdirSync(join(home, 'profiles/test'), { recursive: true });
   writeFileSync(
-    join(home, "profiles.json"),
+    join(home, 'profiles.json'),
     JSON.stringify({
       profiles: [
         {
-          id: "test",
+          id: 'test',
           port: 19471,
-          storage: "native",
-          proxyEnv: "DOMAIN_PROXY",
-          expectedIPEnv: "DOMAIN_IP",
+          storage: 'native',
+          proxyEnv: 'DOMAIN_PROXY',
+          expectedIPEnv: 'DOMAIN_IP',
         },
       ],
     }),
     { mode: 0o600 },
   );
   writeFileSync(
-    join(home, "secrets.env"),
+    join(home, 'secrets.env'),
     "# preserve\nDOMAIN_PROXY=http://old.test:8080 # proxy\nDOMAIN_PROXY=http://old.test:8080\nDOMAIN_IP=198.51.100.1\nOTHER='line one\nline two'\n",
     { mode: 0o600 },
   );
@@ -43,12 +43,12 @@ afterEach(() => {
   for (const home of homes.splice(0))
     rmSync(home, { recursive: true, force: true });
 });
-async function run(home: string, body: string, prelude = "", expectedCode = 0) {
+async function run(home: string, body: string, prelude = '', expectedCode = 0) {
   const script = `import * as fs from 'node:fs';
 import { join } from 'node:path';
 ${prelude}
-const domain = await import(${JSON.stringify(join(root, "src/profiles/profile-configuration.ts"))});
-const { settings } = await import(${JSON.stringify(join(root, "src/profiles/config.ts"))});
+const domain = await import(${JSON.stringify(join(root, 'src/profiles/profile-configuration.ts'))});
+const { settings } = await import(${JSON.stringify(join(root, 'src/profiles/config.ts'))});
 const home = process.env.STELZ_HOME;
 const revision = () => { const config = settings(); return domain.networkRevision(config, config.profiles[0], { values: readValues() }); };
 const typingRevision = () => domain.typingRevision(settings().profiles[0]);
@@ -56,17 +56,17 @@ function readValues() { return parseEnv(fs.readFileSync(join(home, 'secrets.env'
 const { parseEnv } = await import('node:util');
 try { console.log(JSON.stringify({ ok: true, value: await (async () => { ${body} })() })); }
 catch (error) { console.log(JSON.stringify({ ok: false, status: error.status, message: error.message })); }`;
-  const child = Bun.spawn([process.execPath, "--no-env-file", "-e", script], {
+  const child = Bun.spawn([process.execPath, '--no-env-file', '-e', script], {
     cwd: root,
     env: {
       ...process.env,
       STELZ_HOME: home,
-      CAMOUFOX_EXECUTABLE: join(home, "no-browser"),
+      CAMOUFOX_EXECUTABLE: join(home, 'no-browser'),
       DOMAIN_PROXY: undefined,
       DOMAIN_IP: undefined,
     },
-    stdout: "pipe",
-    stderr: "pipe",
+    stdout: 'pipe',
+    stderr: 'pipe',
   });
   const [code, out, err] = await Promise.all([
     child.exited,
@@ -77,7 +77,7 @@ catch (error) { console.log(JSON.stringify({ ok: false, status: error.status, me
   return out.trim() ? JSON.parse(out) : null;
 }
 
-test("create and update normalize provider input without changing credential references or launching browsers", async () => {
+test('create and update normalize provider input without changing credential references or launching browsers', async () => {
   const home = fixture();
   const result = await run(
     home,
@@ -101,20 +101,20 @@ test("create and update normalize provider input without changing credential ref
   );
   expect(result.ok).toBe(true);
   expect(result.value.observed).toEqual(
-    Array(3).fill("http://reader:p%40ss%3A%23%25zz@proxy.test:8080"),
+    Array(3).fill('http://reader:p%40ss%3A%23%25zz@proxy.test:8080'),
   );
   expect(result.value).toMatchObject({
     kept: true,
     running: false,
-    profile: { id: "test", proxyEnv: "DOMAIN_PROXY", storage: "native" },
+    profile: { id: 'test', proxyEnv: 'DOMAIN_PROXY', storage: 'native' },
   });
 });
 
-test("unclear provider inputs reject before writes and errors never contain the pasted secret", async () => {
+test('unclear provider inputs reject before writes and errors never contain the pasted secret', async () => {
   const home = fixture();
   const before = [
-    readFileSync(join(home, "profiles.json"), "utf8"),
-    readFileSync(join(home, "secrets.env"), "utf8"),
+    readFileSync(join(home, 'profiles.json'), 'utf8'),
+    readFileSync(join(home, 'secrets.env'), 'utf8'),
   ];
   const result = await run(
     home,
@@ -136,26 +136,26 @@ test("unclear provider inputs reject before writes and errors never contain the 
   expect(
     result.value.every((item: { status: number }) => item.status === 400),
   ).toBe(true);
-  expect(JSON.stringify(result)).not.toContain("private-secret");
+  expect(JSON.stringify(result)).not.toContain('private-secret');
   expect([
-    readFileSync(join(home, "profiles.json"), "utf8"),
-    readFileSync(join(home, "secrets.env"), "utf8"),
+    readFileSync(join(home, 'profiles.json'), 'utf8'),
+    readFileSync(join(home, 'secrets.env'), 'utf8'),
   ]).toEqual(before);
 });
 
-test("typing defaults save live without changing launch state, secrets, or profile data", async () => {
+test('typing defaults save live without changing launch state, secrets, or profile data', async () => {
   const home = fixture();
-  const secrets = readFileSync(join(home, "secrets.env"), "utf8");
+  const secrets = readFileSync(join(home, 'secrets.env'), 'utf8');
   const record = '{"phase":"ready","controller":"existing-controller"}';
-  writeFileSync(join(home, "profiles/test/running.json"), record);
+  writeFileSync(join(home, 'profiles/test/running.json'), record);
   writeFileSync(
-    join(home, "profiles/test/profile-data"),
-    "existing browser data",
+    join(home, 'profiles/test/profile-data'),
+    'existing browser data',
   );
   const result = await run(
     home,
     `
-    const { configurationHash } = await import(${JSON.stringify(join(root, "src/profiles/config.ts"))});
+    const { configurationHash } = await import(${JSON.stringify(join(root, 'src/profiles/config.ts'))});
     const before = settings().profiles[0], hash = configurationHash(before);
     const stale = typingRevision();
     for (const mode of ['keyboard', 'instant', 'balanced']) {
@@ -172,26 +172,26 @@ test("typing defaults save live without changing launch state, secrets, or profi
   expect(result.value.conflict).toBe(true);
   expect(result.value.after).toEqual({
     ...result.value.before,
-    typingMode: "balanced",
+    typingMode: 'balanced',
   });
-  expect(readFileSync(join(home, "secrets.env"), "utf8")).toBe(secrets);
-  expect(readFileSync(join(home, "profiles/test/running.json"), "utf8")).toBe(
+  expect(readFileSync(join(home, 'secrets.env'), 'utf8')).toBe(secrets);
+  expect(readFileSync(join(home, 'profiles/test/running.json'), 'utf8')).toBe(
     record,
   );
-  expect(readFileSync(join(home, "profiles/test/profile-data"), "utf8")).toBe(
-    "existing browser data",
+  expect(readFileSync(join(home, 'profiles/test/profile-data'), 'utf8')).toBe(
+    'existing browser data',
   );
 });
 
-test("typing updates reject invalid modes, extra fields, and malformed revisions", async () => {
+test('typing updates reject invalid modes, extra fields, and malformed revisions', async () => {
   const home = fixture();
-  const config = readFileSync(join(home, "profiles.json"), "utf8");
+  const config = readFileSync(join(home, 'profiles.json'), 'utf8');
   for (const input of [
-    { mode: "auto" },
-    { mode: "balanced", other: true },
+    { mode: 'auto' },
+    { mode: 'balanced', other: true },
     {},
-    { mode: "inherit" },
-    { mode: "keyboard", revision: "invalid" },
+    { mode: 'inherit' },
+    { mode: 'keyboard', revision: 'invalid' },
   ]) {
     const result = await run(
       home,
@@ -200,22 +200,22 @@ test("typing updates reject invalid modes, extra fields, and malformed revisions
     expect(result.ok).toBe(false);
     expect(result.status).toBe(400);
   }
-  expect(readFileSync(join(home, "profiles.json"), "utf8")).toBe(config);
+  expect(readFileSync(join(home, 'profiles.json'), 'utf8')).toBe(config);
 });
 
-test("the scripts switch saves live without changing launch state, secrets, network revision, or profile data", async () => {
+test('the scripts switch saves live without changing launch state, secrets, network revision, or profile data', async () => {
   const home = fixture();
-  const secrets = readFileSync(join(home, "secrets.env"), "utf8");
+  const secrets = readFileSync(join(home, 'secrets.env'), 'utf8');
   const record = '{"phase":"ready","controller":"existing-controller"}';
-  writeFileSync(join(home, "profiles/test/running.json"), record);
+  writeFileSync(join(home, 'profiles/test/running.json'), record);
   writeFileSync(
-    join(home, "profiles/test/profile-data"),
-    "existing browser data",
+    join(home, 'profiles/test/profile-data'),
+    'existing browser data',
   );
   const result = await run(
     home,
     `
-    const { configurationHash } = await import(${JSON.stringify(join(root, "src/profiles/config.ts"))});
+    const { configurationHash } = await import(${JSON.stringify(join(root, 'src/profiles/config.ts'))});
     const before = settings().profiles[0], hash = configurationHash(before), network = revision(), typing = typingRevision();
     const states = [];
     for (const allow of [true, true, false, true, false]) {
@@ -238,25 +238,25 @@ test("the scripts switch saves live without changing launch state, secrets, netw
   ]);
   // Off is the default, so turning it off removes the field and restores the earlier profile.
   expect(result.value.after).toEqual(result.value.before);
-  expect(readFileSync(join(home, "secrets.env"), "utf8")).toBe(secrets);
-  expect(readFileSync(join(home, "profiles/test/running.json"), "utf8")).toBe(
+  expect(readFileSync(join(home, 'secrets.env'), 'utf8')).toBe(secrets);
+  expect(readFileSync(join(home, 'profiles/test/running.json'), 'utf8')).toBe(
     record,
   );
-  expect(readFileSync(join(home, "profiles/test/profile-data"), "utf8")).toBe(
-    "existing browser data",
+  expect(readFileSync(join(home, 'profiles/test/profile-data'), 'utf8')).toBe(
+    'existing browser data',
   );
 });
 
-test("the scripts switch rejects invalid values, extra fields, and unknown profiles", async () => {
+test('the scripts switch rejects invalid values, extra fields, and unknown profiles', async () => {
   const home = fixture();
-  const config = readFileSync(join(home, "profiles.json"), "utf8");
+  const config = readFileSync(join(home, 'profiles.json'), 'utf8');
   for (const input of [
-    { allow: "yes" },
+    { allow: 'yes' },
     { allow: 1 },
     { allow: null },
     {},
     { allow: true, other: true },
-    { allow: true, revision: "x" },
+    { allow: true, revision: 'x' },
   ]) {
     const result = await run(
       home,
@@ -274,21 +274,21 @@ test("the scripts switch rejects invalid values, extra fields, and unknown profi
       "await domain.updateScripts('../escape', { allow: true });",
     ),
   ).toMatchObject({ ok: false, status: 400 });
-  expect(readFileSync(join(home, "profiles.json"), "utf8")).toBe(config);
+  expect(readFileSync(join(home, 'profiles.json'), 'utf8')).toBe(config);
   // A hand-edited catalog with a bad value does not load.
   writeFileSync(
-    join(home, "profiles.json"),
+    join(home, 'profiles.json'),
     JSON.stringify({
-      profiles: [{ id: "test", port: 19471, allowScripts: "yes" }],
+      profiles: [{ id: 'test', port: 19471, allowScripts: 'yes' }],
     }),
   );
-  expect(await run(home, "return settings();")).toMatchObject({
+  expect(await run(home, 'return settings();')).toMatchObject({
     ok: false,
-    message: expect.stringContaining("allowScripts"),
+    message: expect.stringContaining('allowScripts'),
   });
 });
 
-test("concurrent network and typing edits merge while competing typing edits conflict", async () => {
+test('concurrent network and typing edits merge while competing typing edits conflict', async () => {
   const home = fixture();
   const result = await run(
     home,
@@ -309,19 +309,19 @@ test("concurrent network and typing edits merge while competing typing edits con
   );
   expect(result.ok).toBe(true);
   expect(result.value.merged).toMatchObject({
-    proxyEnv: "DOMAIN_PROXY",
-    typingMode: "keyboard",
+    proxyEnv: 'DOMAIN_PROXY',
+    typingMode: 'keyboard',
   });
-  expect(result.value.merged).not.toHaveProperty("mode");
+  expect(result.value.merged).not.toHaveProperty('mode');
   expect(result.value.competing.sort()).toEqual([200, 409]);
-  expect(result.value.inherited).not.toHaveProperty("typingMode");
+  expect(result.value.inherited).not.toHaveProperty('typingMode');
   expect(result.value.networkUnchanged).toBe(true);
   expect(
-    parseEnv(readFileSync(join(home, "secrets.env"), "utf8")).DOMAIN_PROXY,
-  ).toBe("http://merged.test:8080");
+    parseEnv(readFileSync(join(home, 'secrets.env'), 'utf8')).DOMAIN_PROXY,
+  ).toBe('http://merged.test:8080');
 });
 
-test("a stale domain revision cannot overwrite a completed edit", async () => {
+test('a stale domain revision cannot overwrite a completed edit', async () => {
   const home = fixture();
   const result = await run(
     home,
@@ -334,19 +334,19 @@ test("a stale domain revision cannot overwrite a completed edit", async () => {
   expect(result).toMatchObject({
     ok: false,
     status: 409,
-    message: expect.stringContaining("Refresh"),
+    message: expect.stringContaining('Refresh'),
   });
   expect(
-    JSON.parse(readFileSync(join(home, "profiles.json"), "utf8")).profiles[0],
-  ).not.toHaveProperty("mode");
+    JSON.parse(readFileSync(join(home, 'profiles.json'), 'utf8')).profiles[0],
+  ).not.toHaveProperty('mode');
   expect(
-    parseEnv(readFileSync(join(home, "secrets.env"), "utf8")).DOMAIN_PROXY,
-  ).toBe("http://updated.test:8080");
+    parseEnv(readFileSync(join(home, 'secrets.env'), 'utf8')).DOMAIN_PROXY,
+  ).toBe('http://updated.test:8080');
 });
 
-test("domain recovery rejects a reservation, then completes before revision validation", async () => {
+test('domain recovery rejects a reservation, then completes before revision validation', async () => {
   const home = fixture();
-  const initial = await run(home, "return revision();");
+  const initial = await run(home, 'return revision();');
   const prelude = `import { mock } from 'bun:test';
 const original = { ...fs };
 mock.module('node:fs', () => ({ ...original, renameSync(from, to) {
@@ -359,22 +359,22 @@ mock.module('node:fs', () => ({ ...original, renameSync(from, to) {
     prelude,
     79,
   );
-  const journal = join(home, ".network-transaction.json"),
-    record = join(home, "profiles/test/running.json");
+  const journal = join(home, '.network-transaction.json'),
+    record = join(home, 'profiles/test/running.json');
   expect(existsSync(journal)).toBe(true);
   writeFileSync(
     record,
     JSON.stringify({
       version: 2,
       pid: 0,
-      instanceId: "reserved",
-      configurationHash: "test",
-      serverState: "not-started",
+      instanceId: 'reserved',
+      configurationHash: 'test',
+      serverState: 'not-started',
     }),
   );
   const before = [
-    readFileSync(journal, "utf8"),
-    readFileSync(join(home, "secrets.env"), "utf8"),
+    readFileSync(journal, 'utf8'),
+    readFileSync(join(home, 'secrets.env'), 'utf8'),
   ];
   const blocked = await run(
     home,
@@ -383,11 +383,11 @@ mock.module('node:fs', () => ({ ...original, renameSync(from, to) {
   expect(blocked).toMatchObject({
     ok: false,
     status: 409,
-    message: expect.stringContaining("Stop the journal profile cleanly"),
+    message: expect.stringContaining('Stop the journal profile cleanly'),
   });
   expect([
-    readFileSync(journal, "utf8"),
-    readFileSync(join(home, "secrets.env"), "utf8"),
+    readFileSync(journal, 'utf8'),
+    readFileSync(join(home, 'secrets.env'), 'utf8'),
   ]).toEqual(before);
   rmSync(record);
   const recovered = await run(
@@ -397,13 +397,13 @@ mock.module('node:fs', () => ({ ...original, renameSync(from, to) {
   expect(recovered).toMatchObject({
     ok: false,
     status: 409,
-    message: expect.stringContaining("Refresh"),
+    message: expect.stringContaining('Refresh'),
   });
   expect(existsSync(journal)).toBe(false);
   expect(
-    parseEnv(readFileSync(join(home, "secrets.env"), "utf8")).DOMAIN_PROXY,
-  ).toBe("http://recovered.test:8080");
+    parseEnv(readFileSync(join(home, 'secrets.env'), 'utf8')).DOMAIN_PROXY,
+  ).toBe('http://recovered.test:8080');
   expect(
-    JSON.parse(readFileSync(join(home, "profiles.json"), "utf8")).profiles[0],
-  ).not.toHaveProperty("mode");
+    JSON.parse(readFileSync(join(home, 'profiles.json'), 'utf8')).profiles[0],
+  ).not.toHaveProperty('mode');
 });

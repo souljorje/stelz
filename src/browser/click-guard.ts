@@ -1,20 +1,20 @@
 // Camofox imports clickWithFallback from the built plugin. These checks prevent repeated input.
 const message = (error: unknown) =>
-  String((error as Error | undefined)?.message || "");
+  String((error as Error | undefined)?.message || '');
 
 // Playwright logs "performing click action" once a click attempt sends input.
 // After that point the page may have received the click, so a fallback click could repeat it.
 export function clickReachedPage(error: unknown) {
-  return message(error).includes("performing click action");
+  return message(error).includes('performing click action');
 }
 
 // The DOM fallback rejects a non-HTML element before it clicks. Any other failure may follow the click.
 export function domClickRejected(error: unknown) {
-  return message(error).includes("Element is not an HTMLElement");
+  return message(error).includes('Element is not an HTMLElement');
 }
 
 export const UNCERTAIN_CLICK =
-  "The click may have reached the page, so it was not repeated. Stop and start the profile before another browser action.";
+  'The click may have reached the page, so it was not repeated. Stop and start the profile before another browser action.';
 
 // Match only our diagnostic, including the upstream HTTP error wrapper.
 export function isUncertainClickError(error: unknown) {
@@ -60,7 +60,7 @@ export async function clickWithFallback({
     if (remaining <= 0)
       throw Object.assign(
         new Error(
-          "Click budget exhausted. Read a fresh snapshot before the next action.",
+          'Click budget exhausted. Read a fresh snapshot before the next action.',
         ),
         { statusCode: 409 },
       );

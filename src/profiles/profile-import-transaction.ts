@@ -1,4 +1,5 @@
-import { randomUUID } from "node:crypto";
+import { dlopen, FFIType, ptr } from 'bun:ffi';
+import { randomUUID } from 'node:crypto';
 import {
   closeSync,
   constants,
@@ -7,34 +8,34 @@ import {
   lstatSync,
   mkdirSync,
   openSync,
-  readFileSync,
   readdirSync,
+  readFileSync,
   rmdirSync,
   unlinkSync,
-} from "node:fs";
-import { dirname, join } from "node:path";
-import { isIP } from "node:net";
-import { isDeepStrictEqual, parseEnv } from "node:util";
-import { dlopen, FFIType, ptr } from "bun:ffi";
+} from 'node:fs';
+import { isIP } from 'node:net';
+import { dirname, join } from 'node:path';
+import { isDeepStrictEqual, parseEnv } from 'node:util';
+
 import {
   CONFIG_FILE,
+  dir,
   HOME_DIR,
   STATE,
-  dir,
   validateProxy,
   validateSettings,
-} from "./config.ts";
-import { replaceFile } from "./replace-file.ts";
+} from './config.ts';
+import { replaceFile } from './replace-file.ts';
 
 export const PROFILE_IMPORT_JOURNAL = join(
   HOME_DIR,
-  ".profile-import-transaction.json",
+  '.profile-import-transaction.json',
 );
-const secretsFile = join(HOME_DIR, "secrets.env"),
+const secretsFile = join(HOME_DIR, 'secrets.env'),
   LIMIT = 1024 * 1024;
 export type ImportCatalogFiles = { config: string; secrets: string | null };
 type Identity = { dev: string; ino: string };
-export type ImportPath = { path: string; kind: "file" | "directory" };
+export type ImportPath = { path: string; kind: 'file' | 'directory' };
 type Entry = Identity & ImportPath & { size?: string; modified?: string };
 type ImportedDirectory = {
   id: string;
@@ -45,7 +46,7 @@ type ImportedDirectory = {
 type Transaction = {
   version: 1;
   token: string;
-  direction: "commit" | "rollback";
+  direction: 'commit' | 'rollback';
   stage: Identity;
   profiles: ImportedDirectory[];
   before: ImportCatalogFiles;
@@ -55,17 +56,17 @@ type Transaction = {
 export class ProfileImportTransactionError extends Error {
   readonly status = 409;
   constructor(
-    message = "Profile import requires inspection. Check the private import journal and service files before continuing.",
+    message = 'Profile import requires inspection. Check the private import journal and service files before continuing.',
   ) {
     super(message);
-    this.name = "ProfileImportTransactionError";
+    this.name = 'ProfileImportTransactionError';
   }
 }
 function fail(): never {
   throw new ProfileImportTransactionError();
 }
 const object = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === "object" && !Array.isArray(value);
+  !!value && typeof value === 'object' && !Array.isArray(value);
 const keys = (
   value: unknown,
   names: string[],
@@ -74,7 +75,7 @@ const keys = (
   Object.keys(value).length === names.length &&
   names.every((name) => Object.hasOwn(value, name));
 const validId = (id: unknown): id is string =>
-  typeof id === "string" && id !== "all" && /^[a-z][a-z\d-]{0,63}$/.test(id);
+  typeof id === 'string' && id !== 'all' && /^[a-z][a-z\d-]{0,63}$/.test(id);
 const identity = (info: { dev: bigint; ino: bigint }): Identity => ({
   dev: String(info.dev),
   ino: String(info.ino),
@@ -83,9 +84,9 @@ const sameIdentity = (a: Identity, b: Identity) =>
   a.dev === b.dev && a.ino === b.ino;
 const validIdentity = (value: unknown): value is Identity =>
   object(value) &&
-  typeof value.dev === "string" &&
+  typeof value.dev === 'string' &&
   /^\d+$/.test(value.dev) &&
-  typeof value.ino === "string" &&
+  typeof value.ino === 'string' &&
   /^[1-9]\d*$/.test(value.ino);
 const stagePath = (t: Transaction) => join(STATE, `.profile-import-${t.token}`);
 function stat(path: string) {
@@ -99,7 +100,7 @@ function stat(path: string) {
       fail();
     return info;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
     throw error;
   }
 }
@@ -133,7 +134,7 @@ function read(
     if (!sameIdentity(identity(opened), identity(info)) || opened.nlink !== 1n)
       fail();
     const bytes = readFileSync(fd),
-      text = bytes.toString("utf8");
+      text = bytes.toString('utf8');
     if (!Buffer.from(text).equals(bytes)) fail();
     return text;
   } finally {
@@ -153,8 +154,8 @@ function sync(path: string) {
     fsyncSync(fd);
   } catch (error) {
     if (
-      !["EINVAL", "ENOTSUP"].includes(
-        (error as NodeJS.ErrnoException).code || "",
+      !['EINVAL', 'ENOTSUP'].includes(
+        (error as NodeJS.ErrnoException).code || '',
       )
     )
       throw error;
@@ -178,38 +179,38 @@ function replace(
 }
 function portablePath(path: unknown): path is string {
   return (
-    typeof path === "string" &&
-    !path.includes("\\") &&
+    typeof path === 'string' &&
+    !path.includes('\\') &&
     !/[\x00-\x1f\x7f]/.test(path) &&
-    (path === "" ||
-      path.split("/").every((part) => !!part && part !== "." && part !== ".."))
+    (path === '' ||
+      path.split('/').every((part) => !!part && part !== '.' && part !== '..'))
   );
 }
 function allowedPath(entry: ImportPath) {
-  if (!entry.path) return entry.kind === "directory";
-  const [root, ...rest] = entry.path.split("/");
-  if (["browser-data", "cookies", "uploads"].includes(root!))
-    return rest.length > 0 || entry.kind === "directory";
-  if (["fingerprint.json", "native-profile.json"].includes(root!))
-    return !rest.length && entry.kind === "file";
+  if (!entry.path) return entry.kind === 'directory';
+  const [root, ...rest] = entry.path.split('/');
+  if (['browser-data', 'cookies', 'uploads'].includes(root!))
+    return rest.length > 0 || entry.kind === 'directory';
+  if (['fingerprint.json', 'native-profile.json'].includes(root!))
+    return !rest.length && entry.kind === 'file';
   return false;
 }
 function validate(value: unknown): Transaction {
   if (
     !keys(value, [
-      "version",
-      "token",
-      "direction",
-      "stage",
-      "profiles",
-      "before",
-      "after",
+      'version',
+      'token',
+      'direction',
+      'stage',
+      'profiles',
+      'before',
+      'after',
     ]) ||
     value.version !== 1 ||
-    typeof value.token !== "string" ||
+    typeof value.token !== 'string' ||
     !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/.test(value.token) ||
-    !["commit", "rollback"].includes(value.direction as string) ||
-    !keys(value.stage, ["dev", "ino"]) ||
+    !['commit', 'rollback'].includes(value.direction as string) ||
+    !keys(value.stage, ['dev', 'ino']) ||
     !validIdentity(value.stage) ||
     !Array.isArray(value.profiles) ||
     !value.profiles.length
@@ -219,10 +220,10 @@ function validate(value: unknown): Transaction {
   const ids = new Set<string>();
   for (const p of t.profiles) {
     if (
-      !keys(p, ["id", "root", "paths", "tree"]) ||
+      !keys(p, ['id', 'root', 'paths', 'tree']) ||
       !validId(p.id) ||
       ids.has(p.id) ||
-      !keys(p.root, ["dev", "ino"]) ||
+      !keys(p.root, ['dev', 'ino']) ||
       !validIdentity(p.root) ||
       !Array.isArray(p.paths)
     )
@@ -231,25 +232,25 @@ function validate(value: unknown): Transaction {
     const planned = new Map<string, ImportPath>();
     for (const entry of p.paths) {
       if (
-        !keys(entry, ["path", "kind"]) ||
+        !keys(entry, ['path', 'kind']) ||
         !portablePath(entry.path) ||
-        !["file", "directory"].includes(entry.kind) ||
+        !['file', 'directory'].includes(entry.kind) ||
         !allowedPath(entry) ||
         planned.has(entry.path)
       )
         fail();
       planned.set(entry.path, entry);
     }
-    if (planned.get("")?.kind !== "directory") fail();
+    if (planned.get('')?.kind !== 'directory') fail();
     for (const entry of p.paths)
       if (
         entry.path &&
-        planned.get(dirname(entry.path) === "." ? "" : dirname(entry.path))
-          ?.kind !== "directory"
+        planned.get(dirname(entry.path) === '.' ? '' : dirname(entry.path))
+          ?.kind !== 'directory'
       )
         fail();
     if (p.tree === null) {
-      if (t.direction !== "rollback") fail();
+      if (t.direction !== 'rollback') fail();
       continue;
     }
     if (!Array.isArray(p.tree) || !p.tree.length) fail();
@@ -260,26 +261,26 @@ function validate(value: unknown): Transaction {
         !validIdentity(e) ||
         !portablePath(e.path) ||
         paths.has(e.path) ||
-        !["file", "directory"].includes(e.kind) ||
+        !['file', 'directory'].includes(e.kind) ||
         !allowedPath(e) ||
         !keys(
           e,
-          e.kind === "file"
-            ? ["path", "kind", "dev", "ino", "size", "modified"]
-            : ["path", "kind", "dev", "ino"],
+          e.kind === 'file'
+            ? ['path', 'kind', 'dev', 'ino', 'size', 'modified']
+            : ['path', 'kind', 'dev', 'ino'],
         ) ||
-        (e.kind === "file" &&
-          (typeof e.size !== "string" ||
+        (e.kind === 'file' &&
+          (typeof e.size !== 'string' ||
             !/^\d+$/.test(e.size) ||
-            typeof e.modified !== "string" ||
+            typeof e.modified !== 'string' ||
             !/^-?\d+$/.test(e.modified)))
       )
         fail();
       paths.set(e.path, e);
     }
     if (
-      paths.get("")?.kind !== "directory" ||
-      !sameIdentity(paths.get("")!, p.root) ||
+      paths.get('')?.kind !== 'directory' ||
+      !sameIdentity(paths.get('')!, p.root) ||
       paths.size !== planned.size ||
       p.tree.some((entry) => planned.get(entry.path)?.kind !== entry.kind)
     )
@@ -287,17 +288,17 @@ function validate(value: unknown): Transaction {
     for (const e of p.tree)
       if (
         e.path &&
-        paths.get(dirname(e.path) === "." ? "" : dirname(e.path))?.kind !==
-          "directory"
+        paths.get(dirname(e.path) === '.' ? '' : dirname(e.path))?.kind !==
+          'directory'
       )
         fail();
   }
   for (const state of [t.before, t.after]) {
     if (
-      !keys(state, ["config", "secrets"]) ||
-      typeof state.config !== "string" ||
+      !keys(state, ['config', 'secrets']) ||
+      typeof state.config !== 'string' ||
       (state.secrets !== null &&
-        (typeof state.secrets !== "string" ||
+        (typeof state.secrets !== 'string' ||
           Buffer.byteLength(state.secrets) > LIMIT))
     )
       fail();
@@ -316,30 +317,30 @@ function validate(value: unknown): Transaction {
     ) ||
     added.some(
       (p) =>
-        p.storage !== "native" ||
+        p.storage !== 'native' ||
         Object.keys(p).some(
           (key) =>
             ![
-              "id",
-              "name",
-              "port",
-              "storage",
-              "typingMode",
-              "proxyEnv",
-              "expectedIPEnv",
+              'id',
+              'name',
+              'port',
+              'storage',
+              'typingMode',
+              'proxyEnv',
+              'expectedIPEnv',
             ].includes(key),
         ),
     )
   )
     fail();
-  const old = parseEnv(t.before.secrets || ""),
-    next = parseEnv(t.after.secrets || ""),
+  const old = parseEnv(t.before.secrets || ''),
+    next = parseEnv(t.after.secrets || ''),
     references = new Set<string>();
   const oldReferences = new Set(
     before.profiles.flatMap((p) => [p.proxyEnv, p.expectedIPEnv]),
   );
   for (const p of added)
-    for (const field of ["proxyEnv", "expectedIPEnv"] as const) {
+    for (const field of ['proxyEnv', 'expectedIPEnv'] as const) {
       const name = p[field];
       if (!name) continue;
       if (
@@ -351,11 +352,11 @@ function validate(value: unknown): Transaction {
         fail();
       references.add(name);
       const value = next[name];
-      if (field === "proxyEnv" && value) validateProxy(value);
+      if (field === 'proxyEnv' && value) validateProxy(value);
       if (
-        field === "expectedIPEnv" &&
+        field === 'expectedIPEnv' &&
         value &&
-        (!isIP(value) || value.includes("%"))
+        (!isIP(value) || value.includes('%'))
       )
         fail();
     }
@@ -385,10 +386,10 @@ function journal(): Transaction | undefined {
 function unchanged(t: Transaction) {
   if (!isDeepStrictEqual(journal(), t)) fail();
   const current = files();
-  for (const key of ["config", "secrets"] as const)
+  for (const key of ['config', 'secrets'] as const)
     if (current[key] !== t.before[key] && current[key] !== t.after[key])
       throw new ProfileImportTransactionError(
-        "Profile import conflicts with changed service files. Inspect the private import journal before continuing.",
+        'Profile import conflicts with changed service files. Inspect the private import journal before continuing.',
       );
   return current;
 }
@@ -396,7 +397,7 @@ function saveJournal(t: Transaction, previous?: Transaction) {
   validate(t);
   replace(
     PROFILE_IMPORT_JOURNAL,
-    JSON.stringify(t) + "\n",
+    JSON.stringify(t) + '\n',
     () => {
       if (
         !isDeepStrictEqual(journal(), previous) ||
@@ -407,21 +408,21 @@ function saveJournal(t: Transaction, previous?: Transaction) {
     !previous,
   );
 }
-function tree(path: string, relative = "", durable = false): Entry[] {
+function tree(path: string, relative = '', durable = false): Entry[] {
   const info = stat(path);
   if (!info) fail();
-  const kind = info.isDirectory() ? "directory" : "file";
+  const kind = info.isDirectory() ? 'directory' : 'file';
   const result: Entry[] = [
     {
       path: relative,
       kind,
       ...identity(info),
-      ...(kind === "file"
+      ...(kind === 'file'
         ? { size: String(info.size), modified: String(info.mtimeNs) }
         : {}),
     },
   ];
-  if (kind === "directory")
+  if (kind === 'directory')
     for (const name of readdirSync(path).sort()) {
       for (const entry of tree(
         join(path, name),
@@ -482,10 +483,10 @@ function locations(t: Transaction, partial = false) {
 // Both supported kernels offer an atomic rename that refuses an occupied destination.
 // A check followed by renameSync() can replace an unrelated empty directory.
 function renameExclusive(source: string, target: string) {
-  const oldPath = Buffer.from(source + "\0"),
-    newPath = Buffer.from(target + "\0");
-  if (process.platform === "darwin") {
-    const libc = dlopen("/usr/lib/libSystem.B.dylib", {
+  const oldPath = Buffer.from(source + '\0'),
+    newPath = Buffer.from(target + '\0');
+  if (process.platform === 'darwin') {
+    const libc = dlopen('/usr/lib/libSystem.B.dylib', {
       renamex_np: {
         args: [FFIType.ptr, FFIType.ptr, FFIType.u32],
         returns: FFIType.i32,
@@ -496,8 +497,8 @@ function renameExclusive(source: string, target: string) {
     } finally {
       libc.close();
     }
-  } else if (process.platform === "linux") {
-    const libc = dlopen("libc.so.6", {
+  } else if (process.platform === 'linux') {
+    const libc = dlopen('libc.so.6', {
       renameat2: {
         args: [FFIType.i32, FFIType.ptr, FFIType.i32, FFIType.ptr, FFIType.u32],
         returns: FFIType.i32,
@@ -522,14 +523,14 @@ function removeTree(path: string, expected: Entry[]) {
   checkTree(path, expected, true);
   for (const e of [...expected].sort(
     (a, b) =>
-      b.path.split("/").length - a.path.split("/").length ||
+      b.path.split('/').length - a.path.split('/').length ||
       b.path.length - a.path.length,
   )) {
     const target = e.path ? join(path, e.path) : path,
       info = stat(target);
     if (!info) continue;
     if (!sameIdentity(identity(info), e)) fail();
-    if (e.kind === "file") unlinkSync(target);
+    if (e.kind === 'file') unlinkSync(target);
     else rmdirSync(target);
     sync(dirname(target));
   }
@@ -537,8 +538,8 @@ function removeTree(path: string, expected: Entry[]) {
 function finish(t: Transaction) {
   unchanged(t);
   // Preflight the complete batch before changing any service file or installed directory.
-  const found = locations(t, t.direction === "rollback");
-  if (t.direction === "commit") {
+  const found = locations(t, t.direction === 'rollback');
+  if (t.direction === 'commit') {
     for (const item of found)
       if (!item.installed) {
         unchanged(t);
@@ -585,7 +586,7 @@ function finish(t: Transaction) {
   }
   if (stage(t)) rmdirSync(stagePath(t));
   sync(STATE);
-  const desired = t.direction === "commit" ? t.after : t.before;
+  const desired = t.direction === 'commit' ? t.after : t.before;
   if (!isDeepStrictEqual(unchanged(t), desired)) fail();
   unlinkSync(PROFILE_IMPORT_JOURNAL);
   sync(HOME_DIR);
@@ -619,7 +620,7 @@ export async function commitProfileImportTransaction(input: {
   let t: Transaction = {
     version: 1,
     token,
-    direction: "rollback",
+    direction: 'rollback',
     stage: identity(directory(path)!),
     profiles,
     before: input.before,
@@ -632,10 +633,10 @@ export async function commitProfileImportTransaction(input: {
     locations(t, true);
     const ready: Transaction = {
       ...t,
-      direction: "commit",
+      direction: 'commit',
       profiles: t.profiles.map((p) => ({
         ...p,
-        tree: tree(join(path, p.id), "", true),
+        tree: tree(join(path, p.id), '', true),
       })),
     };
     sync(path);
@@ -671,8 +672,8 @@ export async function commitProfileImportTransaction(input: {
         t = saved;
         if (unchanged(t).config === t.after.config)
           throw new ProfileImportTransactionError();
-        if (t.direction !== "rollback") {
-          const rollback: Transaction = { ...t, direction: "rollback" };
+        if (t.direction !== 'rollback') {
+          const rollback: Transaction = { ...t, direction: 'rollback' };
           saveJournal(rollback, t);
           t = rollback;
         }
@@ -680,12 +681,12 @@ export async function commitProfileImportTransaction(input: {
       }
     } catch {
       throw new ProfileImportTransactionError(
-        "Profile import is pending. Inspect the private import journal, then retry the operation.",
+        'Profile import is pending. Inspect the private import journal, then retry the operation.',
       );
     }
-    if (error instanceof Error && error.name === "AbortError") throw error;
+    if (error instanceof Error && error.name === 'AbortError') throw error;
     throw new ProfileImportTransactionError(
-      "Profile import failed. The previous catalog and secrets were restored.",
+      'Profile import failed. The previous catalog and secrets were restored.',
     );
   }
 }
@@ -706,9 +707,9 @@ export function pendingProfileImport(): string | null {
     const info = stat(PROFILE_IMPORT_JOURNAL);
     if (!info) return null;
     if (!info.isFile() || (info.mode & 0o7777n) !== 0o600n) fail();
-    return "A profile import is pending. Retry the operation to complete recovery.";
+    return 'A profile import is pending. Retry the operation to complete recovery.';
   } catch {
-    return "Profile import requires inspection. Check the private import journal and service files before continuing.";
+    return 'Profile import requires inspection. Check the private import journal and service files before continuing.';
   }
 }
 export function profileImportSecretValues(): string[] {
@@ -716,11 +717,11 @@ export function profileImportSecretValues(): string[] {
     directory(HOME_DIR, undefined, true);
     // Redact both snapshots even if another journal field needs manual repair.
     const raw: unknown = JSON.parse(
-      read(PROFILE_IMPORT_JOURNAL, Infinity, true) || "null",
+      read(PROFILE_IMPORT_JOURNAL, Infinity, true) || 'null',
     );
     if (!object(raw)) return [];
     return [raw.before, raw.after].flatMap((state) =>
-      object(state) && typeof state.secrets === "string"
+      object(state) && typeof state.secrets === 'string'
         ? Object.values(parseEnv(state.secrets)).filter(
             (value): value is string => value !== undefined,
           )

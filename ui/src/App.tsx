@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from 'react';
+
 import type {
+  ShowProfileWindow,
   UiAction,
+  UiNetworkUpdate,
   UiProfile,
   UiProfileRename,
-  UiNetworkUpdate,
-  UiTypingUpdate,
   UiScriptsUpdate,
-} from "../../src/api/contracts.ts";
-import { errorMessage } from "./api.ts";
+  UiTypingUpdate,
+} from '../../src/api/contracts.ts';
+import { errorMessage } from './api.ts';
 import {
   ConfirmAction,
   CopyCommand,
@@ -15,26 +17,25 @@ import {
   Mark,
   Modal,
   Notice,
-} from "./components";
-import { ProfileDetail } from "./ProfileDetail";
-import { ProfileNameEditor } from "./ProfileNameEditor";
-import { CreateProfile, DeleteProfile } from "./ProfileDialogs";
-import { actionLabels, actionReason, dateTime, homeCommand } from "./model.ts";
-import type { ActionContext } from "./model.ts";
-import { Diagnostics, FirstRun, Profiles, Settings } from "./screens";
-import { FRESH_FOR, useNow, useService } from "./use-service.ts";
-import { useTheme } from "./use-theme.ts";
-import { ProfileMark } from "./ProfileMark";
-import { ProfileTransfer } from "./ProfileTransfers";
-import { exportUnavailable, useTransfer } from "./use-transfer.ts";
-import type { ShowProfileWindow } from "../../src/api/contracts.ts";
+} from './components';
+import { actionLabels, actionReason, dateTime, homeCommand } from './model.ts';
+import type { ActionContext } from './model.ts';
+import { ProfileDetail } from './ProfileDetail';
+import { CreateProfile, DeleteProfile } from './ProfileDialogs';
+import { ProfileMark } from './ProfileMark';
+import { ProfileNameEditor } from './ProfileNameEditor';
+import { ProfileTransfer } from './ProfileTransfers';
+import { Diagnostics, FirstRun, Profiles, Settings } from './screens';
+import { FRESH_FOR, useNow, useService } from './use-service.ts';
+import { useTheme } from './use-theme.ts';
+import { exportUnavailable, useTransfer } from './use-transfer.ts';
 
-type Page = "profiles" | "diagnostics" | "settings";
+type Page = 'profiles' | 'diagnostics' | 'settings';
 type Route = { page: Page; profileId?: string };
 const destinations = [
-  { page: "profiles", label: "Profiles" },
-  { page: "diagnostics", label: "Diagnostics" },
-  { page: "settings", label: "Settings" },
+  { page: 'profiles', label: 'Profiles' },
+  { page: 'diagnostics', label: 'Diagnostics' },
+  { page: 'settings', label: 'Settings' },
 ] as const;
 
 export function App({ session }: { session: Promise<void> }) {
@@ -42,7 +43,7 @@ export function App({ session }: { session: Promise<void> }) {
   const service = useService(session, transfer.busy);
   const theme = useTheme();
   const now = useNow();
-  const [route, setRoute] = useState<Route>({ page: "profiles" });
+  const [route, setRoute] = useState<Route>({ page: 'profiles' });
   const [menuOpen, setMenuOpen] = useState(false);
   const [networkDirty, setNetworkDirty] = useState(false);
   const [renameDirty, setRenameDirty] = useState(false);
@@ -51,13 +52,13 @@ export function App({ session }: { session: Promise<void> }) {
   const [nextRoute, setNextRoute] = useState<Route | null>(null);
   const [confirmation, setConfirmation] = useState<{
     profile: UiProfile;
-    action: "stop" | "release";
+    action: 'stop' | 'release';
   } | null>(null);
-  const [confirmationError, setConfirmationError] = useState("");
+  const [confirmationError, setConfirmationError] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [deletion, setDeletion] = useState<UiProfile | null>(null);
   const [confirmShutdown, setConfirmShutdown] = useState(false);
-  const [restartCommand, setRestartCommand] = useState("stelz ui");
+  const [restartCommand, setRestartCommand] = useState('stelz ui');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [exportIds, setExportIds] = useState<string[] | null>(null);
   const archiveInput = useRef<HTMLInputElement>(null);
@@ -68,7 +69,7 @@ export function App({ session }: { session: Promise<void> }) {
   const snapshot = service.snapshot;
   const stale = service.lastGood > 0 && now - service.lastGood >= FRESH_FOR;
   const connected =
-    service.connection === "connected" && !stale && !document.hidden;
+    service.connection === 'connected' && !stale && !document.hidden;
   const selected = snapshot?.profiles.find((row) => row.id === route.profileId);
   const title =
     selected?.name ??
@@ -92,7 +93,7 @@ export function App({ session }: { session: Promise<void> }) {
   }, [connected, transfer.recover]);
   useEffect(() => {
     if (
-      transfer.transfer?.phase !== "complete" ||
+      transfer.transfer?.phase !== 'complete' ||
       refreshedTransfer.current === transfer.transfer.id
     )
       return;
@@ -108,7 +109,7 @@ export function App({ session }: { session: Promise<void> }) {
   }, [transfer.kind]);
 
   useEffect(() => {
-    document.title = `${service.connection === "ended" ? "UI turned off" : title} · stelz`;
+    document.title = `${service.connection === 'ended' ? 'UI turned off' : title} · stelz`;
   }, [title, service.connection]);
   const go = (next: Route) => {
     setRoute(next);
@@ -137,8 +138,8 @@ export function App({ session }: { session: Promise<void> }) {
       return;
     }
     setFeedback(null);
-    if (action === "stop" || action === "release") {
-      setConfirmationError("");
+    if (action === 'stop' || action === 'release') {
+      setConfirmationError('');
       setConfirmation({ profile, action });
     } else void perform(profile, action);
   };
@@ -148,7 +149,7 @@ export function App({ session }: { session: Promise<void> }) {
       setFeedback(null);
       setConfirmation(null);
     } catch (cause) {
-      if (action === "stop" || action === "release")
+      if (action === 'stop' || action === 'release')
         setConfirmationError(errorMessage(cause));
       else setFeedback(errorMessage(cause));
     }
@@ -162,11 +163,11 @@ export function App({ session }: { session: Promise<void> }) {
   const exportProfiles = (ids: string[]) => {
     if (!connected || busy || !ids.length) return;
     if (dirty) {
-      setFeedback("Save or discard your edits before exporting.");
+      setFeedback('Save or discard your edits before exporting.');
       return;
     }
     if (ids.some((id) => !exportableIds.has(id))) {
-      setFeedback("Stop the selected profiles cleanly before exporting.");
+      setFeedback('Stop the selected profiles cleanly before exporting.');
       return;
     }
     setFeedback(null);
@@ -174,22 +175,22 @@ export function App({ session }: { session: Promise<void> }) {
     transfer.beginExport(ids);
   };
   const saveNetwork = useCallback(
-    (id: string, update: UiNetworkUpdate) => service.mutate(id, "save", update),
+    (id: string, update: UiNetworkUpdate) => service.mutate(id, 'save', update),
     [service.mutate],
   );
   const saveTyping = useCallback(
     (id: string, update: UiTypingUpdate) =>
-      service.mutate(id, "typing", update),
+      service.mutate(id, 'typing', update),
     [service.mutate],
   );
   const saveScripts = useCallback(
     (id: string, update: UiScriptsUpdate) =>
-      service.mutate(id, "scripts", update),
+      service.mutate(id, 'scripts', update),
     [service.mutate],
   );
   const saveName = useCallback(
     (id: string, update: UiProfileRename) =>
-      service.mutate(id, "rename", update),
+      service.mutate(id, 'rename', update),
     [service.mutate],
   );
   const cancelRename = () => {
@@ -198,7 +199,7 @@ export function App({ session }: { session: Promise<void> }) {
     requestAnimationFrame(() => heading.current?.focus());
   };
   const turnOff = async () => {
-    setRestartCommand(snapshot ? homeCommand("ui", snapshot.home) : "stelz ui");
+    setRestartCommand(snapshot ? homeCommand('ui', snapshot.home) : 'stelz ui');
     try {
       await service.endSession();
       setConfirmShutdown(false);
@@ -208,13 +209,13 @@ export function App({ session }: { session: Promise<void> }) {
     }
   };
   const nav = (mobile = false) => (
-    <nav aria-label={mobile ? "Main navigation menu" : "Main navigation"}>
+    <nav aria-label={mobile ? 'Main navigation menu' : 'Main navigation'}>
       {destinations.map((item) => (
         <button
           type="button"
           key={item.page}
-          className={`nav-item${route.page === item.page ? " is-active" : ""}`}
-          aria-current={route.page === item.page ? "page" : undefined}
+          className={`nav-item${route.page === item.page ? ' is-active' : ''}`}
+          aria-current={route.page === item.page ? 'page' : undefined}
           onClick={() => navigate({ page: item.page })}
         >
           {item.label}
@@ -222,9 +223,9 @@ export function App({ session }: { session: Promise<void> }) {
       ))}
     </nav>
   );
-  const ending = service.connection === "ending";
+  const ending = service.connection === 'ending';
 
-  if (service.connection === "ended")
+  if (service.connection === 'ended')
     return (
       <main className="ui-ended">
         <div className="ui-ended-content">
@@ -261,12 +262,12 @@ export function App({ session }: { session: Promise<void> }) {
           type="button"
           className="icon-button ui-power-button"
           aria-label="Turn off UI"
-          title={busy ? "Wait for the current UI operation." : "Turn off UI"}
+          title={busy ? 'Wait for the current UI operation.' : 'Turn off UI'}
           disabled={
             busy ||
             ending ||
-            service.connection === "connecting" ||
-            service.connection === "unauthorized"
+            service.connection === 'connecting' ||
+            service.connection === 'unauthorized'
           }
           onClick={() => {
             if (dirty) setConfirmShutdown(true);
@@ -279,11 +280,11 @@ export function App({ session }: { session: Promise<void> }) {
       <div className="workspace">
         <main id="main-content" className="main-content" tabIndex={-1}>
           <div
-            className={`page-heading${route.page === "profiles" && !route.profileId ? " page-heading-profiles" : ""}`}
+            className={`page-heading${route.page === 'profiles' && !route.profileId ? ' page-heading-profiles' : ''}`}
           >
             <div className="page-heading-title">
               <h1
-                className={renaming ? "sr-only" : undefined}
+                className={renaming ? 'sr-only' : undefined}
                 ref={heading}
                 tabIndex={-1}
                 title={title}
@@ -319,7 +320,7 @@ export function App({ session }: { session: Promise<void> }) {
               )}
             </div>
             <div className="page-heading-actions">
-              {route.page === "profiles" && (
+              {route.page === 'profiles' && (
                 <button
                   type="button"
                   className="icon-button"
@@ -328,20 +329,20 @@ export function App({ session }: { session: Promise<void> }) {
                   title={
                     snapshot
                       ? `Updated ${dateTime(snapshot.updatedAt)}`
-                      : "Refresh service state"
+                      : 'Refresh service state'
                   }
                   disabled={
                     service.refreshing ||
                     busy ||
-                    service.connection === "connecting" ||
-                    service.connection === "unauthorized" ||
+                    service.connection === 'connecting' ||
+                    service.connection === 'unauthorized' ||
                     ending
                   }
                 >
                   <Icon name="refresh" />
                 </button>
               )}
-              {route.page === "profiles" &&
+              {route.page === 'profiles' &&
                 !route.profileId &&
                 snapshot?.initialized && (
                   <>
@@ -353,7 +354,7 @@ export function App({ session }: { session: Promise<void> }) {
                       aria-label="Import profile ZIP"
                       onChange={(event) => {
                         const file = event.currentTarget.files?.[0];
-                        event.currentTarget.value = "";
+                        event.currentTarget.value = '';
                         if (file && connected && !busy) {
                           setExportIds(null);
                           transfer.beginImport(file);
@@ -374,7 +375,7 @@ export function App({ session }: { session: Promise<void> }) {
                       aria-pressed={exportIds !== null}
                       title={
                         !exportable.length
-                          ? "Stop a profile cleanly before exporting."
+                          ? 'Stop a profile cleanly before exporting.'
                           : undefined
                       }
                       disabled={!connected || busy || !exportable.length}
@@ -396,7 +397,7 @@ export function App({ session }: { session: Promise<void> }) {
                 )}
             </div>
           </div>
-          {service.connection === "unauthorized" && (
+          {service.connection === 'unauthorized' && (
             <Notice kind="warning">
               <span>
                 Open a fresh local URL from <code>stelz ui</code> to connect. An
@@ -405,15 +406,15 @@ export function App({ session }: { session: Promise<void> }) {
               <CopyCommand command="stelz ui" />
             </Notice>
           )}
-          {(service.connection === "offline" || stale) && (
+          {(service.connection === 'offline' || stale) && (
             <Notice kind="warning">
               <span>
-                {service.connection === "offline"
-                  ? service.error || "The local service is disconnected."
-                  : "The state is stale."}{" "}
+                {service.connection === 'offline'
+                  ? service.error || 'The local service is disconnected.'
+                  : 'The state is stale.'}{' '}
                 {snapshot
                   ? `Last service update: ${dateTime(snapshot.updatedAt)}. Existing values remain visible. Changes are disabled until state refreshes.`
-                  : "Start the local UI with stelz ui."}
+                  : 'Start the local UI with stelz ui.'}
               </span>
               <button
                 type="button"
@@ -421,7 +422,7 @@ export function App({ session }: { session: Promise<void> }) {
                 onClick={() => void service.refresh()}
                 disabled={service.refreshing}
               >
-                {service.refreshing ? "Connecting…" : "Retry connection"}
+                {service.refreshing ? 'Connecting…' : 'Retry connection'}
               </button>
             </Notice>
           )}
@@ -459,31 +460,31 @@ export function App({ session }: { session: Promise<void> }) {
           {service.pending && (
             <Notice>
               <span>
-                Waiting for {service.pending.id}:{" "}
-                {service.pending.action === "rename"
-                  ? "save name"
-                  : service.pending.action === "typing"
-                    ? "save typing mode"
-                    : service.pending.action === "scripts"
-                      ? "save scripts setting"
-                      : service.pending.action === "show"
-                        ? "show window"
-                        : service.pending.action === "save"
-                          ? "save network"
-                          : service.pending.action === "create" ||
-                              service.pending.action === "delete"
+                Waiting for {service.pending.id}:{' '}
+                {service.pending.action === 'rename'
+                  ? 'save name'
+                  : service.pending.action === 'typing'
+                    ? 'save typing mode'
+                    : service.pending.action === 'scripts'
+                      ? 'save scripts setting'
+                      : service.pending.action === 'show'
+                        ? 'show window'
+                        : service.pending.action === 'save'
+                          ? 'save network'
+                          : service.pending.action === 'create' ||
+                              service.pending.action === 'delete'
                             ? service.pending.action
                             : actionLabels[
                                 service.pending.action
                               ].toLowerCase()}
                 .
-                {(service.pending.action === "start" ||
-                  service.pending.action === "stop") &&
-                  " Start and stop can take up to 90 seconds."}
+                {(service.pending.action === 'start' ||
+                  service.pending.action === 'stop') &&
+                  ' Start and stop can take up to 90 seconds.'}
               </span>
             </Notice>
           )}
-          {!snapshot && service.connection === "connecting" && (
+          {!snapshot && service.connection === 'connecting' && (
             <div className="loading-console" role="status">
               <div className="loading-labels">
                 <span>Profile</span>
@@ -497,7 +498,7 @@ export function App({ session }: { session: Promise<void> }) {
           )}
           {snapshot && context && (
             <>
-              {route.page === "profiles" &&
+              {route.page === 'profiles' &&
                 (!snapshot.initialized ? (
                   <FirstRun snapshot={snapshot} />
                 ) : route.profileId ? (
@@ -513,7 +514,7 @@ export function App({ session }: { session: Promise<void> }) {
                       onSave={saveNetwork}
                       onTypingSave={saveTyping}
                       onScriptsSave={saveScripts}
-                      onBack={() => navigate({ page: "profiles" })}
+                      onBack={() => navigate({ page: 'profiles' })}
                       onDirtyChange={setNetworkDirty}
                       onDelete={setDeletion}
                       onExport={(profile) => exportProfiles([profile.id])}
@@ -525,7 +526,7 @@ export function App({ session }: { session: Promise<void> }) {
                       <button
                         type="button"
                         className="button"
-                        onClick={() => navigate({ page: "profiles" })}
+                        onClick={() => navigate({ page: 'profiles' })}
                       >
                         All profiles
                       </button>
@@ -589,7 +590,7 @@ export function App({ session }: { session: Promise<void> }) {
                       snapshot={snapshot}
                       context={context}
                       onInspect={(id) =>
-                        navigate({ page: "profiles", profileId: id })
+                        navigate({ page: 'profiles', profileId: id })
                       }
                       onAction={requestAction}
                       onShow={showWindow}
@@ -609,13 +610,13 @@ export function App({ session }: { session: Promise<void> }) {
                     />
                   </>
                 ))}
-              {route.page === "diagnostics" && (
+              {route.page === 'diagnostics' && (
                 <Diagnostics
                   snapshot={snapshot}
                   mutationVersion={service.mutationVersion}
                 />
               )}
-              {route.page === "settings" && (
+              {route.page === 'settings' && (
                 <Settings
                   snapshot={snapshot}
                   theme={theme.preference}
@@ -669,9 +670,9 @@ export function App({ session }: { session: Promise<void> }) {
           busy={busy}
           onClose={() => setCreateOpen(false)}
           onCreate={async (input) => {
-            await service.changeCatalog("create", input);
+            await service.changeCatalog('create', input);
             setCreateOpen(false);
-            go({ page: "profiles", profileId: input.id });
+            go({ page: 'profiles', profileId: input.id });
           }}
         />
       )}
@@ -683,9 +684,9 @@ export function App({ session }: { session: Promise<void> }) {
           busy={busy}
           onClose={() => setDeletion(null)}
           onDelete={async (id, revision) => {
-            await service.changeCatalog("delete", { id, revision });
+            await service.changeCatalog('delete', { id, revision });
             setDeletion(null);
-            go({ page: "profiles" });
+            go({ page: 'profiles' });
           }}
         />
       )}
@@ -696,7 +697,7 @@ export function App({ session }: { session: Promise<void> }) {
         >
           <div className="modal-body">
             <p>
-              Your unsaved changes for{" "}
+              Your unsaved changes for{' '}
               <strong>{selected?.name ?? route.profileId}</strong> will be
               discarded.
             </p>
@@ -748,7 +749,7 @@ export function App({ session }: { session: Promise<void> }) {
               disabled={ending || busy}
               onClick={() => void turnOff()}
             >
-              {ending ? "Turning off…" : "Discard edits and turn off UI"}
+              {ending ? 'Turning off…' : 'Discard edits and turn off UI'}
             </button>
           </div>
         </Modal>

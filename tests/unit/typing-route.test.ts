@@ -1,7 +1,8 @@
-import { expect, test } from "bun:test";
-import { upstreamTyping } from "../helpers/upstream-typing.ts";
+import { expect, test } from 'bun:test';
 
-test("Stelz typing retains its upstream tab lock beyond the handler deadline", async () => {
+import { upstreamTyping } from '../helpers/upstream-typing.ts';
+
+test('Stelz typing retains its upstream tab lock beyond the handler deadline', async () => {
   let finish!: () => void;
   const gate = new Promise<void>((resolve) => {
     finish = resolve;
@@ -9,11 +10,11 @@ test("Stelz typing retains its upstream tab lock beyond the handler deadline", a
   const entered: string[] = [];
   const route = upstreamTyping(async (text) => {
     entered.push(text);
-    if (text === "first") await gate;
+    if (text === 'first') await gate;
   });
   let replied = false;
   const first = route
-    .call({ text: "first", typingMode: "keyboard", pressEnter: true })
+    .call({ text: 'first', typingMode: 'keyboard', pressEnter: true })
     .then((response) => {
       replied = true;
       return response;
@@ -22,15 +23,15 @@ test("Stelz typing retains its upstream tab lock beyond the handler deadline", a
     await route.advance(0);
     await route.advance(30_001);
     expect(replied).toBe(false);
-    const second = route.call({ text: "second", typingMode: "instant" });
+    const second = route.call({ text: 'second', typingMode: 'instant' });
     await route.advance(0);
-    expect(entered).toEqual(["first"]);
+    expect(entered).toEqual(['first']);
     expect(route.events).toEqual([]);
     finish();
     expect(await first).toEqual({ code: 200, payload: { ok: true } });
     expect(await second).toEqual({ code: 200, payload: { ok: true } });
-    expect(entered).toEqual(["first", "second"]);
-    expect(route.events).toEqual(["Enter"]);
+    expect(entered).toEqual(['first', 'second']);
+    expect(route.events).toEqual(['Enter']);
     expect(route.refreshes()).toBe(0);
   } finally {
     finish();
@@ -38,26 +39,26 @@ test("Stelz typing retains its upstream tab lock beyond the handler deadline", a
   }
 });
 
-test("Stelz typing timeouts remain terminal and cannot submit or request a retry", async () => {
+test('Stelz typing timeouts remain terminal and cannot submit or request a retry', async () => {
   const route = upstreamTyping(async () => {
-    throw Error("Keyboard timed out after 45000ms");
+    throw Error('Keyboard timed out after 45000ms');
   });
   const response = await route.call({
-    typingMode: "keyboard",
+    typingMode: 'keyboard',
     pressEnter: true,
   });
   expect(response.code).toBe(409);
   expect(response.payload).toMatchObject({
-    code: "typing_timeout",
+    code: 'typing_timeout',
     retryable: false,
   });
-  expect(response.payload.error).toContain("Stop and start");
+  expect(response.payload.error).toContain('Stop and start');
   expect(response.payload.recovery).toBeUndefined();
   expect(route.events).toEqual([]);
   expect(route.refreshes()).toBe(0);
 });
 
-test("ordinary upstream typing keeps its original handler deadline", async () => {
+test('ordinary upstream typing keeps its original handler deadline', async () => {
   let finish!: () => void;
   const gate = new Promise<void>((resolve) => {
     finish = resolve;
@@ -67,7 +68,7 @@ test("ordinary upstream typing keeps its original handler deadline", async () =>
   try {
     await route.advance(0);
     await route.advance(30_001);
-    expect((await action).payload.code).toBe("page_changed");
+    expect((await action).payload.code).toBe('page_changed');
   } finally {
     finish();
   }

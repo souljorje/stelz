@@ -1,5 +1,5 @@
-import { randomUUID } from "node:crypto";
-import { constants } from "node:fs";
+import { randomUUID } from 'node:crypto';
+import { constants } from 'node:fs';
 import {
   lstat,
   mkdir,
@@ -8,30 +8,30 @@ import {
   readFile,
   rm,
   writeFile,
-} from "node:fs/promises";
-import { join } from "node:path";
-import { Readable } from "node:stream";
-import { HOME_DIR } from "../profiles/config.ts";
-import { exportProfileArchive } from "../profiles/profile-export.ts";
-import { readProfileArchive } from "../profiles/profile-archive.ts";
+} from 'node:fs/promises';
+import { join } from 'node:path';
+import { Readable } from 'node:stream';
+
+import { alive, HOME_DIR } from '../profiles/config.ts';
+import { readProfileArchive } from '../profiles/profile-archive.ts';
+import { exportProfileArchive } from '../profiles/profile-export.ts';
+import { ProfileImportTransactionError } from '../profiles/profile-import-transaction.ts';
 import {
   commitProfileImport,
   inspectProfileImport,
-} from "../profiles/profile-import.ts";
+} from '../profiles/profile-import.ts';
 import {
+  type ProfileArchiveManifest,
   ProfileTransferError,
   transferLimits,
-  type ProfileArchiveManifest,
   type TransferProgress,
-} from "../profiles/profile-transfer-types.ts";
+} from '../profiles/profile-transfer-types.ts';
+import { processStart } from '../runtime/profile-process.ts';
 import type {
   UiTransfer,
   UiTransferCreate,
   UiTransferImport,
-} from "./transfer-contracts.ts";
-import { processStart } from "../runtime/profile-process.ts";
-import { alive } from "../profiles/config.ts";
-import { ProfileImportTransactionError } from "../profiles/profile-import-transaction.ts";
+} from './transfer-contracts.ts';
 
 type Operations = {
   export: typeof exportProfileArchive;
@@ -54,16 +54,16 @@ type Job = {
   downloads: number;
 };
 const idleMs = 30 * 60 * 1000;
-const terminal = (phase: UiTransfer["phase"]) =>
-  ["complete", "failed", "cancelled"].includes(phase);
+const terminal = (phase: UiTransfer['phase']) =>
+  ['complete', 'failed', 'cancelled'].includes(phase);
 const validIds = (value: unknown): value is string[] =>
   Array.isArray(value) &&
   value.length > 0 &&
   value.every(
     (id) =>
-      typeof id === "string" &&
+      typeof id === 'string' &&
       /^[a-z][a-z\d-]{0,63}$/.test(id) &&
-      id !== "all",
+      id !== 'all',
   ) &&
   new Set(value).size === value.length;
 function message(error: unknown): string {
@@ -72,9 +72,9 @@ function message(error: unknown): string {
     error instanceof ProfileImportTransactionError
   )
     return error.message;
-  if ((error as NodeJS.ErrnoException)?.code === "ENOSPC")
-    return "Not enough free disk space. Free space and try again.";
-  return "The profile transfer failed. Inspect the service files and try again.";
+  if ((error as NodeJS.ErrnoException)?.code === 'ENOSPC')
+    return 'Not enough free disk space. Free space and try again.';
+  return 'The profile transfer failed. Inspect the service files and try again.';
 }
 
 export type ProfileTransferManager = ReturnType<
@@ -90,7 +90,7 @@ export function createProfileTransferManager(
     redact?: (text: string) => string;
   } = {},
 ) {
-  const root = options.directory ?? join(HOME_DIR, ".profile-transfers");
+  const root = options.directory ?? join(HOME_DIR, '.profile-transfers');
   const operations: Operations = options.operations ?? {
     export: exportProfileArchive,
     read: readProfileArchive,
@@ -126,13 +126,13 @@ export function createProfileTransferManager(
       try {
         await action();
       } catch (error) {
-        job.view.phase = job.abort.signal.aborted ? "cancelled" : "failed";
+        job.view.phase = job.abort.signal.aborted ? 'cancelled' : 'failed';
         if (!job.abort.signal.aborted)
           job.view.error = (options.redact ?? ((text) => text))(message(error));
       } finally {
         release(job);
         job.touched = Date.now();
-        if (["failed", "cancelled"].includes(job.view.phase))
+        if (['failed', 'cancelled'].includes(job.view.phase))
           await rm(job.directory, { recursive: true, force: true }).catch(
             () => {},
           );
@@ -151,17 +151,17 @@ export function createProfileTransferManager(
     )
       throw new ProfileTransferError(
         409,
-        "The private transfer directory is unsafe. Inspect it before continuing.",
+        'The private transfer directory is unsafe. Inspect it before continuing.',
       );
   }
   async function removeOld() {
     for (const job of jobs.values()) {
       if (Date.now() - job.touched < idleMs || job.downloads) continue;
-      if (job.view.phase === "importing") continue;
+      if (job.view.phase === 'importing') continue;
       job.abort.abort();
       await job.uploading;
       await job.running;
-      job.view.phase = "cancelled";
+      job.view.phase = 'cancelled';
       finishBusy(job);
       release(job);
       await rm(job.directory, { recursive: true, force: true });
@@ -175,7 +175,7 @@ export function createProfileTransferManager(
       )
         continue;
       const directory = join(root, entry.name),
-        marker = join(directory, ".transfer.json");
+        marker = join(directory, '.transfer.json');
       try {
         const info = await lstat(marker),
           folder = await lstat(directory);
@@ -188,7 +188,7 @@ export function createProfileTransferManager(
           Date.now() - info.mtimeMs < idleMs
         )
           continue;
-        const value = JSON.parse(await readFile(marker, "utf8"));
+        const value = JSON.parse(await readFile(marker, 'utf8'));
         // Batch import copies data to a separate journal-owned stage before publication.
         const actualStart =
           Number.isSafeInteger(value.pid) && value.pid > 1
@@ -197,13 +197,13 @@ export function createProfileTransferManager(
         const owner =
           Number.isSafeInteger(value.pid) &&
           value.pid > 1 &&
-          (actualStart && typeof value.start === "string"
+          (actualStart && typeof value.start === 'string'
             ? actualStart === value.start
             : alive(value.pid));
         if (
           !owner &&
           value.version === 1 &&
-          value.kind === "stelz-transfer" &&
+          value.kind === 'stelz-transfer' &&
           value.id === entry.name
         )
           await rm(directory, { recursive: true, force: true });
@@ -231,7 +231,7 @@ export function createProfileTransferManager(
     if (!job)
       throw new ProfileTransferError(
         404,
-        "This transfer is no longer available. Start a new transfer.",
+        'This transfer is no longer available. Start a new transfer.',
       );
     return job;
   }
@@ -244,45 +244,45 @@ export function createProfileTransferManager(
     async create(input: UiTransferCreate) {
       if (
         !input ||
-        typeof input !== "object" ||
+        typeof input !== 'object' ||
         Array.isArray(input) ||
-        (input.kind === "import" && Object.keys(input).length !== 1) ||
-        (input.kind === "export" &&
+        (input.kind === 'import' && Object.keys(input).length !== 1) ||
+        (input.kind === 'export' &&
           (Object.keys(input).some(
-            (key) => !["kind", "profileIds"].includes(key),
+            (key) => !['kind', 'profileIds'].includes(key),
           ) ||
             !validIds(input.profileIds))) ||
-        !["import", "export"].includes(input.kind)
+        !['import', 'export'].includes(input.kind)
       )
         throw new ProfileTransferError(
           400,
-          "Select an import or a set of profiles to export.",
+          'Select an import or a set of profiles to export.',
         );
       if (creating || [...jobs.values()].some((job) => job.busy))
         throw new ProfileTransferError(
           409,
-          "Finish or cancel the current profile transfer first.",
+          'Finish or cancel the current profile transfer first.',
         );
       creating = true;
       try {
         await prepare();
         const id = randomUUID(),
           directory = join(root, id),
-          profileIds = input.kind === "export" ? input.profileIds : [];
-        if (input.kind === "export") options.reserve?.(profileIds);
+          profileIds = input.kind === 'export' ? input.profileIds : [];
+        if (input.kind === 'export') options.reserve?.(profileIds);
         const job: Job = {
           directory,
-          archive: join(directory, "profiles.zip"),
-          staging: join(directory, "extracted"),
+          archive: join(directory, 'profiles.zip'),
+          staging: join(directory, 'extracted'),
           abort: new AbortController(),
           touched: Date.now(),
           busy: true,
-          reserved: input.kind === "export",
+          reserved: input.kind === 'export',
           downloads: 0,
           view: {
             id,
             kind: input.kind,
-            phase: input.kind === "import" ? "awaiting_upload" : "snapshotting",
+            phase: input.kind === 'import' ? 'awaiting_upload' : 'snapshotting',
             progress: { bytes: 0, files: 0 },
             profileIds,
           },
@@ -290,15 +290,15 @@ export function createProfileTransferManager(
         try {
           await mkdir(directory, { mode: 0o700 });
           await writeFile(
-            join(directory, ".transfer.json"),
+            join(directory, '.transfer.json'),
             JSON.stringify({
-              kind: "stelz-transfer",
+              kind: 'stelz-transfer',
               version: 1,
               id,
               pid: process.pid,
               start: processStart(process.pid),
             }),
-            { mode: 0o600, flag: "wx" },
+            { mode: 0o600, flag: 'wx' },
           );
         } catch (error) {
           release(job);
@@ -307,7 +307,7 @@ export function createProfileTransferManager(
         }
         jobs.set(id, job);
         options.busy?.(1);
-        if (input.kind === "export")
+        if (input.kind === 'export')
           run(job, async () => {
             const { fingerprintDiagnostics } = await operations.export({
               profileIds,
@@ -317,13 +317,13 @@ export function createProfileTransferManager(
               onProgress: progress(job),
               onPhase: (phase) => {
                 job.view.phase = phase;
-                if (phase === "packing") release(job);
+                if (phase === 'packing') release(job);
               },
             });
             job.abort.signal.throwIfAborted();
             if (fingerprintDiagnostics)
               job.view.fingerprintDiagnostics = fingerprintDiagnostics;
-            job.view.phase = "ready";
+            job.view.phase = 'ready';
             job.view.downloadUrl = `/api/profile-transfers/${id}/download`;
           });
         return touch(job);
@@ -336,31 +336,31 @@ export function createProfileTransferManager(
     },
     async upload(id: string, request: Request) {
       const job = get(id);
-      if (job.view.kind !== "import" || job.view.phase !== "awaiting_upload")
+      if (job.view.kind !== 'import' || job.view.phase !== 'awaiting_upload')
         throw new ProfileTransferError(
           409,
-          "This transfer is not waiting for an archive.",
+          'This transfer is not waiting for an archive.',
         );
       if (
         ![
-          "application/zip",
-          "application/octet-stream",
-          "application/x-zip-compressed",
+          'application/zip',
+          'application/octet-stream',
+          'application/x-zip-compressed',
         ].includes(
-          request.headers.get("content-type")?.split(";")[0]?.trim() || "",
+          request.headers.get('content-type')?.split(';')[0]?.trim() || '',
         )
       )
-        throw new ProfileTransferError(415, "Choose a ZIP profile archive.");
+        throw new ProfileTransferError(415, 'Choose a ZIP profile archive.');
       const limit = transferLimits().archiveBytes,
-        declared = Number(request.headers.get("content-length"));
+        declared = Number(request.headers.get('content-length'));
       if (declared > limit)
         throw new ProfileTransferError(
           413,
-          "The archive exceeds the transfer size limit.",
+          'The archive exceeds the transfer size limit.',
         );
       if (!request.body)
-        throw new ProfileTransferError(400, "Choose a ZIP profile archive.");
-      job.view.phase = "uploading";
+        throw new ProfileTransferError(400, 'Choose a ZIP profile archive.');
+      job.view.phase = 'uploading';
       let handle: Awaited<ReturnType<typeof open>> | undefined,
         uploaded!: () => void;
       job.uploading = new Promise<void>((resolve) => {
@@ -370,7 +370,7 @@ export function createProfileTransferManager(
       const cancelRead = () => {
         void reader.cancel().catch(() => {});
       };
-      job.abort.signal.addEventListener("abort", cancelRead, { once: true });
+      job.abort.signal.addEventListener('abort', cancelRead, { once: true });
       try {
         handle = await open(
           job.archive,
@@ -388,22 +388,22 @@ export function createProfileTransferManager(
           if (job.view.progress.bytes > limit)
             throw new ProfileTransferError(
               413,
-              "The archive exceeds the transfer size limit.",
+              'The archive exceeds the transfer size limit.',
             );
           await handle.writeFile(value);
           job.touched = Date.now();
         }
         job.abort.signal.throwIfAborted();
         if (!job.view.progress.bytes)
-          throw new ProfileTransferError(400, "The archive is empty.");
+          throw new ProfileTransferError(400, 'The archive is empty.');
         await handle.sync();
       } catch (error) {
         await reader.cancel().catch(() => {});
-        job.view.phase = job.abort.signal.aborted ? "cancelled" : "failed";
+        job.view.phase = job.abort.signal.aborted ? 'cancelled' : 'failed';
         job.view.error = message(error);
         throw error;
       } finally {
-        job.abort.signal.removeEventListener("abort", cancelRead);
+        job.abort.signal.removeEventListener('abort', cancelRead);
         reader.releaseLock();
         await handle?.close();
         uploaded();
@@ -412,7 +412,7 @@ export function createProfileTransferManager(
           finishBusy(job);
         }
       }
-      job.view.phase = "validating";
+      job.view.phase = 'validating';
       job.view.progress = { bytes: 0, files: 0 };
       run(job, async () => {
         job.manifest = await operations.read({
@@ -423,51 +423,51 @@ export function createProfileTransferManager(
         });
         job.view.preview = await operations.inspect(job.manifest, job.staging);
         job.abort.signal.throwIfAborted();
-        job.view.phase = "ready";
+        job.view.phase = 'ready';
       });
       return touch(job);
     },
     async commit(id: string, input: UiTransferImport) {
       const job = get(id);
       if (
-        job.view.kind !== "import" ||
-        job.view.phase !== "ready" ||
+        job.view.kind !== 'import' ||
+        job.view.phase !== 'ready' ||
         !job.manifest
       )
         throw new ProfileTransferError(
           409,
-          "Wait for the archive preview before importing.",
+          'Wait for the archive preview before importing.',
         );
       if (
         !input ||
-        typeof input !== "object" ||
+        typeof input !== 'object' ||
         Array.isArray(input) ||
         Object.keys(input).some(
-          (key) => !["revision", "profiles"].includes(key),
+          (key) => !['revision', 'profiles'].includes(key),
         ) ||
-        typeof input.revision !== "string" ||
+        typeof input.revision !== 'string' ||
         !/^[a-f\d]{64}$/.test(input.revision) ||
         !Array.isArray(input.profiles) ||
         !input.profiles.length ||
         input.profiles.some(
           (p) =>
             !p ||
-            typeof p !== "object" ||
+            typeof p !== 'object' ||
             Array.isArray(p) ||
             Object.keys(p).some(
-              (key) => !["sourceId", "id", "name"].includes(key),
+              (key) => !['sourceId', 'id', 'name'].includes(key),
             ) ||
             !validIds([p.sourceId]) ||
             !validIds([p.id]) ||
             (p.name !== undefined &&
-              (typeof p.name !== "string" || p.name.length > 80)),
+              (typeof p.name !== 'string' || p.name.length > 80)),
         )
       )
         throw new ProfileTransferError(
           400,
-          "Select profiles from the current archive preview.",
+          'Select profiles from the current archive preview.',
         );
-      job.view.phase = "importing";
+      job.view.phase = 'importing';
       job.view.profileIds = input.profiles.map((p) => p.id);
       job.view.progress = { bytes: 0, files: 0 };
       run(job, async () => {
@@ -482,21 +482,21 @@ export function createProfileTransferManager(
         await rm(job.directory, { recursive: true, force: true }).catch(
           () => {},
         );
-        job.view.phase = "complete";
+        job.view.phase = 'complete';
       });
       return touch(job);
     },
     async cancel(id: string) {
       const job = get(id);
-      if (job.view.phase === "importing")
+      if (job.view.phase === 'importing')
         throw new ProfileTransferError(
           409,
-          "The import is being committed. Wait for its result.",
+          'The import is being committed. Wait for its result.',
         );
       job.abort.abort();
       await job.uploading;
       await job.running;
-      job.view.phase = "cancelled";
+      job.view.phase = 'cancelled';
       delete job.view.downloadUrl;
       release(job);
       finishBusy(job);
@@ -506,13 +506,13 @@ export function createProfileTransferManager(
     async download(id: string): Promise<Response> {
       const job = get(id);
       if (
-        job.view.kind !== "export" ||
-        !["ready", "complete"].includes(job.view.phase) ||
+        job.view.kind !== 'export' ||
+        !['ready', 'complete'].includes(job.view.phase) ||
         job.abort.signal.aborted
       )
         throw new ProfileTransferError(
           409,
-          "The archive is not ready for download.",
+          'The archive is not ready for download.',
         );
       const handle = await open(
         job.archive,
@@ -521,7 +521,7 @@ export function createProfileTransferManager(
       const info = await handle.stat();
       if (!info.isFile() || info.nlink !== 1) {
         await handle.close();
-        throw new ProfileTransferError(409, "The archive is unavailable.");
+        throw new ProfileTransferError(409, 'The archive is unavailable.');
       }
       job.downloads++;
       if (!job.busy) {
@@ -529,9 +529,9 @@ export function createProfileTransferManager(
         options.busy?.(1);
       }
       const stream = handle.createReadStream();
-      stream.once("close", () => {
+      stream.once('close', () => {
         job.downloads--;
-        job.view.phase = "complete";
+        job.view.phase = 'complete';
         finishBusy(job);
         job.touched = Date.now();
       });
@@ -541,9 +541,9 @@ export function createProfileTransferManager(
         >,
         {
           headers: {
-            "Content-Type": "application/zip",
-            "Content-Length": String(info.size),
-            "Content-Disposition": `attachment; filename="profiles-${new Date().toISOString().slice(0, 10)}.stelz-profiles.zip"`,
+            'Content-Type': 'application/zip',
+            'Content-Length': String(info.size),
+            'Content-Disposition': `attachment; filename="profiles-${new Date().toISOString().slice(0, 10)}.stelz-profiles.zip"`,
           },
         },
       );
@@ -551,7 +551,7 @@ export function createProfileTransferManager(
     async dispose() {
       if (cleanupTimer) clearInterval(cleanupTimer);
       for (const job of jobs.values()) {
-        if (job.view.phase === "importing") {
+        if (job.view.phase === 'importing') {
           await job.running;
           continue;
         }
@@ -559,7 +559,7 @@ export function createProfileTransferManager(
         await job.uploading;
         await job.running;
         release(job);
-        job.view.phase = "cancelled";
+        job.view.phase = 'cancelled';
         finishBusy(job);
         await rm(job.directory, { recursive: true, force: true });
       }

@@ -1,25 +1,26 @@
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
-import { settings } from "../profiles/config.ts";
-import type { ToolResult } from "../browser/catalog.ts";
-import { loadContracts } from "./contracts.ts";
-import { createDispatch } from "./dispatch.ts";
-import { createControlRegistry } from "./control-registry.ts";
-import { withProgress } from "./progress.ts";
-import { serviceTransport } from "./service-binding.ts";
-import { STELZ_VERSION } from "../versions.ts";
-import { LocationError } from "../browser/location.ts";
+} from '@modelcontextprotocol/sdk/types.js';
+
+import type { ToolResult } from '../browser/catalog.ts';
+import { LocationError } from '../browser/location.ts';
+import { settings } from '../profiles/config.ts';
+import { STELZ_VERSION } from '../versions.ts';
+import { loadContracts } from './contracts.ts';
+import { createControlRegistry } from './control-registry.ts';
+import { createDispatch } from './dispatch.ts';
+import { withProgress } from './progress.ts';
+import { serviceTransport } from './service-binding.ts';
 
 type Content =
-  | { type: "text"; text: string }
-  | { type: "image"; data: string; mimeType: string };
+  | { type: 'text'; text: string }
+  | { type: 'image'; data: string; mimeType: string };
 
-function formatPayload(kind: ToolResult["kind"], payload: unknown): Content[] {
-  if (kind === "image") return [payload as Content];
+function formatPayload(kind: ToolResult['kind'], payload: unknown): Content[] {
+  if (kind === 'image') return [payload as Content];
   const value = (payload ?? {}) as {
     url?: unknown;
     snapshot?: unknown;
@@ -31,7 +32,7 @@ function formatPayload(kind: ToolResult["kind"], payload: unknown): Content[] {
     structure?: unknown;
     screenshot?: { data?: string; mimeType?: string };
   };
-  if (kind === "snapshot" && typeof value.snapshot === "string") {
+  if (kind === 'snapshot' && typeof value.snapshot === 'string') {
     // One header line, then the page text as it is. JSON would escape every line break.
     const {
       url,
@@ -55,22 +56,22 @@ function formatPayload(kind: ToolResult["kind"], payload: unknown): Content[] {
     // The structure of forms and tables follows the page text as compact JSON, after a comment line.
     const tail =
       structure === undefined || structure === null
-        ? ""
+        ? ''
         : `\n# structure\n${JSON.stringify(structure)}`;
     return [
-      { type: "text", text: `${header}\n${value.snapshot}${tail}` },
+      { type: 'text', text: `${header}\n${value.snapshot}${tail}` },
       ...(value.screenshot?.data
         ? [
             {
-              type: "image" as const,
+              type: 'image' as const,
               data: value.screenshot.data,
-              mimeType: value.screenshot.mimeType || "image/png",
+              mimeType: value.screenshot.mimeType || 'image/png',
             },
           ]
         : []),
     ];
   }
-  return [{ type: "text", text: JSON.stringify(payload) }];
+  return [{ type: 'text', text: JSON.stringify(payload) }];
 }
 
 /**
@@ -84,15 +85,15 @@ export function formatResult({
 }: ToolResult): Content[] {
   const content = formatPayload(kind, payload),
     [action] = content;
-  if (!observation || action?.type !== "text") return content;
+  if (!observation || action?.type !== 'text') return content;
   const [page, ...images] =
-    "error" in observation
-      ? [{ type: "text" as const, text: `# ${observation.error}` }]
+    'error' in observation
+      ? [{ type: 'text' as const, text: `# ${observation.error}` }]
       : formatPayload(observation.kind, observation.payload);
   return [
     {
-      type: "text",
-      text: `${action.text}\n${page?.type === "text" ? page.text : ""}`,
+      type: 'text',
+      text: `${action.text}\n${page?.type === 'text' ? page.text : ''}`,
     },
     ...images,
   ];
@@ -105,7 +106,7 @@ export async function runMcp(options: { tools?: string } = {}) {
   let closing: Promise<void> | undefined,
     shuttingDown = false;
   const server = new Server(
-    { name: "stelz", version: STELZ_VERSION },
+    { name: 'stelz', version: STELZ_VERSION },
     {
       capabilities: { tools: {} },
       instructions:
@@ -117,7 +118,7 @@ export async function runMcp(options: { tools?: string } = {}) {
     defs: (await loadContracts()).TOOL_DEFS,
     registry,
     tools: options.tools,
-    label: () => server.getClientVersion()?.name || "MCP client",
+    label: () => server.getClientVersion()?.name || 'MCP client',
   });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: dispatch.tools,
@@ -129,7 +130,7 @@ export async function runMcp(options: { tools?: string } = {}) {
       (async () => {
         const { name, arguments: args = {} } = request.params;
         try {
-          if (shuttingDown) throw Error("This MCP connection is closing.");
+          if (shuttingDown) throw Error('This MCP connection is closing.');
           extra.signal.throwIfAborted();
           return {
             content: formatResult(
@@ -141,7 +142,7 @@ export async function runMcp(options: { tools?: string } = {}) {
             isError: true,
             content: [
               {
-                type: "text" as const,
+                type: 'text' as const,
                 text:
                   error instanceof LocationError
                     ? JSON.stringify({
@@ -182,9 +183,9 @@ export async function runMcp(options: { tools?: string } = {}) {
   server.onclose = () => {
     void detach().finally(() => process.exit(0));
   };
-  process.stdin.once("end", shutdown);
-  process.stdin.once("error", shutdown);
-  for (const signal of ["SIGTERM", "SIGINT"] as const)
+  process.stdin.once('end', shutdown);
+  process.stdin.once('error', shutdown);
+  for (const signal of ['SIGTERM', 'SIGINT'] as const)
     process.once(signal, shutdown);
   await server.connect(new StdioServerTransport());
 }

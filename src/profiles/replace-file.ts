@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomUUID } from 'node:crypto';
 import {
   closeSync,
   constants,
@@ -7,7 +7,7 @@ import {
   renameSync,
   unlinkSync,
   writeFileSync,
-} from "node:fs";
+} from 'node:fs';
 
 /**
  * Replace a file with a private copy that is on disk before it gets its name.

@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomUUID } from 'node:crypto';
 import {
   closeSync,
   constants,
@@ -8,31 +8,32 @@ import {
   openSync,
   readFileSync,
   unlinkSync,
-} from "node:fs";
-import { isIP } from "node:net";
-import { join } from "node:path";
-import { isDeepStrictEqual, parseEnv } from "node:util";
+} from 'node:fs';
+import { isIP } from 'node:net';
+import { join } from 'node:path';
+import { isDeepStrictEqual, parseEnv } from 'node:util';
+
 import {
   CONFIG_FILE,
-  HOME_DIR,
-  STATE,
   dir,
+  HOME_DIR,
+  type Settings,
+  STATE,
   validateProxy,
   validateSettings,
-  type Settings,
-} from "./config.ts";
-import { replaceFile } from "./replace-file.ts";
+} from './config.ts';
+import { replaceFile } from './replace-file.ts';
 
-export const NETWORK_JOURNAL = join(HOME_DIR, ".network-transaction.json");
+export const NETWORK_JOURNAL = join(HOME_DIR, '.network-transaction.json');
 const configFile = CONFIG_FILE,
-  secretsFile = join(HOME_DIR, "secrets.env");
+  secretsFile = join(HOME_DIR, 'secrets.env');
 const LIMIT = 1024 * 1024;
 export type NetworkFiles = { config: string; secrets: string | null };
 type Transaction = {
   version: 1;
   token: string;
   profileId: string;
-  direction: "commit" | "rollback";
+  direction: 'commit' | 'rollback';
   before: NetworkFiles;
   after: NetworkFiles;
 };
@@ -42,7 +43,7 @@ const quote = (value: string) =>
     ? value
     : `'${value.replaceAll("'", "'\\''")}'`;
 function instruction(id?: string) {
-  return `env STELZ_HOME=${quote(HOME_DIR)} stelz ${id ? `start ${id}` : "doctor all"}`;
+  return `env STELZ_HOME=${quote(HOME_DIR)} stelz ${id ? `start ${id}` : 'doctor all'}`;
 }
 export class NetworkTransactionError extends Error {
   readonly status = 409;
@@ -50,17 +51,17 @@ export class NetworkTransactionError extends Error {
     super(
       `${reason} Inspect profiles.json, secrets.env, and the private network journal. Then retry: ${instruction(id)}`,
     );
-    this.name = "NetworkTransactionError";
+    this.name = 'NetworkTransactionError';
   }
 }
 function fail(id?: string): never {
   throw new NetworkTransactionError(
-    "Network save recovery requires inspection.",
+    'Network save recovery requires inspection.',
     id,
   );
 }
 const object = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === "object" && !Array.isArray(value);
+  !!value && typeof value === 'object' && !Array.isArray(value);
 function keys(
   value: unknown,
   names: string[],
@@ -76,7 +77,7 @@ function directory(file: string, optional = false) {
     const info = lstatSync(file);
     if (!info.isDirectory() || info.isSymbolicLink()) fail();
   } catch (error) {
-    if (optional && (error as NodeJS.ErrnoException).code === "ENOENT") return;
+    if (optional && (error as NodeJS.ErrnoException).code === 'ENOENT') return;
     throw error;
   }
 }
@@ -98,11 +99,11 @@ function read(file: string, privateFile = false, limit = LIMIT): string | null {
     )
       fail();
     const bytes = readFileSync(fd),
-      text = bytes.toString("utf8");
+      text = bytes.toString('utf8');
     if (!Buffer.from(text).equals(bytes)) fail();
     return text;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw error;
   } finally {
     if (fd !== undefined) closeSync(fd);
@@ -115,8 +116,8 @@ function syncHome() {
       fsyncSync(fd);
     } catch (error) {
       if (
-        !["EINVAL", "ENOTSUP"].includes(
-          (error as NodeJS.ErrnoException).code || "",
+        !['EINVAL', 'ENOTSUP'].includes(
+          (error as NodeJS.ErrnoException).code || '',
         )
       )
         throw error;
@@ -137,29 +138,29 @@ function files(): NetworkFiles {
 function validate(value: unknown): Transaction {
   if (
     !keys(value, [
-      "version",
-      "token",
-      "profileId",
-      "direction",
-      "before",
-      "after",
+      'version',
+      'token',
+      'profileId',
+      'direction',
+      'before',
+      'after',
     ]) ||
     value.version !== 1 ||
-    typeof value.token !== "string" ||
+    typeof value.token !== 'string' ||
     !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/.test(value.token) ||
-    typeof value.profileId !== "string" ||
+    typeof value.profileId !== 'string' ||
     !/^[a-z][a-z\d-]{0,63}$/.test(value.profileId) ||
-    !["commit", "rollback"].includes(value.direction as string)
+    !['commit', 'rollback'].includes(value.direction as string)
   )
     fail();
   const transaction = value as unknown as Transaction;
   const configs: Settings[] = [];
   for (const state of [transaction.before, transaction.after]) {
     if (
-      !keys(state, ["config", "secrets"]) ||
-      typeof state.config !== "string" ||
+      !keys(state, ['config', 'secrets']) ||
+      typeof state.config !== 'string' ||
       (state.secrets !== null &&
-        (typeof state.secrets !== "string" ||
+        (typeof state.secrets !== 'string' ||
           Buffer.byteLength(state.secrets) > LIMIT))
     )
       fail();
@@ -191,9 +192,9 @@ function validate(value: unknown): Transaction {
       oldProfile.expectedIPEnv !== newProfile.expectedIPEnv)
   )
     fail();
-  const oldSecrets = parseEnv(transaction.before.secrets || ""),
-    newSecrets = parseEnv(transaction.after.secrets || "");
-  for (const field of ["proxyEnv", "expectedIPEnv"] as const) {
+  const oldSecrets = parseEnv(transaction.before.secrets || ''),
+    newSecrets = parseEnv(transaction.after.secrets || '');
+  for (const field of ['proxyEnv', 'expectedIPEnv'] as const) {
     const name = newProfile[field];
     if (
       !oldProfile[field] &&
@@ -227,7 +228,7 @@ function validate(value: unknown): Transaction {
     if (
       name === newProfile.expectedIPEnv &&
       newSecrets[name] &&
-      (!isIP(newSecrets[name]!) || newSecrets[name]!.includes("%"))
+      (!isIP(newSecrets[name]!) || newSecrets[name]!.includes('%'))
     )
       fail();
   }
@@ -247,7 +248,7 @@ function readJournal(): Transaction | undefined {
 function profilePaths(transaction: Transaction) {
   directory(STATE);
   directory(dir(transaction.profileId));
-  for (const name of ["running.json", "stopped.json"])
+  for (const name of ['running.json', 'stopped.json'])
     read(join(dir(transaction.profileId), name));
 }
 function unchanged(transaction: Transaction) {
@@ -255,13 +256,13 @@ function unchanged(transaction: Transaction) {
     fail(transaction.profileId);
   profilePaths(transaction);
   const current = files();
-  for (const key of ["config", "secrets"] as const) {
+  for (const key of ['config', 'secrets'] as const) {
     if (
       current[key] !== transaction.before[key] &&
       current[key] !== transaction.after[key]
     )
       throw new NetworkTransactionError(
-        "Network save conflicts with manually changed service files.",
+        'Network save conflicts with manually changed service files.',
         transaction.profileId,
       );
   }
@@ -272,7 +273,7 @@ function replace(file: string, value: string, check: () => void) {
   syncHome();
 }
 function journal(transaction: Transaction, previous?: Transaction) {
-  replace(NETWORK_JOURNAL, JSON.stringify(transaction) + "\n", () => {
+  replace(NETWORK_JOURNAL, JSON.stringify(transaction) + '\n', () => {
     if (!isDeepStrictEqual(readJournal(), previous))
       fail(transaction.profileId);
     if (!previous && !sameFiles(files(), transaction.before))
@@ -281,11 +282,11 @@ function journal(transaction: Transaction, previous?: Transaction) {
 }
 function complete(transaction: Transaction) {
   const desired =
-    transaction.direction === "commit" ? transaction.after : transaction.before;
+    transaction.direction === 'commit' ? transaction.after : transaction.before;
   unchanged(transaction);
   for (const [key, file] of [
-    ["config", configFile],
-    ["secrets", secretsFile],
+    ['config', configFile],
+    ['secrets', secretsFile],
   ] as const) {
     if (unchanged(transaction)[key] === desired[key]) continue;
     if (desired[key] === null) {
@@ -335,7 +336,7 @@ export function saveNetworkTransaction(
     version: 1,
     token: randomUUID(),
     profileId,
-    direction: "commit",
+    direction: 'commit',
     before,
     after,
   });
@@ -347,18 +348,18 @@ export function saveNetworkTransaction(
     // Record rollback intent before undoing a write. A second interruption can then resume rollback.
     try {
       unchanged(transaction);
-      const rollback: Transaction = { ...transaction, direction: "rollback" };
+      const rollback: Transaction = { ...transaction, direction: 'rollback' };
       journal(rollback, transaction);
       complete(rollback);
     } catch {
       if (error instanceof NetworkTransactionError) throw error;
       throw new NetworkTransactionError(
-        "Network save is pending after an interrupted write.",
+        'Network save is pending after an interrupted write.',
         profileId,
       );
     }
     throw new NetworkTransactionError(
-      "Network save failed. The previous configuration was restored.",
+      'Network save failed. The previous configuration was restored.',
       profileId,
     );
   }
@@ -387,7 +388,7 @@ export function pendingNetworkTransaction(): {
         error instanceof NetworkTransactionError
           ? error.message
           : new NetworkTransactionError(
-              "Network save recovery requires inspection.",
+              'Network save recovery requires inspection.',
               transaction?.profileId,
             ).message,
     };
@@ -399,7 +400,7 @@ export function networkTransactionSecretValues(): string[] {
     const transaction = readJournal();
     return transaction
       ? [transaction.before, transaction.after].flatMap((state) =>
-          Object.values(parseEnv(state.secrets || "")).filter(
+          Object.values(parseEnv(state.secrets || '')).filter(
             (value): value is string => value !== undefined,
           ),
         )

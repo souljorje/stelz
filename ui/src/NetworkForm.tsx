@@ -1,15 +1,16 @@
-import { useEffect, useId, useState } from "react";
-import type { FormEvent } from "react";
-import type { UiProfile, UiNetworkUpdate } from "../../src/api/contracts.ts";
-import { ApiError, errorMessage } from "./api.ts";
+import { useEffect, useId, useState } from 'react';
+import type { FormEvent } from 'react';
+
+import type { UiNetworkUpdate, UiProfile } from '../../src/api/contracts.ts';
+import { ApiError, errorMessage } from './api.ts';
+import { KeyValues, Notice } from './components';
 import {
   hasProxy,
   networkDirty,
   networkDraft,
   networkUpdate,
-} from "./model.ts";
-import { KeyValues, Notice } from "./components";
-import { ProxyField } from "./ProxyField";
+} from './model.ts';
+import { ProxyField } from './ProxyField';
 
 export function NetworkForm({
   profile,
@@ -29,7 +30,7 @@ export function NetworkForm({
   const [baseline, setBaseline] = useState(() => networkDraft(network));
   const [draft, setDraft] = useState(baseline);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const [rejectedConflict, setRejectedConflict] = useState(false);
   const [proxyValid, setProxyValid] = useState(true);
@@ -40,7 +41,7 @@ export function NetworkForm({
     (!saving &&
       (dirty || !proxyValid) &&
       baseline.revision !== network.revision);
-  const stopped = profile.phase === "stopped";
+  const stopped = profile.phase === 'stopped';
   const editable = stopped && connected && !busy && !saving;
   useEffect(() => {
     // A fresh poll never replaces edits or advances the revision of a dirty form.
@@ -65,7 +66,7 @@ export function NetworkForm({
     setBaseline(next);
     setDraft(next);
     setRejectedConflict(false);
-    setError("");
+    setError('');
     setSaved(false);
     setEditorVersion((version) => version + 1);
     setProxyValid(true);
@@ -74,7 +75,7 @@ export function NetworkForm({
     event.preventDefault();
     if (!editable || !dirty || !proxyValid || conflict || saving) return;
     setSaving(true);
-    setError("");
+    setError('');
     setSaved(false);
     try {
       const result = await onSave(
@@ -95,17 +96,17 @@ export function NetworkForm({
     }
   };
   const reason = conflict
-    ? "Resolve the configuration conflict before saving."
+    ? 'Resolve the configuration conflict before saving.'
     : !stopped
-      ? "Stop this profile before editing its network."
+      ? 'Stop this profile before editing its network.'
       : !connected
-        ? "Refresh the connection before making changes."
+        ? 'Refresh the connection before making changes.'
         : busy || saving
-          ? "Wait for the current service action to finish."
+          ? 'Wait for the current service action to finish.'
           : !proxyValid
-            ? "Complete the proxy details before saving."
+            ? 'Complete the proxy details before saving.'
             : !dirty
-              ? "No unsaved changes."
+              ? 'No unsaved changes.'
               : null;
   const patch = (value: Partial<typeof draft>) => {
     setDraft((current) => ({ ...current, ...value }));
@@ -118,18 +119,18 @@ export function NetworkForm({
         <KeyValues
           rows={[
             {
-              label: "Proxy",
+              label: 'Proxy',
               value: hasProxy(network)
-                ? (network.proxyDisplay ?? "Proxy unavailable")
-                : "None",
+                ? (network.proxyDisplay ?? 'Proxy unavailable')
+                : 'None',
             },
             ...(profile.exitIp
-              ? [{ label: "Exit IP", value: profile.exitIp, mono: true }]
+              ? [{ label: 'Exit IP', value: profile.exitIp, mono: true }]
               : []),
             ...(network.expectedIp
               ? [
                   {
-                    label: "Expected exit IP",
+                    label: 'Expected exit IP',
                     value: network.expectedIp,
                     mono: true,
                   },
@@ -174,21 +175,21 @@ export function NetworkForm({
           onValidityChange={setProxyValid}
           help={
             <p className="field-help">
-              Change{" "}
+              Change{' '}
               {network.proxyEnv ? (
                 <code>{network.proxyEnv}</code>
               ) : (
-                "the shared secret"
-              )}{" "}
+                'the shared secret'
+              )}{' '}
               outside the UI.
               {draft.proxyUrl && (
                 <>
-                  {" "}
+                  {' '}
                   <button
                     type="button"
                     className="text-button"
                     disabled={!editable}
-                    onClick={() => patch({ proxyUrl: "" })}
+                    onClick={() => patch({ proxyUrl: '' })}
                   >
                     Remove proxy
                   </button>
@@ -199,9 +200,9 @@ export function NetworkForm({
         />
         <div className="form-field">
           <label htmlFor={`${prefix}-ip`}>
-            Expected exit IP{" "}
+            Expected exit IP{' '}
             <span className="label-note">
-              {network.expectedIpReadOnly ? "Managed externally" : "Optional"}
+              {network.expectedIpReadOnly ? 'Managed externally' : 'Optional'}
             </span>
           </label>
           <input
@@ -219,12 +220,12 @@ export function NetworkForm({
           />
           {network.expectedIpReadOnly && (
             <p className="field-help" id={`${prefix}-ip-help`}>
-              Change{" "}
+              Change{' '}
               {network.expectedIPEnv ? (
                 <code>{network.expectedIPEnv}</code>
               ) : (
-                "the shared reference"
-              )}{" "}
+                'the shared reference'
+              )}{' '}
               outside the UI.
             </p>
           )}
@@ -243,8 +244,8 @@ export function NetworkForm({
             role="status"
           >
             {saved && proxyValid && !dirty
-              ? "Network settings saved."
-              : (reason ?? "Applies on the next start.")}
+              ? 'Network settings saved.'
+              : (reason ?? 'Applies on the next start.')}
           </span>
           {(dirty || !proxyValid) && (
             <div className="button-row">
@@ -262,7 +263,7 @@ export function NetworkForm({
                 disabled={!!reason}
                 aria-describedby={`${prefix}-save-reason`}
               >
-                {saving ? "Saving…" : "Save network"}
+                {saving ? 'Saving…' : 'Save network'}
               </button>
             </div>
           )}

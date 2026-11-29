@@ -1,9 +1,10 @@
-import { expect, test } from "bun:test";
-import * as ownership from "../../src/browser/page-ownership.ts";
+import { expect, test } from 'bun:test';
+
+import * as ownership from '../../src/browser/page-ownership.ts';
 
 // The plugin decides which pages the orphan page reaper may close. The patched server imports it.
 
-test("the reaper closes only pages that Camofox owned and no longer tracks", () => {
+test('the reaper closes only pages that Camofox owned and no longer tracks', () => {
   const managed = {},
     dropped = {},
     leased = {},

@@ -1,4 +1,4 @@
-import type { ProfileWindow } from "./profile-appearance.ts";
+import type { ProfileWindow } from './profile-appearance.ts';
 
 export type ProfileExtensionConfig = {
   id: string;
@@ -15,11 +15,11 @@ export type ProfileExtensionConfig = {
 // This function is serialized after TypeScript compilation. Keep its dependencies inside the function.
 export function profileExtensionMain(config: ProfileExtensionConfig) {
   type Event = { addListener(callback: (...args: any[]) => unknown): void };
-  type NativeTab = ProfileWindow["tabs"][number] & {
+  type NativeTab = ProfileWindow['tabs'][number] & {
     width?: number;
     height?: number;
   };
-  type NativeWindow = Omit<ProfileWindow, "tabs"> & {
+  type NativeWindow = Omit<ProfileWindow, 'tabs'> & {
     type?: string;
     width?: number;
     height?: number;
@@ -53,8 +53,8 @@ export function profileExtensionMain(config: ProfileExtensionConfig) {
   const styled = new Set<number>();
   // Preserve whole values for service-side redaction. Truncating first can split a secret.
   const text = (value: unknown) => {
-    const valueText = String(value ?? "");
-    return valueText.length <= 16_384 ? valueText : "";
+    const valueText = String(value ?? '');
+    return valueText.length <= 16_384 ? valueText : '';
   };
   const failedTitles = new Set<number>();
   let configurationError: string | null = null;
@@ -85,32 +85,32 @@ export function profileExtensionMain(config: ProfileExtensionConfig) {
       const current = (
         await api.windows.getAll({
           populate: true,
-          windowTypes: ["normal", "popup"],
+          windowTypes: ['normal', 'popup'],
         })
       ).find((item) => item.id === command.windowId);
       if (!current?.tabs?.some((tab) => tab.id === command.tabId))
-        throw Error("The page is no longer in this window.");
+        throw Error('The page is no longer in this window.');
       await api.tabs.update(command.tabId, { active: true });
     }
-    if (window.state === "minimized")
-      await api.windows.update(command.windowId, { state: "normal" });
+    if (window.state === 'minimized')
+      await api.windows.update(command.windowId, { state: 'normal' });
     await api.windows.update(command.windowId, { focused: true });
     for (let attempt = 0; attempt < 20; attempt++) {
       if ((await api.windows.get(command.windowId)).focused) return;
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
-    throw Error("foreground");
+    throw Error('foreground');
   }
   async function configure() {
-    await api.browserAction.setTitle({ title: "stelz · " + config.id });
+    await api.browserAction.setTitle({ title: 'stelz · ' + config.id });
     await api.browserAction.setBadgeText({ text: config.badge });
     await api.browserAction.setBadgeBackgroundColor({ color: config.color });
-    await api.browserAction.setBadgeTextColor({ color: "#ffffff" });
+    await api.browserAction.setBadgeTextColor({ color: '#ffffff' });
     await api.theme.update({
       colors: {
         frame: config.color,
         frame_inactive: config.color,
-        tab_background_text: "#ffffff",
+        tab_background_text: '#ffffff',
       },
     });
   }
@@ -123,7 +123,7 @@ export function profileExtensionMain(config: ProfileExtensionConfig) {
       const sampledAt = Date.now();
       let native = await api.windows.getAll({
         populate: true,
-        windowTypes: ["normal", "popup"],
+        windowTypes: ['normal', 'popup'],
       });
       const live = new Set(native.map((window) => window.id));
       for (const id of styled) if (!live.has(id)) styled.delete(id);
@@ -139,8 +139,8 @@ export function profileExtensionMain(config: ProfileExtensionConfig) {
           .flatMap((window) => window.tabs ?? [])
           .filter(
             (tab) =>
-              typeof tab.title === "string" &&
-              tab.title.startsWith("stelz-startup:"),
+              typeof tab.title === 'string' &&
+              tab.title.startsWith('stelz-startup:'),
           )
           .map(async (tab) => {
             try {
@@ -153,7 +153,7 @@ export function profileExtensionMain(config: ProfileExtensionConfig) {
       if (zooms.size) {
         const confirmed = await api.windows.getAll({
           populate: true,
-          windowTypes: ["normal", "popup"],
+          windowTypes: ['normal', 'popup'],
         });
         const signature = (list: NativeWindow[], id: number) => {
           for (const window of list)
@@ -223,7 +223,7 @@ export function profileExtensionMain(config: ProfileExtensionConfig) {
         error:
           configurationError ??
           (failedTitles.size
-            ? "A browser window could not receive its profile title."
+            ? 'A browser window could not receive its profile title.'
             : null),
         acknowledgement,
       };
@@ -231,21 +231,21 @@ export function profileExtensionMain(config: ProfileExtensionConfig) {
       while (new TextEncoder().encode(body).length > 90_000 && windows.length) {
         windows.pop();
         payload.error =
-          "The window list is shortened because its contents exceed the service limit.";
+          'The window list is shortened because its contents exceed the service limit.';
         body = JSON.stringify(payload);
       }
       const response = await fetch(config.endpoint, {
-        method: "POST",
-        credentials: "omit",
-        redirect: "error",
+        method: 'POST',
+        credentials: 'omit',
+        redirect: 'error',
         headers: {
-          "Content-Type": "application/json",
-          Authorization: "Bearer " + config.accessKey,
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + config.accessKey,
         },
         body,
         signal: AbortSignal.timeout(3_000),
       });
-      if (!response.ok) throw Error("Window bridge is unavailable.");
+      if (!response.ok) throw Error('Window bridge is unavailable.');
       acknowledgement = undefined;
       const result = (await response.json()) as {
         command?: { id: string; windowId: number; tabId?: number };
@@ -258,9 +258,9 @@ export function profileExtensionMain(config: ProfileExtensionConfig) {
           acknowledgement = {
             id: result.command.id,
             error:
-              (error as Error).message === "foreground"
+              (error as Error).message === 'foreground'
                 ? "The desktop kept another application in the foreground. Select this profile's browser manually, then try Show window again."
-                : "This window or page is no longer available. Refresh the window list.",
+                : 'This window or page is no longer available. Refresh the window list.',
           };
         }
       }
@@ -272,7 +272,7 @@ export function profileExtensionMain(config: ProfileExtensionConfig) {
   }
   void configure().catch(() => {
     configurationError =
-      "The browser could not apply all profile colors or badge settings.";
+      'The browser could not apply all profile colors or badge settings.';
   });
   void tick();
 }

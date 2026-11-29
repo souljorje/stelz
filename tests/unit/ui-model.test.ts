@@ -1,24 +1,25 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, test } from 'bun:test';
 import {
   existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   readdirSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { parseEnv } from "node:util";
-import type { Profile } from "../../src/profiles/config.ts";
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { parseEnv } from 'node:util';
 
-const root = resolve(import.meta.dir, "../.."),
+import type { Profile } from '../../src/profiles/config.ts';
+
+const root = resolve(import.meta.dir, '../..'),
   homes: string[] = [];
-const modelPath = join(root, "src/api/ui-model.ts"),
-  runtimePath = join(root, "src/runtime/runtime.ts");
+const modelPath = join(root, 'src/api/ui-model.ts'),
+  runtimePath = join(root, 'src/runtime/runtime.ts');
 type SavedProfile = Profile;
 type Fixture = {
   home: string;
@@ -28,15 +29,15 @@ type Fixture = {
   profiles: SavedProfile[];
 };
 function fixture(
-  profiles: SavedProfile[] = [{ id: "test", port: 19471, storage: "native" }],
-  secrets = "# private configuration\n",
+  profiles: SavedProfile[] = [{ id: 'test', port: 19471, storage: 'native' }],
+  secrets = '# private configuration\n',
   initialized = true,
 ): Fixture {
-  const home = mkdtempSync(join(tmpdir(), "stelz-ui-model-"));
+  const home = mkdtempSync(join(tmpdir(), 'stelz-ui-model-'));
   homes.push(home);
-  const state = join(home, "profiles"),
-    config = join(home, "profiles.json"),
-    secretFile = join(home, "secrets.env");
+  const state = join(home, 'profiles'),
+    config = join(home, 'profiles.json'),
+    secretFile = join(home, 'secrets.env');
   if (initialized) {
     mkdirSync(state, { recursive: true });
     for (const p of profiles) mkdirSync(join(state, p.id), { recursive: true });
@@ -56,7 +57,7 @@ async function run(
   f: Fixture,
   body: string,
   env: Record<string, string> = {},
-  prelude = "",
+  prelude = '',
 ) {
   // Import in a new process: config.ts captures STELZ_HOME at module load.
   const script = `import * as fs from "node:fs";
@@ -69,16 +70,16 @@ try {
   const value = await (async () => { ${body} })();
   console.log(JSON.stringify({ ok: true, value }));
 } catch (error) { console.log(JSON.stringify({ ok: false, status: error.status, message: error.message })); }`;
-  const child = Bun.spawn([process.execPath, "--no-env-file", "-e", script], {
+  const child = Bun.spawn([process.execPath, '--no-env-file', '-e', script], {
     cwd: root,
     env: {
       ...process.env,
       STELZ_HOME: f.home,
-      CAMOUFOX_EXECUTABLE: join(f.home, "no-browser"),
+      CAMOUFOX_EXECUTABLE: join(f.home, 'no-browser'),
       ...env,
     },
-    stdout: "pipe",
-    stderr: "pipe",
+    stdout: 'pipe',
+    stderr: 'pipe',
   });
   const [code, stdout, stderr] = await Promise.all([
     child.exited,
@@ -99,15 +100,15 @@ function tree(folder: string): unknown[] {
         name,
         info.mode,
         info.mtimeMs,
-        info.isDirectory() ? tree(file) : readFileSync(file, "utf8"),
+        info.isDirectory() ? tree(file) : readFileSync(file, 'utf8'),
       ];
     });
 }
 const withRevision = `const revision = (await model.snapshot()).profiles[0].network.revision;`;
 const withCatalogRevision = `const revision = (await model.snapshot()).catalogRevision;`;
 const withLifetime = `
-  const fingerprintTransaction = await import(${JSON.stringify(join(root, "src/browser/fingerprint-transaction.ts"))});
-  const lifetimeConfig = await import(${JSON.stringify(join(root, "src/profiles/config.ts"))});
+  const fingerprintTransaction = await import(${JSON.stringify(join(root, 'src/browser/fingerprint-transaction.ts'))});
+  const lifetimeConfig = await import(${JSON.stringify(join(root, 'src/profiles/config.ts'))});
   function installLifetime({ state, port, attemptId, browserInstanceId, phase, admit = true }) {
     if (attemptId === browserInstanceId) throw Error('The reservation and browser IDs must differ.');
     const stamp = runtime.processStart(process.pid);
@@ -128,7 +129,7 @@ const withLifetime = `
   }
 `;
 
-test("the UI creates named profiles with optional proxies", async () => {
+test('the UI creates named profiles with optional proxies', async () => {
   const f = fixture([], "# keep this comment\nUNRELATED='literal # value'\n");
   const result = await run(
     f,
@@ -143,29 +144,29 @@ test("the UI creates named profiles with optional proxies", async () => {
   );
   expect(result.ok).toBe(true);
   expect(result.value.initial.profiles).toEqual([]);
-  expect(result.value.initial).not.toHaveProperty("maxActive");
-  expect(result.value.snapshot).not.toHaveProperty("maxActive");
+  expect(result.value.initial).not.toHaveProperty('maxActive');
+  expect(result.value.snapshot).not.toHaveProperty('maxActive');
   expect(result.value.first).toMatchObject({
-    id: "work",
-    name: "work",
-    phase: "stopped",
-    storage: "native",
+    id: 'work',
+    name: 'work',
+    phase: 'stopped',
+    storage: 'native',
     configurationError: null,
   });
   expect(result.value.first.network).toMatchObject({
     proxyConfigured: false,
-    expectedIp: "",
+    expectedIp: '',
   });
   expect(result.value.second).toMatchObject({
-    id: "personal",
-    name: "personal",
-    phase: "stopped",
-    storage: "native",
+    id: 'personal',
+    name: 'personal',
+    phase: 'stopped',
+    storage: 'native',
     configurationError: null,
   });
   expect(result.value.second.network).toMatchObject({
-    proxyDisplay: "http://proxy.test:8080",
-    expectedIp: "2001:db8::9",
+    proxyDisplay: 'http://proxy.test:8080',
+    expectedIp: '2001:db8::9',
   });
   expect(result.value.snapshot.profiles).toHaveLength(3);
   expect(
@@ -177,39 +178,39 @@ test("the UI creates named profiles with optional proxies", async () => {
     result.value.initial.catalogRevision,
   );
   expect(JSON.stringify(result)).not.toMatch(/private-reader|private-password/);
-  const config = JSON.parse(readFileSync(f.config, "utf8")),
-    secrets = readFileSync(f.secrets, "utf8");
-  for (const p of config.profiles) expect(p).not.toHaveProperty("mode");
+  const config = JSON.parse(readFileSync(f.config, 'utf8')),
+    secrets = readFileSync(f.secrets, 'utf8');
+  for (const p of config.profiles) expect(p).not.toHaveProperty('mode');
   for (const row of result.value.snapshot.profiles) {
-    expect(row).not.toHaveProperty("mode");
-    expect(row.network).not.toHaveProperty("mode");
+    expect(row).not.toHaveProperty('mode');
+    expect(row.network).not.toHaveProperty('mode');
   }
   expect(secrets).toContain(
     "# keep this comment\nUNRELATED='literal # value'\n",
   );
   expect(parseEnv(secrets)[config.profiles[1].proxyEnv]).toBe(
-    "http://private-reader:private-password@proxy.test:8080",
+    'http://private-reader:private-password@proxy.test:8080',
   );
   expect(lstatSync(f.secrets).mode & 0o777).toBe(0o600);
-  expect(readdirSync(f.state)).toEqual(["admission.lock"]);
+  expect(readdirSync(f.state)).toEqual(['admission.lock']);
 }, 10000);
 
-test("creation rejects unsafe input, duplicate state, and stale catalog revisions", async () => {
+test('creation rejects unsafe input, duplicate state, and stale catalog revisions', async () => {
   const f = fixture();
   const before = [
-    readFileSync(f.config, "utf8"),
-    readFileSync(f.secrets, "utf8"),
+    readFileSync(f.config, 'utf8'),
+    readFileSync(f.secrets, 'utf8'),
   ];
   for (const input of [
-    { id: "../outside" },
-    { id: "Uppercase" },
-    { id: "all" },
-    { id: "valid", storage: "checkpoint" },
-    { id: "valid", proxyUrl: "socks5://reader:password@proxy.test:1080" },
-    { id: "valid", proxyUrl: "http://proxy.test:8080\nINJECTED=value" },
-    { id: "valid", expectedIp: "not-an-ip" },
-    { id: "test" },
-    { id: "valid", revision: "0".repeat(64) },
+    { id: '../outside' },
+    { id: 'Uppercase' },
+    { id: 'all' },
+    { id: 'valid', storage: 'checkpoint' },
+    { id: 'valid', proxyUrl: 'socks5://reader:password@proxy.test:1080' },
+    { id: 'valid', proxyUrl: 'http://proxy.test:8080\nINJECTED=value' },
+    { id: 'valid', expectedIp: 'not-an-ip' },
+    { id: 'test' },
+    { id: 'valid', revision: '0'.repeat(64) },
   ]) {
     const result = await run(
       f,
@@ -218,11 +219,11 @@ test("creation rejects unsafe input, duplicate state, and stale catalog revision
     expect(result.ok).toBe(false);
     expect([400, 409]).toContain(result.status);
     expect([
-      readFileSync(f.config, "utf8"),
-      readFileSync(f.secrets, "utf8"),
+      readFileSync(f.config, 'utf8'),
+      readFileSync(f.secrets, 'utf8'),
     ]).toEqual(before);
   }
-  mkdirSync(join(f.state, "orphan"));
+  mkdirSync(join(f.state, 'orphan'));
   const orphan = await run(
     f,
     `${withCatalogRevision} return await model.createProfile({ revision, id: 'orphan' });`,
@@ -230,60 +231,60 @@ test("creation rejects unsafe input, duplicate state, and stale catalog revision
   expect(orphan).toMatchObject({ ok: false, status: 409 });
 });
 
-test("deleting a stopped profile archives its complete profile and retains shared secrets", async () => {
+test('deleting a stopped profile archives its complete profile and retains shared secrets', async () => {
   const f = fixture(
-    [proxyProfile, { id: "other", port: 19472, storage: "native" }],
-    "UI_TEST_PROXY=http://reader:password@proxy.test:8080\n",
+    [proxyProfile, { id: 'other', port: 19472, storage: 'native' }],
+    'UI_TEST_PROXY=http://reader:password@proxy.test:8080\n',
   );
-  mkdirSync(join(f.state, "test/browser-data"));
+  mkdirSync(join(f.state, 'test/browser-data'));
   writeFileSync(
-    join(f.state, "test/browser-data/saved-cookie"),
-    "private saved session",
+    join(f.state, 'test/browser-data/saved-cookie'),
+    'private saved session',
   );
   writeFileSync(
-    join(f.state, "test/fingerprint.json"),
+    join(f.state, 'test/fingerprint.json'),
     '{"version":2,"config":{}}',
   );
-  const before = readFileSync(f.secrets, "utf8");
+  const before = readFileSync(f.secrets, 'utf8');
   const result = await run(
     f,
     `${withCatalogRevision} await model.deleteProfile('test', revision); return await model.snapshot();`,
   );
   expect(result.ok).toBe(true);
   expect(result.value.profiles.map((row: { id: string }) => row.id)).toEqual([
-    "other",
+    'other',
   ]);
-  expect(existsSync(join(f.state, "test"))).toBe(false);
+  expect(existsSync(join(f.state, 'test'))).toBe(false);
   const archived = join(
     f.home,
-    "trash",
-    readdirSync(join(f.home, "trash"))[0]!,
+    'trash',
+    readdirSync(join(f.home, 'trash'))[0]!,
   );
   expect(
-    readFileSync(join(archived, "profile/browser-data/saved-cookie"), "utf8"),
-  ).toBe("private saved session");
+    readFileSync(join(archived, 'profile/browser-data/saved-cookie'), 'utf8'),
+  ).toBe('private saved session');
   expect(
-    JSON.parse(readFileSync(join(archived, "profile.json"), "utf8")).profile,
+    JSON.parse(readFileSync(join(archived, 'profile.json'), 'utf8')).profile,
   ).toEqual(proxyProfile);
-  expect(readFileSync(f.secrets, "utf8")).toBe(before);
-  expect(existsSync(join(f.home, ".profile-transaction.json"))).toBe(false);
+  expect(readFileSync(f.secrets, 'utf8')).toBe(before);
+  expect(existsSync(join(f.home, '.profile-transaction.json'))).toBe(false);
   const recreated = await run(
     f,
     `${withCatalogRevision} return await model.createProfile({ revision, id: 'test' });`,
   );
   expect(recreated.value).toMatchObject({
-    id: "test",
-    storage: "native",
-    phase: "stopped",
+    id: 'test',
+    storage: 'native',
+    phase: 'stopped',
   });
   expect(
-    readFileSync(join(archived, "profile/browser-data/saved-cookie"), "utf8"),
-  ).toBe("private saved session");
+    readFileSync(join(archived, 'profile/browser-data/saved-cookie'), 'utf8'),
+  ).toBe('private saved session');
 }, 10000);
 
-test("deletion refuses active, unclean, unknown, and symbolic-link state", async () => {
+test('deletion refuses active, unclean, unknown, and symbolic-link state', async () => {
   const f = fixture(),
-    before = readFileSync(f.config, "utf8");
+    before = readFileSync(f.config, 'utf8');
   for (const record of [
     `{ version: 2, pid: process.pid, supervisorStart: runtime.processStart(process.pid), instanceId: 'active', serverState: 'not-started' }`,
     `{ version: 2, pid: 0, instanceId: 'unclean', serverState: 'not-started' }`,
@@ -297,20 +298,20 @@ test("deletion refuses active, unclean, unknown, and symbolic-link state", async
       await model.deleteProfile('test', revision);`,
     );
     expect(result).toMatchObject({ ok: false, status: 409 });
-    expect(readFileSync(f.config, "utf8")).toBe(before);
+    expect(readFileSync(f.config, 'utf8')).toBe(before);
   }
-  rmSync(join(f.state, "test/running.json"));
-  const linked = join(f.home, "linked-state");
-  writeFileSync(linked, "{}");
-  symlinkSync(linked, join(f.state, "test/running.json"));
+  rmSync(join(f.state, 'test/running.json'));
+  const linked = join(f.home, 'linked-state');
+  writeFileSync(linked, '{}');
+  symlinkSync(linked, join(f.state, 'test/running.json'));
   expect(
     await run(
       f,
       `${withCatalogRevision} await model.deleteProfile('test', revision);`,
     ),
   ).toMatchObject({ ok: false, status: 409 });
-  expect(readFileSync(f.config, "utf8")).toBe(before);
-  expect(existsSync(join(f.home, "trash"))).toBe(false);
+  expect(readFileSync(f.config, 'utf8')).toBe(before);
+  expect(existsSync(join(f.home, 'trash'))).toBe(false);
 });
 
 const catalogInterruption = (
@@ -323,7 +324,7 @@ mock.module('node:fs', () => ({ ...originalFs, renameSync(from, to) {
   return value;
 }}));`;
 
-test("an interrupted creation recovers secrets and configuration before a start", async () => {
+test('an interrupted creation recovers secrets and configuration before a start', async () => {
   const f = fixture([]);
   await expect(
     run(
@@ -333,9 +334,9 @@ test("an interrupted creation recovers secrets and configuration before a start"
       catalogInterruption(`to === join(process.env.STELZ_HOME, 'secrets.env')`),
     ),
   ).rejects.toThrow();
-  expect(JSON.parse(readFileSync(f.config, "utf8")).profiles).toEqual([]);
+  expect(JSON.parse(readFileSync(f.config, 'utf8')).profiles).toEqual([]);
   expect(
-    lstatSync(join(f.home, ".profile-transaction.json")).mode & 0o777,
+    lstatSync(join(f.home, '.profile-transaction.json')).mode & 0o777,
   ).toBe(0o600);
   const result = await run(
     f,
@@ -343,21 +344,21 @@ test("an interrupted creation recovers secrets and configuration before a start"
   );
   expect(result.ok).toBe(true);
   expect(result.value.profiles[0]).toMatchObject({
-    id: "work",
-    phase: "stopped",
+    id: 'work',
+    phase: 'stopped',
     network: { proxyConfigured: true },
     configurationError: null,
   });
-  expect(existsSync(join(f.home, ".profile-transaction.json"))).toBe(false);
-  expect(existsSync(join(f.state, "work/running.json"))).toBe(false);
+  expect(existsSync(join(f.home, '.profile-transaction.json'))).toBe(false);
+  expect(existsSync(join(f.state, 'work/running.json'))).toBe(false);
 });
 
-for (const action of ["start", "stop", "recover"])
+for (const action of ['start', 'stop', 'recover'])
   test(`${action} recovers an interrupted deletion and cannot recreate the archived profile`, async () => {
     const f = fixture();
     writeFileSync(
-      join(f.state, "test/saved-data"),
-      "keep the original profile",
+      join(f.state, 'test/saved-data'),
+      'keep the original profile',
     );
     await expect(
       run(
@@ -367,28 +368,28 @@ for (const action of ["start", "stop", "recover"])
         catalogInterruption(`to.endsWith('/profile')`),
       ),
     ).rejects.toThrow();
-    expect(JSON.parse(readFileSync(f.config, "utf8")).profiles).toHaveLength(1);
-    expect(existsSync(join(f.state, "test"))).toBe(false);
+    expect(JSON.parse(readFileSync(f.config, 'utf8')).profiles).toHaveLength(1);
+    expect(existsSync(join(f.state, 'test'))).toBe(false);
     const result = await run(
       f,
       `try { await runtime.${action}('test'); } catch (error) { if (!error.message.includes('Unknown profile')) throw error; } return await model.snapshot();`,
     );
     expect(result.ok).toBe(true);
     expect(result.value.profiles).toEqual([]);
-    expect(existsSync(join(f.state, "test"))).toBe(false);
-    expect(existsSync(join(f.home, ".profile-transaction.json"))).toBe(false);
+    expect(existsSync(join(f.state, 'test'))).toBe(false);
+    expect(existsSync(join(f.home, '.profile-transaction.json'))).toBe(false);
     const archived = join(
       f.home,
-      "trash",
-      readdirSync(join(f.home, "trash"))[0]!,
-      "profile",
+      'trash',
+      readdirSync(join(f.home, 'trash'))[0]!,
+      'profile',
     );
-    expect(readFileSync(join(archived, "saved-data"), "utf8")).toBe(
-      "keep the original profile",
+    expect(readFileSync(join(archived, 'saved-data'), 'utf8')).toBe(
+      'keep the original profile',
     );
   });
 
-test("catalog recovery refuses manual file changes without overwriting them", async () => {
+test('catalog recovery refuses manual file changes without overwriting them', async () => {
   const f = fixture();
   await expect(
     run(
@@ -399,27 +400,27 @@ test("catalog recovery refuses manual file changes without overwriting them", as
     ),
   ).rejects.toThrow();
   const manual = JSON.stringify({
-    profiles: f.profiles.map((p) => ({ ...p, name: "Manual edit" })),
+    profiles: f.profiles.map((p) => ({ ...p, name: 'Manual edit' })),
   });
   writeFileSync(f.config, manual);
   const result = await run(f, `await runtime.start('test');`);
   expect(result).toMatchObject({
     ok: false,
     status: 409,
-    message: expect.stringContaining("manually changed"),
+    message: expect.stringContaining('manually changed'),
   });
-  expect(readFileSync(f.config, "utf8")).toBe(manual);
-  expect(existsSync(join(f.state, "test"))).toBe(false);
-  expect(existsSync(join(f.home, ".profile-transaction.json"))).toBe(true);
+  expect(readFileSync(f.config, 'utf8')).toBe(manual);
+  expect(existsSync(join(f.state, 'test'))).toBe(false);
+  expect(existsSync(join(f.home, '.profile-transaction.json'))).toBe(true);
 });
 const proxyProfile: Profile = {
-  id: "test",
+  id: 'test',
   port: 19471,
-  storage: "native",
-  proxyEnv: "UI_TEST_PROXY",
-  expectedIPEnv: "UI_TEST_EXPECTED",
+  storage: 'native',
+  proxyEnv: 'UI_TEST_PROXY',
+  expectedIPEnv: 'UI_TEST_EXPECTED',
 };
-const journalName = ".network-transaction.json";
+const journalName = '.network-transaction.json';
 const oldNetworkSecrets = `# preserve the private file\nUNRELATED='literal # value' # keep comment\nMULTILINE="first\nUI_TEST_PROXY=inside a quoted value\nlast"\nUI_TEST_PROXY=http://old-user:old-password@old.test:8080\nUI_TEST_EXPECTED=198.51.100.9\n# end\n`;
 function networkFixture() {
   return fixture([{ ...proxyProfile }], oldNetworkSecrets);
@@ -438,15 +439,15 @@ const { createUiModel } = await import(${JSON.stringify(modelPath)});
 const model = createUiModel(), revision = (await model.snapshot()).profiles[0].network.revision;
 await model.updateNetwork('test', { revision, proxyUrl: 'http://recovered-user:recovered-password@recovered.test:8181', expectedIp: '2001:db8::8' });
 console.log('saved');`;
-  return Bun.spawn([process.execPath, "--no-env-file", "-e", script], {
+  return Bun.spawn([process.execPath, '--no-env-file', '-e', script], {
     cwd: root,
     env: {
       ...process.env,
       STELZ_HOME: f.home,
-      CAMOUFOX_EXECUTABLE: join(f.home, "no-browser"),
+      CAMOUFOX_EXECUTABLE: join(f.home, 'no-browser'),
     },
-    stdout: "pipe",
-    stderr: "pipe",
+    stdout: 'pipe',
+    stderr: 'pipe',
   });
 }
 async function interruptedSave(f: Fixture, rollback = false) {
@@ -469,48 +470,48 @@ async function interruptedSave(f: Fixture, rollback = false) {
     new Response(child.stderr).text(),
     new Response(child.stdout).text(),
   ]);
-  if (child.signalCode !== "SIGKILL")
+  if (child.signalCode !== 'SIGKILL')
     throw Error(
       stderr || `Expected an interrupted save, received exit ${code}.`,
     );
   expect(lstatSync(join(f.home, journalName)).mode & 0o777).toBe(0o600);
   expect(
-    JSON.parse(readFileSync(f.config, "utf8")).profiles[0],
-  ).not.toHaveProperty("mode");
-  expect(readFileSync(f.secrets, "utf8")).toBe(oldNetworkSecrets);
+    JSON.parse(readFileSync(f.config, 'utf8')).profiles[0],
+  ).not.toHaveProperty('mode');
+  expect(readFileSync(f.secrets, 'utf8')).toBe(oldNetworkSecrets);
 }
 function expectRecovered(f: Fixture, committed = true) {
-  const config = JSON.parse(readFileSync(f.config, "utf8")),
-    text = readFileSync(f.secrets, "utf8"),
+  const config = JSON.parse(readFileSync(f.config, 'utf8')),
+    text = readFileSync(f.secrets, 'utf8'),
     secrets = parseEnv(text);
-  expect(config.profiles[0]).toMatchObject({ id: "test", storage: "native" });
-  expect(config.profiles[0]).not.toHaveProperty("mode");
+  expect(config.profiles[0]).toMatchObject({ id: 'test', storage: 'native' });
+  expect(config.profiles[0]).not.toHaveProperty('mode');
   expect(secrets.UI_TEST_PROXY).toBe(
     committed
-      ? "http://recovered-user:recovered-password@recovered.test:8181"
-      : "http://old-user:old-password@old.test:8080",
+      ? 'http://recovered-user:recovered-password@recovered.test:8181'
+      : 'http://old-user:old-password@old.test:8080',
   );
   expect(secrets.UI_TEST_EXPECTED).toBe(
-    committed ? "2001:db8::8" : "198.51.100.9",
+    committed ? '2001:db8::8' : '198.51.100.9',
   );
   expect(text).toContain("UNRELATED='literal # value' # keep comment\n");
   expect(text).toContain(
     'MULTILINE="first\nUI_TEST_PROXY=inside a quoted value\nlast"\n',
   );
-  expect(text.endsWith("# end\n")).toBe(true);
+  expect(text.endsWith('# end\n')).toBe(true);
   expect(existsSync(join(f.home, journalName))).toBe(false);
-  expect(readdirSync(f.home).filter((name) => name.includes(".tmp"))).toEqual(
+  expect(readdirSync(f.home).filter((name) => name.includes('.tmp'))).toEqual(
     [],
   );
-  expect(existsSync(join(f.state, "test/running.json"))).toBe(false);
+  expect(existsSync(join(f.state, 'test/running.json'))).toBe(false);
 }
 
-test("uninitialized observations do not initialize or create service state", async () => {
-  const f = fixture([], "", false),
+test('uninitialized observations do not initialize or create service state', async () => {
+  const f = fixture([], '', false),
     before = tree(f.home);
   const result = await run(
     f,
-    "return { snapshot: await model.snapshot(), diagnostics: await model.diagnostics() };",
+    'return { snapshot: await model.snapshot(), diagnostics: await model.diagnostics() };',
   );
   expect(result.ok).toBe(true);
   expect(result.value.snapshot).toMatchObject({
@@ -518,7 +519,7 @@ test("uninitialized observations do not initialize or create service state", asy
     setup: false,
     profiles: [],
   });
-  expect(result.value.snapshot).not.toHaveProperty("maxActive");
+  expect(result.value.snapshot).not.toHaveProperty('maxActive');
   expect(result.value.diagnostics).toMatchObject({
     initialized: false,
     profiles: [],
@@ -526,34 +527,34 @@ test("uninitialized observations do not initialize or create service state", asy
   expect(tree(f.home)).toEqual(before);
 });
 
-test("stopped observations preserve files but do not present an old controller or failure as current", async () => {
+test('stopped observations preserve files but do not present an old controller or failure as current', async () => {
   const f = fixture(
     [proxyProfile],
-    "UI_TEST_PROXY=http://reader:private-password@proxy.test:8080\nUI_TEST_EXPECTED=198.51.100.42\n",
+    'UI_TEST_PROXY=http://reader:private-password@proxy.test:8080\nUI_TEST_EXPECTED=198.51.100.42\n',
   );
-  const state = join(f.state, "test");
-  writeFileSync(join(state, "access-key"), "private-access-key");
+  const state = join(f.state, 'test');
+  writeFileSync(join(state, 'access-key'), 'private-access-key');
   writeFileSync(
-    join(state, "status.json"),
+    join(state, 'status.json'),
     JSON.stringify({
-      phase: "blocked",
+      phase: 'blocked',
       controller: {
-        id: "private-controller",
-        label: "Client",
+        id: 'private-controller',
+        label: 'Client',
         pid: 123,
         activeActions: 2,
         releasing: false,
       },
-      error: "Old IP verification failure",
-      checkFailure: "page.goto: NS_ERROR_UNKNOWN_HOST",
-      controlError: "Old connection error",
+      error: 'Old IP verification failure',
+      checkFailure: 'page.goto: NS_ERROR_UNKNOWN_HOST',
+      controlError: 'Old connection error',
     }),
   );
   writeFileSync(
-    join(state, "fingerprint.json"),
+    join(state, 'fingerprint.json'),
     JSON.stringify({
       version: 2,
-      config: { "navigator.userAgent": "Saved agent", "screen.width": 1440 },
+      config: { 'navigator.userAgent': 'Saved agent', 'screen.width': 1440 },
     }),
   );
   const before = tree(f.home);
@@ -563,13 +564,13 @@ test("stopped observations preserve files but do not present an old controller o
   );
   expect(result.ok).toBe(true);
   expect(result.value.snapshot.profiles[0]).toMatchObject({
-    phase: "stopped",
+    phase: 'stopped',
     controller: null,
     error: null,
     controlError: null,
   });
   expect(result.value.detail.profile).toMatchObject({
-    phase: "stopped",
+    phase: 'stopped',
     controller: null,
     error: null,
     controlError: null,
@@ -577,14 +578,14 @@ test("stopped observations preserve files but do not present an old controller o
   expect(result.value.detail.device).toEqual({
     version: 2,
     properties: [
-      { name: "User agent", value: "Saved agent" },
-      { name: "Screen width (px)", value: "1440" },
+      { name: 'User agent', value: 'Saved agent' },
+      { name: 'Screen width (px)', value: '1440' },
     ],
   });
   expect(tree(f.home)).toEqual(before);
 });
 
-test("live observations call only authenticated status and expose no controller ID", async () => {
+test('live observations call only authenticated status and expose no controller ID', async () => {
   const f = fixture();
   const result = await run(
     f,
@@ -610,29 +611,29 @@ test("live observations call only authenticated status and expose no controller 
   );
   expect(result.ok).toBe(true);
   expect(result.value.snapshot.profiles[0]).toMatchObject({
-    phase: "verification_failed",
-    instanceId: "browser-live",
-    ownership: { supervisor: "owned", server: "owned" },
+    phase: 'verification_failed',
+    instanceId: 'browser-live',
+    ownership: { supervisor: 'owned', server: 'owned' },
   });
   expect(result.value.snapshot.profiles[0].error).toContain(
-    "NS_ERROR_UNKNOWN_HOST",
+    'NS_ERROR_UNKNOWN_HOST',
   );
-  for (const value of ["hidden-user", "hidden-password", "private-query"])
+  for (const value of ['hidden-user', 'hidden-password', 'private-query'])
     expect(JSON.stringify(result.value)).not.toContain(value);
   expect(result.value.snapshot.profiles[0].controller.label).toBe(
-    "Live client",
+    'Live client',
   );
   expect(result.value.snapshot.profiles[0].windowControls).toEqual({
     available: true,
     reason: null,
   });
   expect(result.value.calls).toEqual(
-    Array(3).fill(["GET", "/local-profile/status", true]),
+    Array(3).fill(['GET', '/local-profile/status', true]),
   );
-  expect(JSON.stringify(result.value)).not.toContain("lease-secret");
+  expect(JSON.stringify(result.value)).not.toContain('lease-secret');
 });
 
-test("UI waits for fingerprint commit and initialization before reporting a live phase", async () => {
+test('UI waits for fingerprint commit and initialization before reporting a live phase', async () => {
   const f = fixture();
   const result = await run(
     f,
@@ -669,27 +670,27 @@ test("UI waits for fingerprint commit and initialization before reporting a live
   );
   expect(result.ok).toBe(true);
   expect(result.value.rows.map((row: { phase: string }) => row.phase)).toEqual([
-    "starting",
-    "starting",
-    "starting",
-    "verification_failed",
-    "ready",
+    'starting',
+    'starting',
+    'starting',
+    'verification_failed',
+    'ready',
   ]);
   expect(result.value).toMatchObject({
-    reservationId: "reservation-marker",
-    browserInstanceId: "browser-marker",
+    reservationId: 'reservation-marker',
+    browserInstanceId: 'browser-marker',
     pinBeforeCommit: false,
     markerBefore: false,
   });
   for (const row of result.value.rows) {
-    expect(row.instanceId).toBe("browser-marker");
-    expect(row.ownership).toEqual({ supervisor: "owned", server: "owned" });
+    expect(row.instanceId).toBe('browser-marker');
+    expect(row.ownership).toEqual({ supervisor: 'owned', server: 'owned' });
     expect(row.supervisorPid).toBeGreaterThan(1);
     expect(row.serverPid).toBe(row.supervisorPid);
   }
 }, 10000);
 
-test("the scripts switch shows in the profile row and detail", async () => {
+test('the scripts switch shows in the profile row and detail', async () => {
   const f = fixture();
   const result = await run(
     f,
@@ -707,7 +708,7 @@ test("the scripts switch shows in the profile row and detail", async () => {
   expect(off.allowScripts).toBe(false);
 });
 
-test("typing inherits the active service fallback and permits explicit balanced and clearing the override", async () => {
+test('typing inherits the active service fallback and permits explicit balanced and clearing the override', async () => {
   const f = fixture();
   const result = await run(
     f,
@@ -746,57 +747,57 @@ test("typing inherits the active service fallback and permits explicit balanced 
       return { inherited, detail, explicit, cleared, older, invalid, stopped, persisted, unchanged, calls };
     } finally { service.stop(true); }
   `,
-    { STELZ_TYPING_MODE: "balanced" },
+    { STELZ_TYPING_MODE: 'balanced' },
   );
   expect(result.ok).toBe(true);
   const { inherited, detail, explicit, cleared, older, invalid, stopped } =
     result.value;
   for (const row of [inherited, detail, cleared])
     expect(row).toMatchObject({
-      phase: "ready",
-      typingMode: "instant",
-      typing: { mode: null, defaultMode: "instant" },
+      phase: 'ready',
+      typingMode: 'instant',
+      typing: { mode: null, defaultMode: 'instant' },
     });
   expect(explicit).toMatchObject({
-    typingMode: "balanced",
-    typing: { mode: "balanced", defaultMode: "instant" },
+    typingMode: 'balanced',
+    typing: { mode: 'balanced', defaultMode: 'instant' },
   });
   expect(explicit.typing.revision).not.toBe(inherited.typing.revision);
   for (const row of [older, invalid, stopped])
     expect(row).toMatchObject({
-      typingMode: "balanced",
-      typing: { mode: null, defaultMode: "balanced" },
+      typingMode: 'balanced',
+      typing: { mode: null, defaultMode: 'balanced' },
     });
-  expect(stopped.phase).toBe("stopped");
-  expect(result.value.persisted).not.toHaveProperty("typingMode");
+  expect(stopped.phase).toBe('stopped');
+  expect(result.value.persisted).not.toHaveProperty('typingMode');
   expect(result.value.unchanged).toBe(true);
   expect(explicit.controller).toEqual(inherited.controller);
   expect(
     result.value.calls.every(
       (call: string[]) =>
-        call[0] === "GET" && call[1] === "/local-profile/status",
+        call[0] === 'GET' && call[1] === '/local-profile/status',
     ),
   ).toBe(true);
 });
 
-test("renaming a running profile refreshes its display name without changing its browser lifetime", async () => {
+test('renaming a running profile refreshes its display name without changing its browser lifetime', async () => {
   const f = fixture(
     [
       {
-        id: "test",
+        id: 'test',
         port: 19471,
-        storage: "native",
-        proxyEnv: "DISPLAY_PROXY",
-        expectedIPEnv: "DISPLAY_IP",
+        storage: 'native',
+        proxyEnv: 'DISPLAY_PROXY',
+        expectedIPEnv: 'DISPLAY_IP',
       },
     ],
-    "DISPLAY_PROXY=http://display-user:display-password@proxy.test:8080\nDISPLAY_IP=198.51.100.1\n",
+    'DISPLAY_PROXY=http://display-user:display-password@proxy.test:8080\nDISPLAY_IP=198.51.100.1\n',
   );
   const result = await run(
     f,
     `
     ${withLifetime}
-    const config = await import(${JSON.stringify(join(root, "src/profiles/config.ts"))});
+    const config = await import(${JSON.stringify(join(root, 'src/profiles/config.ts'))});
     const state = join(home, 'profiles/test'), calls = [];
     const live = { profileId: 'test', name: 'Ignore service display metadata', phase: 'ready', instanceId: 'existing', pinSha256: '',
       typingModeDefault: 'instant', controller: { id: 'private-rename-lease', label: 'Existing client', pid: process.pid, activeActions: 1, releasing: false } };
@@ -830,22 +831,22 @@ test("renaming a running profile refreshes its display name without changing its
   expect(result.ok).toBe(true);
   const { before, saved, snapshot, detail } = result.value;
   expect(before.profiles[0]).toMatchObject({
-    id: "test",
-    name: "test",
-    phase: "ready",
-    instanceId: "existing",
-    ownership: { supervisor: "owned", server: "owned" },
+    id: 'test',
+    name: 'test',
+    phase: 'ready',
+    instanceId: 'existing',
+    ownership: { supervisor: 'owned', server: 'owned' },
   });
   expect(before.profiles[0].location).toMatchObject({
-    status: "blocked",
-    code: "GEOIP_RUNTIME_MISSING",
+    status: 'blocked',
+    code: 'GEOIP_RUNTIME_MISSING',
   });
   for (const row of [saved, snapshot.profiles[0], detail.profile]) {
     expect(row).toMatchObject({
-      id: "test",
-      name: "Work <&> team",
-      phase: "ready",
-      instanceId: "existing",
+      id: 'test',
+      name: 'Work <&> team',
+      phase: 'ready',
+      instanceId: 'existing',
     });
     expect(row.supervisorPid).toBe(before.profiles[0].supervisorPid);
     expect(row.serverPid).toBe(before.profiles[0].serverPid);
@@ -853,7 +854,7 @@ test("renaming a running profile refreshes its display name without changing its
     expect(row.network).toEqual(before.profiles[0].network);
   }
   expect(snapshot.catalogRevision).not.toBe(before.catalogRevision);
-  expect(detail.directory).toBe(join(f.state, "test"));
+  expect(detail.directory).toBe(join(f.state, 'test'));
   expect(result.value.stable).toEqual({
     hashUnchanged: true,
     lifetimeUnchanged: true,
@@ -863,14 +864,14 @@ test("renaming a running profile refreshes its display name without changing its
   expect(
     result.value.calls.every(
       (call: string[]) =>
-        call[0] === "GET" && call[1] === "/local-profile/status",
+        call[0] === 'GET' && call[1] === '/local-profile/status',
     ),
   ).toBe(true);
 });
 
-test("display names and rename validation errors use the existing UI sanitization", async () => {
-  const f = fixture(undefined, "OTHER_SECRET=private-display-value\n");
-  const name = "private-display-value http://leak-user:leak-pass@p.test";
+test('display names and rename validation errors use the existing UI sanitization', async () => {
+  const f = fixture(undefined, 'OTHER_SECRET=private-display-value\n');
+  const name = 'private-display-value http://leak-user:leak-pass@p.test';
   const result = await run(
     f,
     `
@@ -878,7 +879,7 @@ test("display names and rename validation errors use the existing UI sanitizatio
     const saved = await model.renameProfile('test', { revision: before.catalogRevision, name: ${JSON.stringify(name)} });
     const snapshot = await model.snapshot(), detail = await model.detail('test');
     let failure;
-    try { await model.renameProfile('test', { revision: snapshot.catalogRevision, name: ${JSON.stringify(name + "\u202e")} }); }
+    try { await model.renameProfile('test', { revision: snapshot.catalogRevision, name: ${JSON.stringify(name + '\u202e')} }); }
     catch (error) { failure = { status: error.status, message: error.message }; }
     return { saved, snapshot, detail, failure };
   `,
@@ -889,29 +890,29 @@ test("display names and rename validation errors use the existing UI sanitizatio
     result.value.snapshot.profiles[0],
     result.value.detail.profile,
   ]) {
-    expect(row.name).toContain("[redacted]");
-    expect(row.id).toBe("test");
+    expect(row.name).toContain('[redacted]');
+    expect(row.id).toBe('test');
   }
   expect(result.value.failure).toMatchObject({ status: 400 });
   expect(JSON.stringify(result.value)).not.toMatch(
     /private-display-value|leak-user|leak-pass/,
   );
-  expect(JSON.parse(readFileSync(f.config, "utf8")).profiles[0].name).toBe(
+  expect(JSON.parse(readFileSync(f.config, 'utf8')).profiles[0].name).toBe(
     name,
   );
 });
 
-test("window inventories redact whole values before truncation and load secrets once per response", async () => {
-  const password = "sensitive-window-password".repeat(30);
+test('window inventories redact whole values before truncation and load secrets once per response', async () => {
+  const password = 'sensitive-window-password'.repeat(30);
   const f = fixture(
-    [{ id: "test", port: 19471, proxyEnv: "WINDOW_PROXY" }],
+    [{ id: 'test', port: 19471, proxyEnv: 'WINDOW_PROXY' }],
     `WINDOW_PROXY=http://window-user:${password}@proxy.test:8080\n`,
   );
   const result = await run(
     f,
     `
     ${withLifetime}
-    const { createWindowModel } = await import(${JSON.stringify(join(root, "src/api/window-model.ts"))});
+    const { createWindowModel } = await import(${JSON.stringify(join(root, 'src/api/window-model.ts'))});
     const password = ${JSON.stringify(password)}, state = join(home, 'profiles/test');
     let unsupported = false, pinSha256 = '';
     const service = Bun.serve({ port: 0, fetch(request) {
@@ -946,7 +947,7 @@ mock.module('node:fs', () => ({ ...originalFs, readFileSync(path, ...args) {
   expect(result.ok).toBe(true);
   expect(result.value.inventory).toMatchObject({
     available: true,
-    instanceId: "window-life",
+    instanceId: 'window-life',
   });
   expect(result.value.inventory.windows[0].tabs).toHaveLength(100);
   expect(result.value.reads).toBe(1);
@@ -959,32 +960,32 @@ mock.module('node:fs', () => ({ ...originalFs, readFileSync(path, ...args) {
   expect(
     result.value.inventory.windows[0].tabs[0].title.length,
   ).toBeLessThanOrEqual(200);
-  expect(result.value.inventory.windows[0].tabs[99].url).toBe("");
+  expect(result.value.inventory.windows[0].tabs[99].url).toBe('');
   expect(result.value.unsupported).toMatchObject({
     available: false,
     windows: [],
-    reason: expect.stringContaining("stelz setup"),
+    reason: expect.stringContaining('stelz setup'),
   });
 });
 
-test("all outward state, diagnostics, devices, errors, and both logs redact credentials", async () => {
+test('all outward state, diagnostics, devices, errors, and both logs redact credentials', async () => {
   const f = fixture(
     [proxyProfile],
-    "UI_TEST_PROXY=http://u%40name:p%253Ass@proxy.test:8080\nUI_TEST_EXPECTED=198.51.100.42\nOTHER_SECRET=unrelated-private-value\n",
+    'UI_TEST_PROXY=http://u%40name:p%253Ass@proxy.test:8080\nUI_TEST_EXPECTED=198.51.100.42\nOTHER_SECRET=unrelated-private-value\n',
   );
-  const state = join(f.state, "test"),
-    accessKey = "local-private-access-key",
-    controllerId = "controller-private-id";
+  const state = join(f.state, 'test'),
+    accessKey = 'local-private-access-key',
+    controllerId = 'controller-private-id';
   const leak = `${accessKey} ${controllerId} u@name p%3Ass p%253Ass unrelated-private-value env-private-value https://unknown-user:unknown-pass@other.test:8443/path?token=query-private-value http://odd-user:pa'ss@quote.test Authorization: Bearer unknown-bearer-value`;
-  writeFileSync(join(state, "access-key"), accessKey);
+  writeFileSync(join(state, 'access-key'), accessKey);
   writeFileSync(
-    join(state, "status.json"),
+    join(state, 'status.json'),
     JSON.stringify({
-      phase: "ready",
-      instanceId: "safe-instance",
-      exitIp: "198.51.100.42",
-      checkedAt: "2026-11-02T00:00:00.000Z",
-      fingerprintSha256: "a".repeat(64),
+      phase: 'ready',
+      instanceId: 'safe-instance',
+      exitIp: '198.51.100.42',
+      checkedAt: '2026-11-02T00:00:00.000Z',
+      fingerprintSha256: 'a'.repeat(64),
       engineSha256: { raw: accessKey },
       error: leak,
       controlError: leak,
@@ -1001,158 +1002,158 @@ test("all outward state, diagnostics, devices, errors, and both logs redact cred
     }),
   );
   writeFileSync(
-    join(state, "fingerprint.json"),
+    join(state, 'fingerprint.json'),
     JSON.stringify({
       version: 2,
       config: {
-        "navigator.userAgent": leak,
-        "navigator.platform": "x".repeat(200),
-        "navigator.hardwareConcurrency": 8,
-        "screen.width": 1920,
-        "screen.height": { arbitrary: leak },
-        "webGl:renderer": "Saved GPU",
-        "navigator.randomObject": { data: leak },
-        "navigator.language": leak,
-        "webGl:parameters": { raw: leak },
+        'navigator.userAgent': leak,
+        'navigator.platform': 'x'.repeat(200),
+        'navigator.hardwareConcurrency': 8,
+        'screen.width': 1920,
+        'screen.height': { arbitrary: leak },
+        'webGl:renderer': 'Saved GPU',
+        'navigator.randomObject': { data: leak },
+        'navigator.language': leak,
+        'webGl:parameters': { raw: leak },
       },
       firefoxUserPrefs: { raw: leak },
       proxy: { password: leak },
     }),
   );
-  for (const name of ["server.log", "supervisor.log"])
+  for (const name of ['server.log', 'supervisor.log'])
     writeFileSync(
       join(state, name),
-      Array.from({ length: 120 }, (_, i) => `${i} ${leak}`).join("\n"),
+      Array.from({ length: 120 }, (_, i) => `${i} ${leak}`).join('\n'),
     );
   const result = await run(
     f,
     `return { snapshot: await model.snapshot(), detail: await model.detail('test'), diagnostics: await model.diagnostics(), redacted: redactUiText(${JSON.stringify(leak)}) };`,
-    { UI_TEST_API_TOKEN: "env-private-value" },
+    { UI_TEST_API_TOKEN: 'env-private-value' },
   );
   expect(result.ok).toBe(true);
   const output = JSON.stringify(result.value);
   for (const value of [
     accessKey,
     controllerId,
-    "u%40name",
-    "u@name",
-    "p%3Ass",
-    "p%253Ass",
-    "unrelated-private-value",
-    "env-private-value",
-    "unknown-user",
-    "unknown-pass",
-    "query-private-value",
-    "odd-user",
+    'u%40name',
+    'u@name',
+    'p%3Ass',
+    'p%253Ass',
+    'unrelated-private-value',
+    'env-private-value',
+    'unknown-user',
+    'unknown-pass',
+    'query-private-value',
+    'odd-user',
     "pa'ss",
-    "unknown-bearer-value",
+    'unknown-bearer-value',
   ])
     expect(output).not.toContain(value);
   const profile = result.value.snapshot.profiles[0];
   expect(profile.network).toMatchObject({
-    proxyDisplay: "http://proxy.test:8080",
+    proxyDisplay: 'http://proxy.test:8080',
     proxyConfigured: true,
-    expectedIp: "198.51.100.42",
+    expectedIp: '198.51.100.42',
   });
   expect(profile.controller).toBeNull();
   expect(profile.engineSha256).toBeNull();
   expect(Object.keys(profile).sort()).toEqual(
     [
-      "id",
-      "name",
-      "port",
-      "storage",
-      "typingMode",
-      "typing",
-      "allowScripts",
-      "phase",
-      "restartToUpdate",
-      "instanceId",
-      "exitIp",
-      "checkedAt",
-      "fixedIpVerified",
-      "windowControls",
-      "controller",
-      "supervisorPid",
-      "serverPid",
-      "ownership",
-      "fingerprintSha256",
-      "engineSha256",
-      "error",
-      "controlError",
-      "configurationError",
-      "network",
-      "location",
+      'id',
+      'name',
+      'port',
+      'storage',
+      'typingMode',
+      'typing',
+      'allowScripts',
+      'phase',
+      'restartToUpdate',
+      'instanceId',
+      'exitIp',
+      'checkedAt',
+      'fixedIpVerified',
+      'windowControls',
+      'controller',
+      'supervisorPid',
+      'serverPid',
+      'ownership',
+      'fingerprintSha256',
+      'engineSha256',
+      'error',
+      'controlError',
+      'configurationError',
+      'network',
+      'location',
     ].sort(),
   );
   expect(result.value.diagnostics.profiles[0].accessKeyPresent).toBe(true);
-  expect(result.value.diagnostics.profiles[0]).not.toHaveProperty("accessKey");
+  expect(result.value.diagnostics.profiles[0]).not.toHaveProperty('accessKey');
   expect(result.value.detail.device.properties).toContainEqual({
-    name: "CPU cores",
-    value: "8",
+    name: 'CPU cores',
+    value: '8',
   });
   expect(
     result.value.detail.device.properties.find(
-      (item: { name: string }) => item.name === "Platform",
+      (item: { name: string }) => item.name === 'Platform',
     ).value,
   ).toHaveLength(64);
   expect(result.value.detail.device.properties).toHaveLength(5);
-  expect(result.value.detail.logs.server.split("\n")).toHaveLength(120);
-  expect(result.value.detail.logs.supervisor.split("\n")).toHaveLength(120);
+  expect(result.value.detail.logs.server.split('\n')).toHaveLength(120);
+  expect(result.value.detail.logs.supervisor.split('\n')).toHaveLength(120);
 });
 
-test("detail requests the last 300 lines within the existing 64 KiB log read bound", async () => {
+test('detail requests the last 300 lines within the existing 64 KiB log read bound', async () => {
   const f = fixture(),
-    state = join(f.state, "test");
+    state = join(f.state, 'test');
   writeFileSync(
-    join(state, "server.log"),
-    Array.from({ length: 400 }, (_, i) => `line ${i}`).join("\n"),
+    join(state, 'server.log'),
+    Array.from({ length: 400 }, (_, i) => `line ${i}`).join('\n'),
   );
   writeFileSync(
-    join(state, "supervisor.log"),
-    Array.from({ length: 400 }, (_, i) => `line ${i} ${"x".repeat(512)}`).join(
-      "\n",
+    join(state, 'supervisor.log'),
+    Array.from({ length: 400 }, (_, i) => `line ${i} ${'x'.repeat(512)}`).join(
+      '\n',
     ),
   );
   const result = await run(f, "return (await model.detail('test')).logs;");
   expect(result.ok).toBe(true);
-  expect(result.value.server.split("\n")).toHaveLength(300);
-  expect(result.value.server.startsWith("line 100\n")).toBe(true);
-  expect(result.value.supervisor.startsWith("line 0 ")).toBe(false);
-  expect(result.value.supervisor).toContain("line 399 ");
+  expect(result.value.server.split('\n')).toHaveLength(300);
+  expect(result.value.server.startsWith('line 100\n')).toBe(true);
+  expect(result.value.supervisor.startsWith('line 0 ')).toBe(false);
+  expect(result.value.supervisor).toContain('line 399 ');
   expect(Buffer.byteLength(result.value.server)).toBeLessThanOrEqual(65536);
   expect(Buffer.byteLength(result.value.supervisor)).toBeLessThanOrEqual(65536);
 });
 
-test("missing and invalid proxy configuration has safe text and a usable revision", async () => {
+test('missing and invalid proxy configuration has safe text and a usable revision', async () => {
   for (const proxy of [
-    "",
-    "http://name:private-value@host.test/path?password=private-query",
+    '',
+    'http://name:private-value@host.test/path?password=private-query',
   ]) {
     const f = fixture([proxyProfile], `UI_TEST_PROXY=${proxy}\n`);
     const result = await run(
       f,
-      "return { snapshot: await model.snapshot(), diagnostics: await model.diagnostics() };",
+      'return { snapshot: await model.snapshot(), diagnostics: await model.diagnostics() };',
     );
     expect(result.ok).toBe(true);
     const profile = result.value.snapshot.profiles[0];
-    expect(profile.configurationError).toContain(proxy ? "invalid" : "missing");
+    expect(profile.configurationError).toContain(proxy ? 'invalid' : 'missing');
     expect(profile.network.revision).toMatch(/^[a-f0-9]{64}$/);
-    expect(profile.network.proxyDisplay).toBe("Proxy unavailable");
+    expect(profile.network.proxyDisplay).toBe('Proxy unavailable');
     expect(profile.network.proxyConfigured).toBe(false);
-    expect(JSON.stringify(result)).not.toContain("private-value");
-    expect(JSON.stringify(result)).not.toContain("private-query");
+    expect(JSON.stringify(result)).not.toContain('private-value');
+    expect(JSON.stringify(result)).not.toContain('private-query');
   }
 });
 
-test("network edits create distinct safe environment references without changing IDs or storage", async () => {
+test('network edits create distinct safe environment references without changing IDs or storage', async () => {
   const profiles: Profile[] = [
-    { id: "test", port: 19471 },
-    { id: "other", port: 19472, storage: "native" },
+    { id: 'test', port: 19471 },
+    { id: 'other', port: 19472, storage: 'native' },
   ];
   const f = fixture(
     profiles,
-    "# keep this comment\nSTELZ_TEST_PROXY_URL=unrelated\n",
+    '# keep this comment\nSTELZ_TEST_PROXY_URL=unrelated\n',
   );
   const result = await run(
     f,
@@ -1165,8 +1166,8 @@ test("network edits create distinct safe environment references without changing
   `,
   );
   expect(result.ok).toBe(true);
-  const config = JSON.parse(readFileSync(f.config, "utf8")),
-    secrets = parseEnv(readFileSync(f.secrets, "utf8"));
+  const config = JSON.parse(readFileSync(f.config, 'utf8')),
+    secrets = parseEnv(readFileSync(f.secrets, 'utf8'));
   const refs = config.profiles.flatMap((p: Profile) => [
     p.proxyEnv,
     p.expectedIPEnv,
@@ -1176,24 +1177,24 @@ test("network edits create distinct safe environment references without changing
   expect(
     config.profiles.map((p: Profile) => ({ id: p.id, storage: p.storage })),
   ).toEqual([
-    { id: "test", storage: undefined },
-    { id: "other", storage: "native" },
+    { id: 'test', storage: undefined },
+    { id: 'other', storage: 'native' },
   ]);
   expect(secrets[config.profiles[0].proxyEnv]).toBe(
-    "http://new-user:new-private-password@proxy.test:8080",
+    'http://new-user:new-private-password@proxy.test:8080',
   );
-  expect(secrets[config.profiles[0].expectedIPEnv]).toBe("2001:db8::1");
-  expect(secrets.STELZ_TEST_PROXY_URL).toBe("unrelated");
-  expect(result.value.first.storage).toBe("native");
+  expect(secrets[config.profiles[0].expectedIPEnv]).toBe('2001:db8::1');
+  expect(secrets.STELZ_TEST_PROXY_URL).toBe('unrelated');
+  expect(result.value.first.storage).toBe('native');
   expect(result.value.second.network.proxyDisplay).toBe(
-    "socks5://other.test:1080",
+    'socks5://other.test:1080',
   );
-  expect(JSON.stringify(result)).not.toContain("new-private-password");
+  expect(JSON.stringify(result)).not.toContain('new-private-password');
   expect(lstatSync(f.config).mode & 0o777).toBe(0o600);
   expect(lstatSync(f.secrets).mode & 0o777).toBe(0o600);
 });
 
-test("stopped edits preserve unrelated quoted and multiline secrets, comments, and duplicate assignments", async () => {
+test('stopped edits preserve unrelated quoted and multiline secrets, comments, and duplicate assignments', async () => {
   const unrelated = `# first comment\r\nexport QUOTED = 'literal # = value' # quoted comment\r\nMULTILINE="first line\r\nUI_TEST_PROXY=do not edit this line\r\nUI_TEST_EXPECTED=do not edit this either\r\nlast line" # multiline comment\r\n`;
   const f = fixture(
     [proxyProfile],
@@ -1204,89 +1205,89 @@ test("stopped edits preserve unrelated quoted and multiline secrets, comments, a
     `${withRevision} return await model.updateNetwork('test', { revision, proxyUrl: 'https://next:private-new@other.test:9443', expectedIp: '' });`,
   );
   expect(result.ok).toBe(true);
-  const text = readFileSync(f.secrets, "utf8"),
+  const text = readFileSync(f.secrets, 'utf8'),
     secrets = parseEnv(text);
   expect(text.startsWith(unrelated)).toBe(true);
-  expect(text).toContain(" # first proxy\r\n");
-  expect(text).toContain(" # last proxy\r\n");
-  expect(text).toContain(" # expected comment\r\n# last comment\r\n");
+  expect(text).toContain(' # first proxy\r\n');
+  expect(text).toContain(' # last proxy\r\n');
+  expect(text).toContain(' # expected comment\r\n# last comment\r\n');
   expect(secrets.UI_TEST_PROXY).toBe(
-    "https://next:private-new@other.test:9443",
+    'https://next:private-new@other.test:9443',
   );
-  expect(secrets.UI_TEST_EXPECTED).toBe("");
+  expect(secrets.UI_TEST_EXPECTED).toBe('');
   expect(secrets.MULTILINE).toBe(parseEnv(unrelated).MULTILINE);
-  expect(result.value.network.expectedIp).toBe("");
+  expect(result.value.network.expectedIp).toBe('');
 });
 
-test("omitted proxy URL preserves credentials during an expected-IP-only save", async () => {
+test('omitted proxy URL preserves credentials during an expected-IP-only save', async () => {
   const text =
-    "UI_TEST_PROXY=http://keep:private-password@proxy.test:8080\nUI_TEST_EXPECTED=198.51.100.42\n# untouched\n";
+    'UI_TEST_PROXY=http://keep:private-password@proxy.test:8080\nUI_TEST_EXPECTED=198.51.100.42\n# untouched\n';
   const f = fixture([proxyProfile], text);
   const result = await run(
     f,
     `${withRevision} return await model.updateNetwork('test', { revision, expectedIp: '198.51.100.42' });`,
   );
   expect(result.ok).toBe(true);
-  expect(result.value).not.toHaveProperty("mode");
+  expect(result.value).not.toHaveProperty('mode');
   expect(result.value.network).toMatchObject({
     proxyConfigured: true,
-    proxyDisplay: "http://proxy.test:8080",
-    proxyEnv: "UI_TEST_PROXY",
+    proxyDisplay: 'http://proxy.test:8080',
+    proxyEnv: 'UI_TEST_PROXY',
   });
-  expect(result.value.network.expectedIp).toBe("198.51.100.42");
-  expect(readFileSync(f.secrets, "utf8")).toBe(text);
+  expect(result.value.network.expectedIp).toBe('198.51.100.42');
+  expect(readFileSync(f.secrets, 'utf8')).toBe(text);
 });
 
-test("null clears a proxy reference without changing credentials, IDs, paths, or typing", async () => {
+test('null clears a proxy reference without changing credentials, IDs, paths, or typing', async () => {
   {
     const original: SavedProfile = {
       ...proxyProfile,
-      name: "Saved display name",
-      typingMode: "keyboard",
+      name: 'Saved display name',
+      typingMode: 'keyboard',
     };
     const f = fixture([original], oldNetworkSecrets),
-      inode = lstatSync(join(f.state, "test")).ino;
+      inode = lstatSync(join(f.state, 'test')).ino;
     const result = await run(
       f,
       `${withRevision}
       const saved = await model.updateNetwork('test', { revision, proxyUrl: null });
-      const config = await import(${JSON.stringify(join(root, "src/profiles/config.ts"))});
+      const config = await import(${JSON.stringify(join(root, 'src/profiles/config.ts'))});
       return { saved, proxy: config.proxyEnvironment(config.settings().profiles[0]) };`,
     );
     expect(result.ok).toBe(true);
     expect(result.value.saved).toMatchObject({
-      id: "test",
-      name: "Saved display name",
-      typingMode: "keyboard",
+      id: 'test',
+      name: 'Saved display name',
+      typingMode: 'keyboard',
       configurationError: null,
       network: {
         proxyEnv: null,
         proxyDisplay: null,
         proxyConfigured: false,
-        expectedIp: "198.51.100.9",
+        expectedIp: '198.51.100.9',
       },
     });
     expect(result.value.proxy).toEqual({});
     const { proxyEnv: _proxy, ...unlinked } = original;
-    expect(JSON.parse(readFileSync(f.config, "utf8")).profiles[0]).toEqual(
+    expect(JSON.parse(readFileSync(f.config, 'utf8')).profiles[0]).toEqual(
       unlinked,
     );
-    expect(readFileSync(f.secrets, "utf8")).toBe(oldNetworkSecrets);
-    expect(lstatSync(join(f.state, "test")).ino).toBe(inode);
+    expect(readFileSync(f.secrets, 'utf8')).toBe(oldNetworkSecrets);
+    expect(lstatSync(join(f.state, 'test')).ino).toBe(inode);
     expect(existsSync(join(f.home, journalName))).toBe(false);
   }
 });
 
-test("null unlinks managed proxy references while preserving another profile and environment or shared secrets", async () => {
+test('null unlinks managed proxy references while preserving another profile and environment or shared secrets', async () => {
   const text =
-    "UI_TEST_PROXY=http://shared-user:shared-password@shared.test:8080\n";
+    'UI_TEST_PROXY=http://shared-user:shared-password@shared.test:8080\n';
   for (const environmentManaged of [false, true]) {
     const original: SavedProfile = { ...proxyProfile };
     const other: Profile = {
-      id: "other",
+      id: 'other',
       port: 19472,
-      storage: "native",
-      proxyEnv: "UI_TEST_PROXY",
+      storage: 'native',
+      proxyEnv: 'UI_TEST_PROXY',
     };
     const f = fixture([original, other], text);
     const result = await run(
@@ -1300,7 +1301,7 @@ test("null unlinks managed proxy references while preserving another profile and
       const after = await model.snapshot();
       return { replacement, before: before.profiles[0], saved, other: after.profiles[1], environmentUnchanged: environment === process.env.UI_TEST_PROXY };`,
       environmentManaged
-        ? { UI_TEST_PROXY: "http://env-user:env-password@env.test:8181" }
+        ? { UI_TEST_PROXY: 'http://env-user:env-password@env.test:8181' }
         : {},
     );
     expect(result.ok).toBe(true);
@@ -1313,47 +1314,47 @@ test("null unlinks managed proxy references while preserving another profile and
       proxyConfigured: false,
     });
     expect(result.value.other.network).toMatchObject({
-      proxyEnv: "UI_TEST_PROXY",
+      proxyEnv: 'UI_TEST_PROXY',
       proxyConfigured: true,
       proxyDisplay: environmentManaged
-        ? "http://env.test:8181"
-        : "http://shared.test:8080",
+        ? 'http://env.test:8181'
+        : 'http://shared.test:8080',
     });
     expect(result.value.environmentUnchanged).toBe(true);
-    const config = JSON.parse(readFileSync(f.config, "utf8"));
+    const config = JSON.parse(readFileSync(f.config, 'utf8'));
     expect(config.profiles[1]).toEqual(other);
-    expect(config.profiles[0]).not.toHaveProperty("proxyEnv");
-    expect(config.profiles[0]).not.toHaveProperty("mode");
-    expect(readFileSync(f.secrets, "utf8")).toBe(text);
+    expect(config.profiles[0]).not.toHaveProperty('proxyEnv');
+    expect(config.profiles[0]).not.toHaveProperty('mode');
+    expect(readFileSync(f.secrets, 'utf8')).toBe(text);
     expect(JSON.stringify(result)).not.toMatch(/shared-password|env-password/);
   }
 });
 
-test("public profile IDs and MCP commands stay usable when a proxy username matches the ID", async () => {
+test('public profile IDs and MCP commands stay usable when a proxy username matches the ID', async () => {
   const f = fixture(
     [proxyProfile],
-    "UI_TEST_PROXY=http://test:private-password@proxy.test:8080\n",
+    'UI_TEST_PROXY=http://test:private-password@proxy.test:8080\n',
   );
   const result = await run(
     f,
     "return { snapshot: await model.snapshot(), detail: await model.detail('test'), diagnostics: await model.diagnostics() };",
   );
   expect(result.ok).toBe(true);
-  expect(result.value.snapshot.profiles[0].id).toBe("test");
-  expect(result.value.snapshot.profiles[0].name).toBe("test");
-  expect(result.value.detail.profile.id).toBe("test");
-  expect(result.value.detail.profile.name).toBe("test");
-  expect(result.value.diagnostics.profiles[0].id).toBe("test");
+  expect(result.value.snapshot.profiles[0].id).toBe('test');
+  expect(result.value.snapshot.profiles[0].name).toBe('test');
+  expect(result.value.detail.profile.id).toBe('test');
+  expect(result.value.detail.profile.name).toBe('test');
+  expect(result.value.diagnostics.profiles[0].id).toBe('test');
   expect(result.value.detail.mcpCommand).toBe(
     `env STELZ_HOME=${f.home} stelz mcp`,
   );
-  expect(JSON.stringify(result)).not.toContain("private-password");
+  expect(JSON.stringify(result)).not.toContain('private-password');
 });
 
-test("revisions include config, shadowed file secrets, and effective environment values", async () => {
+test('revisions include config, shadowed file secrets, and effective environment values', async () => {
   const f = fixture(
     [proxyProfile],
-    "UI_TEST_PROXY=http://file:private-file@proxy.test:8080\nUI_TEST_EXPECTED=198.51.100.1\n",
+    'UI_TEST_PROXY=http://file:private-file@proxy.test:8080\nUI_TEST_EXPECTED=198.51.100.1\n',
   );
   const result = await run(
     f,
@@ -1379,22 +1380,22 @@ test("revisions include config, shadowed file secrets, and effective environment
     ).size,
   ).toBe(4);
   expect(result.value[1]).toMatchObject({
-    proxyDisplay: "http://env.test:8080",
-    expectedIp: "",
+    proxyDisplay: 'http://env.test:8080',
+    expectedIp: '',
     proxyReadOnly: true,
     expectedIpReadOnly: true,
   });
-  expect(JSON.stringify(result)).not.toContain("private-");
+  expect(JSON.stringify(result)).not.toContain('private-');
 });
 
-test("environment and shared references reject secret writes while honoring process.env priority", async () => {
+test('environment and shared references reject secret writes while honoring process.env priority', async () => {
   const f = fixture(
     [proxyProfile],
-    "UI_TEST_PROXY=http://file:private-file@file.test:8080\nUI_TEST_EXPECTED=198.51.100.1\n",
+    'UI_TEST_PROXY=http://file:private-file@file.test:8080\nUI_TEST_EXPECTED=198.51.100.1\n',
   );
   const before = [
-    readFileSync(f.config, "utf8"),
-    readFileSync(f.secrets, "utf8"),
+    readFileSync(f.config, 'utf8'),
+    readFileSync(f.secrets, 'utf8'),
   ];
   const result = await run(
     f,
@@ -1407,8 +1408,8 @@ test("environment and shared references reject secret writes while honoring proc
     return { results, network: (await model.snapshot()).profiles[0].network };
   `,
     {
-      UI_TEST_PROXY: "http://environment:private-environment@env.test:8080",
-      UI_TEST_EXPECTED: "2001:db8::2",
+      UI_TEST_PROXY: 'http://environment:private-environment@env.test:8080',
+      UI_TEST_EXPECTED: '2001:db8::2',
     },
   );
   expect(result.ok).toBe(true);
@@ -1416,25 +1417,25 @@ test("environment and shared references reject secret writes while honoring proc
     result.value.results.map((item: { status: number }) => item.status),
   ).toEqual([409, 409]);
   expect(result.value.network).toMatchObject({
-    proxyDisplay: "http://env.test:8080",
-    expectedIp: "2001:db8::2",
+    proxyDisplay: 'http://env.test:8080',
+    expectedIp: '2001:db8::2',
     proxyReadOnly: true,
     expectedIpReadOnly: true,
   });
   expect([
-    readFileSync(f.config, "utf8"),
-    readFileSync(f.secrets, "utf8"),
+    readFileSync(f.config, 'utf8'),
+    readFileSync(f.secrets, 'utf8'),
   ]).toEqual(before);
-  expect(JSON.stringify(result)).not.toContain("private-");
+  expect(JSON.stringify(result)).not.toContain('private-');
 
   const shared = fixture(
     [
       proxyProfile,
       {
-        id: "other",
+        id: 'other',
         port: 19472,
-        proxyEnv: "UI_TEST_EXPECTED",
-        expectedIPEnv: "UI_TEST_PROXY",
+        proxyEnv: 'UI_TEST_EXPECTED',
+        expectedIPEnv: 'UI_TEST_PROXY',
       },
     ],
     before[1],
@@ -1456,10 +1457,10 @@ test("environment and shared references reject secret writes while honoring proc
     proxyReadOnly: true,
     expectedIpReadOnly: true,
   });
-  expect(readFileSync(shared.secrets, "utf8")).toBe(before[1]);
+  expect(readFileSync(shared.secrets, 'utf8')).toBe(before[1]);
 });
 
-test("active, orphaned, unknown ownership, unclean, reserved, and malformed records reject edits", async () => {
+test('active, orphaned, unknown ownership, unclean, reserved, and malformed records reject edits', async () => {
   const f = fixture();
   const result = await run(
     f,
@@ -1492,28 +1493,28 @@ test("active, orphaned, unknown ownership, unclean, reserved, and malformed reco
   );
   expect(result.ok).toBe(true);
   expect(result.value).toEqual(Array(8).fill(409));
-  expect(JSON.parse(readFileSync(f.config, "utf8")).profiles).toEqual(
+  expect(JSON.parse(readFileSync(f.config, 'utf8')).profiles).toEqual(
     f.profiles,
   );
 });
 
-test("a verified clean stopped record permits network changes", async () => {
+test('a verified clean stopped record permits network changes', async () => {
   const f = fixture(),
-    state = join(f.state, "test");
+    state = join(f.state, 'test');
   writeFileSync(
-    join(state, "running.json"),
+    join(state, 'running.json'),
     JSON.stringify({
       version: 2,
       pid: 2147483647,
       serverPid: 2147483646,
-      serverState: "started",
-      instanceId: "clean",
-      configurationHash: "old",
+      serverState: 'started',
+      instanceId: 'clean',
+      configurationHash: 'old',
     }),
   );
   writeFileSync(
-    join(state, "stopped.json"),
-    JSON.stringify({ instanceId: "clean" }),
+    join(state, 'stopped.json'),
+    JSON.stringify({ instanceId: 'clean' }),
   );
   const result = await run(
     f,
@@ -1521,15 +1522,15 @@ test("a verified clean stopped record permits network changes", async () => {
   );
   expect(result.ok).toBe(true);
   expect(result.value).toMatchObject({
-    phase: "stopped",
-    network: { expectedIp: "::1" },
+    phase: 'stopped',
+    network: { expectedIp: '::1' },
   });
 });
 
-test("strict inputs reject bad proxies, IP addresses, extra fields, and unknown IDs before data writes", async () => {
+test('strict inputs reject bad proxies, IP addresses, extra fields, and unknown IDs before data writes', async () => {
   const f = fixture(),
-    configBefore = readFileSync(f.config, "utf8"),
-    secretsBefore = readFileSync(f.secrets, "utf8");
+    configBefore = readFileSync(f.config, 'utf8'),
+    secretsBefore = readFileSync(f.secrets, 'utf8');
   const result = await run(
     f,
     `${withRevision}
@@ -1561,26 +1562,26 @@ test("strict inputs reject bad proxies, IP addresses, extra fields, and unknown 
   expect(
     result.value.slice(-3).map((item: { status: number }) => item.status),
   ).toEqual([404, 404, 404]);
-  expect(JSON.stringify(result)).not.toContain("private-value");
-  expect(JSON.stringify(result)).not.toContain("private-query");
-  expect(readFileSync(f.config, "utf8")).toBe(configBefore);
-  expect(readFileSync(f.secrets, "utf8")).toBe(secretsBefore);
+  expect(JSON.stringify(result)).not.toContain('private-value');
+  expect(JSON.stringify(result)).not.toContain('private-query');
+  expect(readFileSync(f.config, 'utf8')).toBe(configBefore);
+  expect(readFileSync(f.secrets, 'utf8')).toBe(secretsBefore);
 });
 
-test("unsafe environment references cannot be rewritten", async () => {
-  const f = fixture([{ id: "test", port: 19471, proxyEnv: "BAD\nINJECTED" }]),
-    before = readFileSync(f.config, "utf8");
+test('unsafe environment references cannot be rewritten', async () => {
+  const f = fixture([{ id: 'test', port: 19471, proxyEnv: 'BAD\nINJECTED' }]),
+    before = readFileSync(f.config, 'utf8');
   const result = await run(
     f,
     "return await model.updateNetwork('test', { revision: '0'.repeat(64) });",
   );
   expect(result).toMatchObject({ ok: false, status: 409 });
-  expect(readFileSync(f.config, "utf8")).toBe(before);
+  expect(readFileSync(f.config, 'utf8')).toBe(before);
 });
 
-test("a second-file replacement failure rolls back the first file and removes staged files", async () => {
+test('a second-file replacement failure rolls back the first file and removes staged files', async () => {
   const f = fixture(),
-    before = [readFileSync(f.config, "utf8"), readFileSync(f.secrets, "utf8")];
+    before = [readFileSync(f.config, 'utf8'), readFileSync(f.secrets, 'utf8')];
   const prelude = `import { mock } from 'bun:test';
 const originalFs = { ...fs };
 let failed = false;
@@ -1597,71 +1598,71 @@ mock.module('node:fs', () => ({ ...originalFs, renameSync(from, to) {
   expect(result).toMatchObject({
     ok: false,
     status: 409,
-    message: expect.stringContaining("restored"),
+    message: expect.stringContaining('restored'),
   });
   expect([
-    readFileSync(f.config, "utf8"),
-    readFileSync(f.secrets, "utf8"),
+    readFileSync(f.config, 'utf8'),
+    readFileSync(f.secrets, 'utf8'),
   ]).toEqual(before);
-  expect(readdirSync(f.home).filter((name) => name.includes(".tmp"))).toEqual(
+  expect(readdirSync(f.home).filter((name) => name.includes('.tmp'))).toEqual(
     [],
   );
   expect(existsSync(join(f.home, journalName))).toBe(false);
 });
 
-test("an interrupted save stays read-only in observations and recovers all network fields before start", async () => {
+test('an interrupted save stays read-only in observations and recovers all network fields before start', async () => {
   const f = networkFixture();
   await interruptedSave(f);
   const before = tree(f.home);
   const observed = await run(
     f,
-    "return { snapshot: await model.snapshot(), diagnostics: await model.diagnostics() };",
+    'return { snapshot: await model.snapshot(), diagnostics: await model.diagnostics() };',
   );
   expect(observed.ok).toBe(true);
   const message = observed.value.snapshot.profiles[0].configurationError;
-  expect(message).toContain("Network save is pending");
+  expect(message).toContain('Network save is pending');
   expect(message).toContain(`env STELZ_HOME=${f.home} stelz start test`);
   expect(observed.value.diagnostics.profiles[0].configuration).toBe(message);
   for (const value of [
-    "old-password",
-    "recovered-password",
-    "old-user",
-    "recovered-user",
+    'old-password',
+    'recovered-password',
+    'old-user',
+    'recovered-user',
   ])
     expect(JSON.stringify(observed)).not.toContain(value);
   expect(tree(f.home)).toEqual(before);
   const started = await run(f, "return await runtime.start('test');");
   expect(started).toMatchObject({
     ok: false,
-    message: "Run stelz setup first.",
+    message: 'Run stelz setup first.',
   });
   expectRecovered(f);
 });
 
-test("an interruption during rollback resumes rollback instead of applying the rejected save", async () => {
+test('an interruption during rollback resumes rollback instead of applying the rejected save', async () => {
   const f = networkFixture();
   await interruptedSave(f, true);
   expect(
-    JSON.parse(readFileSync(join(f.home, journalName), "utf8")).direction,
-  ).toBe("rollback");
+    JSON.parse(readFileSync(join(f.home, journalName), 'utf8')).direction,
+  ).toBe('rollback');
   expect(await run(f, "return await runtime.start('test');")).toMatchObject({
     ok: false,
-    message: "Run stelz setup first.",
+    message: 'Run stelz setup first.',
   });
   expectRecovered(f, false);
 });
 
-for (const direction of ["commit", "rollback"])
+for (const direction of ['commit', 'rollback'])
   test(`an interrupted proxy unlink recovers ${direction} without touching shared credentials`, async () => {
     const original: SavedProfile = { ...proxyProfile };
     const other: Profile = {
-      id: "other",
+      id: 'other',
       port: 19472,
-      proxyEnv: "UI_TEST_PROXY",
+      proxyEnv: 'UI_TEST_PROXY',
     };
     const f = fixture([original, other], oldNetworkSecrets),
       before = {
-        config: readFileSync(f.config, "utf8"),
+        config: readFileSync(f.config, 'utf8'),
         secrets: oldNetworkSecrets,
       };
     const { proxyEnv: _proxy, ...unlinked } = original;
@@ -1676,65 +1677,65 @@ for (const direction of ["commit", "rollback"])
       JSON.stringify({
         version: 1,
         token: crypto.randomUUID(),
-        profileId: "test",
+        profileId: 'test',
         direction,
         before,
         after,
       }),
       { mode: 0o600 },
     );
-    const observed = await run(f, "return await model.snapshot();");
+    const observed = await run(f, 'return await model.snapshot();');
     expect(observed.ok).toBe(true);
     expect(observed.value.profiles[0].configurationError).toContain(
-      "Network save is pending",
+      'Network save is pending',
     );
     const result = await run(
       f,
       `
-    const domain = await import(${JSON.stringify(join(root, "src/profiles/profile-configuration.ts"))});
+    const domain = await import(${JSON.stringify(join(root, 'src/profiles/profile-configuration.ts'))});
     await domain.prepareProfileConfiguration(async () => {});
     return await model.snapshot();`,
     );
     expect(result.ok).toBe(true);
-    expect(readFileSync(f.config, "utf8")).toBe(
-      (direction === "commit" ? after : before).config,
+    expect(readFileSync(f.config, 'utf8')).toBe(
+      (direction === 'commit' ? after : before).config,
     );
-    expect(readFileSync(f.secrets, "utf8")).toBe(oldNetworkSecrets);
-    expect(JSON.parse(readFileSync(f.config, "utf8")).profiles[1]).toEqual(
+    expect(readFileSync(f.secrets, 'utf8')).toBe(oldNetworkSecrets);
+    expect(JSON.parse(readFileSync(f.config, 'utf8')).profiles[1]).toEqual(
       other,
     );
     expect(result.value.profiles[0].network.proxyConfigured).toBe(
-      direction === "rollback",
+      direction === 'rollback',
     );
     expect(existsSync(journal)).toBe(false);
   });
 
-test("manual edits to either file block recovery, preserve all bytes, and provide a scoped command", async () => {
-  for (const target of ["config", "secrets"] as const) {
+test('manual edits to either file block recovery, preserve all bytes, and provide a scoped command', async () => {
+  for (const target of ['config', 'secrets'] as const) {
     const f = networkFixture();
     await interruptedSave(f);
-    if (target === "config") {
-      const value = JSON.parse(readFileSync(f.config, "utf8"));
-      value.profiles[0].name = "Preserve this manual edit";
+    if (target === 'config') {
+      const value = JSON.parse(readFileSync(f.config, 'utf8'));
+      value.profiles[0].name = 'Preserve this manual edit';
       writeFileSync(f.config, JSON.stringify(value));
     } else
       writeFileSync(
         f.secrets,
-        readFileSync(f.secrets, "utf8") + "# preserve this manual edit\n",
+        readFileSync(f.secrets, 'utf8') + '# preserve this manual edit\n',
       );
     const journal = join(f.home, journalName),
       before = [
-        readFileSync(f.config, "utf8"),
-        readFileSync(f.secrets, "utf8"),
-        readFileSync(journal, "utf8"),
+        readFileSync(f.config, 'utf8'),
+        readFileSync(f.secrets, 'utf8'),
+        readFileSync(journal, 'utf8'),
       ];
     const observed = await run(
       f,
-      "return { snapshot: await model.snapshot(), diagnostics: await model.diagnostics() };",
+      'return { snapshot: await model.snapshot(), diagnostics: await model.diagnostics() };',
     );
     expect(observed.ok).toBe(true);
     expect(observed.value.snapshot.profiles[0].configurationError).toContain(
-      "manually changed",
+      'manually changed',
     );
     expect(observed.value.diagnostics.profiles[0].configuration).toContain(
       `env STELZ_HOME=${f.home} stelz start test`,
@@ -1747,57 +1748,57 @@ test("manual edits to either file block recovery, preserve all bytes, and provid
     for (const result of [started, saved]) {
       expect(result.ok).toBe(false);
       expect(result.status).toBe(409);
-      expect(result.message).toContain("manually changed");
+      expect(result.message).toContain('manually changed');
       expect(result.message).toContain(
         `env STELZ_HOME=${f.home} stelz start test`,
       );
-      expect(result.message).not.toContain("password");
+      expect(result.message).not.toContain('password');
     }
     expect([
-      readFileSync(f.config, "utf8"),
-      readFileSync(f.secrets, "utf8"),
-      readFileSync(journal, "utf8"),
+      readFileSync(f.config, 'utf8'),
+      readFileSync(f.secrets, 'utf8'),
+      readFileSync(journal, 'utf8'),
     ]).toEqual(before);
-    expect(existsSync(join(f.state, "test/running.json"))).toBe(false);
+    expect(existsSync(join(f.state, 'test/running.json'))).toBe(false);
   }
 });
 
-test("invalid journal schemas, unsafe paths, and public journal permissions cannot recover", async () => {
-  for (const kind of ["schema", "storage", "symlink", "permissions"] as const) {
+test('invalid journal schemas, unsafe paths, and public journal permissions cannot recover', async () => {
+  for (const kind of ['schema', 'storage', 'symlink', 'permissions'] as const) {
     const f = networkFixture();
     await interruptedSave(f);
     const path = join(f.home, journalName),
-      outside = join(f.home, "outside");
-    writeFileSync(outside, "untouched");
-    if (kind === "schema") {
-      const value = JSON.parse(readFileSync(path, "utf8"));
+      outside = join(f.home, 'outside');
+    writeFileSync(outside, 'untouched');
+    if (kind === 'schema') {
+      const value = JSON.parse(readFileSync(path, 'utf8'));
       value.paths = { secrets: outside };
       writeFileSync(path, JSON.stringify(value));
     }
-    if (kind === "storage") {
-      const value = JSON.parse(readFileSync(path, "utf8")),
+    if (kind === 'storage') {
+      const value = JSON.parse(readFileSync(path, 'utf8')),
         after = JSON.parse(value.after.config);
-      after.profiles[0].storage = "checkpoint";
+      after.profiles[0].storage = 'checkpoint';
       value.after.config = JSON.stringify(after);
       writeFileSync(path, JSON.stringify(value));
     }
-    if (kind === "symlink") {
+    if (kind === 'symlink') {
       rmSync(path);
       symlinkSync(outside, path);
     }
-    if (kind === "permissions") {
-      const text = readFileSync(path, "utf8");
+    if (kind === 'permissions') {
+      const text = readFileSync(path, 'utf8');
       rmSync(path);
       writeFileSync(path, text, { mode: 0o644 });
     }
     const before = [
-      readFileSync(f.config, "utf8"),
-      readFileSync(f.secrets, "utf8"),
+      readFileSync(f.config, 'utf8'),
+      readFileSync(f.secrets, 'utf8'),
     ];
-    const observed = await run(f, "return await model.snapshot();");
+    const observed = await run(f, 'return await model.snapshot();');
     expect(observed.ok).toBe(true);
     expect(observed.value.profiles[0].configurationError).toContain(
-      "recovery requires inspection",
+      'recovery requires inspection',
     );
     expect(observed.value.profiles[0].configurationError).toContain(
       `env STELZ_HOME=${f.home} stelz doctor all`,
@@ -1807,17 +1808,17 @@ test("invalid journal schemas, unsafe paths, and public journal permissions cann
       status: 409,
     });
     expect([
-      readFileSync(f.config, "utf8"),
-      readFileSync(f.secrets, "utf8"),
+      readFileSync(f.config, 'utf8'),
+      readFileSync(f.secrets, 'utf8'),
     ]).toEqual(before);
-    expect(readFileSync(outside, "utf8")).toBe("untouched");
+    expect(readFileSync(outside, 'utf8')).toBe('untouched');
   }
 });
 
-test("a concurrent start waits for a normal UI commit without inspecting its live journal", async () => {
+test('a concurrent start waits for a normal UI commit without inspecting its live journal', async () => {
   const f = networkFixture(),
-    ready = join(f.home, "ready"),
-    release = join(f.home, "release");
+    ready = join(f.home, 'ready'),
+    release = join(f.home, 'release');
   const writer = spawnNetworkSave(
     f,
     `
@@ -1835,7 +1836,7 @@ test("a concurrent start waits for a normal UI commit without inspecting its liv
     const deadline = Date.now() + 3000;
     while (!existsSync(ready)) {
       if (Date.now() > deadline)
-        throw Error("UI commit did not reach the gate.");
+        throw Error('UI commit did not reach the gate.');
       await Bun.sleep(5);
     }
     const prelude = `import { mock } from 'bun:test';
@@ -1858,7 +1859,7 @@ mock.module('node:fs', () => ({ ...originalFs, openSync(path, ...args) {
     });
     await Bun.sleep(100);
     expect(finished).toBe(false);
-    writeFileSync(release, "release");
+    writeFileSync(release, 'release');
     const [code, stderr] = await Promise.all([
       writer.exited,
       new Response(writer.stderr).text(),
@@ -1867,17 +1868,17 @@ mock.module('node:fs', () => ({ ...originalFs, openSync(path, ...args) {
     if (code !== 0) throw Error(stderr || `UI save exited ${code}.`);
     expect(await start).toMatchObject({
       ok: false,
-      message: "Run stelz setup first.",
+      message: 'Run stelz setup first.',
     });
     expectRecovered(f);
   } finally {
-    writeFileSync(release, "release");
-    writer.kill("SIGKILL");
+    writeFileSync(release, 'release');
+    writer.kill('SIGKILL');
     await writer.exited;
   }
 });
 
-test("simultaneous saves serialize and only one can consume a revision", async () => {
+test('simultaneous saves serialize and only one can consume a revision', async () => {
   const f = fixture();
   const result = await run(
     f,
@@ -1896,10 +1897,10 @@ test("simultaneous saves serialize and only one can consume a revision", async (
   expect(
     result.value.filter((item: { status?: number }) => item.status === 409),
   ).toHaveLength(1);
-  expect(JSON.parse(readFileSync(f.config, "utf8")).profiles).toHaveLength(1);
+  expect(JSON.parse(readFileSync(f.config, 'utf8')).profiles).toHaveLength(1);
 });
 
-test("a queued CLI start reads the configuration after a UI edit releases admission", async () => {
+test('a queued CLI start reads the configuration after a UI edit releases admission', async () => {
   const f = fixture([proxyProfile]);
   const result = await run(
     f,
@@ -1929,45 +1930,45 @@ test("a queued CLI start reads the configuration after a UI edit releases admiss
   expect(result.value).toEqual({
     waited: true,
     saved: false,
-    started: { message: "Run stelz setup first." },
+    started: { message: 'Run stelz setup first.' },
     running: false,
   });
 });
 
-test("network saves reject symlinks instead of writing outside the service directory", async () => {
-  for (const kind of ["secrets", "profile", "lock"] as const) {
+test('network saves reject symlinks instead of writing outside the service directory', async () => {
+  for (const kind of ['secrets', 'profile', 'lock'] as const) {
     const f = fixture(),
-      outside = join(f.home, "outside");
-    writeFileSync(outside, "untouched");
-    if (kind === "secrets") {
+      outside = join(f.home, 'outside');
+    writeFileSync(outside, 'untouched');
+    if (kind === 'secrets') {
       rmSync(f.secrets);
       symlinkSync(outside, f.secrets);
     }
-    if (kind === "profile") {
-      rmSync(join(f.state, "test"), { recursive: true });
-      symlinkSync(f.home, join(f.state, "test"));
+    if (kind === 'profile') {
+      rmSync(join(f.state, 'test'), { recursive: true });
+      symlinkSync(f.home, join(f.state, 'test'));
     }
-    if (kind === "lock") symlinkSync(outside, join(f.state, "admission.lock"));
+    if (kind === 'lock') symlinkSync(outside, join(f.state, 'admission.lock'));
     const result = await run(
       f,
       `return await model.updateNetwork('test', { revision: '0'.repeat(64) });`,
     );
     expect(result).toMatchObject({ ok: false, status: 409 });
-    expect(readFileSync(outside, "utf8")).toBe("untouched");
+    expect(readFileSync(outside, 'utf8')).toBe('untouched');
   }
 });
 
-test("MCP commands quote STELZ_HOME and stay identical across profiles", async () => {
+test('MCP commands quote STELZ_HOME and stay identical across profiles', async () => {
   const f = fixture([
-      { id: "test", port: 19471 },
-      { id: "research", port: 19472 },
+      { id: 'test', port: 19471 },
+      { id: 'research', port: 19472 },
     ]),
     original = f.home;
   const quotedHome = join(original, "service's $(literal) directory");
   mkdirSync(quotedHome);
   for (const p of f.profiles)
-    mkdirSync(join(quotedHome, "profiles", p.id), { recursive: true });
-  writeFileSync(join(quotedHome, "profiles.json"), readFileSync(f.config));
+    mkdirSync(join(quotedHome, 'profiles', p.id), { recursive: true });
+  writeFileSync(join(quotedHome, 'profiles.json'), readFileSync(f.config));
   const result = await run(
     { ...f, home: quotedHome },
     `
@@ -1978,17 +1979,17 @@ test("MCP commands quote STELZ_HOME and stay identical across profiles", async (
   expect(result.ok).toBe(true);
   const command = `env STELZ_HOME='${quotedHome.replaceAll("'", "'\\''")}' stelz mcp`;
   expect(result.value).toEqual([
-    { id: "test", command },
-    { id: "research", command },
+    { id: 'test', command },
+    { id: 'research', command },
   ]);
-  expect(existsSync(join(original, "literal"))).toBe(false);
+  expect(existsSync(join(original, 'literal'))).toBe(false);
 });
 
-test("network edits reject corrupt status before changing either service file", async () => {
+test('network edits reject corrupt status before changing either service file', async () => {
   const f = fixture();
   const before = [
-    readFileSync(f.config, "utf8"),
-    readFileSync(f.secrets, "utf8"),
+    readFileSync(f.config, 'utf8'),
+    readFileSync(f.secrets, 'utf8'),
   ];
   const result = await run(
     f,
@@ -2001,13 +2002,13 @@ test("network edits reject corrupt status before changing either service file", 
   expect(result).toMatchObject({ ok: false, status: 409 });
   expect(JSON.stringify(result)).not.toMatch(/private-user|private-password/);
   expect([
-    readFileSync(f.config, "utf8"),
-    readFileSync(f.secrets, "utf8"),
+    readFileSync(f.config, 'utf8'),
+    readFileSync(f.secrets, 'utf8'),
   ]).toEqual(before);
   expect(existsSync(join(f.home, journalName))).toBe(false);
 });
 
-test("network edit responses use the validated observation when status changes after commit", async () => {
+test('network edit responses use the validated observation when status changes after commit', async () => {
   const f = fixture();
   const prelude = `import { mock } from 'bun:test';
 const originalFs = { ...fs };
@@ -2027,16 +2028,16 @@ mock.module('node:fs', () => ({ ...originalFs, unlinkSync(path) {
   expect(result).toMatchObject({
     ok: true,
     value: {
-      phase: "stopped",
-      network: { proxyDisplay: "http://proxy.test:8080" },
+      phase: 'stopped',
+      network: { proxyDisplay: 'http://proxy.test:8080' },
     },
   });
   expect(JSON.stringify(result)).not.toMatch(/private-user|private-password/);
   expect(
-    JSON.parse(readFileSync(f.config, "utf8")).profiles[0],
-  ).not.toHaveProperty("mode");
-  expect(readFileSync(join(f.state, "test/status.json"), "utf8")).toBe(
-    "{broken",
+    JSON.parse(readFileSync(f.config, 'utf8')).profiles[0],
+  ).not.toHaveProperty('mode');
+  expect(readFileSync(join(f.state, 'test/status.json'), 'utf8')).toBe(
+    '{broken',
   );
   expect(existsSync(join(f.home, journalName))).toBe(false);
 });

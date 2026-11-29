@@ -6,48 +6,49 @@ import {
   lstatSync,
   mkdirSync,
   openSync,
-  readFileSync,
   readdirSync,
+  readFileSync,
   renameSync,
   unlinkSync,
-} from "node:fs";
-import { isIP } from "node:net";
-import { join } from "node:path";
-import { isDeepStrictEqual, parseEnv } from "node:util";
+} from 'node:fs';
+import { isIP } from 'node:net';
+import { join } from 'node:path';
+import { isDeepStrictEqual, parseEnv } from 'node:util';
+
+import { assertStoppedProfile, lock } from '../runtime/profile-process.ts';
 import {
   CONFIG_FILE,
-  HOME_DIR,
-  STATE,
   dir,
+  HOME_DIR,
+  type Settings,
+  STATE,
   validateProxy,
   validateSettings,
-  type Settings,
-} from "./config.ts";
-import { assertStoppedProfile, lock } from "../runtime/profile-process.ts";
-import { replaceFile } from "./replace-file.ts";
+} from './config.ts';
+import { replaceFile } from './replace-file.ts';
 
-export const CATALOG_JOURNAL = join(HOME_DIR, ".profile-transaction.json");
+export const CATALOG_JOURNAL = join(HOME_DIR, '.profile-transaction.json');
 const configFile = CONFIG_FILE,
-  secretsFile = join(HOME_DIR, "secrets.env");
-const trash = join(HOME_DIR, "trash"),
+  secretsFile = join(HOME_DIR, 'secrets.env');
+const trash = join(HOME_DIR, 'trash'),
   LIMIT = 1024 * 1024;
 type Files = { config: string; secrets: string | null };
 type Transaction = {
   version: 1;
-  operation: "create" | "delete";
+  operation: 'create' | 'delete';
   id: string;
   token: string;
   before: Files;
   after: Files;
 };
 const validId = (id: unknown): id is string =>
-  typeof id === "string" && /^[a-z][a-z\d-]{0,63}$/.test(id);
+  typeof id === 'string' && /^[a-z][a-z\d-]{0,63}$/.test(id);
 const keys = (
   value: unknown,
   names: string[],
 ): value is Record<string, unknown> =>
   !!value &&
-  typeof value === "object" &&
+  typeof value === 'object' &&
   !Array.isArray(value) &&
   Object.keys(value).length === names.length &&
   names.every((name) => Object.hasOwn(value, name));
@@ -58,13 +59,13 @@ export class ProfileCatalogError extends Error {
     message: string,
   ) {
     super(message);
-    this.name = "ProfileCatalogError";
+    this.name = 'ProfileCatalogError';
   }
 }
 function fail(): never {
   throw new ProfileCatalogError(
     409,
-    "Profile save requires inspection. Check profiles.json, secrets.env, trash, and the private profile journal.",
+    'Profile save requires inspection. Check profiles.json, secrets.env, trash, and the private profile journal.',
   );
 }
 function directory(path: string, optional = false): boolean {
@@ -78,7 +79,7 @@ function directory(path: string, optional = false): boolean {
       fail();
     return true;
   } catch (error) {
-    if (optional && (error as NodeJS.ErrnoException).code === "ENOENT")
+    if (optional && (error as NodeJS.ErrnoException).code === 'ENOENT')
       return false;
     throw error;
   }
@@ -100,11 +101,11 @@ function read(path: string, privateFile = false, limit = LIMIT): string | null {
     )
       fail();
     const bytes = readFileSync(fd),
-      text = bytes.toString("utf8");
+      text = bytes.toString('utf8');
     if (!Buffer.from(text).equals(bytes)) fail();
     return text;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw error;
   } finally {
     if (fd !== undefined) closeSync(fd);
@@ -116,8 +117,8 @@ function sync(path: string) {
     fsyncSync(fd);
   } catch (error) {
     if (
-      !["EINVAL", "ENOTSUP"].includes(
-        (error as NodeJS.ErrnoException).code || "",
+      !['EINVAL', 'ENOTSUP'].includes(
+        (error as NodeJS.ErrnoException).code || '',
       )
     )
       throw error;
@@ -135,27 +136,27 @@ function files(): Files {
   if (config === null)
     throw new ProfileCatalogError(
       409,
-      "Run stelz setup before creating profiles.",
+      'Run stelz setup before creating profiles.',
     );
   return { config, secrets: read(secretsFile) };
 }
 function validate(value: unknown): Transaction {
   if (
-    !keys(value, ["version", "operation", "id", "token", "before", "after"]) ||
+    !keys(value, ['version', 'operation', 'id', 'token', 'before', 'after']) ||
     value.version !== 1 ||
-    !["create", "delete"].includes(value.operation as string) ||
+    !['create', 'delete'].includes(value.operation as string) ||
     !validId(value.id) ||
-    typeof value.token !== "string" ||
+    typeof value.token !== 'string' ||
     !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/.test(value.token)
   )
     fail();
   const t = value as unknown as Transaction;
   for (const state of [t.before, t.after]) {
     if (
-      !keys(state, ["config", "secrets"]) ||
-      typeof state.config !== "string" ||
+      !keys(state, ['config', 'secrets']) ||
+      typeof state.config !== 'string' ||
       (state.secrets !== null &&
-        (typeof state.secrets !== "string" ||
+        (typeof state.secrets !== 'string' ||
           Buffer.byteLength(state.secrets) > LIMIT))
     )
       fail();
@@ -169,12 +170,12 @@ function validate(value: unknown): Transaction {
   const old = before.profiles.find((p) => p.id === t.id),
     next = after.profiles.find((p) => p.id === t.id);
   if (!isDeepStrictEqual(removed(before), removed(after))) fail();
-  if (t.operation === "delete") {
+  if (t.operation === 'delete') {
     if (!old || next || t.before.secrets !== t.after.secrets) fail();
   } else {
-    if (old || !next || next.storage !== "native" || t.id === "all") fail();
-    const previousSecrets = parseEnv(t.before.secrets || ""),
-      nextSecrets = parseEnv(t.after.secrets || "");
+    if (old || !next || next.storage !== 'native' || t.id === 'all') fail();
+    const previousSecrets = parseEnv(t.before.secrets || ''),
+      nextSecrets = parseEnv(t.after.secrets || '');
     const references = [next.proxyEnv, next.expectedIPEnv].filter(
       (name): name is string => !!name,
     );
@@ -196,11 +197,11 @@ function validate(value: unknown): Transaction {
       if (!references.includes(name)) fail();
     }
     if (next.proxyEnv && !nextSecrets[next.proxyEnv]) fail();
-    if (next.proxyEnv) validateProxy(nextSecrets[next.proxyEnv] || "");
+    if (next.proxyEnv) validateProxy(nextSecrets[next.proxyEnv] || '');
     if (
       next.expectedIPEnv &&
-      (!isIP(nextSecrets[next.expectedIPEnv] || "") ||
-        nextSecrets[next.expectedIPEnv]!.includes("%"))
+      (!isIP(nextSecrets[next.expectedIPEnv] || '') ||
+        nextSecrets[next.expectedIPEnv]!.includes('%'))
     )
       fail();
   }
@@ -220,11 +221,11 @@ function journal(): Transaction | undefined {
 function unchanged(t: Transaction): Files {
   if (!isDeepStrictEqual(journal(), t)) fail();
   const current = files();
-  for (const key of ["config", "secrets"] as const) {
+  for (const key of ['config', 'secrets'] as const) {
     if (current[key] !== t.before[key] && current[key] !== t.after[key])
       throw new ProfileCatalogError(
         409,
-        "Profile save conflicts with manually changed service files. Inspect the private profile journal.",
+        'Profile save conflicts with manually changed service files. Inspect the private profile journal.',
       );
   }
   return current;
@@ -235,13 +236,13 @@ function profileDirectory(t: Transaction): string | undefined {
   directory(trash, true);
   const archive = archiveDirectory(t);
   const archived =
-    directory(archive, true) && directory(join(archive, "profile"), true);
+    directory(archive, true) && directory(join(archive, 'profile'), true);
   if (original && archived) fail();
-  return original ? dir(t.id) : archived ? join(archive, "profile") : undefined;
+  return original ? dir(t.id) : archived ? join(archive, 'profile') : undefined;
 }
 function checkStopped(t: Transaction, path: string) {
   directory(path);
-  for (const name of ["running.json", "stopped.json", "status.json"])
+  for (const name of ['running.json', 'stopped.json', 'status.json'])
     read(join(path, name));
   assertStoppedProfile(t.id, path);
 }
@@ -255,11 +256,11 @@ function archive(t: Transaction) {
   if (!directory(target, true)) mkdirSync(target, { mode: 0o700 });
   if (
     readdirSync(target).some(
-      (name) => !["profile.json", "profile"].includes(name),
+      (name) => !['profile.json', 'profile'].includes(name),
     )
   )
     fail();
-  const metadataFile = join(target, "profile.json");
+  const metadataFile = join(target, 'profile.json');
   const metadata =
     JSON.stringify(
       {
@@ -269,7 +270,7 @@ function archive(t: Transaction) {
       },
       null,
       2,
-    ) + "\n";
+    ) + '\n';
   const saved = read(metadataFile);
   if (saved !== null && saved !== metadata) fail();
   if (saved === null)
@@ -279,7 +280,7 @@ function archive(t: Transaction) {
   if (path === dir(t.id)) {
     unchanged(t);
     checkStopped(t, path);
-    renameSync(path, join(target, "profile"));
+    renameSync(path, join(target, 'profile'));
     sync(STATE);
     sync(target);
   }
@@ -287,11 +288,11 @@ function archive(t: Transaction) {
 }
 function complete(t: Transaction) {
   unchanged(t);
-  if (t.operation === "delete") archive(t);
+  if (t.operation === 'delete') archive(t);
   // New secrets must be durable before their profile becomes visible.
   for (const [key, path] of [
-    ["secrets", secretsFile],
-    ["config", configFile],
+    ['secrets', secretsFile],
+    ['config', configFile],
   ] as const) {
     if (unchanged(t)[key] === t.after[key]) continue;
     if (t.after[key] === null) fail();
@@ -305,7 +306,7 @@ function complete(t: Transaction) {
 }
 function commit(t: Transaction) {
   validate(t);
-  replace(CATALOG_JOURNAL, JSON.stringify(t) + "\n", () => {
+  replace(CATALOG_JOURNAL, JSON.stringify(t) + '\n', () => {
     if (journal() || !isDeepStrictEqual(files(), t.before)) fail();
   });
   try {
@@ -313,7 +314,7 @@ function commit(t: Transaction) {
   } catch {
     throw new ProfileCatalogError(
       409,
-      "Profile save is pending. Retry after inspecting the private profile journal and service files.",
+      'Profile save is pending. Retry after inspecting the private profile journal and service files.',
     );
   }
 }
@@ -323,13 +324,13 @@ export async function recoverProfileCatalog() {
   const t = journal();
   if (!t) return;
   unchanged(t);
-  if (t.operation === "create") {
+  if (t.operation === 'create') {
     complete(t);
     return;
   }
   const path = profileDirectory(t);
   if (!path) fail();
-  await lock(join(path, "lifecycle.lock"), async () => {
+  await lock(join(path, 'lifecycle.lock'), async () => {
     checkStopped(t, path);
     complete(t);
   });
@@ -339,11 +340,11 @@ export function pendingProfileCatalog(): string | null {
     const t = journal();
     if (!t) return null;
     unchanged(t);
-    return "A profile save is pending. Retry the operation to complete it.";
+    return 'A profile save is pending. Retry the operation to complete it.';
   } catch (error) {
     return error instanceof ProfileCatalogError
       ? error.message
-      : "Profile save requires inspection of the private profile journal.";
+      : 'Profile save requires inspection of the private profile journal.';
   }
 }
 export function catalogSecretValues(): string[] {
@@ -351,7 +352,7 @@ export function catalogSecretValues(): string[] {
     const t = journal();
     return t
       ? [t.before, t.after].flatMap((state) =>
-          Object.values(parseEnv(state.secrets || "")).filter(
+          Object.values(parseEnv(state.secrets || '')).filter(
             (v): v is string => v !== undefined,
           ),
         )

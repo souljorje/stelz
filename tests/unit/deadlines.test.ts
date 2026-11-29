@@ -1,17 +1,18 @@
-import { expect, test } from "bun:test";
+import { expect, test } from 'bun:test';
+
+import { deadline, entries } from '../../src/browser/catalog.ts';
 import {
   EVALUATE_MAX_MS,
-  WAIT_MAX_MS,
   replyTimeout,
   serviceDeadline,
-} from "../../src/browser/deadlines.ts";
-import { deadline, entries } from "../../src/browser/catalog.ts";
+  WAIT_MAX_MS,
+} from '../../src/browser/deadlines.ts';
 
-test("each layer waits longer than the layer that it calls", () => {
+test('each layer waits longer than the layer that it calls', () => {
   for (const [tool, args] of [
-    ["tab_wait", { timeout: WAIT_MAX_MS }],
-    ["tab_wait", { timeout: WAIT_MAX_MS, contains: "x" }],
-    ["tab_evaluate", { timeoutMs: EVALUATE_MAX_MS }],
+    ['tab_wait', { timeout: WAIT_MAX_MS }],
+    ['tab_wait', { timeout: WAIT_MAX_MS, contains: 'x' }],
+    ['tab_evaluate', { timeoutMs: EVALUATE_MAX_MS }],
   ] as const) {
     const limit = deadline(tool, args);
     expect(serviceDeadline(limit), tool).toBeGreaterThan(limit);
@@ -19,13 +20,13 @@ test("each layer waits longer than the layer that it calls", () => {
   }
 });
 
-test("no call waits longer than the 240 seconds that the client examples allow", () => {
+test('no call waits longer than the 240 seconds that the client examples allow', () => {
   // The Codex and Hermes examples allow 240 seconds for one tool call.
   for (const item of entries)
     for (const extra of [
       {},
-      { target: { role: "button", name: "Save" } },
-      { observe: "diff" },
+      { target: { role: 'button', name: 'Save' } },
+      { observe: 'diff' },
     ])
       expect(
         replyTimeout(

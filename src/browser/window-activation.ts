@@ -1,6 +1,6 @@
-import { execFile } from "node:child_process";
-import { realpathSync } from "node:fs";
-import { promisify } from "node:util";
+import { execFile } from 'node:child_process';
+import { realpathSync } from 'node:fs';
+import { promisify } from 'node:util';
 
 const execute = promisify(execFile);
 
@@ -9,7 +9,7 @@ export function profileBrowserPid(
   parentPid: number,
   executable: string,
 ) {
-  const matches = output.split("\n").flatMap((line) => {
+  const matches = output.split('\n').flatMap((line) => {
     const row = /^\s*(\d+)\s+(\d+)\s+(.+?)\s*$/.exec(line);
     return row && Number(row[2]) === parentPid && row[3] === executable
       ? [Number(row[1])]
@@ -25,19 +25,19 @@ export function profileBrowserPid(
 // Firefox before 158 can raise a macOS window without activating its application.
 // Request activation only for this service's direct browser child.
 export async function activateProfileBrowser(executable: string) {
-  if (process.platform !== "darwin") return;
+  if (process.platform !== 'darwin') return;
   const path = realpathSync(executable);
-  const { stdout } = await execute("/bin/ps", ["-axo", "pid=,ppid=,comm="], {
+  const { stdout } = await execute('/bin/ps', ['-axo', 'pid=,ppid=,comm='], {
     timeout: 2_000,
     maxBuffer: 2 * 1024 * 1024,
   });
   const pid = profileBrowserPid(stdout, process.pid, path);
   await execute(
-    "/usr/bin/osascript",
+    '/usr/bin/osascript',
     [
-      "-l",
-      "JavaScript",
-      "-e",
+      '-l',
+      'JavaScript',
+      '-e',
       `
     ObjC.import("AppKit");
     function run(args) {
@@ -58,7 +58,7 @@ export async function activateProfileBrowser(executable: string) {
     { timeout: 2_000, maxBuffer: 4096 },
   ).catch(() => {
     throw Error(
-      "The browser could not enter the foreground. Select its window manually, then try again.",
+      'The browser could not enter the foreground. Select its window manually, then try again.',
     );
   });
 }

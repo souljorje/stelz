@@ -1,19 +1,21 @@
-import { readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
-import { defineConfig, type Plugin } from "vite";
-import { inspectBundledDependencies } from "./scripts/bundled-dependencies.ts";
+import { readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { defineConfig, type Plugin } from 'vite';
+
+import { inspectBundledDependencies } from './scripts/bundled-dependencies.ts';
 
 const root = import.meta.dirname;
-const dist = join(root, "dist"),
-  ui = join(dist, "ui");
+const dist = join(root, 'dist'),
+  ui = join(dist, 'ui');
 
 // Development uses source assets and the real API on a separate loopback port.
 function devTheme(): Plugin {
   return {
-    name: "stelz-dev-theme",
-    apply: "serve",
+    name: 'stelz-dev-theme',
+    apply: 'serve',
     transformIndexHtml: {
-      order: "pre",
+      order: 'pre',
       handler: (html) =>
         html.replace(
           '<script vite-ignore src="./theme.js"></script>',
@@ -24,29 +26,29 @@ function devTheme(): Plugin {
 }
 
 export default defineConfig({
-  root: join(root, "ui"),
-  base: "./",
+  root: join(root, 'ui'),
+  base: './',
   publicDir: false,
   plugins: [devTheme()],
   server: {
-    host: "127.0.0.1",
+    host: '127.0.0.1',
     strictPort: true,
     cors: false,
-    headers: { "Referrer-Policy": "no-referrer" },
+    headers: { 'Referrer-Policy': 'no-referrer' },
     fs: {
       strict: true,
       allow: [
-        join(root, "ui"),
-        join(root, "assets", "brand"),
-        join(root, "node_modules"),
+        join(root, 'ui'),
+        join(root, 'assets', 'brand'),
+        join(root, 'node_modules'),
       ],
       deny: [
-        ".env",
-        ".env.*",
-        "*.{crt,pem}",
-        "**/.git/**",
-        "**/secrets.env",
-        "**/profiles.json",
+        '.env',
+        '.env.*',
+        '*.{crt,pem}',
+        '**/.git/**',
+        '**/secrets.env',
+        '**/profiles.json',
       ],
     },
   },
@@ -58,36 +60,36 @@ export default defineConfig({
   },
   environments: {
     client: {
-      define: { "process.env.NODE_ENV": JSON.stringify("production") },
-      build: { license: { fileName: "licenses.json" } },
+      define: { 'process.env.NODE_ENV': JSON.stringify('production') },
+      build: { license: { fileName: 'licenses.json' } },
     },
     plugin: {
-      consumer: "server",
+      consumer: 'server',
       resolve: { external: true },
       build: {
-        ssr: join(root, "src/browser/plugin.ts"),
-        target: "node24",
+        ssr: join(root, 'src/browser/plugin.ts'),
+        target: 'node24',
         outDir: dist,
         minify: false,
         rolldownOptions: {
           output: {
-            format: "es",
-            entryFileNames: "plugin.js",
+            format: 'es',
+            entryFileNames: 'plugin.js',
             codeSplitting: false,
           },
         },
       },
     },
     theme: {
-      consumer: "client",
+      consumer: 'client',
       build: {
         ssr: false,
         lib: {
-          entry: join(root, "ui/src/theme-init.ts"),
-          formats: ["iife"],
-          name: "StelzTheme",
+          entry: join(root, 'ui/src/theme-init.ts'),
+          formats: ['iife'],
+          name: 'StelzTheme',
         },
-        rolldownOptions: { output: { entryFileNames: "theme.js" } },
+        rolldownOptions: { output: { entryFileNames: 'theme.js' } },
       },
     },
   },
@@ -102,8 +104,8 @@ export default defineConfig({
           builder.build(environment),
         ),
       );
-      if (readFileSync(join(dist, "plugin.js"), "utf8").includes(root))
-        throw Error("The plugin bundle contains the project root path.");
+      if (readFileSync(join(dist, 'plugin.js'), 'utf8').includes(root))
+        throw Error('The plugin bundle contains the project root path.');
     },
   },
 });

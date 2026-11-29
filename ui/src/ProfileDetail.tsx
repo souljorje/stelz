@@ -1,15 +1,16 @@
-import { useCallback, useState } from "react";
-import type { KeyboardEvent } from "react";
+import { useCallback, useState } from 'react';
+import type { KeyboardEvent } from 'react';
+
 import type {
   UiAction,
+  UiNetworkUpdate,
   UiProfile,
   UiProfileDetail,
-  UiNetworkUpdate,
-  UiTypingUpdate,
   UiScriptsUpdate,
   UiSnapshot,
-} from "../../src/api/contracts.ts";
-import { profilePath } from "./api.ts";
+  UiTypingUpdate,
+} from '../../src/api/contracts.ts';
+import { profilePath } from './api.ts';
 import {
   ActionButton,
   CopyCommand,
@@ -17,29 +18,29 @@ import {
   KeyValues,
   Notice,
   Phase,
-} from "./components";
-import { NetworkForm } from "./NetworkForm";
-import { TypingForm } from "./TypingForm";
-import { ScriptsForm } from "./ScriptsForm";
+} from './components';
 import {
   actionReason,
-  locationLabel,
-  locationEvidenceRows,
-  homeCommand,
   boundedLog,
   dateTime,
   deleteReason,
+  homeCommand,
+  locationEvidenceRows,
+  locationLabel,
+  mcpCommand,
   profileAttention,
   profileCommand,
-  mcpCommand,
   redact,
-} from "./model.ts";
-import type { ActionContext } from "./model.ts";
-import { useResource } from "./use-service.ts";
-import { ProfileWindows, type ShowWindow } from "./ProfileWindows";
-import { exportUnavailable } from "./use-transfer.ts";
+} from './model.ts';
+import type { ActionContext } from './model.ts';
+import { NetworkForm } from './NetworkForm';
+import { ProfileWindows, type ShowWindow } from './ProfileWindows';
+import { ScriptsForm } from './ScriptsForm';
+import { TypingForm } from './TypingForm';
+import { useResource } from './use-service.ts';
+import { exportUnavailable } from './use-transfer.ts';
 
-const tabs = ["Overview", "Device", "Logs"] as const;
+const tabs = ['Overview', 'Device', 'Logs'] as const;
 type Tab = (typeof tabs)[number];
 
 export function ProfileDetail({
@@ -73,7 +74,7 @@ export function ProfileDetail({
   onExport: (profile: UiProfile) => void;
   exportDisabled?: boolean;
 }) {
-  const [tab, setTab] = useState<Tab>("Overview");
+  const [tab, setTab] = useState<Tab>('Overview');
   const [networkDirty, setNetworkDirty] = useState(false);
   const handleDirtyChange = useCallback(
     (dirty: boolean) => {
@@ -88,18 +89,18 @@ export function ProfileDetail({
     `${profile.phase}:${profile.network.revision}:${mutationVersion}:${logsVisit}`,
   );
   const selectTab = (next: Tab) => {
-    if (next === "Logs" && tab !== next) setLogsVisit((value) => value + 1);
+    if (next === 'Logs' && tab !== next) setLogsVisit((value) => value + 1);
     setTab(next);
   };
   const keyTab = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const next =
-      event.key === "ArrowRight"
+      event.key === 'ArrowRight'
         ? (index + 1) % tabs.length
-        : event.key === "ArrowLeft"
+        : event.key === 'ArrowLeft'
           ? (index + tabs.length - 1) % tabs.length
-          : event.key === "Home"
+          : event.key === 'Home'
             ? 0
-            : event.key === "End"
+            : event.key === 'End'
               ? tabs.length - 1
               : null;
     if (next === null) return;
@@ -109,30 +110,30 @@ export function ProfileDetail({
   };
   const attention = profileAttention(profile);
   const needsDoctor = [
-    "orphaned",
-    "ownership_unknown",
-    "unclean",
-    "blocked",
+    'orphaned',
+    'ownership_unknown',
+    'unclean',
+    'blocked',
   ].includes(profile.phase);
   const profileHome = detail.data?.directory ?? null;
   const actions = (
-    ["start", "pause", "resume", "recheck", "release", "stop"] as const
+    ['start', 'pause', 'resume', 'recheck', 'release', 'stop'] as const
   )
-    .filter((action) => !(action === "recheck" && profile.phase === "stopped"))
+    .filter((action) => !(action === 'recheck' && profile.phase === 'stopped'))
     .filter(
       (action) =>
-        (action === "start" &&
-          ["stopped", "unclean"].includes(profile.phase)) ||
+        (action === 'start' &&
+          ['stopped', 'unclean'].includes(profile.phase)) ||
         !actionReason(profile, action, context),
     );
   const canDelete = !deleteReason(profile, context) && !networkDirty;
   const exportReason =
     exportDisabled || networkDirty
-      ? "Save or discard your edits before exporting."
+      ? 'Save or discard your edits before exporting.'
       : !context.connected
-        ? "Refresh the connection before exporting."
+        ? 'Refresh the connection before exporting.'
         : context.pending
-          ? "Wait for the current UI operation."
+          ? 'Wait for the current UI operation.'
           : exportUnavailable(profile);
 
   return (
@@ -152,7 +153,7 @@ export function ProfileDetail({
               Restart to update
             </span>
           )}
-          {profile.phase === "stopped" && (
+          {profile.phase === 'stopped' && (
             <button
               type="button"
               className="text-button profile-export-shortcut"
@@ -192,7 +193,7 @@ export function ProfileDetail({
             onKeyDown={(event) => keyTab(event, index)}
           >
             {name}
-            {name === "Overview" && networkDirty && (
+            {name === 'Overview' && networkDirty && (
               <span
                 className="dirty-dot"
                 aria-label="Unsaved network changes"
@@ -204,10 +205,10 @@ export function ProfileDetail({
       {detail.error && (
         <Notice kind="error">
           <span>
-            {detail.error}{" "}
+            {detail.error}{' '}
             {detail.data
-              ? "Previously loaded details remain visible."
-              : "Profile state remains available."}
+              ? 'Previously loaded details remain visible.'
+              : 'Profile state remains available.'}
           </span>
           <button
             type="button"
@@ -224,7 +225,7 @@ export function ProfileDetail({
         id="profile-panel-Overview"
         role="tabpanel"
         aria-labelledby="profile-tab-Overview"
-        hidden={tab !== "Overview"}
+        hidden={tab !== 'Overview'}
         tabIndex={0}
       >
         {attention && <Notice kind="warning">{attention}</Notice>}
@@ -234,16 +235,16 @@ export function ProfileDetail({
               Inspect configuration and process ownership in a terminal.
             </p>
             <CopyCommand
-              command={profileCommand("doctor", profile.id, snapshot.home)}
+              command={profileCommand('doctor', profile.id, snapshot.home)}
             />
-            {profile.phase === "unclean" && (
+            {profile.phase === 'unclean' && (
               <>
                 <p className="field-help">
                   Inspect any remaining browser processes. After the recorded
                   processes exit, archive this lifetime.
                 </p>
                 <CopyCommand
-                  command={profileCommand("recover", profile.id, snapshot.home)}
+                  command={profileCommand('recover', profile.id, snapshot.home)}
                 />
               </>
             )}
@@ -262,19 +263,19 @@ export function ProfileDetail({
                 action={action}
                 context={context}
                 onAction={onAction}
-                primary={action === "start" || action === "resume"}
+                primary={action === 'start' || action === 'resume'}
                 disabledReason={
-                  action === "start" && networkDirty
-                    ? "Save or discard network changes before starting."
+                  action === 'start' && networkDirty
+                    ? 'Save or discard network changes before starting.'
                     : undefined
                 }
               />
             ))}
           </div>
         ) : (
-          profile.phase === "stopped" && (
+          profile.phase === 'stopped' && (
             <p className="unavailable-actions field-help">
-              {actionReason(profile, "start", context)}
+              {actionReason(profile, 'start', context)}
             </p>
           )
         )}
@@ -285,54 +286,54 @@ export function ProfileDetail({
           </p>
           <p className="field-help">
             {profile.location?.message ??
-              "Start checks this profile before launching its browser."}
+              'Start checks this profile before launching its browser.'}
           </p>
           {profile.location?.checkedAt && (
             <p className="field-help">
-              Checked {dateTime(profile.location.checkedAt)}.{" "}
+              Checked {dateTime(profile.location.checkedAt)}.{' '}
               {profile.location.valid
-                ? "Applies to the current configuration."
-                : "Check again for the current configuration."}
+                ? 'Applies to the current configuration.'
+                : 'Check again for the current configuration.'}
             </p>
           )}
           {profile.location?.timezone && (
             <KeyValues
               rows={[
-                { label: "Timezone", value: profile.location.timezone },
-                { label: "Language policy", value: profile.location.language },
+                { label: 'Timezone', value: profile.location.timezone },
+                { label: 'Language policy', value: profile.location.language },
               ]}
             />
           )}
           {profile.location?.evidence && (
             <KeyValues rows={locationEvidenceRows(profile.location)} />
           )}
-          {profile.phase === "stopped" && profile.network.proxyEnv && (
+          {profile.phase === 'stopped' && profile.network.proxyEnv && (
             <button
               type="button"
               className="button"
               disabled={
-                networkDirty || !!actionReason(profile, "recheck", context)
+                networkDirty || !!actionReason(profile, 'recheck', context)
               }
-              onClick={() => onAction(profile, "recheck")}
+              onClick={() => onAction(profile, 'recheck')}
             >
-              {profile.location?.status === "checking"
-                ? "Checking…"
-                : profile.location?.status === "blocked"
-                  ? "Check again"
-                  : "Check connection"}
+              {profile.location?.status === 'checking'
+                ? 'Checking…'
+                : profile.location?.status === 'blocked'
+                  ? 'Check again'
+                  : 'Check connection'}
             </button>
           )}
-          {profile.location?.nextAction?.kind === "run_setup" && (
-            <CopyCommand command={homeCommand("setup", snapshot.home)} />
+          {profile.location?.nextAction?.kind === 'run_setup' && (
+            <CopyCommand command={homeCommand('setup', snapshot.home)} />
           )}
-          {profile.location?.nextAction?.kind === "edit_proxy" && (
+          {profile.location?.nextAction?.kind === 'edit_proxy' && (
             <button
               type="button"
               className="text-button"
               onClick={() =>
                 document
-                  .getElementById("profile-network-heading")
-                  ?.scrollIntoView({ block: "center" })
+                  .getElementById('profile-network-heading')
+                  ?.scrollIntoView({ block: 'center' })
               }
             >
               Edit proxy below
@@ -348,16 +349,16 @@ export function ProfileDetail({
                 <KeyValues
                   rows={[
                     {
-                      label: "Browser timezone",
+                      label: 'Browser timezone',
                       value: profile.location.observed.timezone,
                     },
                     {
-                      label: "Browser locale",
+                      label: 'Browser locale',
                       value: profile.location.observed.locale,
                     },
                     {
-                      label: "Browser languages",
-                      value: profile.location.observed.languages.join(", "),
+                      label: 'Browser languages',
+                      value: profile.location.observed.languages.join(', '),
                     },
                   ]}
                 />
@@ -368,7 +369,7 @@ export function ProfileDetail({
         {profile.controller && (
           <KeyValues
             rows={[
-              { label: "Controller", value: redact(profile.controller.label) },
+              { label: 'Controller', value: redact(profile.controller.label) },
             ]}
           />
         )}
@@ -378,7 +379,7 @@ export function ProfileDetail({
         >
           <h2
             id="profile-network-heading"
-            className={profile.phase === "stopped" ? "sr-only" : undefined}
+            className={profile.phase === 'stopped' ? 'sr-only' : undefined}
           >
             Connection
           </h2>
@@ -402,8 +403,8 @@ export function ProfileDetail({
           busy={context.pending}
           onSave={onScriptsSave}
         />
-        {tab === "Overview" &&
-          ["ready", "paused", "verification_failed"].includes(
+        {tab === 'Overview' &&
+          ['ready', 'paused', 'verification_failed'].includes(
             profile.phase,
           ) && (
             <ProfileWindows
@@ -427,7 +428,7 @@ export function ProfileDetail({
           />
           <KeyValues
             rows={[
-              { label: "Profile ID for tools", value: profile.id, mono: true },
+              { label: 'Profile ID for tools', value: profile.id, mono: true },
             ]}
           />
           <p className="field-help">
@@ -441,51 +442,51 @@ export function ProfileDetail({
         id="profile-panel-Device"
         role="tabpanel"
         aria-labelledby="profile-tab-Device"
-        hidden={tab !== "Device"}
+        hidden={tab !== 'Device'}
         tabIndex={0}
       >
         <KeyValues
           rows={[
-            { label: "Profile ID", value: profile.id, mono: true },
+            { label: 'Profile ID', value: profile.id, mono: true },
             {
-              label: "Endpoint",
+              label: 'Endpoint',
               value: `127.0.0.1:${profile.port}`,
               mono: true,
             },
-            { label: "Storage", value: "Native" },
-            { label: "Profile directory", value: profileHome, mono: true },
+            { label: 'Storage', value: 'Native' },
+            { label: 'Profile directory', value: profileHome, mono: true },
             {
-              label: "Browser data",
+              label: 'Browser data',
               value: profileHome
-                ? `${profileHome}/${profile.storage === "native" ? "browser-data" : "storage"}/`
+                ? `${profileHome}/${profile.storage === 'native' ? 'browser-data' : 'storage'}/`
                 : null,
               mono: true,
             },
             {
-              label: "Fingerprint SHA-256",
+              label: 'Fingerprint SHA-256',
               value: profile.fingerprintSha256,
               mono: true,
             },
             {
-              label: "Engine SHA-256",
+              label: 'Engine SHA-256',
               value: profile.engineSha256,
               mono: true,
             },
             {
-              label: "Device schema",
+              label: 'Device schema',
               value: detail.data?.device.version,
               mono: true,
             },
-            { label: "Last IP check", value: dateTime(profile.checkedAt) },
+            { label: 'Last IP check', value: dateTime(profile.checkedAt) },
             ...(profile.controller
               ? [
                   {
-                    label: "Controller PID",
+                    label: 'Controller PID',
                     value: profile.controller.pid,
                     mono: true,
                   },
                   {
-                    label: "Active actions",
+                    label: 'Active actions',
                     value: profile.controller.activeActions,
                   },
                 ]
@@ -519,7 +520,7 @@ export function ProfileDetail({
         id="profile-panel-Logs"
         role="tabpanel"
         aria-labelledby="profile-tab-Logs"
-        hidden={tab !== "Logs"}
+        hidden={tab !== 'Logs'}
         tabIndex={0}
       >
         <div className="log-tools">
@@ -531,12 +532,12 @@ export function ProfileDetail({
             title="Last 300 lines per stream"
           >
             <Icon name="refresh" />
-            {detail.loading ? "Loading…" : "Refresh logs"}
+            {detail.loading ? 'Loading…' : 'Refresh logs'}
           </button>
         </div>
-        {(["server", "supervisor"] as const).map((stream) => (
+        {(['server', 'supervisor'] as const).map((stream) => (
           <section className="log-section" key={stream}>
-            <h3>{stream === "server" ? "Browser server" : "Supervisor"}</h3>
+            <h3>{stream === 'server' ? 'Browser server' : 'Supervisor'}</h3>
             <pre
               className="log-output"
               tabIndex={0}
@@ -547,8 +548,8 @@ export function ProfileDetail({
                 ? boundedLog(detail.data.logs[stream]) ||
                   `No ${stream} log entries.`
                 : detail.error
-                  ? "Logs are unavailable."
-                  : "Loading log entries…"}
+                  ? 'Logs are unavailable.'
+                  : 'Loading log entries…'}
             </pre>
           </section>
         ))}

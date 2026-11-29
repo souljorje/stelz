@@ -1,14 +1,16 @@
-import { expect, test } from "bun:test";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { expect, test } from 'bun:test';
+
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import {
   CallToolRequestSchema,
   type CallToolResult,
   type Progress,
   type ServerNotification,
-} from "@modelcontextprotocol/sdk/types.js";
-import { withProgress } from "../../src/mcp/progress.ts";
+} from '@modelcontextprotocol/sdk/types.js';
+
+import { withProgress } from '../../src/mcp/progress.ts';
 
 const interval = 20;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -17,7 +19,7 @@ async function fixture() {
   const sent: ServerNotification[] = [];
   let finish = () => {};
   const server = new Server(
-    { name: "progress-fixture", version: "1" },
+    { name: 'progress-fixture', version: '1' },
     { capabilities: { tools: {} } },
   );
   server.setRequestHandler(CallToolRequestSchema, (request, extra) => {
@@ -29,7 +31,7 @@ async function fixture() {
       },
     };
     const slow = new Promise<CallToolResult>((resolve) => {
-      finish = () => resolve({ content: [{ type: "text", text: "done" }] });
+      finish = () => resolve({ content: [{ type: 'text', text: 'done' }] });
     });
     return withProgress(
       recorded,
@@ -38,7 +40,7 @@ async function fixture() {
       interval,
     );
   });
-  const client = new Client({ name: "progress-check", version: "1" });
+  const client = new Client({ name: 'progress-check', version: '1' });
   const [clientTransport, serverTransport] =
     InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
@@ -54,12 +56,12 @@ async function fixture() {
   };
 }
 
-test("a slow call with a progress token reports progress and returns its result", async () => {
+test('a slow call with a progress token reports progress and returns its result', async () => {
   const f = await fixture();
   try {
     const received: Progress[] = [];
     const call = f.client.callTool(
-      { name: "tab_type", arguments: {} },
+      { name: 'tab_type', arguments: {} },
       undefined,
       {
         onprogress: (progress) => received.push(progress),
@@ -68,11 +70,11 @@ test("a slow call with a progress token reports progress and returns its result"
     );
     while (received.length < 3) await wait(interval);
     f.finish();
-    expect((await call).content).toEqual([{ type: "text", text: "done" }]);
+    expect((await call).content).toEqual([{ type: 'text', text: 'done' }]);
     const progress = received.map((entry) => entry.progress);
     expect(progress).toEqual([...progress].sort((a, b) => a - b));
     expect(new Set(progress).size).toBe(progress.length);
-    expect(received[0]!.message).toBe("Stelz is still running tab_type.");
+    expect(received[0]!.message).toBe('Stelz is still running tab_type.');
     // No notifications follow completion.
     const count = f.sent.length;
     await wait(interval * 4);
@@ -83,25 +85,25 @@ test("a slow call with a progress token reports progress and returns its result"
   }
 });
 
-test("a call without a progress token sends no notifications", async () => {
+test('a call without a progress token sends no notifications', async () => {
   const f = await fixture();
   try {
-    const call = f.client.callTool({ name: "tab_type", arguments: {} });
+    const call = f.client.callTool({ name: 'tab_type', arguments: {} });
     await wait(interval * 4);
     f.finish();
-    expect((await call).content).toEqual([{ type: "text", text: "done" }]);
+    expect((await call).content).toEqual([{ type: 'text', text: 'done' }]);
     expect(f.sent).toHaveLength(0);
   } finally {
     await f.close();
   }
 });
 
-test("a cancelled call stops progress notifications", async () => {
+test('a cancelled call stops progress notifications', async () => {
   const f = await fixture();
   try {
     const controller = new AbortController();
     const call = f.client.callTool(
-      { name: "tab_type", arguments: {} },
+      { name: 'tab_type', arguments: {} },
       undefined,
       { onprogress: () => {}, signal: controller.signal },
     );

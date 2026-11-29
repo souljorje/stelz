@@ -29,7 +29,7 @@ const REPLY_MARGIN_MS = 15_000;
 
 // A bad value never lengthens the limit. The argument check rejects it before the call.
 function argumentLimit(value: unknown, fallback: number, max: number) {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
     ? Math.min(value, max)
     : fallback;
 }
@@ -48,7 +48,7 @@ export const waitLimit = (args: Record<string, unknown>) =>
  */
 export const observedLimit =
   (limit: number) => (args: Record<string, unknown>) =>
-    limit + (args.observe === "none" ? 0 : OBSERVE_LIMIT_MS);
+    limit + (args.observe === 'none' ? 0 : OBSERVE_LIMIT_MS);
 export const evaluateLimit = (args: Record<string, unknown>) =>
   argumentLimit(args.timeoutMs, EVALUATE_DEFAULT_MS, EVALUATE_MAX_MS);
 

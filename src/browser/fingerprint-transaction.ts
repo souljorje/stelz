@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from 'node:crypto';
 import {
   closeSync,
   constants,
@@ -11,9 +11,10 @@ import {
   renameSync,
   unlinkSync,
   writeFileSync,
-} from "node:fs";
-import { join } from "node:path";
-import { validateSavedFingerprint } from "./fingerprint-validation.ts";
+} from 'node:fs';
+import { join } from 'node:path';
+
+import { validateSavedFingerprint } from './fingerprint-validation.ts';
 
 export type FingerprintOwner = {
   profileId: string;
@@ -33,10 +34,10 @@ export type FingerprintJournal = {
 };
 
 const digest = (value: string) =>
-  createHash("sha256").update(value).digest("hex");
+  createHash('sha256').update(value).digest('hex');
 const journalPath = (directory: string) =>
-  join(directory, "fingerprint-transaction.json");
-const pinPath = (directory: string) => join(directory, "fingerprint.json");
+  join(directory, 'fingerprint-transaction.json');
+const pinPath = (directory: string) => join(directory, 'fingerprint.json');
 
 function inspectFile(
   path: string,
@@ -47,7 +48,7 @@ function inspectFile(
   try {
     const info = lstatSync(path);
     if (!info.isFile() || info.isSymbolicLink())
-      throw Error("Unsafe fingerprint transaction file.");
+      throw Error('Unsafe fingerprint transaction file.');
     fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
     const opened = fstatSync(fd);
     if (
@@ -59,14 +60,14 @@ function inspectFile(
       (process.getuid && opened.uid !== process.getuid()) ||
       (requirePrivate && (opened.mode & 0o7777) !== 0o600)
     )
-      throw Error("Unsafe fingerprint transaction file.");
+      throw Error('Unsafe fingerprint transaction file.');
     const bytes = readFileSync(fd),
-      text = bytes.toString("utf8");
+      text = bytes.toString('utf8');
     if (!Buffer.from(text).equals(bytes))
-      throw Error("Invalid fingerprint transaction encoding.");
+      throw Error('Invalid fingerprint transaction encoding.');
     return { text, dev: opened.dev, ino: opened.ino, nlink: opened.nlink };
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw error;
   } finally {
     if (fd !== undefined) closeSync(fd);
@@ -82,8 +83,8 @@ function syncDirectory(directory: string) {
       fsyncSync(fd);
     } catch (error) {
       if (
-        !["EINVAL", "ENOTSUP"].includes(
-          (error as NodeJS.ErrnoException).code || "",
+        !['EINVAL', 'ENOTSUP'].includes(
+          (error as NodeJS.ErrnoException).code || '',
         )
       )
         throw error;
@@ -114,7 +115,7 @@ function removeTemporary(file: string) {
   try {
     unlinkSync(file);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
 }
 function sameOwner(left: FingerprintOwner, right: FingerprintOwner) {
@@ -127,7 +128,7 @@ function sameOwner(left: FingerprintOwner, right: FingerprintOwner) {
   );
 }
 function assertReservation(directory: string, owner: FingerprintOwner) {
-  const text = readPrivate(join(directory, "running.json"));
+  const text = readPrivate(join(directory, 'running.json'));
   let running: Record<string, unknown> | null = null;
   try {
     running =
@@ -139,7 +140,7 @@ function assertReservation(directory: string, owner: FingerprintOwner) {
     running.serverPid !== owner.serverPid ||
     running.configurationHash !== owner.configurationHash
   )
-    throw Error("The fingerprint startup reservation changed.");
+    throw Error('The fingerprint startup reservation changed.');
 }
 export function readFingerprintJournal(
   directory: string,
@@ -149,24 +150,24 @@ export function readFingerprintJournal(
   const value = JSON.parse(text) as FingerprintJournal;
   if (
     value?.version !== 1 ||
-    typeof value.id !== "string" ||
+    typeof value.id !== 'string' ||
     !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/.test(value.id) ||
     !value.owner ||
-    typeof value.owner.profileId !== "string" ||
-    typeof value.owner.attemptId !== "string" ||
-    typeof value.owner.browserInstanceId !== "string" ||
-    typeof value.owner.configurationHash !== "string" ||
+    typeof value.owner.profileId !== 'string' ||
+    typeof value.owner.attemptId !== 'string' ||
+    typeof value.owner.browserInstanceId !== 'string' ||
+    typeof value.owner.configurationHash !== 'string' ||
     !Number.isSafeInteger(value.owner.serverPid) ||
     value.owner.serverPid <= 0 ||
-    (value.before !== null && typeof value.before !== "string") ||
-    typeof value.candidate !== "string" ||
+    (value.before !== null && typeof value.before !== 'string') ||
+    typeof value.candidate !== 'string' ||
     value.sha256 !== digest(value.candidate) ||
     (value.publication !== undefined &&
       (value.publication.name !== `.fingerprint-${value.id}.candidate` ||
         !Number.isSafeInteger(value.publication.dev) ||
         !Number.isSafeInteger(value.publication.ino)))
   )
-    throw Error("Fingerprint transaction requires inspection.");
+    throw Error('Fingerprint transaction requires inspection.');
   return value;
 }
 
@@ -174,7 +175,7 @@ function reconcilePublication(directory: string, journal: FingerprintJournal) {
   const pin = inspectFile(pinPath(directory), 2);
   if (!pin || pin.nlink === 1) return;
   const owned = journal.publication;
-  if (!owned) throw Error("Fingerprint publication has an unknown hard link.");
+  if (!owned) throw Error('Fingerprint publication has an unknown hard link.');
   const file = join(directory, owned.name),
     staged = inspectFile(file, 2, true);
   if (
@@ -188,7 +189,7 @@ function reconcilePublication(directory: string, journal: FingerprintJournal) {
     pin.text !== journal.candidate ||
     staged.text !== journal.candidate
   )
-    throw Error("Fingerprint publication ownership cannot be verified.");
+    throw Error('Fingerprint publication ownership cannot be verified.');
   unlinkSync(file);
   syncDirectory(directory);
 }
@@ -209,7 +210,7 @@ export function stageFingerprint(
     try {
       saved = JSON.parse(existing.text);
     } catch {
-      throw Error("Fingerprint pin is corrupt; inspection is required.");
+      throw Error('Fingerprint pin is corrupt; inspection is required.');
     }
     const validation = validateSavedFingerprint(saved, {
       expectedEngineSha256: engineSha256,
@@ -217,22 +218,22 @@ export function stageFingerprint(
     if (!validation.staticValid)
       throw Error(
         `Fingerprint pin is invalid: ${validation.diagnostics
-          .filter((d) => d.severity === "error")
+          .filter((d) => d.severity === 'error')
           .map((d) => d.code)
-          .join(", ")}`,
+          .join(', ')}`,
       );
   }
   if (previous) reconcilePublication(directory, previous);
   const current = readPrivate(pinPath(directory));
   if (previous && current !== previous.before && current !== previous.candidate)
     throw Error(
-      "Fingerprint changed during an unfinished transaction; inspection is required.",
+      'Fingerprint changed during an unfinished transaction; inspection is required.',
     );
   const candidate =
     previous?.candidate ??
     current ??
     JSON.stringify(
-      typeof proposed === "function" ? proposed() : proposed,
+      typeof proposed === 'function' ? proposed() : proposed,
       null,
       2,
     );
@@ -240,7 +241,7 @@ export function stageFingerprint(
   try {
     parsed = JSON.parse(candidate);
   } catch {
-    throw Error("Fingerprint pin is corrupt; inspection is required.");
+    throw Error('Fingerprint pin is corrupt; inspection is required.');
   }
   const validation = validateSavedFingerprint(parsed, {
     expectedEngineSha256: engineSha256,
@@ -248,9 +249,9 @@ export function stageFingerprint(
   if (!validation.staticValid)
     throw Error(
       `Fingerprint pin is invalid: ${validation.diagnostics
-        .filter((d) => d.severity === "error")
+        .filter((d) => d.severity === 'error')
         .map((d) => d.code)
-        .join(", ")}`,
+        .join(', ')}`,
     );
   const id = previous?.id ?? randomUUID();
   let publication = previous?.publication;
@@ -292,7 +293,7 @@ export function stageFingerprint(
       readPrivate(pinPath(directory)) !== current ||
       readPrivate(journalPath(directory), true) !== oldJournal
     )
-      throw Error("Fingerprint transaction changed while staging.");
+      throw Error('Fingerprint transaction changed while staging.');
     // Durable journal publication selects the identity; pre-journal scratch never launches.
     renameSync(temp, journalPath(directory));
     syncDirectory(directory);
@@ -315,15 +316,15 @@ export function commitFingerprint(
     !sameOwner(journal.owner, owner) ||
     journal.sha256 !== expectedSha256
   )
-    throw Error("Fingerprint transaction owner changed before commit.");
+    throw Error('Fingerprint transaction owner changed before commit.');
   reconcilePublication(directory, journal);
   const current = readPrivate(pinPath(directory));
   if (current !== journal.before && current !== journal.candidate)
-    throw Error("Fingerprint changed before commit.");
+    throw Error('Fingerprint changed before commit.');
   if (current === null) {
     const publication = journal.publication;
     if (!publication)
-      throw Error("The staged fingerprint publication is missing.");
+      throw Error('The staged fingerprint publication is missing.');
     const file = join(directory, publication.name),
       staged = inspectFile(file, 1, true);
     if (
@@ -332,7 +333,7 @@ export function commitFingerprint(
       staged.ino !== publication.ino ||
       staged.text !== journal.candidate
     )
-      throw Error("The staged fingerprint publication changed.");
+      throw Error('The staged fingerprint publication changed.');
     assertReservation(directory, owner);
     // link is an atomic, exclusive publication; the journal identifies both links.
     linkSync(file, pinPath(directory));
@@ -351,7 +352,7 @@ export function commitFingerprint(
     syncDirectory(directory);
   }
   if (readPrivate(pinPath(directory)) !== journal.candidate)
-    throw Error("Fingerprint commit could not be verified.");
+    throw Error('Fingerprint commit could not be verified.');
   return journal;
 }
 
@@ -366,7 +367,7 @@ export function writeInitialized(
 ) {
   const temp = temporary(directory, JSON.stringify(value));
   try {
-    renameSync(temp, join(directory, "initialized.json"));
+    renameSync(temp, join(directory, 'initialized.json'));
     syncDirectory(directory);
   } finally {
     removeTemporary(temp);
@@ -380,10 +381,10 @@ export function initializedFingerprint(
 ): boolean {
   try {
     const value = JSON.parse(
-      readPrivate(join(directory, "initialized.json")) || "null",
+      readPrivate(join(directory, 'initialized.json')) || 'null',
     ) as Record<string, unknown> | null;
     const running = JSON.parse(
-      readPrivate(join(directory, "running.json")) || "null",
+      readPrivate(join(directory, 'running.json')) || 'null',
     ) as Record<string, unknown> | null;
     const journal = readFingerprintJournal(directory);
     return (

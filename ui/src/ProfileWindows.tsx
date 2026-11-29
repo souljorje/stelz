@@ -1,12 +1,12 @@
-import type { UiProfile } from "../../src/api/contracts.ts";
 import type {
   ProfileWindows as Windows,
   ShowProfileWindow,
-} from "../../src/api/contracts.ts";
-import type { ActionContext } from "./model.ts";
-import { profilePath } from "./api.ts";
-import { Icon, Notice } from "./components";
-import { useNow, useResource } from "./use-service.ts";
+  UiProfile,
+} from '../../src/api/contracts.ts';
+import { profilePath } from './api.ts';
+import { Icon, Notice } from './components';
+import type { ActionContext } from './model.ts';
+import { useNow, useResource } from './use-service.ts';
 
 export type ShowWindow = (id: string, selection?: ShowProfileWindow) => void;
 
@@ -21,27 +21,27 @@ export function ShowWindowButton({
   onShow: ShowWindow;
   compact?: boolean;
 }) {
-  if (!["ready", "paused", "verification_failed"].includes(profile.phase))
+  if (!['ready', 'paused', 'verification_failed'].includes(profile.phase))
     return null;
-  const label = "Show window for " + profile.name;
+  const label = 'Show window for ' + profile.name;
   const reason = !context.connected
-    ? "Reconnect before showing a window."
+    ? 'Reconnect before showing a window.'
     : context.pending || profile.pendingAction
-      ? "Wait for the current operation."
+      ? 'Wait for the current operation.'
       : !profile.windowControls.available
-        ? profile.windowControls.reason || "Window controls are unavailable."
+        ? profile.windowControls.reason || 'Window controls are unavailable.'
         : null;
   return (
     <span data-row-control title={reason || label}>
       <button
         type="button"
-        className={compact ? "icon-button show-window-button" : "button"}
+        className={compact ? 'icon-button show-window-button' : 'button'}
         aria-label={label}
         disabled={!!reason}
         onClick={() => onShow(profile.id)}
       >
         <Icon name="window" />
-        {!compact && "Show window"}
+        {!compact && 'Show window'}
       </button>
     </span>
   );
@@ -59,18 +59,18 @@ export function ProfileWindows({
   onShow: ShowWindow;
 }) {
   const now = useNow();
-  const running = ["ready", "paused", "verification_failed"].includes(
+  const running = ['ready', 'paused', 'verification_failed'].includes(
     profile.phase,
   );
   const enabled = running && context.connected;
   const result = useResource<Windows>(
-    profilePath(profile.id) + "/windows",
+    profilePath(profile.id) + '/windows',
     profile.instanceId +
-      ":" +
+      ':' +
       profile.phase +
-      ":" +
+      ':' +
       mutationVersion +
-      ":" +
+      ':' +
       Math.floor(now / 5_000),
     enabled,
   );
@@ -119,8 +119,8 @@ export function ProfileWindows({
       ) : !data ? (
         <p className="loading-text" role="status">
           {context.connected
-            ? "Loading browser windows…"
-            : "Reconnect to see this profile’s browser windows."}
+            ? 'Loading browser windows…'
+            : 'Reconnect to see this profile’s browser windows.'}
         </p>
       ) : !data.available ? (
         <p className="field-help">{data.reason}</p>
@@ -134,18 +134,18 @@ export function ProfileWindows({
             <section
               className="browser-window"
               key={window.id}
-              aria-label={"Window " + (index + 1)}
+              aria-label={'Window ' + (index + 1)}
             >
               <div className="browser-window-heading">
                 <span>
                   Window {index + 1}
                   <span className="window-state">
-                    {window.state === "minimized"
-                      ? "Minimized"
+                    {window.state === 'minimized'
+                      ? 'Minimized'
                       : window.focused
-                        ? "Focused"
+                        ? 'Focused'
                         : window.tabs.length +
-                          (window.tabs.length === 1 ? " page" : " pages")}
+                          (window.tabs.length === 1 ? ' page' : ' pages')}
                   </span>
                 </span>
                 <button
@@ -169,11 +169,11 @@ export function ProfileWindows({
                       type="button"
                       className="window-page"
                       disabled={!canShow}
-                      title={tab.title || tab.url || "Blank page"}
+                      title={tab.title || tab.url || 'Blank page'}
                       aria-label={
-                        "Show " +
-                        (tab.title || tab.url || "blank page") +
-                        " in " +
+                        'Show ' +
+                        (tab.title || tab.url || 'blank page') +
+                        ' in ' +
                         profile.name
                       }
                       onClick={() =>
@@ -186,10 +186,10 @@ export function ProfileWindows({
                     >
                       <Icon name="window" />
                       <span className="window-page-copy">
-                        <span>{tab.title || "Untitled page"}</span>
+                        <span>{tab.title || 'Untitled page'}</span>
                         <small>
-                          {tab.url.replace(/^https?:\/\//, "") ||
-                            "Address unavailable"}
+                          {tab.url.replace(/^https?:\/\//, '') ||
+                            'Address unavailable'}
                         </small>
                       </span>
                       {tab.active && (

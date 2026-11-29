@@ -15,13 +15,13 @@ export type IpProbeConfig = {
 export function profileIpProbeMain(config: IpProbeConfig) {
   type Request = {
     id: string;
-    provider: "ipify" | "cloudflare";
+    provider: 'ipify' | 'cloudflare';
     proxyAuth?: ProbeProxyAuth;
   };
   type Result = { id: string; body: string } | { id: string; failed: true };
   const providers = {
-    ipify: "https://api.ipify.org?format=json",
-    cloudflare: "https://www.cloudflare.com/cdn-cgi/trace",
+    ipify: 'https://api.ipify.org?format=json',
+    cloudflare: 'https://www.cloudflare.com/cdn-cgi/trace',
   };
   let active: string | undefined,
     result: Result | undefined,
@@ -54,7 +54,7 @@ export function profileIpProbeMain(config: IpProbeConfig) {
         };
       }
     ).browser;
-    const origin = api.runtime.getURL("");
+    const origin = api.runtime.getURL('');
     api.webRequest.onAuthRequired.addListener(
       (details) => {
         // Juggler only supplies proxy credentials to page requests. Authenticate
@@ -69,7 +69,7 @@ export function profileIpProbeMain(config: IpProbeConfig) {
         if (
           !proxy ||
           !details.isProxy ||
-          details.challenger.host.replace(/^\[|\]$/g, "").toLowerCase() !==
+          details.challenger.host.replace(/^\[|\]$/g, '').toLowerCase() !==
             proxy.host ||
           details.challenger.port !== proxy.port ||
           authenticated.has(details.requestId)
@@ -83,26 +83,26 @@ export function profileIpProbeMain(config: IpProbeConfig) {
           },
         };
       },
-      { urls: ["https://api.ipify.org/*", "https://www.cloudflare.com/*"] },
-      ["blocking"],
+      { urls: ['https://api.ipify.org/*', 'https://www.cloudflare.com/*'] },
+      ['blocking'],
     );
   }
   async function probe(request: Request): Promise<Result> {
     try {
       const url = new URL(providers[request.provider]);
-      url.searchParams.set("_", request.id);
+      url.searchParams.set('_', request.id);
       activeUrl = url.href;
       activeProxyAuth = request.proxyAuth;
       authenticated.clear();
       const response = await fetch(url, {
-        credentials: "omit",
-        redirect: "error",
-        cache: "no-store",
+        credentials: 'omit',
+        redirect: 'error',
+        cache: 'no-store',
         signal: AbortSignal.timeout(10_000),
       });
-      if (!response.ok) throw Error("IP provider request failed.");
+      if (!response.ok) throw Error('IP provider request failed.');
       const body = await response.text();
-      if (body.length > 4096) throw Error("IP provider response is too large.");
+      if (body.length > 4096) throw Error('IP provider response is too large.');
       return { id: request.id, body };
     } catch {
       return { id: request.id, failed: true };
@@ -116,23 +116,23 @@ export function profileIpProbeMain(config: IpProbeConfig) {
     try {
       const sent = result;
       const response = await fetch(config.endpoint, {
-        method: "POST",
-        credentials: "omit",
-        redirect: "error",
-        cache: "no-store",
+        method: 'POST',
+        credentials: 'omit',
+        redirect: 'error',
+        cache: 'no-store',
         headers: {
-          "Content-Type": "application/json",
-          Authorization: "Bearer " + config.accessKey,
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + config.accessKey,
         },
         body: JSON.stringify({ instanceId: config.instanceId, result: sent }),
         signal: AbortSignal.timeout(3_000),
       });
-      if (!response.ok) throw Error("Browser network bridge is unavailable.");
+      if (!response.ok) throw Error('Browser network bridge is unavailable.');
       if (result === sent) result = undefined;
       const { request } = (await response.json()) as { request?: Request };
       if (
         request &&
-        typeof request.id === "string" &&
+        typeof request.id === 'string' &&
         request.id.length <= 64 &&
         Object.hasOwn(providers, request.provider)
       ) {

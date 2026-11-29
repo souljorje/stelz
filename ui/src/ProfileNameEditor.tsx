@@ -1,8 +1,9 @@
-import { useEffect, useId, useState } from "react";
-import type { FormEvent } from "react";
-import type { UiProfile, UiProfileRename } from "../../src/api/contracts.ts";
-import { ApiError, errorMessage } from "./api.ts";
-import { Icon, Notice } from "./components";
+import { useEffect, useId, useState } from 'react';
+import type { FormEvent } from 'react';
+
+import type { UiProfile, UiProfileRename } from '../../src/api/contracts.ts';
+import { ApiError, errorMessage } from './api.ts';
+import { Icon, Notice } from './components';
 
 export function ProfileNameEditor({
   profile,
@@ -25,7 +26,7 @@ export function ProfileNameEditor({
   const [baseline, setBaseline] = useState({ name: profile.name, revision });
   const [name, setName] = useState(profile.name);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState('');
   const [conflict, setConflict] = useState(false);
   const dirty = name.trim() !== baseline.name;
   const disabled = !connected || busy || saving;
@@ -37,7 +38,7 @@ export function ProfileNameEditor({
     event.preventDefault();
     if (disabled || conflict || !dirty || !name.trim()) return;
     setSaving(true);
-    setError("");
+    setError('');
     try {
       await onSave({ name: name.trim(), revision: baseline.revision });
     } catch (cause) {
@@ -51,7 +52,7 @@ export function ProfileNameEditor({
     setBaseline({ name: profile.name, revision });
     setName(profile.name);
     setConflict(false);
-    setError("");
+    setError('');
   };
   return (
     <form
@@ -59,7 +60,7 @@ export function ProfileNameEditor({
       aria-label="Rename profile"
       onSubmit={(event) => void submit(event)}
       onKeyDown={(event) => {
-        if (event.key === "Escape" && !saving && !busy) {
+        if (event.key === 'Escape' && !saving && !busy) {
           event.preventDefault();
           onCancel();
         }

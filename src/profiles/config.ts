@@ -1,51 +1,52 @@
 import {
-  readFileSync,
-  mkdirSync,
-  writeFileSync,
-  renameSync,
   existsSync,
   lstatSync,
+  mkdirSync,
+  readFileSync,
   realpathSync,
-} from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
-import { homedir } from "node:os";
-export { ROOT, entry } from "../paths.ts";
-import { parseEnv } from "node:util";
-import { createHash } from "node:crypto";
-import { UPSTREAM_VERSION } from "../versions.ts";
+  renameSync,
+  writeFileSync,
+} from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
+export { ROOT, entry } from '../paths.ts';
+import { createHash } from 'node:crypto';
+import { parseEnv } from 'node:util';
+
+import { browserExecutable, pairedBrowser } from '../browser/camoufox.ts';
+import { parseIpCheckInterval } from '../browser/ip-verification.ts';
 import {
   isTypingMode,
   parseTypingMode,
   type TypingMode,
-} from "../browser/typing.ts";
-import { parseIpCheckInterval } from "../browser/ip-verification.ts";
-import { validateProxy } from "./proxy-url.ts";
-import { browserExecutable, pairedBrowser } from "../browser/camoufox.ts";
-export { validateProxy } from "./proxy-url.ts";
-export { UPSTREAM_VERSION, COMMIT } from "../versions.ts";
+} from '../browser/typing.ts';
+import { UPSTREAM_VERSION } from '../versions.ts';
+import { validateProxy } from './proxy-url.ts';
+export { validateProxy } from './proxy-url.ts';
+export { UPSTREAM_VERSION, COMMIT } from '../versions.ts';
 
 export const HOME_DIR = resolve(
-  process.env.STELZ_HOME || join(homedir(), ".local/share/stelz"),
+  process.env.STELZ_HOME || join(homedir(), '.local/share/stelz'),
 );
-export const CONFIG_FILE = join(HOME_DIR, "profiles.json");
-export const STATE = join(HOME_DIR, "profiles");
-export const RUNTIME = join(HOME_DIR, "runtime");
-export const RUNTIME_GENERATIONS = join(HOME_DIR, "runtime-generations");
+export const CONFIG_FILE = join(HOME_DIR, 'profiles.json');
+export const STATE = join(HOME_DIR, 'profiles');
+export const RUNTIME = join(HOME_DIR, 'runtime');
+export const RUNTIME_GENERATIONS = join(HOME_DIR, 'runtime-generations');
 export const isRuntimeId = (value: unknown): value is string =>
-  typeof value === "string" && /^[a-f0-9]{16}$/.test(value);
+  typeof value === 'string' && /^[a-f0-9]{16}$/.test(value);
 /** The runtime of this process. A service keeps the generation it started with; other callers resolve the current one per call. */
 export function runtimeDir(): string {
   if (process.env.STELZ_RUNTIME) return process.env.STELZ_RUNTIME;
   try {
     if (!lstatSync(RUNTIME).isSymbolicLink()) return RUNTIME;
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return RUNTIME;
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return RUNTIME;
     throw e;
   }
   // Never follow a link outside the generations. Start then asks for setup.
   return currentRuntimeId()
     ? realpathSync(RUNTIME)
-    : join(RUNTIME_GENERATIONS, ".invalid");
+    : join(RUNTIME_GENERATIONS, '.invalid');
 }
 /** The current generation ID, or undefined for a missing runtime or an earlier plain directory. */
 export function currentRuntimeId(): string | undefined {
@@ -68,53 +69,53 @@ export type Profile = {
   port: number;
   proxyEnv?: string;
   expectedIPEnv?: string;
-  storage?: "native";
+  storage?: 'native';
   typingMode?: TypingMode;
   allowScripts?: boolean;
 };
 export type Settings = { profiles: Profile[] };
 export function parseProfileName(value: unknown): string {
   if (
-    typeof value !== "string" ||
+    typeof value !== 'string' ||
     /[\p{Cc}\p{Bidi_Control}\u2028\u2029\u206a-\u206f]/u.test(value)
   )
     throw Error(
-      "Use a display name with 1–80 characters and no control or directional format characters.",
+      'Use a display name with 1–80 characters and no control or directional format characters.',
     );
   const name = value.trim();
   if (!name || name.length > 80)
     throw Error(
-      "Use a display name with 1–80 characters and no control or directional format characters.",
+      'Use a display name with 1–80 characters and no control or directional format characters.',
     );
   return name;
 }
 export function initialize() {
   mkdirSync(STATE, { recursive: true, mode: 0o700 });
   if (!existsSync(CONFIG_FILE)) save(CONFIG_FILE, { profiles: [] });
-  const secrets = join(HOME_DIR, "secrets.env");
+  const secrets = join(HOME_DIR, 'secrets.env');
   if (!existsSync(secrets))
-    writeFileSync(secrets, "", { mode: 0o600, flag: "wx" });
+    writeFileSync(secrets, '', { mode: 0o600, flag: 'wx' });
 }
 export function settings(): Settings {
   const value = json<unknown>(CONFIG_FILE);
-  if (!value) throw Error("Run stelz setup first.");
+  if (!value) throw Error('Run stelz setup first.');
   return validateSettings(value);
 }
 export function validateSettings(input: unknown): Settings {
-  if (!input || typeof input !== "object" || Array.isArray(input))
-    throw Error("Configure a profile catalog.");
-  if (Object.keys(input).some((key) => key !== "profiles"))
-    throw Error("The profile catalog accepts only profiles.");
+  if (!input || typeof input !== 'object' || Array.isArray(input))
+    throw Error('Configure a profile catalog.');
+  if (Object.keys(input).some((key) => key !== 'profiles'))
+    throw Error('The profile catalog accepts only profiles.');
   const value = input as Settings;
   if (!Array.isArray(value.profiles))
-    throw Error("Configure a profiles array.");
+    throw Error('Configure a profiles array.');
   const ids = new Set<string>(),
     ports = new Set<number>();
   for (const p of value.profiles) {
     if (
       !p ||
-      typeof p !== "object" ||
-      typeof p.id !== "string" ||
+      typeof p !== 'object' ||
+      typeof p.id !== 'string' ||
       !/^[a-z][a-z0-9-]{0,63}$/.test(p.id) ||
       !Number.isInteger(p.port) ||
       p.port < 1024 ||
@@ -122,40 +123,40 @@ export function validateSettings(input: unknown): Settings {
       ids.has(p.id) ||
       ports.has(p.port)
     )
-      throw Error("Profile IDs and ports must be valid and unique.");
+      throw Error('Profile IDs and ports must be valid and unique.');
     if (
       Object.keys(p).some(
         (key) =>
           ![
-            "id",
-            "name",
-            "port",
-            "proxyEnv",
-            "expectedIPEnv",
-            "storage",
-            "typingMode",
-            "allowScripts",
+            'id',
+            'name',
+            'port',
+            'proxyEnv',
+            'expectedIPEnv',
+            'storage',
+            'typingMode',
+            'allowScripts',
           ].includes(key),
       )
     )
-      throw Error("Profile configuration contains an unknown field.");
-    if (p.storage !== undefined && p.storage !== "native")
-      throw Error("Storage must be native.");
+      throw Error('Profile configuration contains an unknown field.');
+    if (p.storage !== undefined && p.storage !== 'native')
+      throw Error('Storage must be native.');
     if (p.name !== undefined && parseProfileName(p.name) !== p.name)
       throw Error(
-        "Profile display names must have no leading or trailing whitespace.",
+        'Profile display names must have no leading or trailing whitespace.',
       );
     if (p.typingMode !== undefined && !isTypingMode(p.typingMode))
-      throw Error("Typing mode must be balanced, keyboard, or instant.");
-    if (p.allowScripts !== undefined && typeof p.allowScripts !== "boolean")
-      throw Error("allowScripts must be true or false.");
+      throw Error('Typing mode must be balanced, keyboard, or instant.');
+    if (p.allowScripts !== undefined && typeof p.allowScripts !== 'boolean')
+      throw Error('allowScripts must be true or false.');
     for (const name of [p.proxyEnv, p.expectedIPEnv]) {
       if (
         name !== undefined &&
-        (typeof name !== "string" ||
+        (typeof name !== 'string' ||
           !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(name))
       )
-        throw Error("Environment variable names must be valid.");
+        throw Error('Environment variable names must be valid.');
     }
     ids.add(p.id);
     ports.add(p.port);
@@ -164,7 +165,7 @@ export function validateSettings(input: unknown): Settings {
 }
 
 export function serializeSettings(value: Settings): string {
-  return JSON.stringify(value, null, 2) + "\n";
+  return JSON.stringify(value, null, 2) + '\n';
 }
 export function profile(id: string): Profile {
   const p = settings().profiles.find((p) => p.id === id);
@@ -174,21 +175,21 @@ export function profile(id: string): Profile {
 export const dir = (id: string) => join(STATE, id);
 export const base = (p: Profile) => `http://127.0.0.1:${p.port}`;
 export function secret(name: string) {
-  const file = join(HOME_DIR, "secrets.env");
+  const file = join(HOME_DIR, 'secrets.env');
   return (
     process.env[name] ??
-    (existsSync(file) ? parseEnv(readFileSync(file, "utf8"))[name] : undefined)
+    (existsSync(file) ? parseEnv(readFileSync(file, 'utf8'))[name] : undefined)
   );
 }
 /** Setup keeps Stelz's private copy of the paired browser here. */
 export const browserDirectory = (home = HOME_DIR) =>
-  join(home, "browsers", pairedBrowser());
+  join(home, 'browsers', pairedBrowser());
 export const executable = () =>
-  secret("CAMOUFOX_EXECUTABLE") || browserExecutable(browserDirectory());
+  secret('CAMOUFOX_EXECUTABLE') || browserExecutable(browserDirectory());
 export const typingMode = (p?: Profile) =>
-  p?.typingMode ?? parseTypingMode(secret("STELZ_TYPING_MODE"));
+  p?.typingMode ?? parseTypingMode(secret('STELZ_TYPING_MODE'));
 export const ipCheckIntervalMs = () =>
-  parseIpCheckInterval(secret("STELZ_IP_CHECK_INTERVAL_MS"));
+  parseIpCheckInterval(secret('STELZ_IP_CHECK_INTERVAL_MS'));
 /** Camofox restarts a browser above these memory limits, even with an open session. Only an explicit lifecycle command may stop a Stelz browser. */
 export const NO_MEMORY_RESTART = {
   BROWSER_RSS_RESTART_THRESHOLD_MB: String(Number.MAX_SAFE_INTEGER),
@@ -197,9 +198,9 @@ export const NO_MEMORY_RESTART = {
 
 export function json<T>(file: string): T | undefined {
   try {
-    return JSON.parse(readFileSync(file, "utf8"));
+    return JSON.parse(readFileSync(file, 'utf8'));
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return;
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return;
     throw Error(`Cannot read state: ${file}`);
   }
 }
@@ -216,7 +217,7 @@ export function alive(pid: number) {
     process.kill(pid, 0);
     return true;
   } catch (e) {
-    return (e as NodeJS.ErrnoException).code === "EPERM";
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
   }
 }
 export function proxyEnvironment(p: Profile): Record<string, string> {
@@ -224,20 +225,20 @@ export function proxyEnvironment(p: Profile): Record<string, string> {
   const raw = p.proxyEnv && secret(p.proxyEnv);
   if (!raw)
     throw Error(
-      `${p.id}: set ${p.proxyEnv || "proxyEnv"} in ${join(HOME_DIR, "secrets.env")}. Direct fallback is disabled.`,
+      `${p.id}: set ${p.proxyEnv || 'proxyEnv'} in ${join(HOME_DIR, 'secrets.env')}. Direct fallback is disabled.`,
     );
   const u = validateProxy(raw, p.id);
   return {
-    PROXY_STRATEGY: "round_robin",
+    PROXY_STRATEGY: 'round_robin',
     PROXY_PROTOCOL: u.protocol.slice(0, -1),
     PROXY_HOST: u.hostname,
     PROXY_PORT:
       u.port ||
-      (u.protocol === "http:"
-        ? "80"
-        : u.protocol === "https:"
-          ? "443"
-          : "1080"),
+      (u.protocol === 'http:'
+        ? '80'
+        : u.protocol === 'https:'
+          ? '443'
+          : '1080'),
     PROXY_USERNAME: u.username,
     PROXY_PASSWORD: u.password,
   };
@@ -252,17 +253,17 @@ export function configurationHash(p: Profile) {
   } = p;
   const interval = ipCheckIntervalMs(),
     typing = typingMode();
-  return createHash("sha256")
+  return createHash('sha256')
     .update(
       JSON.stringify({
         ...launchProfile,
         proxy: proxyEnvironment(p),
-        expectedIP: p.expectedIPEnv ? secret(p.expectedIPEnv) || "" : "",
+        expectedIP: p.expectedIPEnv ? secret(p.expectedIPEnv) || '' : '',
         typingMode: typing,
         ipCheckIntervalMs: interval,
       }),
     )
-    .digest("hex");
+    .digest('hex');
 }
 export async function control(
   p: Profile,
@@ -270,12 +271,12 @@ export async function control(
   action: string,
   body?: unknown,
 ) {
-  const token = readFileSync(join(dir(p.id), "access-key"), "utf8").trim();
+  const token = readFileSync(join(dir(p.id), 'access-key'), 'utf8').trim();
   const r = await fetch(`${base(p)}/local-profile/${action}`, {
     method,
     headers: {
       Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
+      'Content-Type': 'application/json',
     },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(120000),

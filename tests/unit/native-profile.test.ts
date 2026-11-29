@@ -1,38 +1,39 @@
-import { test } from "bun:test";
-import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { runInNewContext } from "node:vm";
-import { setImmediate } from "node:timers/promises";
+import { test } from 'bun:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setImmediate } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
+
+import { applyFingerprint } from '../../src/browser/fingerprint.ts';
 import {
-  launchProfileBrowser,
   claimProfileContext,
   createProfilePage,
+  launchProfileBrowser,
   protectProfileStartup,
   validateStartupGeometry,
   verifyProfileFingerprint,
-} from "../../src/browser/native-profile.ts";
-import { applyFingerprint } from "../../src/browser/fingerprint.ts";
-import * as ownership from "../../src/browser/page-ownership.ts";
-import { UPSTREAM_VERSION } from "../../src/versions.ts";
-import type { StartupWindowObservation } from "../../src/browser/profile-windows.ts";
-import { mockLauncherResources } from "../helpers/launcher-resources.ts";
+} from '../../src/browser/native-profile.ts';
+import * as ownership from '../../src/browser/page-ownership.ts';
+import type { StartupWindowObservation } from '../../src/browser/profile-windows.ts';
+import { UPSTREAM_VERSION } from '../../src/versions.ts';
+import { mockLauncherResources } from '../helpers/launcher-resources.ts';
 
 mockLauncherResources();
 
-const root = fileURLToPath(new URL("../../", import.meta.url));
+const root = fileURLToPath(new URL('../../', import.meta.url));
 const leaseApi = await import(
   new URL(
-    "../../node_modules/@askjo/camofox-browser/lib/page-lease.js",
+    '../../node_modules/@askjo/camofox-browser/lib/page-lease.js',
     import.meta.url,
   ).href
 );
 const errors = await import(
   new URL(
-    "../../node_modules/@askjo/camofox-browser/lib/browser-errors.js",
+    '../../node_modules/@askjo/camofox-browser/lib/browser-errors.js',
     import.meta.url,
   ).href
 );
@@ -40,68 +41,68 @@ const errors = await import(
 // Exercise the pending patch without changing the shared dependency installation.
 function patchedServer() {
   let source = readFileSync(
-    join(root, "node_modules/@askjo/camofox-browser/server.js"),
-    "utf8",
+    join(root, 'node_modules/@askjo/camofox-browser/server.js'),
+    'utf8',
   );
   const patch = readFileSync(
     join(root, `patches/@askjo%2Fcamofox-browser@${UPSTREAM_VERSION}.patch`),
-    "utf8",
+    'utf8',
   )
-    .split("diff --git a/server.js b/server.js\n")[1]!
-    .split("\ndiff --git ")[0]!;
+    .split('diff --git a/server.js b/server.js\n')[1]!
+    .split('\ndiff --git ')[0]!;
   for (const hunk of patch.split(/^@@[^\n]*\n/m).slice(1)) {
-    const lines = hunk.split("\n");
+    const lines = hunk.split('\n');
     const before =
       lines
         .filter((line) => /^[ -]/.test(line))
         .map((line) => line.slice(1))
-        .join("\n") + "\n";
+        .join('\n') + '\n';
     const after =
       lines
         .filter((line) => /^[ +]/.test(line))
         .map((line) => line.slice(1))
-        .join("\n") + "\n";
+        .join('\n') + '\n';
     if (source.includes(after)) continue;
     assert.equal(
       source.split(before).length,
       2,
-      "The upstream patch preimage must occur once.",
+      'The upstream patch preimage must occur once.',
     );
     source = source.replace(before, after);
   }
   return source;
 }
 
-function fixture(initialUrls = ["about:blank"]) {
-  const directory = mkdtempSync(join(tmpdir(), "stelz-native-"));
+function fixture(initialUrls = ['about:blank']) {
+  const directory = mkdtempSync(join(tmpdir(), 'stelz-native-'));
   let persistent = 0,
     ephemeral = 0,
     newContexts = 0,
     newPages = 0,
-    launchedPath = "",
+    launchedPath = '',
     launchedOptions: Record<string, unknown> = {};
   const identity = {
-    "navigator.userAgent":
-      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:140.0) Gecko/20100101 Firefox/140.0",
-    "navigator.platform": "MacIntel",
-    "navigator.hardwareConcurrency": 8,
-    "screen.width": 1440,
-    "screen.height": 900,
-    "screen.availWidth": 1440,
-    "screen.availHeight": 850,
-    "screen.colorDepth": 24,
-    "screen.pixelDepth": 24,
-    "window.innerWidth": 1200,
-    "window.innerHeight": 740,
-    "window.outerWidth": 1200,
-    "window.outerHeight": 800,
-    "window.devicePixelRatio": 2,
+    'navigator.userAgent':
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:140.0) Gecko/20100101 Firefox/140.0',
+    'navigator.platform': 'MacIntel',
+    'navigator.hardwareConcurrency': 8,
+    'screen.width': 1440,
+    'screen.height': 900,
+    'screen.availWidth': 1440,
+    'screen.availHeight': 850,
+    'screen.colorDepth': 24,
+    'screen.pixelDepth': 24,
+    'window.innerWidth': 1200,
+    'window.innerHeight': 740,
+    'window.outerWidth': 1200,
+    'window.outerHeight': 800,
+    'window.devicePixelRatio': 2,
   };
   const gl = {
     available: true,
-    vendor: "GPU",
-    renderer: "Renderer",
-    version: "WebGL 1.0",
+    vendor: 'GPU',
+    renderer: 'Renderer',
+    version: 'WebGL 1.0',
     extensions: [],
     maxTextureSize: 8192,
     maxRenderbufferSize: 8192,
@@ -111,13 +112,13 @@ function fixture(initialUrls = ["about:blank"]) {
     identity,
     geometry: { visualScale: 1 as number | null, fullscreen: false },
     webgl: gl,
-    webgl2: { ...gl, version: "WebGL 2.0" },
+    webgl2: { ...gl, version: 'WebGL 2.0' },
   };
   let windowObservation: StartupWindowObservation = {
-    instanceId: "browser-a",
+    instanceId: 'browser-a',
     windowId: 1,
     tabId: 2,
-    state: "normal",
+    state: 'normal',
     outerWidth: 1200,
     outerHeight: 800,
     viewportWidth: 1200,
@@ -128,41 +129,41 @@ function fixture(initialUrls = ["about:blank"]) {
   };
   function page(url: string) {
     let closed = false;
-    let title = "";
+    let title = '';
     const value = Object.assign(new EventEmitter(), {
       url: () => url,
       isClosed: () => closed,
       title: () => title,
-      navigate(next: string, nextTitle = "") {
+      navigate(next: string, nextTitle = '') {
         url = next;
         title = nextTitle;
-        value.emit("framenavigated");
+        value.emit('framenavigated');
       },
       async close() {
         closed = true;
-        value.emit("close");
+        value.emit('close');
       },
       async evaluate<T, A>(
         _callback: ((argument: A) => T) | (() => T),
         argument?: A,
       ): Promise<T> {
-        if (typeof argument === "string") {
+        if (typeof argument === 'string') {
           title = argument;
           return undefined as T;
         }
         if (
           argument &&
-          typeof argument === "object" &&
-          "token" in argument &&
-          "previous" in argument
+          typeof argument === 'object' &&
+          'token' in argument &&
+          'previous' in argument
         ) {
           const input = argument as { token: string; previous: string };
-          if (url !== "about:blank" || title !== input.token) return false as T;
+          if (url !== 'about:blank' || title !== input.token) return false as T;
           title = input.previous;
           return true as T;
         }
         return (
-          title.startsWith("stelz-startup:")
+          title.startsWith('stelz-startup:')
             ? structuredClone(observation)
             : title
         ) as T;
@@ -180,12 +181,12 @@ function fixture(initialUrls = ["about:blank"]) {
   const context = Object.assign(new EventEmitter(), {
     browser: () => browser,
     async close() {
-      context.emit("close");
+      context.emit('close');
     },
     pages: () => pages.filter((value) => !value.isClosed()),
     async newPage() {
       newPages++;
-      const value = page("about:blank");
+      const value = page('about:blank');
       pages.push(value);
       return value;
     },
@@ -255,7 +256,7 @@ function verifyFixture(
       assert.match(token, /^stelz-startup:/);
       return f.windowObservation();
     },
-    "darwin",
+    'darwin',
   );
 }
 
@@ -265,13 +266,13 @@ async function ready(
   identity: Record<string, unknown> = f.identity,
   launch?: Record<string, unknown>,
 ) {
-  const binary = join(f.directory, "engine");
-  writeFileSync(binary, "engine");
+  const binary = join(f.directory, 'engine');
+  writeFileSync(binary, 'engine');
   writeFileSync(
-    join(f.directory, "running.json"),
+    join(f.directory, 'running.json'),
     JSON.stringify({
-      instanceId: "attempt-a",
-      configurationHash: "a".repeat(64),
+      instanceId: 'attempt-a',
+      configurationHash: 'a'.repeat(64),
       serverPid: process.pid,
     }),
   );
@@ -281,10 +282,10 @@ async function ready(
     binary,
     false,
     {
-      profileId: "profile-a",
-      attemptId: "attempt-a",
-      browserInstanceId: "browser-a",
-      configurationHash: "a".repeat(64),
+      profileId: 'profile-a',
+      attemptId: 'attempt-a',
+      browserInstanceId: 'browser-a',
+      configurationHash: 'a'.repeat(64),
       serverPid: process.pid,
     },
   );
@@ -295,29 +296,29 @@ async function ready(
   return { binary, prepared, context };
 }
 
-test("fingerprint verification measures the original blank page without extra pages or contexts", async () => {
+test('fingerprint verification measures the original blank page without extra pages or contexts', async () => {
   const f = fixture();
   try {
     const { prepared, context } = await ready(f);
     await verifyFixture(f, context, prepared);
     assert.equal(f.pageCreations(), 0);
     assert.equal(f.pages[0]!.isClosed(), false);
-    assert.equal(f.pages[0]!.url(), "about:blank");
-    assert.equal(f.pages[0]!.title(), "");
+    assert.equal(f.pages[0]!.url(), 'about:blank');
+    assert.equal(f.pages[0]!.title(), '');
     assert.deepEqual(f.counts(), {
       persistent: 1,
       ephemeral: 0,
       newContexts: 0,
     });
     const changed = f.observation();
-    changed.identity["navigator.userAgent"] = "Different browser";
+    changed.identity['navigator.userAgent'] = 'Different browser';
     f.setObservation(changed);
     await assert.rejects(
       verifyFixture(f, context, prepared),
       /runtime\.value\.mismatch/,
     );
     const missing = f.observation();
-    missing.identity["navigator.userAgent"] = f.identity["navigator.userAgent"];
+    missing.identity['navigator.userAgent'] = f.identity['navigator.userAgent'];
     missing.webgl.available = false;
     f.setObservation(missing);
     await assert.rejects(
@@ -326,13 +327,13 @@ test("fingerprint verification measures the original blank page without extra pa
     );
     assert.equal(f.pageCreations(), 0);
     assert.equal(f.pages[0]!.isClosed(), false);
-    assert.equal(f.pages[0]!.title(), "");
+    assert.equal(f.pages[0]!.title(), '');
   } finally {
     f.close();
   }
 });
 
-test("startup geometry is read again while the native window changes, and a stable mismatch fails", async () => {
+test('startup geometry is read again while the native window changes, and a stable mismatch fails', async () => {
   const f = fixture();
   try {
     const { prepared, context } = await ready(f);
@@ -350,7 +351,7 @@ test("startup geometry is read again while the native window changes, and a stab
               heights[Math.min(notBefore.length, heights.length) - 1]!,
           };
         },
-        "darwin",
+        'darwin',
       );
       return { notBefore, done };
     };
@@ -359,7 +360,7 @@ test("startup geometry is read again while the native window changes, and a stab
     assert.equal(settling.notBefore.length, 3);
     assert.equal(settling.notBefore[0], undefined);
     assert.ok(
-      settling.notBefore.slice(1).every((time) => typeof time === "number"),
+      settling.notBefore.slice(1).every((time) => typeof time === 'number'),
     );
     const stable = verify([741]);
     await assert.rejects(stable.done, /page geometry differs/);
@@ -369,7 +370,7 @@ test("startup geometry is read again while the native window changes, and a stab
   }
 });
 
-test("normal-window equality, unknown mode, and disagreement with privileged geometry block admission", () => {
+test('normal-window equality, unknown mode, and disagreement with privileged geometry block admission', () => {
   const page = {
     innerWidth: 1200,
     innerHeight: 740,
@@ -380,10 +381,10 @@ test("normal-window equality, unknown mode, and disagreement with privileged geo
     fullscreen: false,
   };
   const window = {
-    instanceId: "browser-a",
+    instanceId: 'browser-a',
     windowId: 1,
     tabId: 2,
-    state: "normal",
+    state: 'normal',
     outerWidth: 1200,
     outerHeight: 800,
     viewportWidth: 1200,
@@ -396,7 +397,7 @@ test("normal-window equality, unknown mode, and disagreement with privileged geo
     observedPage: typeof page,
     observedWindow: typeof window,
     time = 1000,
-  ) => validateStartupGeometry(observedPage, observedWindow, "darwin", time);
+  ) => validateStartupGeometry(observedPage, observedWindow, 'darwin', time);
   validate(page, window);
   assert.throws(
     () =>
@@ -407,11 +408,11 @@ test("normal-window equality, unknown mode, and disagreement with privileged geo
     /frame and viewport/,
   );
   assert.throws(
-    () => validate(page, { ...window, state: "unknown" }),
+    () => validate(page, { ...window, state: 'unknown' }),
     /mode is unknown or unsupported/,
   );
   assert.throws(
-    () => validate(page, { ...window, state: "fullscreen" }),
+    () => validate(page, { ...window, state: 'fullscreen' }),
     /mode is unknown or unsupported/,
   );
   assert.throws(
@@ -436,31 +437,31 @@ test("normal-window equality, unknown mode, and disagreement with privileged geo
   );
   assert.throws(() => validate(page, window, 7000), /stale/);
   assert.throws(
-    () => validateStartupGeometry(page, window, "linux", 1000),
+    () => validateStartupGeometry(page, window, 'linux', 1000),
     /no supported startup geometry contract/,
   );
 });
 
-test("startup refuses privileged window evidence from another browser instance", async () => {
+test('startup refuses privileged window evidence from another browser instance', async () => {
   const f = fixture();
   try {
     const { prepared, context } = await ready(f);
     f.setWindowObservation({
       ...f.windowObservation(),
-      instanceId: "another-browser",
+      instanceId: 'another-browser',
     });
     await assert.rejects(
       verifyFixture(f, context, prepared),
       /another browser instance/,
     );
-    assert.equal(f.pages[0]!.title(), "");
+    assert.equal(f.pages[0]!.title(), '');
     assert.equal(f.pages[0]!.isClosed(), false);
   } finally {
     f.close();
   }
 });
 
-test("the temporary title never overwrites a page that navigates during association", async () => {
+test('the temporary title never overwrites a page that navigates during association', async () => {
   const f = fixture();
   try {
     const { prepared, context } = await ready(f);
@@ -469,21 +470,21 @@ test("the temporary title never overwrites a page that navigates during associat
         context,
         prepared,
         async () => {
-          f.pages[0]!.navigate("https://user.example/", "User title");
+          f.pages[0]!.navigate('https://user.example/', 'User title');
           return f.windowObservation();
         },
-        "darwin",
+        'darwin',
       ),
       /title could be restored/,
     );
-    assert.equal(f.pages[0]!.title(), "User title");
+    assert.equal(f.pages[0]!.title(), 'User title');
     assert.equal(f.pages[0]!.isClosed(), false);
   } finally {
     f.close();
   }
 });
 
-test("verification blocks when the original bootstrap page or display mode is unknown", async () => {
+test('verification blocks when the original bootstrap page or display mode is unknown', async () => {
   const f = fixture();
   try {
     const { prepared, context } = await ready(f, f.identity, {});
@@ -497,11 +498,11 @@ test("verification blocks when the original bootstrap page or display mode is un
   }
 });
 
-test("geometry admission rejects a changed launched engine", async () => {
+test('geometry admission rejects a changed launched engine', async () => {
   const f = fixture();
   try {
     const { binary, prepared, context } = await ready(f);
-    writeFileSync(binary, "different engine");
+    writeFileSync(binary, 'different engine');
     await assert.rejects(
       verifyFixture(f, context, prepared),
       /engine does not match/,
@@ -511,7 +512,7 @@ test("geometry admission rejects a changed launched engine", async () => {
   }
 });
 
-for (const urls of [["https://existing.example/"], []])
+for (const urls of [['https://existing.example/'], []])
   test(`startup preserves launch pages when no owned blank startup page exists: ${JSON.stringify(urls)}`, async () => {
     const f = fixture(urls);
     try {
@@ -531,24 +532,24 @@ for (const urls of [["https://existing.example/"], []])
     }
   });
 
-test("headed geometry compares the measured dimensions without a fixed chrome height", async () => {
+test('headed geometry compares the measured dimensions without a fixed chrome height', async () => {
   for (const chromeHeight of [31, 117]) {
     const f = fixture();
     try {
       const geometry = {
         ...f.identity,
-        "window.outerHeight": f.identity["window.innerHeight"] + chromeHeight,
+        'window.outerHeight': f.identity['window.innerHeight'] + chromeHeight,
       };
       const observation = f.observation();
       observation.identity = geometry;
       f.setObservation(observation);
       f.setWindowObservation({
         ...f.windowObservation(),
-        outerHeight: geometry["window.outerHeight"],
+        outerHeight: geometry['window.outerHeight'],
       });
       const { prepared, context } = await ready(f, geometry);
       await verifyFixture(f, context, prepared);
-      observation.identity["window.outerHeight"]++;
+      observation.identity['window.outerHeight']++;
       f.setObservation(observation);
       await assert.rejects(
         verifyFixture(f, context, prepared),
@@ -560,12 +561,12 @@ test("headed geometry compares the measured dimensions without a fixed chrome he
   }
 });
 
-test("WebGL capability and WebGL2 availability use measured results", async () => {
+test('WebGL capability and WebGL2 availability use measured results', async () => {
   const f = fixture();
   try {
     const identity = {
       ...f.identity,
-      "webGl:parameters": { MAX_TEXTURE_SIZE: 8192 },
+      'webGl:parameters': { MAX_TEXTURE_SIZE: 8192 },
     };
     const { prepared, context } = await ready(f, identity);
     const observation = f.observation();
@@ -590,19 +591,19 @@ test("WebGL capability and WebGL2 availability use measured results", async () =
   }
 });
 
-test("the measured WebGL renderer must match the pinned renderer", async () => {
+test('the measured WebGL renderer must match the pinned renderer', async () => {
   const f = fixture();
   try {
     const identity = {
       ...f.identity,
-      "webGl:vendor": "GPU",
-      "webGl:renderer": "Renderer",
-      "webGl:version": "WebGL 1.0",
+      'webGl:vendor': 'GPU',
+      'webGl:renderer': 'Renderer',
+      'webGl:version': 'WebGL 1.0',
     };
     const { prepared, context } = await ready(f, identity);
     await verifyFixture(f, context, prepared);
     const changed = f.observation();
-    changed.webgl.renderer = "Another renderer";
+    changed.webgl.renderer = 'Another renderer';
     f.setObservation(changed);
     await assert.rejects(
       verifyFixture(f, context, prepared),
@@ -613,14 +614,14 @@ test("the measured WebGL renderer must match the pinned renderer", async () => {
   }
 });
 
-test("native mode launches the directory-backed context and claims that exact context once", async () => {
+test('native mode launches the directory-backed context and claims that exact context once', async () => {
   const f = fixture();
   try {
     // Camofox requests geolocation for a proxied context. Stelz grants no permission to a website, at launch or at claim.
     const options = {
       viewport: null,
-      permissions: ["geolocation"],
-      proxy: { server: "http://example.test:8080" },
+      permissions: ['geolocation'],
+      proxy: { server: 'http://example.test:8080' },
     };
     const browser = await launchProfileBrowser(
       f.launcher,
@@ -628,8 +629,8 @@ test("native mode launches the directory-backed context and claims that exact co
       options,
       { directory: f.directory },
     );
-    assert.equal(f.launched().path, join(f.directory, "browser-data"));
-    assert.equal("permissions" in f.launched().options, false);
+    assert.equal(f.launched().path, join(f.directory, 'browser-data'));
+    assert.equal('permissions' in f.launched().options, false);
     assert.equal(f.launched().options.viewport, null);
     assert.equal(await claimProfileContext(browser, options), f.context);
     await assert.rejects(
@@ -646,18 +647,18 @@ test("native mode launches the directory-backed context and claims that exact co
   }
 });
 
-test("native mode rejects a changed session proxy without leaking its credentials", async () => {
+test('native mode rejects a changed session proxy without leaking its credentials', async () => {
   const f = fixture();
   try {
     const browser = await launchProfileBrowser(
       f.launcher,
-      { proxy: { server: "http://one" } },
+      { proxy: { server: 'http://one' } },
       {},
       { directory: f.directory },
     );
     await assert.rejects(
       claimProfileContext(browser, {
-        proxy: { server: "http://two", password: "secret" },
+        proxy: { server: 'http://two', password: 'secret' },
       }),
       (error) => {
         assert.match(String(error), /options disagree: proxy/);
@@ -671,7 +672,7 @@ test("native mode rejects a changed session proxy without leaking its credential
   }
 });
 
-test("a native context closed before session admission is not recreated", async () => {
+test('a native context closed before session admission is not recreated', async () => {
   const f = fixture();
   try {
     const browser = await launchProfileBrowser(
@@ -688,10 +689,10 @@ test("a native context closed before session admission is not recreated", async 
   }
 });
 
-test("a marked native profile refuses to replace a missing browser-data directory", async () => {
+test('a marked native profile refuses to replace a missing browser-data directory', async () => {
   const f = fixture();
   try {
-    writeFileSync(join(f.directory, "native-profile.json"), '{"version":1}');
+    writeFileSync(join(f.directory, 'native-profile.json'), '{"version":1}');
     await assert.rejects(
       launchProfileBrowser(f.launcher, {}, {}, { directory: f.directory }),
       /Native browser data is missing/,
@@ -706,7 +707,7 @@ test("a marked native profile refuses to replace a missing browser-data director
   }
 });
 
-test("a claimed context creates every tab through the profile page path", async () => {
+test('a claimed context creates every tab through the profile page path', async () => {
   const f = fixture();
   try {
     const nativeNewPage = f.context.newPage,
@@ -735,12 +736,12 @@ test("a claimed context creates every tab through the profile page path", async 
   }
 });
 
-test("the first canonical tab reuses the launch blank once, including concurrent calls", async () => {
+test('the first canonical tab reuses the launch blank once, including concurrent calls', async () => {
   const f = fixture();
   try {
     const context = await f.start(),
       initial = f.pages[0]!;
-    initial.emit("request", { isNavigationRequest: () => false });
+    initial.emit('request', { isNavigationRequest: () => false });
     const [first, second] = await Promise.all([
       createProfilePage(context),
       createProfilePage(context),
@@ -749,10 +750,10 @@ test("the first canonical tab reuses the launch blank once, including concurrent
     assert.notEqual(second, initial);
     assert.equal(f.pageCreations(), 1);
     assert.equal(context.pages().length, 2);
-    assert.equal(initial.url(), "about:blank");
-    assert.equal(initial.listenerCount("framenavigated"), 0);
-    assert.equal(initial.listenerCount("close"), 0);
-    assert.equal(initial.listenerCount("request"), 0);
+    assert.equal(initial.url(), 'about:blank');
+    assert.equal(initial.listenerCount('framenavigated'), 0);
+    assert.equal(initial.listenerCount('close'), 0);
+    assert.equal(initial.listenerCount('request'), 0);
     const third = await createProfilePage(context);
     assert.notEqual(third, initial);
     assert.notEqual(third, second);
@@ -764,8 +765,8 @@ test("the first canonical tab reuses the launch blank once, including concurrent
 
 for (const urls of [
   [],
-  ["about:blank", "https://example.test/"],
-  ["about:blank", "about:blank"],
+  ['about:blank', 'https://example.test/'],
+  ['about:blank', 'about:blank'],
 ]) {
   test(`existing launch pages are preserved: ${JSON.stringify(urls)}`, async () => {
     const f = fixture(urls);
@@ -787,10 +788,10 @@ for (const urls of [
 }
 
 for (const change of [
-  "navigation started",
-  "returned to blank",
-  "closed",
-  "removed",
+  'navigation started',
+  'returned to blank',
+  'closed',
+  'removed',
 ] as const) {
   test(`changed launch pages and user tabs are not reclaimed: ${change}`, async () => {
     const f = fixture();
@@ -803,31 +804,31 @@ for (const change of [
       );
       const initial = f.pages[0]!,
         userBlank = await f.context.newPage();
-      if (change === "navigation started")
-        initial.emit("request", { isNavigationRequest: () => true });
-      if (change === "returned to blank") {
-        initial.navigate("https://example.test/");
-        initial.navigate("about:blank");
+      if (change === 'navigation started')
+        initial.emit('request', { isNavigationRequest: () => true });
+      if (change === 'returned to blank') {
+        initial.navigate('https://example.test/');
+        initial.navigate('about:blank');
       }
-      if (change === "closed") await initial.close();
-      if (change === "removed") f.pages.shift();
+      if (change === 'closed') await initial.close();
+      if (change === 'removed') f.pages.shift();
       const context = await claimProfileContext(browser, {});
       const created = await createProfilePage(context);
       assert.notEqual(created, initial);
       assert.notEqual(created, userBlank);
       assert.equal(f.pageCreations(), 2);
-      assert.equal(initial.listenerCount("framenavigated"), 0);
-      assert.equal(initial.listenerCount("close"), 0);
-      assert.equal(initial.listenerCount("request"), 0);
+      assert.equal(initial.listenerCount('framenavigated'), 0);
+      assert.equal(initial.listenerCount('close'), 0);
+      assert.equal(initial.listenerCount('request'), 0);
       assert.equal(userBlank.isClosed(), false);
-      assert.equal(userBlank.url(), "about:blank");
+      assert.equal(userBlank.url(), 'about:blank');
     } finally {
       f.close();
     }
   });
 }
 
-test("a later user blank is not adopted when no blank existed at launch", async () => {
+test('a later user blank is not adopted when no blank existed at launch', async () => {
   const f = fixture([]);
   try {
     const context = await f.start();
@@ -839,7 +840,7 @@ test("a later user blank is not adopted when no blank existed at launch", async 
   }
 });
 
-test("native page creation rejects unclaimed, foreign, and closed contexts without losing the launch blank", async () => {
+test('native page creation rejects unclaimed, foreign, and closed contexts without losing the launch blank', async () => {
   const f = fixture(),
     foreign = fixture();
   try {
@@ -877,16 +878,16 @@ test("native page creation rejects unclaimed, foreign, and closed contexts witho
   }
 });
 
-test("closing the native context before page creation discards the launch blank", async () => {
+test('closing the native context before page creation discards the launch blank', async () => {
   const f = fixture();
   try {
     const context = await f.start(),
       initial = f.pages[0]!;
     await context.close();
     await assert.rejects(createProfilePage(context), /closed/);
-    assert.equal(initial.listenerCount("framenavigated"), 0);
-    assert.equal(initial.listenerCount("close"), 0);
-    assert.equal(initial.listenerCount("request"), 0);
+    assert.equal(initial.listenerCount('framenavigated'), 0);
+    assert.equal(initial.listenerCount('close'), 0);
+    assert.equal(initial.listenerCount('request'), 0);
     assert.equal(f.pageCreations(), 0);
   } finally {
     f.close();
@@ -919,7 +920,7 @@ async function startupHarness() {
     failRegistration = false;
   const globals = {
     ...leaseApi,
-    process: { env: { STELZ_PROFILE_ID: "test" } },
+    process: { env: { STELZ_PROFILE_ID: 'test' } },
     sessions,
     app: {
       post(_path: string, callback: typeof handler) {
@@ -927,7 +928,7 @@ async function startupHarness() {
       },
     },
     normalizeUserId: String,
-    FLY_MACHINE_ID: "",
+    FLY_MACHINE_ID: '',
     MAX_TABS_PER_SESSION: 100,
     MAX_TABS_GLOBAL: 100,
     TAB_INACTIVITY_MS: 1e12,
@@ -947,12 +948,12 @@ async function startupHarness() {
       reapers.push(callback);
     },
     async getSession() {
-      if (!sessions.has("test")) {
+      if (!sessions.has('test')) {
         session.releaseProfileStartup = protectProfileStartup(
           session,
           leaseApi,
         );
-        sessions.set("test", session);
+        sessions.set('test', session);
         await verification;
       }
       return session;
@@ -975,7 +976,7 @@ async function startupHarness() {
     isOrphanPage: ownership.isOrphanPage,
     attachDownloadListener() {},
     attachPopupHandler() {
-      if (failRegistration) throw Error("registration interrupted");
+      if (failRegistration) throw Error('registration interrupted');
     },
     pluginEvents: { emit() {} },
     withTimeout(work: Promise<unknown>, ms: number, label: string) {
@@ -984,7 +985,7 @@ async function startupHarness() {
         new Promise<never>((_resolve, reject) => {
           deadlines.push({
             ms,
-            fire: () => reject(Error(label + " timed out")),
+            fire: () => reject(Error(label + ' timed out')),
           });
         }),
       ]);
@@ -1019,20 +1020,20 @@ async function startupHarness() {
     TAB_CREATE_BUILD_EXTENSION_MS: 30_000,
     cgroupMemory: () => null,
     memoryCapResponse() {
-      throw Error("Unexpected memory cap response");
+      throw Error('Unexpected memory cap response');
     },
   };
   const source = patchedServer();
   const route = source.slice(
-    source.indexOf("let stelzStartupAdmitted = false;"),
-    source.indexOf("// Navigate\n/**"),
+    source.indexOf('let stelzStartupAdmitted = false;'),
+    source.indexOf('// Navigate\n/**'),
   );
-  assert.ok(route.includes("tabCreateRequestTimeoutMs()"));
+  assert.ok(route.includes('tabCreateRequestTimeoutMs()'));
   runInNewContext(route, globals);
   runInNewContext(
     source.slice(
-      source.indexOf("// Per-tab inactivity reaper"),
-      source.indexOf("// Memory pressure restart"),
+      source.indexOf('// Per-tab inactivity reaper'),
+      source.indexOf('// Memory pressure restart'),
     ),
     globals,
   );
@@ -1048,8 +1049,8 @@ async function startupHarness() {
     },
     async request(
       body: Record<string, unknown> = {
-        userId: "test",
-        sessionKey: "default",
+        userId: 'test',
+        sessionKey: 'default',
         stelzStartup: true,
       },
     ) {
@@ -1064,7 +1065,7 @@ async function startupHarness() {
           payload = value;
         },
       };
-      await handler({ body, headers: {}, reqId: "test" }, res);
+      await handler({ body, headers: {}, reqId: 'test' }, res);
       return { code, payload };
     },
     async dispose() {
@@ -1076,7 +1077,7 @@ async function startupHarness() {
   };
 }
 
-test("slow startup survives both upstream reapers and starts its tab deadline after verification", async () => {
+test('slow startup survives both upstream reapers and starts its tab deadline after verification', async () => {
   const h = await startupHarness();
   try {
     let finished = false;
@@ -1093,7 +1094,7 @@ test("slow startup survives both upstream reapers and starts its tab deadline af
     assert.equal(
       h.deadlines.length,
       0,
-      "The ordinary 30-second route deadline must not include startup verification.",
+      'The ordinary 30-second route deadline must not include startup verification.',
     );
     assert.equal(finished, false);
     assert.ok(leaseApi.hasActivePageLeases(h.session));
@@ -1101,7 +1102,7 @@ test("slow startup survives both upstream reapers and starts its tab deadline af
     h.initialized();
     const response = await pending;
     assert.equal(response.code, 200);
-    assert.equal(response.payload.url, "about:blank");
+    assert.equal(response.payload.url, 'about:blank');
     assert.equal(h.deadlines[0]!.ms, 30_000);
     assert.equal(h.session.pageLeases.size, 0);
     assert.equal(h.session.releaseProfileStartup, undefined);
@@ -1116,21 +1117,21 @@ test("slow startup survives both upstream reapers and starts its tab deadline af
   }
 });
 
-test("startup rejects foreign profiles and navigation payloads before allocating a session", async () => {
+test('startup rejects foreign profiles and navigation payloads before allocating a session', async () => {
   const h = await startupHarness();
   try {
     for (const extra of [
-      { userId: "other" },
-      { sessionKey: "other" },
-      { url: "https://example.test/" },
+      { userId: 'other' },
+      { sessionKey: 'other' },
+      { url: 'https://example.test/' },
       { trace: true },
       { stelzStartup: false },
     ]) {
       assert.equal(
         (
           await h.request({
-            userId: "test",
-            sessionKey: "default",
+            userId: 'test',
+            sessionKey: 'default',
             stelzStartup: true,
             ...extra,
           })
@@ -1148,14 +1149,14 @@ test("startup rejects foreign profiles and navigation payloads before allocating
   }
 });
 
-test("startup cleanup preserves the borrowed page while normal tab deadlines still discard failed tabs", async () => {
+test('startup cleanup preserves the borrowed page while normal tab deadlines still discard failed tabs', async () => {
   const failed = await startupHarness();
   try {
     failed.failRegistration();
     failed.initialized();
     assert.equal((await failed.request()).code, 504);
     assert.equal(failed.pages[0]!.isClosed(), false);
-    assert.equal(failed.session.tabGroups.get("default")!.size, 1);
+    assert.equal(failed.session.tabGroups.get('default')!.size, 1);
   } finally {
     await failed.dispose();
   }
@@ -1165,9 +1166,9 @@ test("startup cleanup preserves the borrowed page while normal tab deadlines sti
     h.initialized();
     assert.equal((await h.request()).code, 200);
     const normal = h.request({
-      userId: "test",
-      sessionKey: "default",
-      url: "https://example.test/",
+      userId: 'test',
+      sessionKey: 'default',
+      url: 'https://example.test/',
     });
     await setImmediate();
     assert.equal(h.deadlines.length, 2);
@@ -1176,14 +1177,14 @@ test("startup cleanup preserves the borrowed page while normal tab deadlines sti
     assert.equal((await normal).code, 504);
     assert.equal(h.pages[0]!.isClosed(), false);
     assert.equal(h.pages[1]!.isClosed(), true);
-    assert.equal(h.session.tabGroups.get("default")!.size, 1);
+    assert.equal(h.session.tabGroups.get('default')!.size, 1);
   } finally {
     await h.dispose();
   }
 });
 
-test("startup leases reject foreign contexts, protect all launch pages, and release only their own leases on close", async () => {
-  const f = fixture(["about:blank", "https://example.test/"]),
+test('startup leases reject foreign contexts, protect all launch pages, and release only their own leases on close', async () => {
+  const f = fixture(['about:blank', 'https://example.test/']),
     foreign = fixture();
   try {
     const context = await f.start(),

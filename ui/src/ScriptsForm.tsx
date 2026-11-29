@@ -1,7 +1,8 @@
-import { useState } from "react";
-import type { UiProfile, UiScriptsUpdate } from "../../src/api/contracts.ts";
-import { errorMessage } from "./api.ts";
-import { Notice } from "./components";
+import { useState } from 'react';
+
+import type { UiProfile, UiScriptsUpdate } from '../../src/api/contracts.ts';
+import { errorMessage } from './api.ts';
+import { Notice } from './components';
 
 export function ScriptsForm({
   profile,
@@ -15,7 +16,7 @@ export function ScriptsForm({
   onSave: (id: string, update: UiScriptsUpdate) => Promise<UiProfile>;
 }) {
   const [selection, setSelection] = useState<boolean | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const selected = selection ?? profile.allowScripts;
   const pending = busy || !!profile.pendingAction;
@@ -29,7 +30,7 @@ export function ScriptsForm({
     )
       return;
     setSelection(next);
-    setError("");
+    setError('');
     setSaved(false);
     try {
       await onSave(profile.id, { allow: next });
@@ -68,14 +69,14 @@ export function ScriptsForm({
         </p>
         <p className="field-help" id={`${id}-status`} role="status">
           {selection !== null
-            ? "Saving scripts setting…"
+            ? 'Saving scripts setting…'
             : !connected
-              ? "Reconnect to change the scripts setting."
+              ? 'Reconnect to change the scripts setting.'
               : pending
-                ? "Wait for the current service action to finish."
+                ? 'Wait for the current service action to finish.'
                 : saved
-                  ? "Scripts setting saved. Applies to the next call."
-                  : ""}
+                  ? 'Scripts setting saved. Applies to the next call.'
+                  : ''}
         </p>
       </div>
       {error && (

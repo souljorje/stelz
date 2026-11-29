@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawnSync } from 'node:child_process';
 import {
   cpSync,
   existsSync,
@@ -9,28 +9,29 @@ import {
   rmSync,
   statSync,
   writeFileSync,
-} from "node:fs";
-import { join } from "node:path";
+} from 'node:fs';
+import { join } from 'node:path';
+
+import { browserDirectory } from '../profiles/config.ts';
 import {
   browserAssetPattern,
   browserExecutable,
   browserPackage,
   browserPin,
   pairedBrowser,
-} from "./camoufox.ts";
-import { browserDirectory } from "../profiles/config.ts";
-import { browserVersion, engineVersion } from "./location-launch.ts";
+} from './camoufox.ts';
+import { browserVersion, engineVersion } from './location-launch.ts';
 import {
   downloadReleaseAsset,
   githubReleaseUrl,
   readRelease,
-  withReleaseFallback,
   type ReleaseAssetRequest,
-} from "./release-asset.ts";
-import releaseSources from "./release-sources.json" with { type: "json" };
+  withReleaseFallback,
+} from './release-asset.ts';
+import releaseSources from './release-sources.json' with { type: 'json' };
 
 export type BrowserSource =
-  "configured" | "managed" | "upstream-cache" | "downloaded";
+  'configured' | 'managed' | 'upstream-cache' | 'downloaded';
 type Installed = { version: string; path: string };
 // The cache is an optional source. A malformed entry there must not stop a download.
 const upstreamInstalls = (): Installed[] => {
@@ -56,8 +57,8 @@ const paired = (executable: string) => {
 // APFS clones share storage and copy instantly. Other filesystems fall back to a plain copy.
 function clone(source: string, target: string) {
   if (
-    process.platform === "darwin" &&
-    spawnSync("/bin/cp", ["-cR", source, target]).status === 0
+    process.platform === 'darwin' &&
+    spawnSync('/bin/cp', ['-cR', source, target]).status === 0
   )
     return;
   rmSync(target, { recursive: true, force: true });
@@ -81,7 +82,7 @@ function browserReleases(): ReleaseAssetRequest[] {
   const pinned = build === `${pin.version}-${pin.build}` ? sha256 : undefined;
   return browserReleaseSources(pin).map((url) => ({
     url,
-    label: "Camoufox",
+    label: 'Camoufox',
     maxBytes: 2 * 1024 ** 3,
     timeoutMs: 3_600_000,
     sha256: pinned,
@@ -107,7 +108,7 @@ export function configuredBrowserProblem(
   const file =
     process.env.CAMOUFOX_EXECUTABLE === configured
       ? undefined
-      : join(home, "secrets.env");
+      : join(home, 'secrets.env');
   if (!existsSync(configured) || !statSync(configured).isFile())
     return {
       reason: `The configured Camoufox is missing: ${configured}.`,
@@ -145,13 +146,13 @@ export function browserPlan(
       throw Error(
         `${problem.reason} Stelz requires Camoufox ${pairedBrowser()}. ` +
           (problem.file
-            ? "Run stelz setup to install it."
-            : "Unset CAMOUFOX_EXECUTABLE, then run stelz setup again."),
+            ? 'Run stelz setup to install it.'
+            : 'Unset CAMOUFOX_EXECUTABLE, then run stelz setup again.'),
       );
-    return { source: "configured" as const, executable: configured };
+    return { source: 'configured' as const, executable: configured };
   }
   const executable = browserExecutable(browserDirectory(home));
-  if (paired(executable)) return { source: "managed" as const, executable };
+  if (paired(executable)) return { source: 'managed' as const, executable };
   // Read the shared upstream cache only. Its own commands can prune or delete it, so Stelz keeps a clone.
   const cached = installed().find(
     (entry) =>
@@ -159,8 +160,8 @@ export function browserPlan(
       paired(browserExecutable(entry.path)),
   );
   return cached
-    ? { source: "upstream-cache" as const, executable, cached: cached.path }
-    : { source: "downloaded" as const, executable };
+    ? { source: 'upstream-cache' as const, executable, cached: cached.path }
+    : { source: 'downloaded' as const, executable };
 }
 
 /**
@@ -173,24 +174,24 @@ export async function prepareBrowser(
   dependencies: BrowserDependencies = {},
 ): Promise<{ executable: string; source: BrowserSource }> {
   const plan = browserPlan(home, configured, dependencies);
-  if (plan.source === "configured" || plan.source === "managed") return plan;
+  if (plan.source === 'configured' || plan.source === 'managed') return plan;
   const { unzip, makeExecutable } = browserPackage(),
     target = browserDirectory(home);
-  mkdirSync(join(home, "browsers"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(home, 'browsers'), { recursive: true, mode: 0o700 });
   // The caller holds the browser lock, so an existing stage belongs to an interrupted setup.
-  for (const name of readdirSync(join(home, "browsers")))
-    if (name.startsWith(".stage-"))
-      rmSync(join(home, "browsers", name), { recursive: true, force: true });
-  const stage = mkdtempSync(join(home, "browsers", ".stage-")),
-    install = join(stage, "browser");
+  for (const name of readdirSync(join(home, 'browsers')))
+    if (name.startsWith('.stage-'))
+      rmSync(join(home, 'browsers', name), { recursive: true, force: true });
+  const stage = mkdtempSync(join(home, 'browsers', '.stage-')),
+    install = join(stage, 'browser');
   try {
     const progress = dependencies.progress ?? console.error;
-    if (plan.source === "upstream-cache") {
+    if (plan.source === 'upstream-cache') {
       progress(`Copying Camoufox ${pairedBrowser()} from the upstream cache…`);
       clone(plan.cached, install);
     } else {
       const pin = browserPin(),
-        zip = join(stage, "browser.zip");
+        zip = join(stage, 'browser.zip');
       const asset = await withReleaseFallback(
         browserReleases(),
         async (source) => {
@@ -202,11 +203,11 @@ export async function prepareBrowser(
           return downloadReleaseAsset(source, release, zip, request);
         },
       );
-      unzip(zip, install, "", false);
+      unzip(zip, install, '', false);
       makeExecutable(install);
       rmSync(zip);
       writeFileSync(
-        join(install, "version.json"),
+        join(install, 'version.json'),
         JSON.stringify(
           {
             version: pin.version,
@@ -223,7 +224,7 @@ export async function prepareBrowser(
     }
     if (!paired(browserExecutable(install)))
       throw Error(
-        "The prepared Camoufox is incomplete. Run stelz setup again.",
+        'The prepared Camoufox is incomplete. Run stelz setup again.',
       );
     // An unusable earlier copy cannot run, so no browser depends on it.
     rmSync(target, { recursive: true, force: true });

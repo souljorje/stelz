@@ -1,13 +1,13 @@
-import { parseAria, type AriaHelpers, type AriaNode } from "./aria.ts";
+import { type AriaHelpers, type AriaNode, parseAria } from './aria.ts';
 import {
   buildView,
-  filterKey,
-  windowView,
   DEFAULT_MAX_CHARS,
+  filterKey,
   type Page,
   type Row,
   type ViewOptions,
-} from "./snapshot-view.ts";
+  windowView,
+} from './snapshot-view.ts';
 
 // What each controller has seen of each tab: its baseline for diffs, its latest view for paging, and the refs that it can rely on.
 // The browser service keeps one tracker for one browser lifetime. A person or another controller can change a page between two calls,
@@ -95,7 +95,7 @@ export function createSnapshotTracker(helpers: AriaHelpers) {
       // A diff compares against what the controller saw. A baseline read through a narrower scope or contains does not cover another read.
       const covered =
         found.baseline &&
-        (found.baseline.filter === "" || found.baseline.filter === filter);
+        (found.baseline.filter === '' || found.baseline.filter === filter);
       const built = buildView(
         nodes,
         covered ? found.baseline!.nodes : undefined,
@@ -149,7 +149,7 @@ export function createSnapshotTracker(helpers: AriaHelpers) {
         view = found?.view;
       if (!found || !view || view.id !== viewId)
         throw Error(
-          "The viewId is unknown or replaced. Read a new tab_snapshot.",
+          'The viewId is unknown or replaced. Read a new tab_snapshot.',
         );
       const page = windowView(
         view.rows,

@@ -1,38 +1,39 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from 'react';
+
 import type {
+  ShowProfileWindow,
   UiAction,
+  UiNetworkUpdate,
   UiProfile,
   UiProfileCreate,
   UiProfileRename,
-  UiNetworkUpdate,
-  UiTypingUpdate,
   UiScriptsUpdate,
   UiSnapshot,
-} from "../../src/api/contracts.ts";
-import { ApiError, errorMessage, profilePath, request } from "./api.ts";
-import { actionReason } from "./model.ts";
-import type { ShowProfileWindow } from "../../src/api/contracts.ts";
+  UiTypingUpdate,
+} from '../../src/api/contracts.ts';
+import { ApiError, errorMessage, profilePath, request } from './api.ts';
+import { actionReason } from './model.ts';
 
 export type Connection =
-  "connecting" | "connected" | "offline" | "unauthorized" | "ending" | "ended";
+  'connecting' | 'connected' | 'offline' | 'unauthorized' | 'ending' | 'ended';
 export type Pending = {
   id: string;
   action:
     | UiAction
-    | "save"
-    | "typing"
-    | "scripts"
-    | "rename"
-    | "create"
-    | "delete"
-    | "show";
+    | 'save'
+    | 'typing'
+    | 'scripts'
+    | 'rename'
+    | 'create'
+    | 'delete'
+    | 'show';
 } | null;
 export const FRESH_FOR = 10_000;
 
 export function useService(session: Promise<void>, transferBusy = false) {
   const [snapshot, setSnapshot] = useState<UiSnapshot | null>(null);
-  const [connection, setConnection] = useState<Connection>("connecting");
-  const [error, setError] = useState("");
+  const [connection, setConnection] = useState<Connection>('connecting');
+  const [error, setError] = useState('');
   const [lastGood, setLastGood] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [pending, setPending] = useState<Pending>(null);
@@ -46,7 +47,7 @@ export function useService(session: Promise<void>, transferBusy = false) {
   const epoch = useRef(0);
   const failures = useRef(0);
   const mounted = useRef(true);
-  const inactive = connection === "ending" || connection === "ended";
+  const inactive = connection === 'ending' || connection === 'ended';
 
   useEffect(() => {
     mounted.current = true;
@@ -68,18 +69,18 @@ export function useService(session: Promise<void>, transferBusy = false) {
     setRefreshing(true);
     const task = (async () => {
       try {
-        const next = await request<UiSnapshot>("/api/state");
+        const next = await request<UiSnapshot>('/api/state');
         if (!mounted.current || currentEpoch !== epoch.current) return false;
         const received = Date.now();
         latest.current = {
           snapshot: next,
-          connection: "connected",
+          connection: 'connected',
           lastGood: received,
         };
         setSnapshot(next);
         setLastGood(received);
-        markConnection("connected");
-        setError("");
+        markConnection('connected');
+        setError('');
         failures.current = 0;
         return true;
       } catch (cause) {
@@ -87,8 +88,8 @@ export function useService(session: Promise<void>, transferBusy = false) {
         failures.current += 1;
         markConnection(
           cause instanceof ApiError && cause.status === 401
-            ? "unauthorized"
-            : "offline",
+            ? 'unauthorized'
+            : 'offline',
         );
         setError(errorMessage(cause));
         return false;
@@ -121,7 +122,7 @@ export function useService(session: Promise<void>, transferBusy = false) {
         thisRun !== pollRun ||
         document.hidden ||
         !sessionReady.current ||
-        latest.current.connection === "unauthorized"
+        latest.current.connection === 'unauthorized'
       )
         return;
       timer = setTimeout(
@@ -137,8 +138,8 @@ export function useService(session: Promise<void>, transferBusy = false) {
     const onOffline = () => {
       pollRun += 1;
       epoch.current += 1;
-      markConnection("offline");
-      setError("The connection is offline. Existing values remain visible.");
+      markConnection('offline');
+      setError('The connection is offline. Existing values remain visible.');
       clearTimeout(timer);
     };
     const onOnline = () => {
@@ -154,8 +155,8 @@ export function useService(session: Promise<void>, transferBusy = false) {
         if (disposed) return;
         markConnection(
           cause instanceof ApiError && cause.status === 401
-            ? "unauthorized"
-            : "offline",
+            ? 'unauthorized'
+            : 'offline',
         );
         setError(errorMessage(cause));
         // Read-only polling can reconnect after a temporary bootstrap failure.
@@ -164,27 +165,27 @@ export function useService(session: Promise<void>, transferBusy = false) {
         );
         if (sessionReady.current) timer = setTimeout(tick, 4_000);
       });
-    document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("offline", onOffline);
-    window.addEventListener("online", onOnline);
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
     return () => {
       disposed = true;
       clearTimeout(timer);
-      document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("offline", onOffline);
-      window.removeEventListener("online", onOnline);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
     };
   }, [session, refresh, markConnection, inactive]);
 
   const runMutation = useCallback(
     async <T>(
       id: string,
-      action: NonNullable<Pending>["action"],
+      action: NonNullable<Pending>['action'],
       run: () => Promise<T>,
     ): Promise<T> => {
       const state = latest.current;
       if (
-        state.connection !== "connected" ||
+        state.connection !== 'connected' ||
         Date.now() - state.lastGood >= FRESH_FOR ||
         document.hidden ||
         mutationLock.current ||
@@ -192,7 +193,7 @@ export function useService(session: Promise<void>, transferBusy = false) {
       )
         throw new ApiError(
           409,
-          "Refresh the connection and wait for the current action before making changes.",
+          'Refresh the connection and wait for the current action before making changes.',
         );
       mutationLock.current = true;
       setPending({ id, action });
@@ -204,7 +205,7 @@ export function useService(session: Promise<void>, transferBusy = false) {
           cause instanceof ApiError &&
           (cause.status === 0 || cause.status >= 500 || cause.status === 401)
         ) {
-          markConnection(cause.status === 401 ? "unauthorized" : "offline");
+          markConnection(cause.status === 401 ? 'unauthorized' : 'offline');
           if (mounted.current) setError(errorMessage(cause));
         }
         throw cause;
@@ -213,7 +214,7 @@ export function useService(session: Promise<void>, transferBusy = false) {
         if (mounted.current) setMutationVersion((version) => version + 1);
         // An earlier poll cannot overwrite a mutation response. Only a new GET can refresh it.
         await flight.current;
-        if (latest.current.connection !== "unauthorized") await refresh();
+        if (latest.current.connection !== 'unauthorized') await refresh();
         mutationLock.current = false;
         if (mounted.current) setPending(null);
       }
@@ -224,7 +225,7 @@ export function useService(session: Promise<void>, transferBusy = false) {
   const mutate = useCallback(
     async (
       id: string,
-      action: UiAction | "save" | "typing" | "scripts" | "rename",
+      action: UiAction | 'save' | 'typing' | 'scripts' | 'rename',
       update?:
         UiNetworkUpdate | UiTypingUpdate | UiScriptsUpdate | UiProfileRename,
     ): Promise<UiProfile> => {
@@ -233,15 +234,15 @@ export function useService(session: Promise<void>, transferBusy = false) {
       if (!profile || !state.snapshot)
         throw new ApiError(
           409,
-          "This profile is no longer in the current state. Refresh before continuing.",
+          'This profile is no longer in the current state. Refresh before continuing.',
         );
       const reason = profile.pendingAction
-        ? "Wait for the current service action to finish."
-        : action === "save"
-          ? profile.phase !== "stopped"
-            ? "Stop this profile before editing its network."
+        ? 'Wait for the current service action to finish.'
+        : action === 'save'
+          ? profile.phase !== 'stopped'
+            ? 'Stop this profile before editing its network.'
             : null
-          : action === "typing" || action === "scripts" || action === "rename"
+          : action === 'typing' || action === 'scripts' || action === 'rename'
             ? null
             : actionReason(profile, action, {
                 snapshot: state.snapshot,
@@ -249,26 +250,26 @@ export function useService(session: Promise<void>, transferBusy = false) {
                 pending: mutationLock.current,
               });
       if (reason) throw new ApiError(409, reason);
-      if (action === "save" && !update)
-        throw new ApiError(400, "Network settings are missing.");
-      if (action === "typing" && !update)
-        throw new ApiError(400, "Typing settings are missing.");
-      if (action === "scripts" && !update)
-        throw new ApiError(400, "The scripts setting is missing.");
-      if (action === "rename" && !update)
-        throw new ApiError(400, "The profile name is missing.");
+      if (action === 'save' && !update)
+        throw new ApiError(400, 'Network settings are missing.');
+      if (action === 'typing' && !update)
+        throw new ApiError(400, 'Typing settings are missing.');
+      if (action === 'scripts' && !update)
+        throw new ApiError(400, 'The scripts setting is missing.');
+      if (action === 'rename' && !update)
+        throw new ApiError(400, 'The profile name is missing.');
       return runMutation(id, action, async () => {
         const preference =
-          action === "save" ||
-          action === "typing" ||
-          action === "scripts" ||
-          action === "rename";
+          action === 'save' ||
+          action === 'typing' ||
+          action === 'scripts' ||
+          action === 'rename';
         const path =
-          action === "rename"
+          action === 'rename'
             ? profilePath(id)
-            : `${profilePath(id)}/${action === "save" ? "network" : action === "typing" || action === "scripts" ? action : "actions"}`;
+            : `${profilePath(id)}/${action === 'save' ? 'network' : action === 'typing' || action === 'scripts' ? action : 'actions'}`;
         const result = await request<{ profile: UiProfile }>(path, {
-          method: action === "rename" ? "PATCH" : preference ? "PUT" : "POST",
+          method: action === 'rename' ? 'PATCH' : preference ? 'PUT' : 'POST',
           body: preference ? update : { action },
           timeout: 120_000,
         });
@@ -290,25 +291,25 @@ export function useService(session: Promise<void>, transferBusy = false) {
 
   const changeCatalog = useCallback(
     async (
-      action: "create" | "delete",
+      action: 'create' | 'delete',
       input: UiProfileCreate,
     ): Promise<void> => {
       if (!latest.current.snapshot?.initialized)
-        throw new ApiError(409, "Run stelz setup first.");
+        throw new ApiError(409, 'Run stelz setup first.');
       if (
-        action === "delete" &&
+        action === 'delete' &&
         latest.current.snapshot.profiles.find((row) => row.id === input.id)
-          ?.phase !== "stopped"
+          ?.phase !== 'stopped'
       )
         throw new ApiError(
           409,
-          "Stop this profile cleanly before deleting it.",
+          'Stop this profile cleanly before deleting it.',
         );
       await runMutation(input.id, action, async () => {
-        if (action === "create") {
+        if (action === 'create') {
           const result = await request<{ profile: UiProfile }>(
-            "/api/profiles",
-            { method: "POST", body: input },
+            '/api/profiles',
+            { method: 'POST', body: input },
           );
           if (mounted.current && latest.current.snapshot) {
             const next = {
@@ -320,7 +321,7 @@ export function useService(session: Promise<void>, transferBusy = false) {
           }
         } else {
           await request(profilePath(input.id), {
-            method: "DELETE",
+            method: 'DELETE',
             body: { revision: input.revision },
           });
           if (mounted.current && latest.current.snapshot) {
@@ -343,37 +344,37 @@ export function useService(session: Promise<void>, transferBusy = false) {
     const previous = latest.current.connection;
     if (
       !sessionReady.current ||
-      ["connecting", "unauthorized", "ending", "ended"].includes(previous)
+      ['connecting', 'unauthorized', 'ending', 'ended'].includes(previous)
     )
       throw new ApiError(
         409,
-        "Connect to the UI session before turning it off.",
+        'Connect to the UI session before turning it off.',
       );
     if (mutationLock.current || transferLock.current)
       throw new ApiError(
         409,
-        "Wait for the current UI operation before turning off the UI.",
+        'Wait for the current UI operation before turning off the UI.',
       );
     mutationLock.current = true;
     sessionReady.current = false;
     epoch.current += 1;
-    markConnection("ending");
+    markConnection('ending');
     try {
-      await request("/api/shutdown", { method: "POST", body: {} });
+      await request('/api/shutdown', { method: 'POST', body: {} });
       latest.current.snapshot = null;
       latest.current.lastGood = 0;
       if (mounted.current) {
         setSnapshot(null);
         setLastGood(0);
-        setError("");
+        setError('');
       }
-      markConnection("ended");
+      markConnection('ended');
     } catch (cause) {
       markConnection(
         cause instanceof ApiError && cause.status === 401
-          ? "unauthorized"
+          ? 'unauthorized'
           : cause instanceof ApiError && cause.status === 0
-            ? "offline"
+            ? 'offline'
             : previous,
       );
       throw cause;
@@ -389,20 +390,20 @@ export function useService(session: Promise<void>, transferBusy = false) {
       );
       if (
         !profile?.instanceId ||
-        !["ready", "paused", "verification_failed"].includes(profile.phase)
+        !['ready', 'paused', 'verification_failed'].includes(profile.phase)
       )
         throw new ApiError(
           409,
-          "Start the profile before selecting its window.",
+          'Start the profile before selecting its window.',
         );
       if (!profile.windowControls.available)
         throw new ApiError(
           409,
-          profile.windowControls.reason || "Window controls are unavailable.",
+          profile.windowControls.reason || 'Window controls are unavailable.',
         );
-      await runMutation(id, "show", () =>
-        request(profilePath(id) + "/window", {
-          method: "POST",
+      await runMutation(id, 'show', () =>
+        request(profilePath(id) + '/window', {
+          method: 'POST',
           body: selection ?? { instanceId: profile.instanceId },
           timeout: 80_000,
         }),
@@ -441,7 +442,7 @@ export function useResource<T>(
   enabled = true,
 ) {
   const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const reload = useCallback(() => setRefreshVersion((value) => value + 1), []);
@@ -449,7 +450,7 @@ export function useResource<T>(
     if (!enabled) return;
     const controller = new AbortController();
     setLoading(true);
-    setError("");
+    setError('');
     void request<T>(path, { signal: controller.signal })
       .then((next) => {
         if (!controller.signal.aborted) setData(next);

@@ -1,33 +1,34 @@
-import { useId, useRef, useState } from "react";
-import type { FormEvent } from "react";
-import type { UiSnapshot } from "../../src/api/contracts.ts";
+import { useId, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+
+import type { UiSnapshot } from '../../src/api/contracts.ts';
 import type {
   ProfileImportPreview,
   UiTransfer,
   UiTransferImport,
-} from "../../src/api/transfer-contracts.ts";
-import { Modal, Notice } from "./components";
-import { proxyDisplay, redact } from "./model.ts";
-import { ProfileMark } from "./ProfileMark";
-import type { TransferState } from "./use-transfer.ts";
+} from '../../src/api/transfer-contracts.ts';
+import { Modal, Notice } from './components';
+import { proxyDisplay, redact } from './model.ts';
+import { ProfileMark } from './ProfileMark';
+import type { TransferState } from './use-transfer.ts';
 
-const phaseLabels: Record<UiTransfer["phase"], string> = {
-  awaiting_upload: "Preparing upload…",
-  uploading: "Uploading ZIP…",
-  validating: "Checking archive…",
-  snapshotting: "Copying profiles…",
-  packing: "Creating ZIP…",
-  ready: "ZIP ready",
-  importing: "Importing profiles…",
-  complete: "Complete",
-  failed: "Transfer failed",
-  cancelled: "Transfer cancelled",
+const phaseLabels: Record<UiTransfer['phase'], string> = {
+  awaiting_upload: 'Preparing upload…',
+  uploading: 'Uploading ZIP…',
+  validating: 'Checking archive…',
+  snapshotting: 'Copying profiles…',
+  packing: 'Creating ZIP…',
+  ready: 'ZIP ready',
+  importing: 'Importing profiles…',
+  complete: 'Complete',
+  failed: 'Transfer failed',
+  cancelled: 'Transfer cancelled',
 };
 
 function bytes(value: number): string {
   if (value < 1024) return `${value.toLocaleString()} B`;
   const unit = Math.min(3, Math.floor(Math.log(value) / Math.log(1024)));
-  return `${(value / 1024 ** unit).toLocaleString(undefined, { maximumFractionDigits: 1 })} ${["B", "KB", "MB", "GB"][unit]}`;
+  return `${(value / 1024 ** unit).toLocaleString(undefined, { maximumFractionDigits: 1 })} ${['B', 'KB', 'MB', 'GB'][unit]}`;
 }
 
 function TransferErrors({ state }: { state: TransferState }) {
@@ -69,9 +70,9 @@ export function ProfileTransfer({
 }) {
   const transfer = state.transfer;
   const archiveInput = useRef<HTMLInputElement>(null);
-  const title = state.kind === "import" ? "Import profiles" : "Export profiles";
+  const title = state.kind === 'import' ? 'Import profiles' : 'Export profiles';
   const preview =
-    transfer?.kind === "import" && transfer.phase === "ready"
+    transfer?.kind === 'import' && transfer.phase === 'ready'
       ? transfer.preview
       : undefined;
   const canRetry =
@@ -79,29 +80,29 @@ export function ProfileTransfer({
     !state.atomic &&
     !state.needsFile &&
     ((!transfer && !!state.error) ||
-      transfer?.phase === "failed" ||
-      transfer?.phase === "cancelled" ||
-      (state.kind === "import" &&
+      transfer?.phase === 'failed' ||
+      transfer?.phase === 'cancelled' ||
+      (state.kind === 'import' &&
         !!state.error &&
-        transfer?.phase !== "ready" &&
-        transfer?.phase !== "complete"));
-  const finished = transfer?.phase === "complete";
+        transfer?.phase !== 'ready' &&
+        transfer?.phase !== 'complete'));
+  const finished = transfer?.phase === 'complete';
   const label = state.closing
-    ? "Cleaning up…"
+    ? 'Cleaning up…'
     : state.atomic
-      ? "Importing profiles…"
-      : state.operation === "creating"
-        ? "Preparing transfer…"
-        : state.operation === "uploading"
-          ? "Uploading ZIP…"
+      ? 'Importing profiles…'
+      : state.operation === 'creating'
+        ? 'Preparing transfer…'
+        : state.operation === 'uploading'
+          ? 'Uploading ZIP…'
           : state.needsFile
-            ? "Choose a ZIP archive."
+            ? 'Choose a ZIP archive.'
             : transfer
               ? phaseLabels[transfer.phase]
-              : "Transfer unavailable";
+              : 'Transfer unavailable';
   const download =
-    transfer?.kind === "export" &&
-    ["ready", "complete"].includes(transfer.phase)
+    transfer?.kind === 'export' &&
+    ['ready', 'complete'].includes(transfer.phase)
       ? transfer.downloadUrl
       : undefined;
   const downloadUrl =
@@ -120,7 +121,7 @@ export function ProfileTransfer({
       busy={state.atomic || state.closing}
       onClose={() => void state.dismiss()}
     >
-      {state.kind === "import" && (
+      {state.kind === 'import' && (
         <input
           ref={archiveInput}
           type="file"
@@ -129,7 +130,7 @@ export function ProfileTransfer({
           aria-label="Import profile ZIP"
           onChange={(event) => {
             const file = event.currentTarget.files?.[0];
-            event.currentTarget.value = "";
+            event.currentTarget.value = '';
             if (file) state.chooseFile(file);
           }}
         />
@@ -172,8 +173,8 @@ export function ProfileTransfer({
               </p>
             )}
             <p className="transfer-phase" role="status">
-              {finished && transfer?.kind === "import"
-                ? `Imported ${importedCount} ${importedCount === 1 ? "profile" : "profiles"}.`
+              {finished && transfer?.kind === 'import'
+                ? `Imported ${importedCount} ${importedCount === 1 ? 'profile' : 'profiles'}.`
                 : label}
             </p>
             {!finished && !canRetry && !state.needsFile && !downloadUrl && (
@@ -190,22 +191,22 @@ export function ProfileTransfer({
             )}
             {progress && (progress.files > 0 || progress.bytes > 0) && (
               <p className="field-help transfer-counts">
-                {progress.files.toLocaleString()}{" "}
-                {progress.files === 1 ? "file" : "files"} ·{" "}
+                {progress.files.toLocaleString()}{' '}
+                {progress.files === 1 ? 'file' : 'files'} ·{' '}
                 {bytes(progress.bytes)}
-                {progress.totalBytes ? ` / ${bytes(progress.totalBytes)}` : ""}
+                {progress.totalBytes ? ` / ${bytes(progress.totalBytes)}` : ''}
               </p>
             )}
             {downloadUrl && (
               <p className="field-help">
-                {transfer!.profileIds.length}{" "}
-                {transfer!.profileIds.length === 1 ? "profile" : "profiles"}
+                {transfer!.profileIds.length}{' '}
+                {transfer!.profileIds.length === 1 ? 'profile' : 'profiles'}
                 {finished
-                  ? " · Download started"
-                  : " · Download the ZIP to save it"}
+                  ? ' · Download started'
+                  : ' · Download the ZIP to save it'}
               </p>
             )}
-            {finished && transfer?.kind === "import" && (
+            {finished && transfer?.kind === 'import' && (
               <ul className="transfer-results">
                 {transfer.result?.profiles.map((profile) => (
                   <li key={profile.id}>
@@ -233,10 +234,10 @@ export function ProfileTransfer({
               onClick={() => void state.dismiss()}
             >
               {state.closing
-                ? "Cleaning up…"
+                ? 'Cleaning up…'
                 : finished || canRetry
-                  ? "Close"
-                  : "Cancel"}
+                  ? 'Close'
+                  : 'Cancel'}
             </button>
             {canRetry && (
               <button
@@ -280,7 +281,7 @@ export function ProfileTransfer({
 }
 
 type Draft = { sourceId: string; selected: boolean; id: string; name: string };
-type DraftIssue = { field: "id" | "name"; message: string };
+type DraftIssue = { field: 'id' | 'name'; message: string };
 
 function ImportPreview({
   preview,
@@ -327,24 +328,24 @@ function ImportPreview({
     const id = draft.id.trim();
     if (!/^[a-z][a-z0-9-]{0,63}$/.test(id))
       return {
-        field: "id",
+        field: 'id',
         message:
-          "Use 1–64 lowercase letters, digits, or hyphens. Start with a letter.",
+          'Use 1–64 lowercase letters, digits, or hyphens. Start with a letter.',
       };
-    if (id === "all")
-      return { field: "id", message: "The profile ID all is reserved." };
+    if (id === 'all')
+      return { field: 'id', message: 'The profile ID all is reserved.' };
     if (existingIds.has(id))
-      return { field: "id", message: "This profile ID already exists." };
+      return { field: 'id', message: 'This profile ID already exists.' };
     if (destinationCounts.get(id)! > 1)
-      return { field: "id", message: "Choose a unique destination ID." };
+      return { field: 'id', message: 'Choose a unique destination ID.' };
     if (
       draft.name.trim().length > 80 ||
       /[\p{Cc}\p{Bidi_Control}\u2028\u2029\u206a-\u206f]/u.test(draft.name)
     )
       return {
-        field: "name",
+        field: 'name',
         message:
-          "Use a display name of up to 80 characters, without control characters.",
+          'Use a display name of up to 80 characters, without control characters.',
       };
     return null;
   };
@@ -385,7 +386,7 @@ function ImportPreview({
             <ul className="transfer-issues">
               {(preview.issues.length
                 ? preview.issues
-                : ["This archive is incompatible with this service."]
+                : ['This archive is incompatible with this service.']
               ).map((issue, index) => (
                 <li key={index}>{redact(issue)}</li>
               ))}
@@ -434,11 +435,11 @@ function ImportPreview({
           {preview.profiles.map((profile, index) => {
             const draft = drafts[index]!;
             const issue = draft.selected ? validation(draft) : null;
-            const idError = issue?.field === "id";
+            const idError = issue?.field === 'id';
             const mapping = profile.sourceId !== draft.id.trim();
             return (
               <section
-                className={`transfer-profile${draft.selected ? " is-selected" : ""}`}
+                className={`transfer-profile${draft.selected ? ' is-selected' : ''}`}
                 key={profile.sourceId}
                 aria-label={profile.sourceId}
               >
@@ -459,7 +460,7 @@ function ImportPreview({
                     <strong>{profile.name}</strong>
                     <span className="cell-secondary mono">
                       {mapping
-                        ? `${profile.sourceId} → ${draft.id.trim() || "…"}`
+                        ? `${profile.sourceId} → ${draft.id.trim() || '…'}`
                         : profile.sourceId}
                     </span>
                   </span>
@@ -468,14 +469,14 @@ function ImportPreview({
                   <span>Native</span>
                   <span
                     className={
-                      profile.proxyUnavailable ? "inline-attention" : undefined
+                      profile.proxyUnavailable ? 'inline-attention' : undefined
                     }
                   >
                     {profile.proxyUnavailable
-                      ? "Proxy unavailable; configure it before starting."
+                      ? 'Proxy unavailable; configure it before starting.'
                       : profile.proxyDisplay
                         ? proxyDisplay(profile.proxyDisplay)
-                        : "Direct"}
+                        : 'Direct'}
                   </span>
                 </div>
                 <fieldset
@@ -512,9 +513,9 @@ function ImportPreview({
                       autoComplete="off"
                       placeholder={draft.id.trim() || profile.sourceId}
                       value={draft.name}
-                      aria-invalid={issue?.field === "name" || undefined}
+                      aria-invalid={issue?.field === 'name' || undefined}
                       aria-describedby={
-                        issue?.field === "name"
+                        issue?.field === 'name'
                           ? `${prefix}-${index}-issue`
                           : undefined
                       }
@@ -556,7 +557,7 @@ function ImportPreview({
           disabled={state.atomic || state.closing}
           onClick={() => void state.dismiss()}
         >
-          {state.closing ? "Cleaning up…" : "Cancel"}
+          {state.closing ? 'Cleaning up…' : 'Cancel'}
         </button>
         <button
           type="submit"
@@ -569,7 +570,7 @@ function ImportPreview({
             !selected.length
           }
         >
-          {state.atomic ? "Importing…" : `Import ${selected.length}`}
+          {state.atomic ? 'Importing…' : `Import ${selected.length}`}
         </button>
       </div>
     </form>

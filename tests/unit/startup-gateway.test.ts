@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from 'bun:test';
 import {
   existsSync,
   mkdirSync,
@@ -7,84 +7,85 @@ import {
   rmSync,
   symlinkSync,
   writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-import { createControlRegistry } from "../../src/mcp/control-registry.ts";
-import { entries } from "../../src/browser/catalog.ts";
-import { initializedFingerprint } from "../../src/browser/fingerprint-transaction.ts";
-import { processStart } from "../../src/runtime/profile-process.ts";
-import { UPSTREAM_VERSION } from "../../src/versions.ts";
-import { ROOT } from "../../src/paths.ts";
-import { createMockPackage } from "../helpers/mock-package.ts";
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+import { entries } from '../../src/browser/catalog.ts';
+import { initializedFingerprint } from '../../src/browser/fingerprint-transaction.ts';
+import { createControlRegistry } from '../../src/mcp/control-registry.ts';
+import { ROOT } from '../../src/paths.ts';
+import { processStart } from '../../src/runtime/profile-process.ts';
+import { UPSTREAM_VERSION } from '../../src/versions.ts';
+import { createMockPackage } from '../helpers/mock-package.ts';
 
 async function fixture() {
-  const directory = mkdtempSync(join(tmpdir(), "stelz-gateway-")),
+  const directory = mkdtempSync(join(tmpdir(), 'stelz-gateway-')),
     pkg = createMockPackage(directory);
   const portServer = Bun.serve({
-    hostname: "127.0.0.1",
+    hostname: '127.0.0.1',
     port: 0,
     fetch: () => new Response(),
   });
   const port = portServer.port!;
   portServer.stop(true);
-  const profile = join(directory, "profiles/test"),
+  const profile = join(directory, 'profiles/test'),
     upstream = join(directory, `runtime/camofox-${UPSTREAM_VERSION}`);
   mkdirSync(profile, { recursive: true });
-  mkdirSync(join(upstream, "plugins/local-profile"), { recursive: true });
-  mkdirSync(join(upstream, "mcp/lib"), { recursive: true });
+  mkdirSync(join(upstream, 'plugins/local-profile'), { recursive: true });
+  mkdirSync(join(upstream, 'mcp/lib'), { recursive: true });
   // The compiled plugin resolves the launcher from the runtime, as setup links it.
   symlinkSync(
-    join(ROOT, "node_modules"),
-    join(upstream, "node_modules"),
-    "dir",
+    join(ROOT, 'node_modules'),
+    join(upstream, 'node_modules'),
+    'dir',
   );
   // It also loads the ARIA helpers from the Camofox tree.
   symlinkSync(
-    join(ROOT, "node_modules/@askjo/camofox-browser/lib"),
-    join(upstream, "lib"),
-    "dir",
+    join(ROOT, 'node_modules/@askjo/camofox-browser/lib'),
+    join(upstream, 'lib'),
+    'dir',
   );
   writeFileSync(
-    join(directory, "profiles.json"),
-    JSON.stringify({ profiles: [{ id: "test", port }] }),
+    join(directory, 'profiles.json'),
+    JSON.stringify({ profiles: [{ id: 'test', port }] }),
   );
-  writeFileSync(join(directory, "runtime/versions.json"), "{}");
-  writeFileSync(join(profile, "access-key"), "test-key");
-  const output = join(directory, "compiled");
+  writeFileSync(join(directory, 'runtime/versions.json'), '{}');
+  writeFileSync(join(profile, 'access-key'), 'test-key');
+  const output = join(directory, 'compiled');
   const built = await Bun.build({
-    entrypoints: [join(ROOT, "src/browser/plugin.ts")],
-    target: "node",
-    format: "esm",
-    packages: "external",
+    entrypoints: [join(ROOT, 'src/browser/plugin.ts')],
+    target: 'node',
+    format: 'esm',
+    packages: 'external',
     outdir: output,
-    naming: "plugin.js",
+    naming: 'plugin.js',
   });
-  if (!built.success) throw Error(built.logs.join("\n"));
-  const compiled = readFileSync(join(output, "plugin.js"));
-  writeFileSync(join(pkg.packageRoot, "dist/plugin.js"), compiled);
-  writeFileSync(join(upstream, "plugins/local-profile/index.js"), compiled);
-  const binary = join(directory, "browser");
-  writeFileSync(binary, "fixture browser");
-  mkdirSync(join(directory, "fontconfig/linux"), { recursive: true });
+  if (!built.success) throw Error(built.logs.join('\n'));
+  const compiled = readFileSync(join(output, 'plugin.js'));
+  writeFileSync(join(pkg.packageRoot, 'dist/plugin.js'), compiled);
+  writeFileSync(join(upstream, 'plugins/local-profile/index.js'), compiled);
+  const binary = join(directory, 'browser');
+  writeFileSync(binary, 'fixture browser');
+  mkdirSync(join(directory, 'fontconfig/linux'), { recursive: true });
   writeFileSync(
-    join(directory, "fontconfig/linux/fonts.conf"),
+    join(directory, 'fontconfig/linux/fonts.conf'),
     '<fontconfig><dir prefix="cwd">fonts</dir></fontconfig>',
   );
   writeFileSync(
-    join(upstream, "mcp/lib/tool-contracts.mjs"),
+    join(upstream, 'mcp/lib/tool-contracts.mjs'),
     `
-    export const TOOL_DEFS = ${JSON.stringify(entries.filter((item) => item.policy !== "held").map((item) => item.upstream))}
+    export const TOOL_DEFS = ${JSON.stringify(entries.filter((item) => item.policy !== 'held').map((item) => item.upstream))}
       .map(name => ({ name, description: name, inputSchema: { type: 'object', properties: { tabId: { type: 'string' } }, required: ['tabId'] } }));
     export async function runTool() { return globalThis.__gatewayAction(); }
   `,
   );
   const plugin = pathToFileURL(
-    join(upstream, "plugins/local-profile/index.js"),
+    join(upstream, 'plugins/local-profile/index.js'),
   ).href;
   writeFileSync(
-    join(upstream, "server.js"),
+    join(upstream, 'server.js'),
     `
     const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
     const { EventEmitter } = require('node:events');
@@ -138,10 +139,10 @@ async function fixture() {
   };
   async function command(action: string) {
     const child = Bun.spawn(
-      [process.execPath, "--no-env-file", pkg.cli, action, "test"],
-      { env, stdout: "pipe", stderr: "pipe" },
+      [process.execPath, '--no-env-file', pkg.cli, action, 'test'],
+      { env, stdout: 'pipe', stderr: 'pipe' },
     );
-    const timer = setTimeout(() => child.kill("SIGTERM"), 15000);
+    const timer = setTimeout(() => child.kill('SIGTERM'), 15000);
     try {
       const [code, out, error] = await Promise.all([
         child.exited,
@@ -160,10 +161,10 @@ async function fixture() {
     authorized = true,
   ) {
     const response = await fetch(`${url}/local-profile/${action}`, {
-      method: body ? "POST" : "GET",
+      method: body ? 'POST' : 'GET',
       headers: {
-        ...(authorized ? { Authorization: "Bearer test-key" } : {}),
-        "Content-Type": "application/json",
+        ...(authorized ? { Authorization: 'Bearer test-key' } : {}),
+        'Content-Type': 'application/json',
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
@@ -179,12 +180,12 @@ async function fixture() {
     request,
     url,
     async dispose() {
-      writeFileSync(join(profile, "action-finished"), "finish");
-      if (existsSync(join(profile, "running.json"))) {
+      writeFileSync(join(profile, 'action-finished'), 'finish');
+      if (existsSync(join(profile, 'running.json'))) {
         const saved = JSON.parse(
-          readFileSync(join(profile, "running.json"), "utf8"),
+          readFileSync(join(profile, 'running.json'), 'utf8'),
         );
-        await command("stop");
+        await command('stop');
         if (
           (saved.serverPid &&
             processStart(saved.serverPid) === saved.serverStart) ||
@@ -197,31 +198,31 @@ async function fixture() {
   };
 }
 
-for (const mode of ["release", "disconnect"] as const)
+for (const mode of ['release', 'disconnect'] as const)
   test(`the HTTP gateway permits ${mode} cleanup after a terminal block`, async () => {
     const f = await fixture();
     try {
-      const start = await f.command("start");
+      const start = await f.command('start');
       expect(start, start.error).toMatchObject({ code: 0 });
-      const status = (await f.request("status")).value;
+      const status = (await f.request('status')).value;
       const running = JSON.parse(
-        readFileSync(join(f.profile, "running.json"), "utf8"),
+        readFileSync(join(f.profile, 'running.json'), 'utf8'),
       );
-      const journalFile = join(f.profile, "fingerprint-transaction.json"),
-        original = readFileSync(journalFile, "utf8");
+      const journalFile = join(f.profile, 'fingerprint-transaction.json'),
+        original = readFileSync(journalFile, 'utf8');
       const owner = {
-        profileId: "test",
+        profileId: 'test',
         attemptId: running.instanceId,
         browserInstanceId: String(status.instanceId),
         configurationHash: running.configurationHash,
         serverPid: running.serverPid,
       };
       for (const [field, value] of [
-        ["profileId", "another-profile"],
-        ["browserInstanceId", "another-browser"],
-        ["attemptId", "another-attempt"],
-        ["configurationHash", "different"],
-        ["serverPid", 1],
+        ['profileId', 'another-profile'],
+        ['browserInstanceId', 'another-browser'],
+        ['attemptId', 'another-attempt'],
+        ['configurationHash', 'different'],
+        ['serverPid', 1],
       ] as const) {
         const altered = JSON.parse(original);
         altered.owner[field] = value;
@@ -231,12 +232,12 @@ for (const mode of ["release", "disconnect"] as const)
         ).toBe(false);
         expect(
           (
-            await f.request("acquire", {
-              profileId: "test",
+            await f.request('acquire', {
+              profileId: 'test',
               instanceId: status.instanceId,
-              id: "foreign",
+              id: 'foreign',
               pid: process.pid,
-              label: "test",
+              label: 'test',
             })
           ).code,
         ).toBe(409);
@@ -246,7 +247,7 @@ for (const mode of ["release", "disconnect"] as const)
         initializedFingerprint(f.profile, owner, String(status.pinSha256)),
       ).toBe(true);
       const binding = {
-        profileId: "test",
+        profileId: 'test',
         instanceId: String(status.instanceId),
       };
       const registry = createControlRegistry({
@@ -259,72 +260,72 @@ for (const mode of ["release", "disconnect"] as const)
           return result.value;
         },
       });
-      const acquired = await registry.acquire("test", "gateway-test");
+      const acquired = await registry.acquire('test', 'gateway-test');
       const action = registry
-        .run("test", acquired.controlHandle, "tool", {
-          name: "tab_list",
-          args: { tabId: "79bed5c4-d5b8-4369-9d13-b159451ece91" },
+        .run('test', acquired.controlHandle, 'tool', {
+          name: 'tab_list',
+          args: { tabId: '79bed5c4-d5b8-4369-9d13-b159451ece91' },
         })
         .catch((error) => error);
-      expect(String(await action)).toContain("time limit");
-      expect(existsSync(join(f.profile, "action-started"))).toBe(true);
-      const blocked = (await f.request("status")).value;
-      expect(blocked.phase).toBe("blocked");
+      expect(String(await action)).toContain('time limit');
+      expect(existsSync(join(f.profile, 'action-started'))).toBe(true);
+      const blocked = (await f.request('status')).value;
+      expect(blocked.phase).toBe('blocked');
       expect(
         (
           await f.request(
-            "release",
+            'release',
             {
-              profileId: "test",
+              profileId: 'test',
               instanceId: status.instanceId,
-              controllerId: "foreign",
+              controllerId: 'foreign',
             },
             false,
           )
         ).code,
       ).toBe(401);
       for (const identity of [
-        { profileId: "other", instanceId: status.instanceId },
-        { profileId: "test", instanceId: "stale" },
+        { profileId: 'other', instanceId: status.instanceId },
+        { profileId: 'test', instanceId: 'stale' },
       ])
         expect(
-          (await f.request("release", { ...identity, controllerId: "foreign" }))
+          (await f.request('release', { ...identity, controllerId: 'foreign' }))
             .code,
         ).toBe(409);
       expect(
         (
-          await f.request("release", {
-            profileId: "test",
+          await f.request('release', {
+            profileId: 'test',
             instanceId: status.instanceId,
-            controllerId: "foreign",
+            controllerId: 'foreign',
           })
         ).code,
       ).toBe(200);
-      expect((await f.request("status")).value.controller).toBeTruthy();
+      expect((await f.request('status')).value.controller).toBeTruthy();
       expect(
         (
-          await f.request("acquire", {
+          await f.request('acquire', {
             ...binding,
-            id: "next",
+            id: 'next',
             pid: process.pid,
-            label: "test",
+            label: 'test',
           })
         ).code,
       ).toBe(409);
       expect(
         (
-          await f.request("tool", {
+          await f.request('tool', {
             ...binding,
-            controllerId: "foreign",
-            name: "tab_list",
+            controllerId: 'foreign',
+            name: 'tab_list',
             args: {},
           })
         ).code,
       ).toBe(409);
       let settled = false;
       const cleanup = (
-        mode === "release"
-          ? registry.release("test", acquired.controlHandle)
+        mode === 'release'
+          ? registry.release('test', acquired.controlHandle)
           : registry.close()
       ).then((value) => {
         settled = true;
@@ -332,15 +333,15 @@ for (const mode of ["release", "disconnect"] as const)
       });
       await Bun.sleep(150);
       expect(settled).toBe(false);
-      expect(existsSync(join(f.profile, "context-closed"))).toBe(false);
-      writeFileSync(join(f.profile, "action-finished"), "finish");
+      expect(existsSync(join(f.profile, 'context-closed'))).toBe(false);
+      writeFileSync(join(f.profile, 'action-finished'), 'finish');
       await cleanup;
-      const after = (await f.request("status")).value;
-      expect(after.phase).toBe("blocked");
+      const after = (await f.request('status')).value;
+      expect(after.phase).toBe('blocked');
       expect(after.controller).toBeNull();
-      expect(existsSync(join(f.profile, "context-closed"))).toBe(false);
+      expect(existsSync(join(f.profile, 'context-closed'))).toBe(false);
       expect(
-        JSON.parse(readFileSync(join(f.profile, "running.json"), "utf8"))
+        JSON.parse(readFileSync(join(f.profile, 'running.json'), 'utf8'))
           .instanceId,
       ).toBe(running.instanceId);
     } finally {

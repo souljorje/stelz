@@ -1,18 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { UiProfile } from "../../src/api/contracts.ts";
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import type { UiProfile } from '../../src/api/contracts.ts';
 import type {
   UiTransfer,
   UiTransferImport,
-} from "../../src/api/transfer-contracts.ts";
-import { ApiError, errorMessage, request } from "./api.ts";
+} from '../../src/api/transfer-contracts.ts';
+import { ApiError, errorMessage, request } from './api.ts';
 
 type Intent =
-  { kind: "import"; file?: File } | { kind: "export"; profileIds: string[] };
-type Operation = "creating" | "uploading" | "importing" | null;
+  { kind: 'import'; file?: File } | { kind: 'export'; profileIds: string[] };
+type Operation = 'creating' | 'uploading' | 'importing' | null;
 const path = (id: string) => `/api/profile-transfers/${encodeURIComponent(id)}`;
 const settled = (transfer: UiTransfer) =>
-  ["ready", "complete", "failed", "cancelled"].includes(transfer.phase);
-const phaseOrder: Record<UiTransfer["phase"], number> = {
+  ['ready', 'complete', 'failed', 'cancelled'].includes(transfer.phase);
+const phaseOrder: Record<UiTransfer['phase'], number> = {
   awaiting_upload: 0,
   uploading: 1,
   snapshotting: 1,
@@ -27,24 +28,24 @@ const phaseOrder: Record<UiTransfer["phase"], number> = {
 
 export function exportUnavailable(profile: UiProfile): string | null {
   if (profile.pendingAction)
-    return "Wait for the current service action to finish.";
-  return profile.phase === "stopped"
+    return 'Wait for the current service action to finish.';
+  return profile.phase === 'stopped'
     ? null
-    : "Stop this profile cleanly before exporting.";
+    : 'Stop this profile cleanly before exporting.';
 }
 
 export function useTransfer() {
-  const [kind, setKind] = useState<Intent["kind"] | null>(null);
+  const [kind, setKind] = useState<Intent['kind'] | null>(null);
   const [transfer, setTransfer] = useState<UiTransfer | null>(null);
   const [operation, setOperation] = useState<Operation>(null);
   const [closing, setClosing] = useState(false);
   const [uncertain, setUncertain] = useState(false);
-  const [error, setError] = useState("");
-  const [statusError, setStatusError] = useState("");
+  const [error, setError] = useState('');
+  const [statusError, setStatusError] = useState('');
   const [pollVersion, setPollVersion] = useState(0);
   const [recovered, setRecovered] = useState(false);
   const [recovering, setRecovering] = useState(false);
-  const [recoveryError, setRecoveryError] = useState("");
+  const [recoveryError, setRecoveryError] = useState('');
   const intent = useRef<Intent | null>(null);
   const current = useRef<UiTransfer | null>(null);
   const generation = useRef(0);
@@ -76,10 +77,10 @@ export function useTransfer() {
       const result = await request<{ transfer: UiTransfer }>(path(active.id));
       if (generation.current !== run || version.current !== observed) return;
       apply(result.transfer);
-      setStatusError("");
+      setStatusError('');
       setUncertain(false);
-      if (["importing", "complete"].includes(result.transfer.phase))
-        setError("");
+      if (['importing', 'complete'].includes(result.transfer.phase))
+        setError('');
     } catch (cause) {
       if (generation.current === run && version.current === observed) {
         if (
@@ -89,12 +90,12 @@ export function useTransfer() {
         ) {
           apply({
             ...current.current,
-            phase: "failed",
+            phase: 'failed',
             error: errorMessage(cause),
           });
           setUncertain(false);
-          setStatusError("");
-          setError("");
+          setStatusError('');
+          setError('');
         } else setStatusError(errorMessage(cause));
       }
     }
@@ -107,25 +108,25 @@ export function useTransfer() {
       const run = generation.current;
       recoveryKnown.current = false;
       setRecovering(true);
-      setRecoveryError("");
+      setRecoveryError('');
       const task = (async () => {
         try {
           const result = await request<{ transfers: UiTransfer[] }>(
-            "/api/profile-transfers",
+            '/api/profile-transfers',
           );
           if (generation.current !== run) return false;
           recoveryKnown.current = true;
           const active = result.transfers[0];
           if (!active) return false;
           intent.current =
-            active.kind === "import"
-              ? { kind: "import" }
-              : { kind: "export", profileIds: active.profileIds };
+            active.kind === 'import'
+              ? { kind: 'import' }
+              : { kind: 'export', profileIds: active.profileIds };
           setKind(active.kind);
           apply(active);
           setRecovered(true);
-          setError("");
-          setStatusError("");
+          setError('');
+          setStatusError('');
           return true;
         } catch (cause) {
           if (generation.current === run) {
@@ -164,24 +165,24 @@ export function useTransfer() {
     setOperation(null);
     setClosing(false);
     setUncertain(false);
-    setError("");
-    setStatusError("");
+    setError('');
+    setStatusError('');
     setRecovered(false);
     setRecovering(false);
-    setRecoveryError("");
+    setRecoveryError('');
   };
 
   const dismiss = async (): Promise<void> => {
     if (
       closingRef.current ||
-      working.current === "importing" ||
-      current.current?.phase === "importing" ||
+      working.current === 'importing' ||
+      current.current?.phase === 'importing' ||
       uncertain
     )
       return;
     closeRequested.current = true;
     // Keep the creation response so its staging area can be removed by ID.
-    if (!current.current && working.current === "creating") {
+    if (!current.current && working.current === 'creating') {
       setClosing(true);
       return;
     }
@@ -195,7 +196,7 @@ export function useTransfer() {
       setClosing(false);
       const restored = readCurrent();
       if (restored) {
-        if (restored.phase === "importing") {
+        if (restored.phase === 'importing') {
           closeRequested.current = false;
           return;
         }
@@ -205,15 +206,15 @@ export function useTransfer() {
     }
     closingRef.current = true;
     setClosing(true);
-    setError("");
+    setError('');
     const run = generation.current;
     try {
       const result = await request<{ transfer: UiTransfer }>(
         path(current.current.id),
-        { method: "DELETE" },
+        { method: 'DELETE' },
       );
       if (generation.current !== run) return;
-      if (result.transfer.phase === "importing") {
+      if (result.transfer.phase === 'importing') {
         apply(result.transfer);
         closeRequested.current = false;
       } else reset();
@@ -243,18 +244,18 @@ export function useTransfer() {
     closeRequested.current = false;
     setKind(next.kind);
     setTransfer(null);
-    setError("");
-    setStatusError("");
+    setError('');
+    setStatusError('');
     setUncertain(false);
     setRecovered(false);
-    setRecoveryError("");
-    markOperation("creating");
+    setRecoveryError('');
+    markOperation('creating');
     try {
       const result = await request<{ transfer: UiTransfer }>(
-        "/api/profile-transfers",
+        '/api/profile-transfers',
         {
-          method: "POST",
-          body: next.kind === "import" ? { kind: "import" } : next,
+          method: 'POST',
+          body: next.kind === 'import' ? { kind: 'import' } : next,
         },
       );
       if (generation.current !== run) return;
@@ -264,14 +265,14 @@ export function useTransfer() {
         await dismiss();
         return;
       }
-      if (next.kind === "import" && next.file) {
-        markOperation("uploading");
+      if (next.kind === 'import' && next.file) {
+        markOperation('uploading');
         const controller = new AbortController();
         upload.current = controller;
         const uploaded = await request<{ transfer: UiTransfer }>(
           `${path(result.transfer.id)}/archive`,
           {
-            method: "PUT",
+            method: 'PUT',
             file: next.file,
             signal: controller.signal,
             timeout: 0,
@@ -285,7 +286,7 @@ export function useTransfer() {
         if (!current.current && (await recover(true))) {
           if (closeRequested.current) {
             markOperation(null);
-            if (readCurrent()?.phase === "importing") {
+            if (readCurrent()?.phase === 'importing') {
               closeRequested.current = false;
               setClosing(false);
             } else await dismiss();
@@ -305,37 +306,37 @@ export function useTransfer() {
 
   const beginImport = (file: File) => {
     if (!intent.current && !recoveryFlight.current)
-      void create({ kind: "import", file });
+      void create({ kind: 'import', file });
   };
   const beginExport = (profileIds: string[]) => {
     if (!intent.current && !recoveryFlight.current && profileIds.length)
-      void create({ kind: "export", profileIds });
+      void create({ kind: 'export', profileIds });
   };
 
   const retry = async () => {
     const next = intent.current;
     if (
       !next ||
-      (next.kind === "import" && !next.file) ||
+      (next.kind === 'import' && !next.file) ||
       working.current ||
       closingRef.current ||
-      current.current?.phase === "importing" ||
+      current.current?.phase === 'importing' ||
       uncertain
     )
       return;
     const run = generation.current;
     closingRef.current = true;
     setClosing(true);
-    setError("");
+    setError('');
     try {
       if (current.current) {
         try {
           const result = await request<{ transfer: UiTransfer }>(
             path(current.current.id),
-            { method: "DELETE" },
+            { method: 'DELETE' },
           );
           if (generation.current !== run) return;
-          if (result.transfer.phase === "importing") {
+          if (result.transfer.phase === 'importing') {
             apply(result.transfer);
             return;
           }
@@ -361,8 +362,8 @@ export function useTransfer() {
     const active = current.current;
     if (
       !active ||
-      active.phase !== "ready" ||
-      active.kind !== "import" ||
+      active.phase !== 'ready' ||
+      active.kind !== 'import' ||
       working.current ||
       closingRef.current ||
       uncertain
@@ -370,13 +371,13 @@ export function useTransfer() {
       return;
     const run = generation.current;
     version.current += 1;
-    markOperation("importing");
-    setError("");
-    setStatusError("");
+    markOperation('importing');
+    setError('');
+    setStatusError('');
     try {
       const result = await request<{ transfer: UiTransfer }>(
         `${path(active.id)}/import`,
-        { method: "POST", body: input },
+        { method: 'POST', body: input },
       );
       if (generation.current === run) apply(result.transfer);
     } catch (cause) {
@@ -395,7 +396,7 @@ export function useTransfer() {
       !transfer ||
       closing ||
       (settled(transfer) &&
-        !(transfer.kind === "export" && transfer.phase === "ready") &&
+        !(transfer.kind === 'export' && transfer.phase === 'ready') &&
         !uncertain)
     )
       return;
@@ -418,15 +419,15 @@ export function useTransfer() {
           closingRef.current
         )
           return;
-        const wasPreparing = current.current?.phase !== "ready";
+        const wasPreparing = current.current?.phase !== 'ready';
         apply(result.transfer);
-        setStatusError("");
+        setStatusError('');
         setUncertain(false);
         if (
-          ["importing", "complete"].includes(result.transfer.phase) ||
-          (wasPreparing && result.transfer.phase === "ready")
+          ['importing', 'complete'].includes(result.transfer.phase) ||
+          (wasPreparing && result.transfer.phase === 'ready')
         )
-          setError("");
+          setError('');
       } catch (cause) {
         if (
           !disposed &&
@@ -440,12 +441,12 @@ export function useTransfer() {
           ) {
             apply({
               ...current.current,
-              phase: "failed",
+              phase: 'failed',
               error: errorMessage(cause),
             });
             setUncertain(false);
-            setStatusError("");
-            setError("");
+            setStatusError('');
+            setError('');
           } else setStatusError(errorMessage(cause));
         }
         delay = 3_000;
@@ -471,20 +472,20 @@ export function useTransfer() {
   );
 
   const atomic =
-    uncertain || operation === "importing" || transfer?.phase === "importing";
+    uncertain || operation === 'importing' || transfer?.phase === 'importing';
   const busy = kind !== null || recovering;
   const needsFile =
-    kind === "import" &&
-    intent.current?.kind === "import" &&
+    kind === 'import' &&
+    intent.current?.kind === 'import' &&
     !intent.current.file &&
-    ["awaiting_upload", "failed", "cancelled"].includes(transfer?.phase ?? "");
+    ['awaiting_upload', 'failed', 'cancelled'].includes(transfer?.phase ?? '');
   useEffect(() => {
     if (!busy) return;
     const guard = (event: BeforeUnloadEvent) => {
       event.preventDefault();
     };
-    window.addEventListener("beforeunload", guard);
-    return () => window.removeEventListener("beforeunload", guard);
+    window.addEventListener('beforeunload', guard);
+    return () => window.removeEventListener('beforeunload', guard);
   }, [busy]);
 
   return {
@@ -501,7 +502,7 @@ export function useTransfer() {
     recoveryError,
     needsFile,
     fileName:
-      intent.current?.kind === "import"
+      intent.current?.kind === 'import'
         ? (intent.current.file?.name ?? null)
         : null,
     beginImport,
@@ -511,9 +512,9 @@ export function useTransfer() {
     commit,
     recover,
     chooseFile: (file: File) => {
-      if (kind !== "import" || working.current || closingRef.current || atomic)
+      if (kind !== 'import' || working.current || closingRef.current || atomic)
         return;
-      intent.current = { kind: "import", file };
+      intent.current = { kind: 'import', file };
       void retry();
     },
     refreshStatus: () => {

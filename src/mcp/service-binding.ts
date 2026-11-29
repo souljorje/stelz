@@ -1,11 +1,12 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { dir } from "../profiles/config.ts";
-import { assertRunning, running, type Running } from "../runtime/runtime.ts";
-import { ownership } from "../runtime/profile-process.ts";
-import type { ControlTransport } from "./control-registry.ts";
-import { replyTimeout } from "../browser/deadlines.ts";
-import { deadline } from "../browser/catalog.ts";
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { deadline } from '../browser/catalog.ts';
+import { replyTimeout } from '../browser/deadlines.ts';
+import { dir } from '../profiles/config.ts';
+import { ownership } from '../runtime/profile-process.ts';
+import { assertRunning, type Running, running } from '../runtime/runtime.ts';
+import type { ControlTransport } from './control-registry.ts';
 
 type ServiceBinding = {
   readonly profileId: string;
@@ -32,7 +33,7 @@ function assertCurrent(binding: ServiceBinding) {
   const current = running(binding.profileId);
   if (!current || identity(current) !== identity(binding.record))
     throw Error(
-      "The recorded browser service changed. Release the old handle and acquire fresh control. Do not repeat an uncertain browser action.",
+      'The recorded browser service changed. Release the old handle and acquire fresh control. Do not repeat an uncertain browser action.',
     );
 }
 async function request(
@@ -42,16 +43,16 @@ async function request(
 ) {
   assertCurrent(binding);
   const response = await fetch(`${binding.address}/local-profile/${action}`, {
-    method: body ? "POST" : "GET",
+    method: body ? 'POST' : 'GET',
     headers: {
       Authorization: `Bearer ${binding.accessKey}`,
-      "Content-Type": "application/json",
+      'Content-Type': 'application/json',
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
-    redirect: "error",
+    redirect: 'error',
     // A browser tool waits for the service deadline of its own arguments. Other control requests keep their own limits.
     signal: AbortSignal.timeout(
-      action === "tool"
+      action === 'tool'
         ? replyTimeout(
             deadline(
               String(body?.name),
@@ -77,7 +78,7 @@ export const serviceTransport: ControlTransport<ServiceBinding> = {
     const { serverPid, serverStart } = binding.record;
     if (!serverPid || !serverStart) return false;
     const current = ownership(serverPid, serverStart);
-    return current === "missing" || current === "different";
+    return current === 'missing' || current === 'different';
   },
   async bind(profileId) {
     assertRunning(profileId);
@@ -88,22 +89,22 @@ export const serviceTransport: ControlTransport<ServiceBinding> = {
       );
     const binding = {
       profileId,
-      instanceId: "",
+      instanceId: '',
       record: Object.freeze({ ...record }),
       address: `http://127.0.0.1:${record.port}`,
       accessKey: readFileSync(
-        join(dir(profileId), "access-key"),
-        "utf8",
+        join(dir(profileId), 'access-key'),
+        'utf8',
       ).trim(),
     };
-    const status = await request(binding, "status");
+    const status = await request(binding, 'status');
     if (
       status.profileId !== profileId ||
-      typeof status.instanceId !== "string" ||
+      typeof status.instanceId !== 'string' ||
       !status.instanceId
     )
       throw Error(
-        "The service identity does not match this profile. Inspect it with stelz doctor.",
+        'The service identity does not match this profile. Inspect it with stelz doctor.',
       );
     assertCurrent(binding);
     return Object.freeze({ ...binding, instanceId: status.instanceId });
