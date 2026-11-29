@@ -12,15 +12,39 @@ import {
 } from "node:fs";
 import { basename, join } from "node:path";
 import { spawn } from "node:child_process";
-import { lock, observe, observeStatus, isRuntimePhase, processStart, running, type Running } from "./profile-process.ts";
-export { assertStoppedProfile, lock, processStart, running, type Running } from "./profile-process.ts";
-import { prepareProfileConfiguration, recoverProfileCatalog } from "../profiles/profile-configuration.ts";
-import { assertRuntimePlugin } from "./runtime-plugin.ts";
-import { assertLocationCurrent, checkProfileLocation, profileLocation } from "./location-preflight.ts";
-import { LocationError, readLocationRecord, writeLocationRecord, type LocationRecord } from "../browser/location.ts";
 import {
-  pendingNetworkTransaction,
-} from "../profiles/network-transaction.ts";
+  lock,
+  observe,
+  observeStatus,
+  isRuntimePhase,
+  processStart,
+  running,
+  type Running,
+} from "./profile-process.ts";
+export {
+  assertStoppedProfile,
+  lock,
+  processStart,
+  running,
+  type Running,
+} from "./profile-process.ts";
+import {
+  prepareProfileConfiguration,
+  recoverProfileCatalog,
+} from "../profiles/profile-configuration.ts";
+import { assertRuntimePlugin } from "./runtime-plugin.ts";
+import {
+  assertLocationCurrent,
+  checkProfileLocation,
+  profileLocation,
+} from "./location-preflight.ts";
+import {
+  LocationError,
+  readLocationRecord,
+  writeLocationRecord,
+  type LocationRecord,
+} from "../browser/location.ts";
+import { pendingNetworkTransaction } from "../profiles/network-transaction.ts";
 import { pendingProfileImport } from "../profiles/profile-import-transaction.ts";
 import { initializedFingerprint } from "../browser/fingerprint-transaction.ts";
 import {
@@ -44,83 +68,170 @@ import {
 
 export function status(id: string) {
   const value = observeStatus(profile(id));
-  if (["ready", "paused", "verification_failed"].includes(value.phase) && !admitted(id, observe(id).record, value))
+  if (
+    ["ready", "paused", "verification_failed"].includes(value.phase) &&
+    !admitted(id, observe(id).record, value)
+  )
     return { ...value, phase: "starting" as const };
   return value;
 }
-function admitted(id: string, record: Running | undefined, state: Record<string, unknown>) {
-  return !!record?.serverPid && typeof state.instanceId === "string" && typeof state.pinSha256 === "string" &&
-    initializedFingerprint(dir(id), { profileId: id, attemptId: record.instanceId, browserInstanceId: state.instanceId,
-      configurationHash: record.configurationHash, serverPid: record.serverPid }, state.pinSha256);
+function admitted(
+  id: string,
+  record: Running | undefined,
+  state: Record<string, unknown>,
+) {
+  return (
+    !!record?.serverPid &&
+    typeof state.instanceId === "string" &&
+    typeof state.pinSha256 === "string" &&
+    initializedFingerprint(
+      dir(id),
+      {
+        profileId: id,
+        attemptId: record.instanceId,
+        browserInstanceId: state.instanceId,
+        configurationHash: record.configurationHash,
+        serverPid: record.serverPid,
+      },
+      state.pinSha256,
+    )
+  );
 }
 export function assertRunning(id: string, validateConfiguration = false) {
   const p = profile(id),
     o = observe(id);
   if (!o.record) throw Error(`Profile is stopped. Run stelz start ${id}.`);
   if (o.supervisor !== "owned" || o.server !== "owned")
-    throw Error(`${id}: process ownership or supervisor is unavailable. Run stelz doctor ${id}.`);
-  if (validateConfiguration && o.record.configurationHash !== configurationHash(p))
-    throw Error("Profile configuration changed. Stop the profile before you restart it.");
+    throw Error(
+      `${id}: process ownership or supervisor is unavailable. Run stelz doctor ${id}.`,
+    );
+  if (
+    validateConfiguration &&
+    o.record.configurationHash !== configurationHash(p)
+  )
+    throw Error(
+      "Profile configuration changed. Stop the profile before you restart it.",
+    );
   return p;
 }
 
 // Lifecycle and diagnostic calls must not inherit the 120-second MCP timeout.
-async function request(id: string, method: string, action: string, timeout: number, allowOrphan = false, expectedInstance?: string) {
+async function request(
+  id: string,
+  method: string,
+  action: string,
+  timeout: number,
+  allowOrphan = false,
+  expectedInstance?: string,
+) {
   const p = profile(id),
     o = observe(id);
   if (o.server !== "owned" || (!allowOrphan && o.supervisor !== "owned"))
-    throw Error(`${id}: cannot verify process ownership. Run stelz doctor ${id}.`);
-  if (expectedInstance && o.record?.instanceId !== expectedInstance) throw Error(`${id}: the service instance changed before the request.`);
-  if (!o.record?.port) throw Error(`${id}: the recorded server port is missing. Run stelz doctor ${id}.`);
-  return serviceRequest({ ...p, port: o.record.port }, method, action, timeout,
-    expectedInstance ? { instanceId: expectedInstance } : undefined);
+    throw Error(
+      `${id}: cannot verify process ownership. Run stelz doctor ${id}.`,
+    );
+  if (expectedInstance && o.record?.instanceId !== expectedInstance)
+    throw Error(`${id}: the service instance changed before the request.`);
+  if (!o.record?.port)
+    throw Error(
+      `${id}: the recorded server port is missing. Run stelz doctor ${id}.`,
+    );
+  return serviceRequest(
+    { ...p, port: o.record.port },
+    method,
+    action,
+    timeout,
+    expectedInstance ? { instanceId: expectedInstance } : undefined,
+  );
 }
-async function serviceRequest(p: Profile, method: string, action: string, timeout: number, body?: Record<string, unknown>) {
+async function serviceRequest(
+  p: Profile,
+  method: string,
+  action: string,
+  timeout: number,
+  body?: Record<string, unknown>,
+) {
   const token = key(p.id);
   const response = await fetch(`${base(p)}/local-profile/${action}`, {
     method,
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
     ...(body ? { body: JSON.stringify(body) } : {}),
     signal: AbortSignal.timeout(timeout),
     redirect: "error",
   });
-  const payload = await response.json() as Record<string, unknown>;
-  if (!response.ok) throw Error(String(payload.error || `Profile control returned ${response.status}.`));
+  const payload = (await response.json()) as Record<string, unknown>;
+  if (!response.ok)
+    throw Error(
+      String(payload.error || `Profile control returned ${response.status}.`),
+    );
   return payload;
 }
 
 /** A running service on an older generation reports `restartToUpdate`. */
 export async function reportStatus(id: string, includeLocation = true) {
-  const record = running(id), current = currentRuntimeId();
-  return { ...(await observedStatus(id, includeLocation)), restartToUpdate: !!record?.runtime && !!current && record.runtime !== current };
+  const record = running(id),
+    current = currentRuntimeId();
+  return {
+    ...(await observedStatus(id, includeLocation)),
+    restartToUpdate:
+      !!record?.runtime && !!current && record.runtime !== current,
+  };
 }
 async function observedStatus(id: string, includeLocation: boolean) {
-  const local = { ...status(id), ...(includeLocation ? { location: await profileLocation(profile(id)) } : {}) },
+  const local = {
+      ...status(id),
+      ...(includeLocation
+        ? { location: await profileLocation(profile(id)) }
+        : {}),
+    },
     o = observe(id);
   if (o.supervisor !== "owned" || o.server !== "owned") return local;
   try {
     const remote = await request(id, "GET", "status", 2000);
     // Re-observe: a supervisor can die while the request is in flight.
     const current = status(id);
-    if (current.phase === "orphaned" || current.phase === "ownership_unknown" || current.phase === "unclean")
+    if (
+      current.phase === "orphaned" ||
+      current.phase === "ownership_unknown" ||
+      current.phase === "unclean"
+    )
       return { ...current, location: local.location };
-    const remotePhase = isRuntimePhase(remote.phase) ? remote.phase : current.phase;
-    const phase = ["ready", "paused", "verification_failed"].includes(remotePhase) && !admitted(id, o.record, remote)
-      ? "starting" : remotePhase;
+    const remotePhase = isRuntimePhase(remote.phase)
+      ? remote.phase
+      : current.phase;
+    const phase =
+      ["ready", "paused", "verification_failed"].includes(remotePhase) &&
+      !admitted(id, o.record, remote)
+        ? "starting"
+        : remotePhase;
     return { ...remote, ...current, location: local.location, phase };
   } catch (e) {
-    return { ...status(id), location: local.location, controlError: (e as Error).message };
+    return {
+      ...status(id),
+      location: local.location,
+      controlError: (e as Error).message,
+    };
   }
 }
 
 export async function recheck(id: string, signal?: AbortSignal) {
   const requestedAt = Date.now();
   if (running(id)) return intervention(id, "check");
-  await prepareProfileConfiguration(async () => { profile(id); initDir(id); });
+  await prepareProfileConfiguration(async () => {
+    profile(id);
+    initDir(id);
+  });
   return lock(join(dir(id), "location.lock"), async () => {
     if (running(id)) return intervention(id, "check");
     const previous = await profileLocation(profile(id));
-    if (previous.valid && previous.status !== "checking" && Date.parse(previous.checkedAt || "") >= requestedAt) {
+    if (
+      previous.valid &&
+      previous.status !== "checking" &&
+      Date.parse(previous.checkedAt || "") >= requestedAt
+    ) {
       if (previous.status === "blocked") throw new LocationError(previous);
       return reportStatus(id);
     }
@@ -130,40 +241,65 @@ export async function recheck(id: string, signal?: AbortSignal) {
 }
 
 export async function start(id: string, signal?: AbortSignal) {
-  await prepareProfileConfiguration(async () => { profile(id); initDir(id); });
+  await prepareProfileConfiguration(async () => {
+    profile(id);
+    initDir(id);
+  });
   if (running(id)) return startPrepared(id);
-  return lock(join(dir(id), "location.lock"), async () => {
-    const active = await prepareProfileConfiguration(async () => {
-      profile(id);
-      const o = observe(id);
-      if (running(id)) return true;
-      if (o.record && !o.clean) throw Error(`${id}: previous stop was not clean. Run stelz recover ${id} after inspecting its processes.`);
-      if (!existsSync(join(runtimeDir(), "versions.json"))) throw Error("Run stelz setup first.");
-      assertRuntimePlugin();
-      return false;
-    });
-    const prepared = active ? undefined : await checkProfileLocation(id, signal);
-    signal?.throwIfAborted();
-    return startPrepared(id, prepared);
-  }, 120000);
+  return lock(
+    join(dir(id), "location.lock"),
+    async () => {
+      const active = await prepareProfileConfiguration(async () => {
+        profile(id);
+        const o = observe(id);
+        if (running(id)) return true;
+        if (o.record && !o.clean)
+          throw Error(
+            `${id}: previous stop was not clean. Run stelz recover ${id} after inspecting its processes.`,
+          );
+        if (!existsSync(join(runtimeDir(), "versions.json")))
+          throw Error("Run stelz setup first.");
+        assertRuntimePlugin();
+        return false;
+      });
+      const prepared = active
+        ? undefined
+        : await checkProfileLocation(id, signal);
+      signal?.throwIfAborted();
+      return startPrepared(id, prepared);
+    },
+    120000,
+  );
 }
 
 async function startPrepared(id: string, prepared?: LocationRecord) {
   let attemptId: string | undefined;
   await prepareProfileConfiguration(async () => {
-    const p = profile(id), configHash = configurationHash(p);
+    const p = profile(id),
+      configHash = configurationHash(p);
     initDir(id);
     // Resolve the generation once. The supervisor and its server keep it for this service lifetime.
     const runtime = runtimeDir();
-    if (!existsSync(join(runtime, "versions.json"))) throw Error("Run stelz setup first.");
+    if (!existsSync(join(runtime, "versions.json")))
+      throw Error("Run stelz setup first.");
     const o = observe(id);
     if (running(id)) {
-      if (o.supervisor !== "owned" || o.server === "unverified" || o.server === "different")
-        throw Error(`${id}: the previous service needs inspection. Run stelz doctor ${id}.`);
+      if (
+        o.supervisor !== "owned" ||
+        o.server === "unverified" ||
+        o.server === "different"
+      )
+        throw Error(
+          `${id}: the previous service needs inspection. Run stelz doctor ${id}.`,
+        );
       if (o.record?.configurationHash !== configHash)
-        throw Error("Profile configuration changed. Stop the profile before you restart it.");
+        throw Error(
+          "Profile configuration changed. Stop the profile before you restart it.",
+        );
       if (["stopping", "stopped"].includes(String(status(id).phase)))
-        throw Error("The browser is closing. Wait for shutdown before starting this profile.");
+        throw Error(
+          "The browser is closing. Wait for shutdown before starting this profile.",
+        );
       return;
     }
     if (o.record && !o.clean)
@@ -172,18 +308,23 @@ async function startPrepared(id: string, prepared?: LocationRecord) {
       );
     assertRuntimePlugin();
     if (p.proxyEnv) {
-      if (!prepared) throw Error("A fresh location check is required before launch.");
+      if (!prepared)
+        throw Error("A fresh location check is required before launch.");
       await assertLocationCurrent(id, prepared.inputId);
     }
     const profiles = readdirSync(STATE, { withFileTypes: true });
     if (profiles.some((item) => item.isSymbolicLink()))
       throw Error("Profile state contains a symbolic link.");
     if (!existsSync(join(dir(id), "access-key")))
-      writeFileSync(join(dir(id), "access-key"), crypto.randomUUID(), { mode: 0o600, flag: "wx" });
+      writeFileSync(join(dir(id), "access-key"), crypto.randomUUID(), {
+        mode: 0o600,
+        flag: "wx",
+      });
     const instanceId = crypto.randomUUID(),
       file = join(dir(id), "running.json");
     attemptId = instanceId;
-    if (prepared) writeLocationRecord(dir(id), { ...prepared, attemptId: instanceId });
+    if (prepared)
+      writeLocationRecord(dir(id), { ...prepared, attemptId: instanceId });
     const reservation: Running = {
       version: 2,
       pid: 0,
@@ -198,12 +339,16 @@ async function startPrepared(id: string, prepared?: LocationRecord) {
     rotateLog(join(dir(id), "supervisor.log"));
     const logFd = openSync(join(dir(id), "supervisor.log"), "a", 0o600);
     try {
-      const child = spawn(process.execPath, ["--no-env-file", entry("supervisor"), id, instanceId], {
-        cwd: HOME_DIR,
-        detached: true,
-        stdio: ["ignore", logFd, logFd],
-        env: { ...process.env, STELZ_HOME: HOME_DIR, STELZ_RUNTIME: runtime },
-      });
+      const child = spawn(
+        process.execPath,
+        ["--no-env-file", entry("supervisor"), id, instanceId],
+        {
+          cwd: HOME_DIR,
+          detached: true,
+          stdio: ["ignore", logFd, logFd],
+          env: { ...process.env, STELZ_HOME: HOME_DIR, STELZ_RUNTIME: runtime },
+        },
+      );
       if (!child.pid) throw Error(`${id}: could not launch supervisor.`);
       const supervisorStart = processStart(child.pid);
       if (!supervisorStart) {
@@ -223,31 +368,48 @@ async function startPrepared(id: string, prepared?: LocationRecord) {
   while (Date.now() < deadline) {
     const o = observe(id);
     const location = readLocationRecord(dir(id));
-    if (attemptId && location?.attemptId === attemptId && location.result.status === "blocked") {
+    if (
+      attemptId &&
+      location?.attemptId === attemptId &&
+      location.result.status === "blocked"
+    ) {
       // The plugin closes its own failed startup. Keep ownership checks authoritative.
       const end = Date.now() + 15000;
-      while (Date.now() < end && running(id)?.instanceId === attemptId) await Bun.sleep(100);
+      while (Date.now() < end && running(id)?.instanceId === attemptId)
+        await Bun.sleep(100);
       throw new LocationError(location.result);
     }
     if (!o.record || o.supervisor !== "owned")
-      throw Error(`${id}: supervisor stopped during launch. Run stelz doctor ${id}.`);
+      throw Error(
+        `${id}: supervisor stopped during launch. Run stelz doctor ${id}.`,
+      );
     if (o.server === "owned") {
       try {
         const s = await request(id, "GET", "status", 2000);
         if (
-          ["ready", "paused", ...(attemptId ? [] : ["verification_failed"])].includes(String(s.phase)) &&
+          [
+            "ready",
+            "paused",
+            ...(attemptId ? [] : ["verification_failed"]),
+          ].includes(String(s.phase)) &&
           admitted(id, o.record, s)
         )
           return { ...s, location: await profileLocation(profile(id)) };
-        if (s.phase === "blocked") throw Error(String(s.error || "Profile is blocked."));
-        if (["stopping", "stopped"].includes(String(s.phase))) throw Error("The browser closed during launch. Wait for shutdown before starting it again.");
+        if (s.phase === "blocked")
+          throw Error(String(s.error || "Profile is blocked."));
+        if (["stopping", "stopped"].includes(String(s.phase)))
+          throw Error(
+            "The browser closed during launch. Wait for shutdown before starting it again.",
+          );
       } catch (e) {
         if (!/fetch|connect|ECONN|timed out|timeout/i.test(String(e))) throw e;
       }
     }
     await Bun.sleep(300);
   }
-  throw Error(`${id}: launch exceeded its time limit. The service was left intact; run stelz doctor ${id}.`);
+  throw Error(
+    `${id}: launch exceeded its time limit. The service was left intact; run stelz doctor ${id}.`,
+  );
 }
 
 export async function stop(id: string) {
@@ -264,11 +426,16 @@ export async function stop(id: string) {
       const o = observe(id);
       if (
         !o.record ||
-        (o.clean && [o.supervisor, o.server].every((s) => s === "missing" || s === "different"))
+        (o.clean &&
+          [o.supervisor, o.server].every(
+            (s) => s === "missing" || s === "different",
+          ))
       )
         return undefined;
       if (o.server !== "owned" || o.supervisor === "unverified")
-        throw Error(`${id}: process ownership cannot be verified. Run stelz doctor ${id}.`);
+        throw Error(
+          `${id}: process ownership cannot be verified. Run stelz doctor ${id}.`,
+        );
       return o.record;
     });
   });
@@ -277,24 +444,43 @@ export async function stop(id: string) {
   try {
     await request(id, "POST", "stop", 75000, true, reservation.instanceId);
   } catch (e) {
-    const current = observe(id), error = e as Error;
-    const unavailable = error instanceof TypeError || error.name === "TimeoutError" || error.name === "AbortError" ||
+    const current = observe(id),
+      error = e as Error;
+    const unavailable =
+      error instanceof TypeError ||
+      error.name === "TimeoutError" ||
+      error.name === "AbortError" ||
       (error as NodeJS.ErrnoException).code === "ConnectionRefused";
-    if (unavailable && current.record?.instanceId === reservation.instanceId &&
-        ["missing", "different"].includes(current.supervisor) && current.server === "owned" && current.record.serverPid &&
-        processStart(current.record.serverPid) === current.record.serverStart) {
+    if (
+      unavailable &&
+      current.record?.instanceId === reservation.instanceId &&
+      ["missing", "different"].includes(current.supervisor) &&
+      current.server === "owned" &&
+      current.record.serverPid &&
+      processStart(current.record.serverPid) === current.record.serverStart
+    ) {
       // The explicit stop request permits a graceful signal to a reverified orphan.
       process.kill(current.record.serverPid, "SIGTERM");
-    } else throw Error(`${id}: stop request failed or timed out; state remains intact. ${error.message}`);
+    } else
+      throw Error(
+        `${id}: stop request failed or timed out; state remains intact. ${error.message}`,
+      );
   }
   while (Date.now() < deadline) {
     const current = observe(id);
-    if (current.record?.instanceId !== reservation.instanceId ||
-        current.server !== "owned" && current.supervisor !== "owned" &&
-        current.server !== "unverified" && current.supervisor !== "unverified") return status(id);
+    if (
+      current.record?.instanceId !== reservation.instanceId ||
+      (current.server !== "owned" &&
+        current.supervisor !== "owned" &&
+        current.server !== "unverified" &&
+        current.supervisor !== "unverified")
+    )
+      return status(id);
     await Bun.sleep(100);
   }
-  throw Error(`${id}: clean stop exceeded its time limit. State remains intact.`);
+  throw Error(
+    `${id}: clean stop exceeded its time limit. State remains intact.`,
+  );
 }
 
 export async function recover(id: string) {
@@ -307,29 +493,44 @@ export async function recover(id: string) {
     return lock(join(dir(id), "lifecycle.lock"), async () => {
       const o = observe(id);
       if (!o.record) return status(id);
-      if ([o.supervisor, o.server].some((s) => s === "owned" || s === "unverified"))
+      if (
+        [o.supervisor, o.server].some(
+          (s) => s === "owned" || s === "unverified",
+        )
+      )
         throw Error(
           `${id}: a recorded process is live or its ownership is unknown. Stop it or inspect it before recovery.`,
         );
-      if (!o.clean && !o.record.serverPid && o.record.serverState !== "not-started")
+      if (
+        !o.clean &&
+        !o.record.serverPid &&
+        o.record.serverState !== "not-started"
+      )
         throw Error(
           `${id}: the old record does not identify its server. Inspect the browser processes before manual recovery.`,
         );
-      const archived = join(dir(id), `running.recovered-${crypto.randomUUID()}.json`);
+      const archived = join(
+        dir(id),
+        `running.recovered-${crypto.randomUUID()}.json`,
+      );
       renameSync(join(dir(id), "running.json"), archived);
       return { ...status(id), recovered: true, archived };
     });
   });
 }
 
-export const key = (id: string) => readFileSync(join(dir(id), "access-key"), "utf8").trim();
-export const intervention = (id: string, action: "pause" | "resume" | "handoff" | "check") =>
-  request(id, "POST", action, 75000);
+export const key = (id: string) =>
+  readFileSync(join(dir(id), "access-key"), "utf8").trim();
+export const intervention = (
+  id: string,
+  action: "pause" | "resume" | "handoff" | "check",
+) => request(id, "POST", action, 75000);
 
 const LOG_LIMIT = 1024 * 1024;
 export function rotateLog(file: string, incoming = 0) {
   try {
-    if (statSync(file).size + incoming > LOG_LIMIT) renameSync(file, `${file}.1`);
+    if (statSync(file).size + incoming > LOG_LIMIT)
+      renameSync(file, `${file}.1`);
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
   }
@@ -357,7 +558,11 @@ export function logs(id: string, lines = 100) {
       if (fd !== undefined) closeSync(fd);
     }
   };
-  return { profileId: id, server: read("server.log"), supervisor: read("supervisor.log") };
+  return {
+    profileId: id,
+    server: read("server.log"),
+    supervisor: read("supervisor.log"),
+  };
 }
 export async function doctor(target?: string) {
   const pending = pendingNetworkTransaction();
@@ -372,7 +577,10 @@ export async function doctor(target?: string) {
     ...(importing ? { profileImportRecovery: importing } : {}),
   };
   if (!result.initialized) return result;
-  const ids = target && target !== "all" ? [target] : settings().profiles.map((p) => p.id);
+  const ids =
+    target && target !== "all"
+      ? [target]
+      : settings().profiles.map((p) => p.id);
   result.profiles = await Promise.all(
     ids.map(async (id) => {
       const p = profile(id);
@@ -382,7 +590,8 @@ export async function doctor(target?: string) {
       } catch (e) {
         configuration = (e as Error).message;
       }
-      if (pending && (!pending.profileId || pending.profileId === id)) configuration = pending.message;
+      if (pending && (!pending.profileId || pending.profileId === id))
+        configuration = pending.message;
       if (importing) configuration = importing;
       return {
         ...(await reportStatus(id)),

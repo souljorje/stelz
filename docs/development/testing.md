@@ -24,7 +24,8 @@ modified: 2026-11-18T08:35:49Z
 | UI code | [`bun run test:ui`](acceptance.md#built-ui-acceptance) |
 | Release candidate | [Installed-package acceptance](acceptance.md#installed-package-acceptance) |
 
-- `check`: lint, typecheck, build, documentation links, and all unit tests run concurrently. Any failure fails the command.
+- `bun run check` checks formatting, lint rules, types, the build, documentation links, and unit tests in parallel.
+- Run `bun run format` to apply Bun formatting. Run `bun run typecheck` to check the project with Bun.
 - `lint`: pinned Oxlint with correctness checks. The policy is in `.oxlintrc.json`.
 - `test`: all files in `tests/unit/`. No browser needed. Each test has 15 seconds: many tests start subprocesses, and a shared CI runner is slower than a laptop.
 - After a fix to browser behavior, run `bun run test:browser` again.

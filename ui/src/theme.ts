@@ -7,12 +7,18 @@ export function themePreference(value: unknown): ThemePreference {
 }
 
 export function readThemePreference(): ThemePreference {
-  try { return themePreference(localStorage.getItem(THEME_STORAGE_KEY)); }
-  catch { return "system"; }
+  try {
+    return themePreference(localStorage.getItem(THEME_STORAGE_KEY));
+  } catch {
+    return "system";
+  }
 }
 
 export function applyTheme(preference: ThemePreference) {
-  document.documentElement.dataset.theme = preference === "system"
-    ? window.matchMedia(DARK_SCHEME).matches ? "dark" : "light"
-    : preference;
+  document.documentElement.dataset.theme =
+    preference === "system"
+      ? window.matchMedia(DARK_SCHEME).matches
+        ? "dark"
+        : "light"
+      : preference;
 }

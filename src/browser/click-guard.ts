@@ -1,5 +1,6 @@
 // Camofox imports clickWithFallback from the built plugin. These checks prevent repeated input.
-const message = (error: unknown) => String((error as Error | undefined)?.message || "");
+const message = (error: unknown) =>
+  String((error as Error | undefined)?.message || "");
 
 // Playwright logs "performing click action" once a click attempt sends input.
 // After that point the page may have received the click, so a fallback click could repeat it.
@@ -12,7 +13,8 @@ export function domClickRejected(error: unknown) {
   return message(error).includes("Element is not an HTMLElement");
 }
 
-export const UNCERTAIN_CLICK = "The click may have reached the page, so it was not repeated. Stop and start the profile before another browser action.";
+export const UNCERTAIN_CLICK =
+  "The click may have reached the page, so it was not repeated. Stop and start the profile before another browser action.";
 
 // Match only our diagnostic, including the upstream HTTP error wrapper.
 export function isUncertainClickError(error: unknown) {
@@ -20,8 +22,14 @@ export function isUncertainClickError(error: unknown) {
   if (diagnostic === UNCERTAIN_CLICK) return true;
   const body = /^409:\s*([\s\S]*)$/.exec(diagnostic)?.[1];
   if (!body) return false;
-  try { return (JSON.parse(body) as { error?: unknown } | null)?.error === UNCERTAIN_CLICK; }
-  catch { return body === UNCERTAIN_CLICK; }
+  try {
+    return (
+      (JSON.parse(body) as { error?: unknown } | null)?.error ===
+      UNCERTAIN_CLICK
+    );
+  } catch {
+    return body === UNCERTAIN_CLICK;
+  }
 }
 
 // Keep the cause out of the diagnostic so upstream does not classify this conflict as a retryable timeout.
@@ -34,7 +42,13 @@ export function uncertainClickError(cause: unknown) {
 
 type ClickOptions = { timeout: number; delay: number; force?: boolean };
 
-export async function clickWithFallback({ click, domClick, mouseClick, remainingBudget, forceFirst = false }: {
+export async function clickWithFallback({
+  click,
+  domClick,
+  mouseClick,
+  remainingBudget,
+  forceFirst = false,
+}: {
   click: (options: ClickOptions) => Promise<unknown>;
   domClick: () => Promise<unknown>;
   mouseClick: () => Promise<unknown>;
@@ -43,7 +57,13 @@ export async function clickWithFallback({ click, domClick, mouseClick, remaining
 }) {
   const budget = () => {
     const remaining = remainingBudget();
-    if (remaining <= 0) throw Object.assign(new Error("Click budget exhausted. Read a fresh snapshot before the next action."), { statusCode: 409 });
+    if (remaining <= 0)
+      throw Object.assign(
+        new Error(
+          "Click budget exhausted. Read a fresh snapshot before the next action.",
+        ),
+        { statusCode: 409 },
+      );
     return remaining;
   };
   if (!forceFirst) {
@@ -55,7 +75,10 @@ export async function clickWithFallback({ click, domClick, mouseClick, remaining
     } catch (error) {
       // A call log can contain both an earlier obstruction and a later native dispatch.
       if (clickReachedPage(error)) throw uncertainClickError(error);
-      if (!/intercepts pointer events|not visible|timeout/i.test(message(error))) throw error;
+      if (
+        !/intercepts pointer events|not visible|timeout/i.test(message(error))
+      )
+        throw error;
     }
   }
   const timeout = budget();
@@ -73,6 +96,9 @@ export async function clickWithFallback({ click, domClick, mouseClick, remaining
     if (!domClickRejected(error)) throw uncertainClickError(error);
   }
   budget();
-  try { await mouseClick(); }
-  catch (error) { throw uncertainClickError(error); }
+  try {
+    await mouseClick();
+  } catch (error) {
+    throw uncertainClickError(error);
+  }
 }

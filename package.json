@@ -59,8 +59,8 @@
     "browser": "bun scripts/call.ts",
     "lint": "oxlint src ui scripts tests vite.config.ts",
     "lint:package": "publint --strict",
-    "typecheck": "tsc --noEmit",
-    "check": "bun run --parallel --no-exit-on-error lint typecheck build check:docs test",
+    "typecheck": "bun check --no-script -p tsconfig.json",
+    "check": "bun run --parallel --no-exit-on-error format:check lint typecheck build check:docs test",
     "check:docs": "linkinator README.md CONTRIBUTING.md AGENTS.md 'docs/**/*.md' 'skills/**/*.md' --markdown --skip '^https:'",
     "test": "bun test --parallel --timeout 15000 ./tests/unit",
     "test:browser": "bun run build && bun --no-env-file tests/browser/smoke.ts",
@@ -71,7 +71,9 @@
     "test:proxy": "bun --no-env-file tests/qa/proxy.ts",
     "test:public": "bun --no-env-file tests/qa/public-sites.ts",
     "test:human": "bun tests/qa/human.ts",
-    "release": "changeset publish --from-pack-dir release-artifacts"
+    "release": "changeset publish --from-pack-dir release-artifacts",
+    "format": "bun fmt --no-script src ui scripts tests vite.config.ts package.json bunfig.toml tsconfig.json lefthook.yml .oxlintrc.json",
+    "format:check": "bun run format --check"
   },
   "dependencies": {
     "@askjo/camofox-browser": "1.19.0",
@@ -103,7 +105,6 @@
     "publint": "0.3.25",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "typescript": "7.0.2",
     "vite": "8.3.8"
   },
   "patchedDependencies": {

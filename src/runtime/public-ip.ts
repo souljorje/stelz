@@ -1,20 +1,38 @@
 import { isIP } from "node:net";
 import type { Impit } from "impit";
 
-const SERVICES = ["https://api.ipify.org", "https://checkip.amazonaws.com", "https://ipinfo.io/ip",
-  "https://icanhazip.com", "https://ifconfig.co/ip", "https://ipecho.net/plain"];
+const SERVICES = [
+  "https://api.ipify.org",
+  "https://checkip.amazonaws.com",
+  "https://ipinfo.io/ip",
+  "https://icanhazip.com",
+  "https://ifconfig.co/ip",
+  "https://ipecho.net/plain",
+];
 // Impit releases native resources only when its wrapper is collected. Reuse a few clients.
 // Load the native addon on first use so the supervisor and CLI start without it.
 const clients = new Map<string, Impit>();
 async function client(proxy: string) {
   let value = clients.get(proxy);
   if (value) clients.delete(proxy);
-  else value = new (await import("impit")).Impit({ proxyUrl: proxy, timeout: 5000 });
+  else
+    value = new (await import("impit")).Impit({
+      proxyUrl: proxy,
+      timeout: 5000,
+    });
   clients.set(proxy, value);
   if (clients.size > 8) clients.delete(clients.keys().next().value!);
   return value;
 }
-const failure = (code: string) => Object.assign(Error(code === "PROXY_AUTHENTICATION" ? "Proxy authentication failed" : "Cannot detect the proxy exit IP"), { code });
+const failure = (code: string) =>
+  Object.assign(
+    Error(
+      code === "PROXY_AUTHENTICATION"
+        ? "Proxy authentication failed"
+        : "Cannot detect the proxy exit IP",
+    ),
+    { code },
+  );
 
 /** Return the proxy exit IP. Error codes match the location failures. */
 export async function publicIP(proxy: string, signal: AbortSignal) {
@@ -33,7 +51,12 @@ export async function publicIP(proxy: string, signal: AbortSignal) {
     } catch (error) {
       signal.throwIfAborted();
       const value = error as { code?: string; name?: string; status?: number };
-      if (value?.code === "PROXY_AUTHENTICATION" || /ProxyAuthRequired/.test(value?.name || "") || value?.status === 407) throw failure("PROXY_AUTHENTICATION");
+      if (
+        value?.code === "PROXY_AUTHENTICATION" ||
+        /ProxyAuthRequired/.test(value?.name || "") ||
+        value?.status === 407
+      )
+        throw failure("PROXY_AUTHENTICATION");
     }
   }
   throw failure(code);

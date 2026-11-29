@@ -1,7 +1,11 @@
 import { join } from "node:path";
 
 /** Execute native addons from the installation, or from its staged runtime after setup. */
-export async function nativeSmoke(node: string, installed: string, options: { cwd: string; env: Record<string, string>; stagedServer?: string }) {
+export async function nativeSmoke(
+  node: string,
+  installed: string,
+  options: { cwd: string; env: Record<string, string>; stagedServer?: string },
+) {
   const probe = `
     import { createRequire } from "node:module";
     import { realpathSync } from "node:fs";
@@ -32,10 +36,35 @@ export async function nativeSmoke(node: string, installed: string, options: { cw
     console.log(JSON.stringify({ sqlite: own("better-sqlite3/package.json").version,
       impit: own("impit/package.json").version, node: process.version, checks }));
   `;
-  const child = Bun.spawn([node, "--input-type=module", "-e", probe, join(installed, "package.json"), ...(options.stagedServer ? [join(options.stagedServer, "package.json")] : [])], {
-    cwd: options.cwd, env: options.env, stdout: "pipe", stderr: "pipe",
-  });
-  const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
-  if (code) throw Error(`Installed native-addon execution failed: ${err || out}`);
-  return JSON.parse(out) as { sqlite: string; impit: string; node: string; checks: string[] };
+  const child = Bun.spawn(
+    [
+      node,
+      "--input-type=module",
+      "-e",
+      probe,
+      join(installed, "package.json"),
+      ...(options.stagedServer
+        ? [join(options.stagedServer, "package.json")]
+        : []),
+    ],
+    {
+      cwd: options.cwd,
+      env: options.env,
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  );
+  const [out, err, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  if (code)
+    throw Error(`Installed native-addon execution failed: ${err || out}`);
+  return JSON.parse(out) as {
+    sqlite: string;
+    impit: string;
+    node: string;
+    checks: string[];
+  };
 }
