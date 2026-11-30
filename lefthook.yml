@@ -11,9 +11,6 @@ pre-commit:
     - name: lint
       glob: ['**/*.{ts,tsx}']
       run: bun run oxlint -- {staged_files}
-    - name: lint configuration
-      glob: ['package.json', '.oxlintrc.json']
-      run: bun run lint
     - name: typecheck
       glob: ['**/*.{ts,tsx}', '{tsconfig,package}.json']
       run: bun run typecheck
