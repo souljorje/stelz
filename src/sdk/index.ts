@@ -1,15 +1,11 @@
-import { loadContracts } from '../mcp/contracts.ts';
-import { serviceTransport } from '../mcp/service-binding.ts';
-import { HOME_DIR, settings } from '../profiles/config.ts';
 import {
   type AcquireOptions,
   type Browser,
-  createLink,
   createSdk,
-  type Link,
   type ProfileStatus,
   type StartOptions,
 } from './client.ts';
+import { connectLocal } from './local-connection.ts';
 
 // The script SDK of Stelz. Run it with Bun, on the machine of the browser service. See docs/sdk.md.
 // STELZ_HOME selects the service directory when the module loads: `STELZ_HOME=... bun job.ts`.
@@ -28,16 +24,7 @@ export type {
 } from './client.ts';
 export { LocationError } from '../browser/location.ts';
 
-async function connect(label: string): Promise<Link> {
-  settings(); // Fails with "Run stelz setup first." when the service directory has no catalog.
-  return createLink({
-    defs: (await loadContracts()).TOOL_DEFS,
-    transport: serviceTransport,
-    home: HOME_DIR,
-    label,
-  });
-}
-const sdk = createSdk(connect);
+const sdk = createSdk(connectLocal);
 
 /**
  * Start the browser of a profile and return its status. This is `profile_start`.

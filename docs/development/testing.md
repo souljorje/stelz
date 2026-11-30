@@ -78,6 +78,56 @@ One run does these checks in the same browsers:
 - Keep reports, snapshots, and proxy credentials outside Git. They can contain private data.
 - `STELZ_TEST_HOME`, when set, must identify a directory from `tests/helpers/test-home.ts`.
 
+## Local runtime benchmark
+
+Use native Bun on an Apple Silicon Mac with desktop access. Install the project
+dependencies. Prepare the shared project cache with the [browser suite](#browser-suite).
+The benchmark stages the runtime with the paired browser, both location
+databases, and the prepared fingerprint model from that cache.
+
+Run this command on demand from the repository root under the browser lock.
+
+```sh
+lockf -k /tmp/stelz-browser.lock bun --no-env-file benchmarks/runtime-performance.ts \
+  --repetitions 3 --max-profiles 8
+```
+
+- Each repetition uses a new direct profile with scripts off and a generated
+  device fingerprint. A cold start creates new profile state. A warm start
+  uses the same profile after an explicit stop. Both start new processes with
+  the host's current file caches. `--repetitions` sets the number of start pairs.
+- The SDK start timer uses a monotonic clock. Phase times use process birth
+  times, server log timestamps, and the Ready file's modification time.
+  The context phase includes preparation and verification. Keep the host clock stable.
+- Acquisition includes the SDK connection, profile status, and control acquisition.
+  Action timers measure each SDK call through its response. The screenshot uses
+  the acquired SDK connection. The wait condition is already true.
+- Separate timers measure navigation and the first snapshot. That snapshot checks
+  the unique page label and initial state. Extra snapshots check action effects
+  outside the timers. Statistics include only actions that pass their checks.
+  JSON records failed action times.
+- `--max-profiles` sets the last tier. Earlier tiers use 1, 2, 4, and successive
+  powers of two. Active profiles stay open between tiers. Profiles run
+  concurrently. Each profile repeats seven actions on the loopback fixture.
+  JSON records the network mode as `direct`.
+- The Ready count includes only live, owned profiles in the measured lifetime.
+  Each resource sample covers the full target tier. The 15-second window starts
+  before acquisition. Cycles start before the deadline. Each profile must
+  complete one cycle within the window. A cycle can finish after the last sample.
+- The sampler waits 500 ms between reads and skips missed reads. It keeps
+  samples that finish within the window. Darwin libproc measures the supervisor,
+  the Node server, and the server's descendants. Short-lived or detached
+  processes can escape attribution.
+- CPU usage comes from changes in CPU time for matching processes. At 100 core
+  percent, the processes use one full core. RSS uses bytes and can count
+  shared pages more than once.
+- Close other CPU-heavy jobs before a run. Compare runs on the same host with
+  the same settings. The report records load averages at the start and end.
+- An incomplete run keeps its disposable home and exits with a nonzero status.
+  See [Shared run reports](#shared-run-reports).
+- On Ctrl-C or SIGTERM, the benchmark lets pending calls finish. It releases
+  control and stops its profiles before it writes the reports.
+
 ## Continuous integration
 
 - `.github/workflows/ci.yml` runs `bun run check` on Linux for pull requests, manual dispatch, and reusable workflow calls.
@@ -125,6 +175,12 @@ Each run writes reports in a private directory in `$TMPDIR` and prints their pat
 A report pair uses the same base name for the versioned `.json` file and its `.md` summary.
 The files use mode `0600`. Reports include IDs, counts, and safe metadata. Keep credentials, control handles, and raw page or tool content out of reports.
 Unknown metadata and unavailable measurements use JSON `null`.
+
+Runtime performance reports use schema version 2. The `os` and `osRelease` fields
+replace `darwinRelease`. The `osVersion` field still gives the macOS product version.
+The `memoryBytes` field replaces `totalMemoryBytes`. The `browserBuild` object gives
+`version`, `build`, `release`, and `executableSha256` from the staged runtime manifest.
+The runner reports `browserBuild` as `null` when the manifest is unavailable.
 
 The outcome names are `auto` for independent completion, `human-assisted` for assisted completion, and `incomplete` when the attempt fails to meet completion criteria.
 

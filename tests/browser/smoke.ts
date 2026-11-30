@@ -11,6 +11,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { fixture } from '../helpers/fixture.ts';
 import { parseToolText, routeProfileTools } from '../helpers/mcp-client.ts';
 import { compareObservations } from '../helpers/observations.ts';
+import { hasPngHeader } from '../helpers/png.ts';
 import { unusedPorts } from '../helpers/ports.ts';
 import { saveRuntimeCache, useRuntimeCache } from '../helpers/runtime-cache.ts';
 import { assertSingleStartupWindow } from '../helpers/startup-window.ts';
@@ -400,7 +401,9 @@ try {
         (block) =>
           block.type === 'image' &&
           block.mimeType === 'image/png' &&
-          (block.data?.length || 0) > 1000,
+          block.data &&
+          block.data.length > 1000 &&
+          hasPngHeader(Buffer.from(block.data, 'base64')),
       ),
     'Screenshot response changed',
   );

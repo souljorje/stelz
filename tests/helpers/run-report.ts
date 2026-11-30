@@ -11,13 +11,13 @@ export function classifyOutcome(
   return completed ? (humanAssisted ? 'human-assisted' : 'auto') : 'incomplete';
 }
 
-export function reportEnvironment(gitCommit: string | null) {
+export function reportEnvironment(gitCommit: string | null, cpuInfo = cpus()) {
   return {
     gitCommit: gitCommit?.trim() || null,
     os: platform() || null,
     osRelease: release() || null,
     architecture: arch() || null,
-    cpuModel: cpus()[0]?.model || null,
+    cpuModel: cpuInfo[0]?.model || null,
     memoryBytes: totalmem() || null,
   };
 }

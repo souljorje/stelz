@@ -18,6 +18,7 @@ import {
   json,
   type Profile,
 } from '../profiles/config.ts';
+import { readDarwinBsdInfo } from './darwin-process.ts';
 
 // Keep the lock inode in place. The kernel releases flock when a process dies,
 // so competing stale-lock recoveries cannot unlink each other's new lock.
@@ -27,21 +28,6 @@ const system = dlopen(
     flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 },
   },
 );
-const proc =
-  process.platform === 'darwin'
-    ? dlopen('/usr/lib/libproc.dylib', {
-        proc_pidinfo: {
-          args: [
-            FFIType.i32,
-            FFIType.i32,
-            FFIType.u64,
-            FFIType.ptr,
-            FFIType.i32,
-          ],
-          returns: FFIType.i32,
-        },
-      })
-    : undefined;
 const macSysctl =
   process.platform === 'darwin'
     ? dlopen('/usr/lib/libSystem.B.dylib', {
@@ -144,24 +130,18 @@ function processInfo(
     return;
   }
   try {
-    if (proc) {
-      const data = Buffer.alloc(136);
-      if (
-        proc.symbols.proc_pidinfo(pid, 3, 0, ptr(data), data.length) !==
-          data.length ||
-        data.readUInt32LE(12) !== pid
-      ) {
+    if (process.platform === 'darwin') {
+      const info = readDarwinBsdInfo(pid);
+      if (info?.pid !== pid) {
         return isMacZombie(pid) ? { zombie: true } : undefined;
       }
-      if (data.readUInt32LE(4) === 5) {
+      if (info.zombie) {
         return { zombie: true };
       }
-      if (process.getuid && data.readUInt32LE(20) !== process.getuid()) {
+      if (process.getuid && info.uid !== process.getuid()) {
         return;
       }
-      return {
-        start: `darwin:${data.readBigUInt64LE(120)}:${data.readBigUInt64LE(128)}`,
-      };
+      return { start: info.start };
     }
     if (process.platform === 'linux') {
       const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
