@@ -16,6 +16,7 @@ For people who change Stelz. Read [Contributing](../../CONTRIBUTING.md) first.
 - [UI session](ui-session.md) — local UI server session, origin, and credential rules.
 - [Source layout](source-layout.md) — source directories and runtime generations.
 - [Testing](testing.md) — standard checks, test layout, the browser suite, and CI.
+- [M1 baseline draft](m1-baseline.md) — measured workflow and runtime results, public diagnostics, and documented product features.
 - [Acceptance](acceptance.md) — built UI, package, proxy, and human acceptance checks.
 - [Public site checks](public-site-checks.md) — occasional public fingerprint checks.
 - [Agent onboarding](agent-onboarding.md) — real-agent acceptance of setup and connection.
