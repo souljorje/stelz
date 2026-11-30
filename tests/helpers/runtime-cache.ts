@@ -32,6 +32,33 @@ function projectCache() {
 }
 const cache = projectCache();
 
+export async function prepareCachedBrowser(
+  directory: string,
+  signal?: AbortSignal,
+  dependencies: Parameters<typeof prepareBrowser>[2] = {},
+) {
+  if (!signal) {
+    return prepareBrowser(directory, undefined, dependencies);
+  }
+  const request = dependencies.request ?? fetch;
+  try {
+    return await prepareBrowser(directory, undefined, {
+      ...dependencies,
+      request: (async (input, init) => {
+        signal.throwIfAborted();
+        return request(input, {
+          ...init,
+          signal: init?.signal
+            ? AbortSignal.any([signal, init.signal])
+            : signal,
+        });
+      }) as typeof fetch,
+    });
+  } finally {
+    signal.throwIfAborted();
+  }
+}
+
 /**
  * Return the environment for `stelz setup` in a test home: the browser to use, and the cached location data.
  * The browser is the first paired build of: CAMOUFOX_EXECUTABLE, the default Stelz installation, the upstream cache, the project cache.
@@ -40,7 +67,9 @@ const cache = projectCache();
  */
 export async function useRuntimeCache(
   home: string,
+  signal?: AbortSignal,
 ): Promise<Record<string, string>> {
+  signal?.throwIfAborted();
   assertTestHome(home);
   if (process.env.STELZ_TEST_SEED_HOME) {
     const source = assertTestHome(process.env.STELZ_TEST_SEED_HOME);
@@ -58,7 +87,7 @@ export async function useRuntimeCache(
     .map((directory) => browserPlan(directory, process.env.CAMOUFOX_EXECUTABLE))
     .find((plan) => plan.source !== 'downloaded');
   const executable = !plan
-    ? (await prepareBrowser(cache)).executable
+    ? (await prepareCachedBrowser(cache, signal)).executable
     : plan.source === 'upstream-cache'
       ? browserExecutable(plan.cached)
       : plan.executable;

@@ -87,6 +87,61 @@ One run does these checks in the same browsers:
 - Release workflow: see [Releasing](releasing.md).
 - Baseline, measurements, and limits: [CI audit](ci-audit.md).
 
+## Agent benchmark
+
+Build Stelz with `bun run build`. Use a desktop session and the paired Camoufox build.
+BB must have the Stelz project and an authenticated OpenCode 2 provider.
+
+```sh
+bun --no-env-file tests/benchmark/run.ts --list
+lockf -k /tmp/stelz-browser.lock bun --no-env-file tests/benchmark/run.ts
+lockf -k /tmp/stelz-browser.lock bun --no-env-file tests/benchmark/run.ts \
+  --workflow session-restart --workflow shortcut --repetitions 2
+```
+
+The default run tries each workflow once. Repeat `--workflow` to select multiple workflows.
+`--timeout-seconds` sets the agent time limit for an attempt. The default is 300 seconds.
+Use `--harness`, `--provider`, `--model`, and `--reasoning` to set the recorded selection.
+The defaults are `bb`, `acp-opencode`, `opencode-go/deepseek-v4.1-flash`, and `low`.
+The harness supports BB providers that run OpenCode 2. It checks the selection in BB and OpenCode.
+
+The tasks exercise session persistence, exact form entry, and delayed page changes across tabs.
+File upload, attachment retrieval, shortcuts, and context menus exercise browser controls that ordinary clicks cannot replace.
+Each capability probe runs even if the catalog lacks its action.
+Import `taskCatalog` from [workflows.ts](../../tests/benchmark/workflows.ts) to use the seven task prompts and success checks.
+Pass the fixture URL, upload path, and workspace to `prompt`. For session restart, pass phase 1 before the restart and phase 2 after it.
+
+Each attempt uses a loopback fixture, a workspace in `$TMPDIR`, and a fresh direct profile with scripts off.
+The workspace `opencode.json` registers Stelz in `mcp.servers` with its own service directory.
+The harness uses `accept-edits` and preserves global configuration. It uses the [browser suite cache](#browser-suite) for setup.
+The restart task uses two turns in one hidden thread. The harness stops and starts the browser after the first checkpoint and release.
+
+The command prints each JSON and Markdown path and the batch summary path.
+The harness saves a record before it archives the thread. It keeps results in `$TMPDIR`.
+SIGINT and SIGTERM stop the active attempt and save a partial batch summary.
+A cleanup failure can retain a workspace. The command prints the workspace path in that case.
+The command exits with status 1 if an attempt is incomplete or an execution or cleanup check fails.
+An attempt can be `auto`, `human-assisted` or `incomplete`. Fixture checks determine task completion.
+A failed BB turn makes the attempt incomplete even if the fixture checks pass.
+The harness labels a complete attempt `human-assisted` when BB records an operator response. Other complete attempts use `auto`.
+Tool evidence checks that the runner used its own Stelz server. Result artifacts contain counts and IDs.
+
+The harness opens the OpenCode database read-only. It checks the native session ID and its workspace.
+Set `STELZ_BENCH_OPENCODE_DB` if BB uses a different database from the default OpenCode data directory.
+After an assistant message reports usage, the harness reads the additive session totals. They include both restart turns.
+Input excludes cache reads and writes. Output excludes reasoning. Total adds the five token fields once.
+These counts follow the [OpenCode session projector](https://github.com/anomalyco/opencode/blob/v2.4.1/packages/core/src/session/projector.ts).
+The USD field uses a positive native cost estimate when available. OpenCode Go subscription cost is unavailable.
+
+Elapsed time includes setup and agent work. It ends before cleanup.
+`toolCalls` counts native tool dispatches. `stelzMcpCalls` counts the Stelz calls in their recorded metadata.
+Retries count repeated identical calls after a recorded tool failure.
+Human interventions count resolved BB approvals and user answers.
+Metrics with no evidence use `null`. Desktop actions outside BB are invisible to this accounting.
+The batch ranks completion rates and mean comparable usage. Restart usage needs two completed turns.
+The batch keeps all attempts in its totals. It excludes attempts with `out_of_scope_tool` or `local_mcp_call_unverified` from all rankings.
+The summary shows excluded counts and missing observations for each metric.
+
 ## Diagnostics
 
 Start the profile first. Use the same `STELZ_HOME` as the lifecycle commands.
