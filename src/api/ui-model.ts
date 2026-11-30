@@ -498,6 +498,14 @@ function findProfile(config: Settings | undefined, id: string) {
   if (!p) throw new UiModelError(404, 'Profile is not configured.');
   return p;
 }
+async function observeProfile(config: Settings, p: Profile) {
+  checkProfileFiles(p.id);
+  const raw = data(await reportStatus(p.id)),
+    secrets = readSecrets(),
+    redact = redactor(config, [data(raw.controller).id]);
+  return { row: profile(config, p, raw, secrets, redact), redact };
+}
+
 async function safe<T>(action: () => Promise<T>): Promise<T> {
   try {
     return await action();
@@ -550,19 +558,26 @@ export function createUiModel(): UiModel {
           updatedAt: new Date().toISOString(),
         };
       }),
+    hasProfile: (id) =>
+      safe(
+        async () => readSettings()?.profiles.some((p) => p.id === id) ?? false,
+      ),
+    summary: (id) =>
+      safe(async () => {
+        const config = readSettings(),
+          p = config?.profiles.find((p) => p.id === id);
+        if (config && p) return (await observeProfile(config, p)).row;
+      }),
     detail: (id) =>
       safe(async () => {
         const config = readSettings(),
           p = findProfile(config, id);
-        checkProfileFiles(p.id);
-        const raw = data(await reportStatus(p.id)),
-          secrets = readSecrets(),
-          redact = redactor(config, [data(raw.controller).id]);
+        const { row, redact } = await observeProfile(config!, p);
         for (const name of ['server.log', 'supervisor.log'])
           localEntry(join(dir(p.id), name), 'file');
         const bounded = logs(p.id, 300);
         return {
-          profile: profile(config!, p, raw, secrets, redact),
+          profile: row,
           directory: join(redact(STATE), p.id),
           device: device(p.id, redact),
           logs: {

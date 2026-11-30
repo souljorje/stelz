@@ -460,8 +460,7 @@ export function createUiApp(options: UiAppOptions = {}) {
     )
       throw new UiHttpError('Select a supported lifecycle action.');
     const profile = await exclusive(id, body.action as UiAction, async () => {
-      const before = await model.snapshot();
-      if (!before.profiles.some((profile) => profile.id === id))
+      if (!(await model.hasProfile(id)))
         throw new UiHttpError('Unknown profile.', 404);
       try {
         await lifecycle(body.action as UiAction, id, c.req.raw.signal);
@@ -469,9 +468,7 @@ export function createUiApp(options: UiAppOptions = {}) {
         if (error instanceof LocationError) throw error;
         throw new UiHttpError(redactUiText((error as Error).message), 409);
       }
-      return (await model.snapshot()).profiles.find(
-        (profile) => profile.id === id,
-      );
+      return model.summary(id);
     });
     return c.json({ profile });
   });
@@ -509,7 +506,7 @@ export function createUiApp(options: UiAppOptions = {}) {
   app.get(`${profilePath}/windows`, async (c) => {
     if (c.req.method !== 'GET') return methodNotAllowed(c, 'GET');
     const id = c.req.param('id');
-    if (!(await model.snapshot()).profiles.some((profile) => profile.id === id))
+    if (!(await model.hasProfile(id)))
       throw new UiHttpError('Unknown profile.', 404);
     return c.json(await windows.list(id));
   });
@@ -530,9 +527,7 @@ export function createUiApp(options: UiAppOptions = {}) {
     )
       throw new UiHttpError('Select a current browser window.');
     await exclusive(id, 'show', async () => {
-      const profile = (await model.snapshot()).profiles.find(
-        (profile) => profile.id === id,
-      );
+      const profile = await model.summary(id);
       if (!profile) throw new UiHttpError('Unknown profile.', 404);
       if (body.instanceId !== profile.instanceId)
         throw new UiHttpError(

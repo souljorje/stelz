@@ -77,6 +77,12 @@ function fixture(
       reads++;
       return structuredClone(snapshot);
     },
+    async hasProfile(id) {
+      return profiles.some((profile) => profile.id === id);
+    },
+    async summary(id) {
+      return structuredClone(profiles.find((profile) => profile.id === id));
+    },
     async detail(id) {
       const found = profiles.find((profile) => profile.id === id);
       if (!found)
@@ -867,6 +873,7 @@ describe('local UI lifecycle', () => {
       ).status,
     ).toBe(404);
     expect(f.calls).toHaveLength(6);
+    expect(f.reads).toBe(0);
   });
 
   test('preserves model conflicts, hides URL credentials in action errors, and releases the pending operation', async () => {
@@ -899,10 +906,13 @@ describe('local UI lifecycle', () => {
 
 test('UI window routes require a current lifetime and an exclusive operation', async () => {
   const state = createUiSessionState();
-  const snapshot = {
-    profiles: [{ id: 'profile-02', instanceId: 'lifetime-a', phase: 'ready' }],
-  } as UiSnapshot;
-  const model = { snapshot: async () => snapshot } as UiModel;
+  const model = {
+    hasProfile: async (id) => id === 'profile-02',
+    summary: async (id) =>
+      id === 'profile-02'
+        ? { ...profile(id), instanceId: 'lifetime-a', phase: 'ready' }
+        : undefined,
+  } satisfies Pick<UiModel, 'hasProfile' | 'summary'> as UiModel;
   const calls: unknown[] = [];
   let release!: () => void;
   const wait = new Promise<void>((resolve) => {
