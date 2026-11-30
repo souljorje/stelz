@@ -123,7 +123,7 @@ const snapshots = [
   flightHeading + flightCards,
   [
     '- heading "Fingerprint Scan" [level=1]',
-    '- text: Your Browser Fingerprint is inconsistent',
+    '- text: Your Browser Fingerprint is consistent',
     '- generic "Fingerprint checks":',
     '  - text: Firefox 152.0 on Mac OS',
     '  - text: Browser',
@@ -131,7 +131,7 @@ const snapshots = [
     '  - text: Location',
     '  - text: No proxy detected',
     '  - text: Proxy',
-    '  - text: Masking detected',
+    '  - text: No masking detected',
     '  - text: Fingerprint',
     '  - text: No automated behavior detected',
     '  - text: Bot check',
@@ -447,16 +447,13 @@ test('a full run uses one controller, saves private evidence before stopping the
       for (const file of ['report.json', 'report.md']) {
         expect(statSync(join(directory, file)).mode & 0o777).toBe(0o600);
       }
-      expect(saved.results[2]!.warnings).toEqual([
-        'Fingerprint: Masking detected',
-      ]);
-      expect(markdown).toContain('Warning: Fingerprint: Masking detected');
       expect(markdown).toContain('Warning: popupBlocking');
       expect(markdown).toContain(saved.limitation);
       mock.state.phase = 'stopped';
     },
   });
   expectShutdown(mock, report);
+  expect(publicRunPassed(report)).toBe(true);
   expect(publicRunPassed({ ...report, stopped: false })).toBe(false);
   expect(report.errors).toEqual([]);
   expect(report.results[3]!.reason).toContain('Partial coverage');
@@ -507,6 +504,24 @@ test('a full run uses one controller, saves private evidence before stopping the
   ]);
   expect(demoCalls[1]!.args.target).toEqual({ role: 'button', name: 'Check' });
   expect(savedReport(directory)).toEqual(report);
+});
+
+test('a selected site runs alone and requires explicit selection to pass', async () => {
+  const site = PUBLIC_SITES[2]!;
+  const mock = mockConnection(({ name }) =>
+    name === 'tab_snapshot'
+      ? reply({ url: site.url, snapshot: snapshots[2], hasMore: false })
+      : undefined,
+  );
+  const report = await run(mock, { site: site.id });
+  expect(
+    mock.state.calls.filter(({ name }) => name === 'tab_create'),
+  ).toMatchObject([{ args: { url: site.url } }]);
+  expect(report.results.map(({ id }) => id)).toEqual([site.id]);
+  expect(publicRunPassed(report, site.id)).toBe(true);
+  expect(publicRunPassed(report, 'rebrowser')).toBe(false);
+  expect(publicRunPassed(report)).toBe(false);
+  expect(savedReport(report.outputDir)).toEqual(report);
 });
 
 test('2Captcha waits for a delayed result after an unchanged action diff', async () => {
@@ -1092,7 +1107,7 @@ test.each([[false], [true]])(
     expect(site.screenshot).toBeUndefined();
     const evidence = readFileSync(site.snapshot!, 'utf8');
     expect(evidence).toContain('Verify you are human');
-    expect(evidence).not.toContain('Masking detected');
+    expect(evidence).not.toContain('Your Browser Fingerprint is consistent');
     if (!expired) {
       expect(
         siteSnapshotCalls(mock, tabId).at(-1)!.args.includeScreenshot,
@@ -1258,14 +1273,21 @@ test('cleanup disconnects and records both failures when stop and fallback relea
   expect(publicRunPassed(report)).toBe(false);
 });
 
-test("CLI arguments cannot select an operator's profile", () => {
+test('CLI arguments accept one known site and reject profile selection', () => {
   expect(parsePublicArgs([])).toEqual({ help: false });
   expect(parsePublicArgs(['--help']).help).toBe(true);
+  expect(parsePublicArgs(['--site', 'pixelscan'])).toEqual({
+    help: false,
+    site: 'pixelscan',
+  });
   for (const args of [
     ['--profile', 'profile-02'],
     ['--profile'],
     ['--profile', '../bad'],
     ['--unknown'],
+    ['--site'],
+    ['--site', 'unknown'],
+    ['--site', 'pixelscan', '--site', 'rebrowser'],
   ]) {
     expect(() => parsePublicArgs(args)).toThrow();
   }

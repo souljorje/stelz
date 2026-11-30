@@ -10,6 +10,8 @@ modified: 2026-11-16T10:19:11Z
 # Public fingerprint checks
 
 `bun run test:public` runs [the public check](../../benchmarks/public-sites.ts).
+The default run includes all seven sites. Use `--site pixelscan` to run only Pixelscan.
+Use `--help` to list the site IDs.
 
 - Set `PUBLIC_TEST_NETWORK` to `direct` or `proxy`. Each mode requires a separate marked home.
 - Other suites: [Acceptance](acceptance.md).
@@ -66,5 +68,5 @@ Set `PUBLIC_TEST_HOME` to use a different marked home.
 - Site results: `PASS`, `FAIL`, `INCONCLUSIVE`, `UNSUPPORTED`, `ERROR`. Loading pages, missing signals, and unfamiliar results cannot pass.
 - Each check records an outcome of `auto`, `human-assisted`, or `incomplete`. Any nonpassing status or run error gives a nonzero exit code.
 - The two reCAPTCHA demos report visible numeric scores. Scores have no threshold. The reports record token visibility as a boolean.
-- Pixelscan reports `Masking detected` in the Fingerprint card as an advisory. Other adverse cards still fail the check.
+- Pixelscan reports `Masking detected` in the Fingerprint card as an advisory. A complete scan with masking fails if Stelz cannot verify the Browser card state. Other adverse cards also give a `FAIL` result.
 - The non-interactive Turnstile demo requires visible widget result text in the snapshot.

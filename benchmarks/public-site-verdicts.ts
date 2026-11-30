@@ -46,6 +46,7 @@ const SIGNALS = [
   'Rare Device',
 ];
 const CHECKS = ['Browser', 'Location', 'Proxy', 'Fingerprint', 'Bot'];
+const PIXELSCAN_INCONSISTENT = 'your browser fingerprint is inconsistent';
 const FLIGHT_FIELDS = ['Departure', 'Arrival', 'Price per adult', 'Total'];
 const VALUE_ROLES = new Set([
   'text',
@@ -611,7 +612,7 @@ function pixelscan(nodes: Node[]): Assessment {
   );
   const warnings = masking ? [`Fingerprint: ${masking.value}`] : [];
   const advisories = masking
-    ? ['masking detected', 'your browser fingerprint is inconsistent']
+    ? ['masking detected', PIXELSCAN_INCONSISTENT]
     : [];
   const warning = observed.find(
     (field) => field !== masking && adverse(field.value),
@@ -683,13 +684,21 @@ function pixelscan(nodes: Node[]): Assessment {
       warnings,
     );
   }
+  if (masking) {
+    // A browser name and version do not show the Browser card state.
+    return assessment(
+      'FAIL',
+      key(headline.text) === PIXELSCAN_INCONSISTENT
+        ? 'inconsistent; Browser card state unverified'
+        : 'Browser card state unverified',
+      details,
+      warnings,
+    );
+  }
   return assessment(
     'PASS',
-    masking
-      ? 'The native checks pass with a fingerprint masking advisory.'
-      : 'The fingerprint is consistent and all five native checks are clear.',
+    'The fingerprint is consistent and all five native checks are clear.',
     details,
-    warnings,
   );
 }
 

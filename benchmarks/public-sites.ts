@@ -159,6 +159,7 @@ type RunOptions = {
   profile: string;
   home: string;
   networkMode: NetworkMode;
+  site?: SiteId;
   launch?: (
     environment: PublicReport['environment'],
     markStart: () => void,
@@ -354,14 +355,16 @@ function persist(report: PublicReport) {
   renameSync(paths.markdown, base + '.md');
 }
 
-export function publicRunPassed(report: PublicReport): boolean {
+export function publicRunPassed(report: PublicReport, site?: SiteId): boolean {
+  const expectedIds = site ? [site] : PUBLIC_SITES.map(({ id }) => id);
   return (
     !!report.finishedAt &&
     report.released &&
     report.stopped &&
     !report.errors.length &&
     !report.interrupted &&
-    report.results.length === PUBLIC_SITES.length &&
+    report.results.length === expectedIds.length &&
+    expectedIds.every((id) => report.results.some((site) => site.id === id)) &&
     report.results.every(
       (site) =>
         site.status === 'PASS' &&
@@ -524,6 +527,12 @@ export async function runPublicSites(
   if (!/^[a-z][a-z0-9-]{0,63}$/.test(options.profile)) {
     throw Error('Select a valid disposable test profile ID.');
   }
+  const sites = options.site
+    ? PUBLIC_SITES.filter(({ id }) => id === options.site)
+    : PUBLIC_SITES;
+  if (!sites.length) {
+    throw Error('Unknown public site ID.');
+  }
   const now = options.now ?? Date.now,
     stamp = () => new Date(now()).toISOString();
   const poll = options.pollMs ?? 2_000;
@@ -548,7 +557,7 @@ export async function runPublicSites(
     stopped: false,
     initialTabIds: [],
     errors: [],
-    results: PUBLIC_SITES.map((site) => ({
+    results: sites.map((site) => ({
       ...site,
       status: 'INCONCLUSIVE',
       outcome: 'incomplete',
@@ -1153,7 +1162,10 @@ export async function runPublicSites(
   return report;
 }
 
-export function parsePublicArgs(args: string[]): { help: boolean } {
+export function parsePublicArgs(args: string[]): {
+  help: boolean;
+  site?: SiteId;
+} {
   const flags = args.filter((argument) => argument !== '--');
   if (!flags.length) {
     return { help: false };
@@ -1161,7 +1173,16 @@ export function parsePublicArgs(args: string[]): { help: boolean } {
   if (flags.length === 1 && ['--help', '-h'].includes(flags[0]!)) {
     return { help: true };
   }
-  throw Error('Use: bun run test:public. Existing profiles are not supported.');
+  if (flags.length === 2 && flags[0] === '--site') {
+    const site = PUBLIC_SITES.find(({ id }) => id === flags[1]);
+    if (!site) {
+      throw Error('Unknown public site ID.');
+    }
+    return { help: false, site: site.id };
+  }
+  throw Error(
+    'Use: bun run test:public [--site <id>]. Existing profiles are not supported.',
+  );
 }
 
 if (import.meta.main) {
@@ -1169,7 +1190,10 @@ if (import.meta.main) {
     const args = parsePublicArgs(process.argv.slice(2));
     if (args.help) {
       console.log(
-        'Use: PUBLIC_TEST_NETWORK=direct|proxy bun run test:public\nSee docs/development/public-site-checks.md.',
+        'Use: PUBLIC_TEST_NETWORK=direct|proxy bun run test:public [--site <id>]\n' +
+          'Site IDs: ' +
+          PUBLIC_SITES.map(({ id }) => id).join(', ') +
+          '\nSee docs/development/public-site-checks.md.',
       );
     } else {
       const networkMode = parsePublicNetwork(process.env.PUBLIC_TEST_NETWORK);
@@ -1201,6 +1225,7 @@ if (import.meta.main) {
           profile,
           home,
           networkMode,
+          site: args.site,
           redact,
           signal: abort.signal,
           launch: async (environment, markStart) => {
@@ -1241,7 +1266,7 @@ if (import.meta.main) {
         }
         process.exitCode = report.interrupted
           ? 130
-          : publicRunPassed(report)
+          : publicRunPassed(report, args.site)
             ? 0
             : 1;
       } finally {
