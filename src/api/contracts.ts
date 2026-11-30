@@ -142,6 +142,8 @@ import type {
 
 export type UiModel = {
   snapshot(): Promise<UiSnapshot>;
+  hasProfile(id: string): Promise<boolean>;
+  summary(id: string): Promise<UiProfile | undefined>;
   detail(id: string): Promise<UiProfileDetail>;
   diagnostics(): Promise<UiDiagnostics>;
   updateNetwork(id: string, update: UiNetworkUpdate): Promise<UiProfile>;
