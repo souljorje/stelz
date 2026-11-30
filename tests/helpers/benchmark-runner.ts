@@ -1,21 +1,12 @@
 // Run the benchmark's CLI flow without a BB agent or a browser.
 import { Database } from 'bun:sqlite';
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { browserAssetPattern, browserPin } from '../../src/browser/camoufox.ts';
-import releases from '../../src/browser/release-sources.json' with { type: 'json' };
 import { runBenchmark } from '../benchmark/run.ts';
 import { account } from '../benchmark/workflows.ts';
-import { prepareCachedBrowser } from './runtime-cache.ts';
 
 const mode = process.argv[2];
 const restart = mode === 'failed-second';
@@ -65,66 +56,14 @@ const terminal = (failed: boolean) => ({
 });
 let events: ReturnType<typeof terminal | (() => typeof requested)>[] = [];
 
-async function interruptCacheDownload(signal?: AbortSignal) {
-  const cache = join(tmpdir(), 'cold-cache');
-  const browsers = join(cache, 'browsers');
-  const pin = browserPin();
-  const [name, digest] = Object.entries(releases.browser.sha256).find(
-    ([name]) => browserAssetPattern().test(name),
-  )!;
-  const asset = `https://github.com/${pin.repo}/releases/download/${pin.tag}/${name}`;
-  const server = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    fetch: () =>
-      new Response(
-        new ReadableStream({
-          start(controller) {
-            controller.enqueue(Uint8Array.of(0));
-          },
-        }),
-      ),
-  });
-  const interrupt = setInterval(() => {
-    const stage = readdirSync(browsers)[0];
-    if (
-      !stage ||
-      !statSync(join(browsers, stage, 'browser.zip'), { throwIfNoEntry: false })
-        ?.size
-    ) {
-      return;
-    }
-    clearInterval(interrupt);
-    operations.push('cache-download');
-    process.kill(process.pid, 'SIGTERM');
-  }, 10);
+async function interruptCachePreparation(signal?: AbortSignal) {
+  operations.push('cache-started');
+  const interrupt = setImmediate(() => process.kill(process.pid, 'SIGTERM'));
   try {
-    await prepareCachedBrowser(cache, signal, {
-      installed: () => [],
-      progress: () => {},
-      request: (async (url, init) => {
-        if (url === asset) {
-          return fetch(server.url, init);
-        }
-        operations.push('cache-release');
-        return Response.json({
-          tag_name: pin.tag,
-          assets: [
-            {
-              name,
-              digest: `sha256:${digest}`,
-              size: 2,
-              browser_download_url: asset,
-            },
-          ],
-        });
-      }) as typeof fetch,
-    });
-    throw Error('Expected the download to be interrupted.');
+    await sleep(60_000, undefined, { signal });
   } finally {
-    clearInterval(interrupt);
-    server.stop(true);
-    operations.push(`cache-entries:${readdirSync(browsers).length}`);
+    clearImmediate(interrupt);
+    operations.push(`cache-aborted:${signal?.aborted === true}`);
   }
 }
 
@@ -200,7 +139,7 @@ try {
     {
       async useRuntimeCache(_home, signal) {
         if (mode === 'cold-cache') {
-          await interruptCacheDownload(signal);
+          await interruptCachePreparation(signal);
         }
         return {};
       },
@@ -311,31 +250,59 @@ try {
         if (action === 'setup') {
           const runtime = join(config!.env!.STELZ_HOME!, 'runtime');
           mkdirSync(runtime);
-          writeFileSync(join(runtime, 'versions.json'), '{}');
+          writeFileSync(
+            join(runtime, 'versions.json'),
+            encode({
+              stelz: 'test-stelz-version',
+              browserVersion: {
+                version: 'test-browser-version',
+                build: 'test-build',
+                release: 'test-release',
+              },
+              executableSha256: 'a'.repeat(64),
+              camoufoxExecutable: '/private-test-executable',
+            }),
+          );
+          return encode({});
         }
         if (action === 'profile' && subcommand === 'create') {
           profileId = profile!;
+          writeFileSync(
+            join(config!.env!.STELZ_HOME!, 'profiles.json'),
+            encode({ profiles: [{ id: profileId, allowScripts: false }] }),
+          );
           return encode({
             created: true,
             profile: { proxyConfigured: false, storage: 'native' },
           });
         }
-        if (action === 'profile') {
-          return encode({ profile: { allowScripts: false } });
-        }
         if (action === 'start') {
           instance++;
           ready = true;
         }
+        if (action === 'status' && ready) {
+          operations.push(`browser-status:${attempt}`);
+        }
+        if (action === 'start' || (action === 'status' && ready)) {
+          return encode({
+            profileId,
+            phase: 'ready',
+            instanceId: String(instance),
+          });
+        }
         if (action === 'stop') {
           operations.push(`browser-stop:${attempt}`);
           ready = false;
+          return encode({
+            profileId,
+            phase: 'stopped',
+            instanceId: String(instance),
+            supervisorPid: 100,
+            serverPid: 101,
+            ownership: { server: 'missing', supervisor: 'missing' },
+          });
         }
-        return encode(
-          ready
-            ? { phase: 'ready', instanceId: String(instance) }
-            : { phase: 'stopped' },
-        );
+        throw Error(`Unexpected Stelz command: ${action}`);
       },
     },
   );

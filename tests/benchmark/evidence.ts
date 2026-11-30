@@ -1,6 +1,8 @@
 import { Database } from 'bun:sqlite';
 import { realpathSync } from 'node:fs';
 
+import { parseToolText } from '../helpers/mcp-client.ts';
+import { classifyOutcome, type RunOutcome } from '../helpers/run-report.ts';
 import type { WorkflowId } from './workflows.ts';
 
 export type Selection = {
@@ -189,12 +191,19 @@ export function fixtureControlSeen(
   }
   try {
     const blocks = JSON.parse(content);
-    if (!Array.isArray(blocks) || blocks[0]?.type !== 'text') {
+    if (
+      !Array.isArray(blocks) ||
+      blocks[0]?.type !== 'text' ||
+      typeof blocks[0].text !== 'string' ||
+      !blocks[0].text.includes('\n')
+    ) {
       return false;
     }
-    const [header, ...lines] = blocks[0].text.split('\n');
+    const { url, snapshot } = parseToolText(blocks[0].text);
     return (
-      JSON.parse(header).url === fixtureUrl && control.test(lines.join('\n'))
+      url === fixtureUrl &&
+      typeof snapshot === 'string' &&
+      control.test(snapshot)
     );
   } catch {
     return false;
@@ -364,24 +373,20 @@ export function outcome(
   probe: { available: boolean | null; inspected: boolean },
   humanInterventions: number | null,
 ) {
-  if (failure === 'bb_turn_failed' || failure?.startsWith('interrupted_')) {
-    return { outcome: 'incomplete' as const, reason: failure };
-  }
-  if (checks.visited && Object.values(checks).every(Boolean)) {
-    return {
-      outcome: humanInterventions
-        ? ('human-assisted' as const)
-        : ('auto' as const),
-      reason: null,
-    };
-  }
+  const forcedIncomplete =
+    failure === 'bb_turn_failed' || failure?.startsWith('interrupted_');
+  const completed =
+    !forcedIncomplete &&
+    checks.visited === true &&
+    Object.values(checks).every(Boolean);
   return {
-    outcome: 'incomplete' as const,
-    reason:
-      failure ??
-      (probe.available === false && probe.inspected
-        ? 'unsupported_capability'
-        : 'fixture_incomplete'),
+    outcome: classifyOutcome(completed, !!humanInterventions),
+    reason: completed
+      ? null
+      : (failure ??
+        (probe.available === false && probe.inspected
+          ? 'unsupported_capability'
+          : 'fixture_incomplete')),
   };
 }
 
@@ -390,7 +395,7 @@ export type RankingExclusion =
 
 type Sample = {
   workflow: WorkflowId;
-  outcome: 'auto' | 'human-assisted' | 'incomplete';
+  outcome: RunOutcome;
   comparableUsage: boolean;
   rankingExclusions: RankingExclusion[];
   metrics: Usage;

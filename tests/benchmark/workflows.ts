@@ -1,15 +1,3 @@
-export const workflowIds = [
-  'session-restart',
-  'long-form',
-  'dynamic-tabs',
-  'upload',
-  'download',
-  'shortcut',
-  'context-menu',
-] as const;
-
-export type WorkflowId = (typeof workflowIds)[number];
-
 export const account = { name: 'bench-user', password: 'synthetic-passphrase' };
 export const section = 'Research';
 export const longText = Array.from(
@@ -38,7 +26,7 @@ type Task = {
 const open = (url: string) => `Open ${url} in the startup tab.`;
 const lines = (...text: string[]) => text.join('\n');
 
-export const taskCatalog: Record<WorkflowId, Task> = {
+const tasks = {
   'session-restart': {
     prompt: ({ url }, phase = 1) =>
       phase === 2
@@ -123,4 +111,8 @@ export const taskCatalog: Record<WorkflowId, Task> = {
     successCheck:
       'A right click opens the custom menu, then the page receives the Approve sample action.',
   },
-};
+} satisfies Record<string, Task>;
+
+export type WorkflowId = keyof typeof tasks;
+export const taskCatalog: Record<WorkflowId, Task> = tasks;
+export const workflowIds = Object.keys(taskCatalog) as WorkflowId[];

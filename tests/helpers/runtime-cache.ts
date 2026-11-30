@@ -21,14 +21,20 @@ import { browserExecutable } from '../../src/browser/camoufox.ts';
 import { assertTestHome } from './test-home.ts';
 
 /** `.cache/` in the main checkout. Git ignores it, and all worktrees of the project share it, so each download happens once. */
-function projectCache() {
+export function projectCache({ requireGit = false } = {}) {
   const root = resolve(import.meta.dir, '../..');
   const git = spawnSync(
     'git',
     ['rev-parse', '--path-format=absolute', '--git-common-dir'],
     { cwd: root, encoding: 'utf8' },
   );
-  return join(git.status === 0 ? dirname(git.stdout.trim()) : root, '.cache');
+  const gitDir = git.status === 0 ? git.stdout.trim() : '';
+  if (requireGit && !gitDir) {
+    throw Error(
+      'Cannot locate the shared Git directory for the project cache.',
+    );
+  }
+  return join(gitDir ? dirname(gitDir) : root, '.cache');
 }
 const cache = projectCache();
 

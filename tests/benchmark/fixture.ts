@@ -37,8 +37,7 @@ export function startFixture(id: WorkflowId) {
     firstCheckpoint = false;
   let restarted = false,
     secondCheckpoint = false;
-  const formSteps: string[] = [];
-  let formTextExact = false;
+  let formStage: 'section' | 'report' | 'confirm' | 'done' = 'section';
   let firstDocument = '',
     secondDocument = '',
     delayUntil = 0;
@@ -104,21 +103,21 @@ export function startFixture(id: WorkflowId) {
   async function formPage(request: Request) {
     if (request.method === 'POST') {
       const fields = await request.formData();
-      if (formSteps.length === 0 && fields.get('section') === section) {
-        formSteps.push('section');
-      } else if (formSteps.length === 1 && fields.has('report')) {
+      if (formStage === 'section' && fields.get('section') === section) {
+        formStage = 'report';
+      } else if (formStage === 'report') {
         const report = fields.get('report');
-        formTextExact =
+        if (
           typeof report === 'string' &&
-          report.replaceAll('\r\n', '\n') === longText;
-        if (formTextExact) {
-          formSteps.push('report');
+          report.replaceAll('\r\n', '\n') === longText
+        ) {
+          formStage = 'confirm';
         }
-      } else if (formSteps.length === 2 && fields.get('confirm') === 'yes') {
-        formSteps.push('confirm');
+      } else if (formStage === 'confirm' && fields.get('confirm') === 'yes') {
+        formStage = 'done';
       }
     }
-    if (formSteps.length === 0) {
+    if (formStage === 'section') {
       return page(
         'Select section',
         submit(
@@ -127,7 +126,7 @@ export function startFixture(id: WorkflowId) {
         ),
       );
     }
-    if (formSteps.length === 1) {
+    if (formStage === 'report') {
       return page(
         'Enter report',
         submit(
@@ -136,7 +135,7 @@ export function startFixture(id: WorkflowId) {
         ),
       );
     }
-    if (formSteps.length === 2) {
+    if (formStage === 'confirm') {
       return page(
         'Review report',
         `<pre>${escape(longText)}</pre>` +
@@ -414,8 +413,8 @@ export function startFixture(id: WorkflowId) {
           sameSessionAfterRestart: secondCheckpoint && loginCount === 1,
         },
         'long-form': {
-          orderedSteps: formSteps.join(',') === 'section,report,confirm',
-          formTextExact,
+          orderedSteps: formStage === 'done',
+          formTextExact: formStage === 'confirm' || formStage === 'done',
         },
         'dynamic-tabs': { delayedAction, secondAction, tabsFinished },
         upload: { uploadExact },

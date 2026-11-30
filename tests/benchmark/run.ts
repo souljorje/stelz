@@ -1,29 +1,34 @@
 import {
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import {
-  arch,
-  cpus,
-  homedir,
-  platform,
-  release,
-  tmpdir,
-  totalmem,
-} from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { setImmediate, setTimeout as sleep } from 'node:timers/promises';
+import { setImmediate } from 'node:timers/promises';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
-import { STELZ_VERSION } from '../../src/versions.ts';
+import { anyProfileAllowsScripts } from '../../src/profiles/allow-scripts.ts';
+import {
+  readReportRuntime,
+  reportEnvironment,
+  writeReportJson,
+  writeReportPair,
+} from '../helpers/run-report.ts';
 import { useRuntimeCache } from '../helpers/runtime-cache.ts';
 import { assertTestHome, createTestHome } from '../helpers/test-home.ts';
+import {
+  bbClient,
+  ownsThread,
+  recoverOwnedThread,
+  stopAndWaitForThread,
+  threadEvents,
+  type ThreadOwner,
+} from './bb.ts';
 import {
   capability,
   countInterventions,
@@ -155,41 +160,6 @@ async function command(
   }
   return out;
 }
-function bbClient(run: typeof command) {
-  return async <T>(
-    args: string[],
-    config?: Parameters<typeof command>[1],
-  ): Promise<T> => JSON.parse(await run(['bb', ...args, '--json'], config));
-}
-
-type Event = {
-  seq: number;
-  type: string;
-  data: {
-    providerThreadId?: string;
-    status?: string;
-    execution?: {
-      model?: string;
-      reasoningLevel?: string;
-      permissionMode?: string;
-    };
-  };
-};
-type Thread = {
-  thread: {
-    providerId: string;
-    visibility: string;
-    title: string;
-  };
-  environment: { path: string; hostId: string } | null;
-};
-function completedTurns(events: Event[]) {
-  return events.filter(
-    ({ type, data }) =>
-      type === 'turn/completed' && data.status === 'completed',
-  ).length;
-}
-
 function prompt(
   id: WorkflowId,
   input: TaskInput & { profileId: string },
@@ -216,13 +186,6 @@ function prompt(
   ].join('\n');
 }
 
-const hostEnvironment = {
-  os: platform(),
-  osRelease: release(),
-  architecture: arch(),
-  cpuModel: cpus()[0]?.model || null,
-  memoryBytes: totalmem(),
-};
 type BrowserStatus = {
   phase?: string;
   instanceId?: string;
@@ -237,10 +200,6 @@ const stopped = (status: BrowserStatus) =>
   (!status.serverPid || status.ownership?.server === 'missing') &&
   (!status.supervisorPid || status.ownership?.supervisor === 'missing');
 
-function writeReport(path: string, value: unknown) {
-  writeFileSync(path, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
-}
-
 async function inspectCatalog(mcpCommand: string[], signal: AbortSignal) {
   const [executable, ...args] = mcpCommand;
   const transport = new StdioClientTransport({
@@ -251,16 +210,7 @@ async function inspectCatalog(mcpCommand: string[], signal: AbortSignal) {
   const client = new Client({ name: 'stelz-benchmark-catalog', version: '1' });
   try {
     await client.connect(transport, { timeout: 15_000, signal });
-    const tools = [];
-    let cursor: string | undefined;
-    do {
-      const page = await client.listTools(cursor ? { cursor } : {}, {
-        timeout: 15_000,
-        signal,
-      });
-      tools.push(...page.tools);
-      cursor = page.nextCursor;
-    } while (cursor);
+    const { tools } = await client.listTools({}, { timeout: 15_000, signal });
     return tools;
   } finally {
     await client.close();
@@ -281,21 +231,18 @@ async function attempt(
   runner: Runner,
 ) {
   const bb = bbClient(runner.command);
+  const eventLog = threadEvents(bb);
   const startedAt = new Date().toISOString(),
     begin = performance.now();
   const base = join(directory, `${id}-${n}`);
   const profileId = `bench-${crypto.randomUUID()}`;
-  const title = `bench: ${id} #${n}`;
   const { selection } = config;
+  let runtime: ReturnType<typeof readReportRuntime> = {
+    stelzVersion: null,
+    browserBuild: null,
+  };
   const environment = {
-    stelzVersion: STELZ_VERSION,
-    gitCommit,
-    browserBuild: null as {
-      version?: string;
-      release?: string;
-      executableSha256?: string;
-    } | null,
-    ...hostEnvironment,
+    ...reportEnvironment(gitCommit),
     profileId,
     profileSetup: 'fresh-native',
     networkMode: 'direct',
@@ -311,15 +258,13 @@ async function attempt(
   let workspace: string | null = null,
     home: string | null = null,
     threadId: string | null = null;
+  let owner: ThreadOwner | null = null;
   let serviceEnv: Record<string, string> = {};
   let fixture: ReturnType<typeof startFixture> | undefined;
   let browserStartAttempted = false;
   let catalogAvailable: boolean | null = null,
     selectionVerified: boolean | null = null;
-  let sessionId: string | null = null,
-    native: NativeEvidence | null = null;
-  const events: Event[] = [];
-  let bbTurnFailed = false;
+  let native: NativeEvidence | null = null;
   let humanInterventions: number | null = null;
   let stage = 'setup',
     failure: string | null = null,
@@ -349,106 +294,14 @@ async function attempt(
     signal.throwIfAborted();
     return result;
   }
-  async function collectEvents(
-    id: string,
-    config?: Parameters<typeof command>[1],
-  ) {
-    const after = events.at(-1)?.seq ?? 0;
-    const observed = await bb<Event[]>(
-      ['thread', 'log', id, '--all', '--after-seq', String(after)],
-      config,
-    );
-    events.push(...observed);
-    bbTurnFailed ||= observed.some(({ type }) => type === 'turn/failed');
-    const ids = [
-      ...new Set(
-        events.flatMap(({ data }) =>
-          typeof data.providerThreadId === 'string' &&
-          /^ses_[A-Za-z0-9]+$/.test(data.providerThreadId)
-            ? [data.providerThreadId]
-            : [],
-        ),
-      ),
-    ];
-    sessionId = ids.length === 1 ? ids[0]! : null;
-  }
   async function waitForTurn(id: string, count: number, deadline: number) {
-    while (Date.now() < deadline) {
-      try {
-        await collectEvents(id, {
-          signal,
-          timeout: Math.max(1, Math.min(15_000, deadline - Date.now())),
-        });
-      } catch (error) {
-        signal.throwIfAborted();
-        if (Date.now() >= deadline) {
-          break;
-        }
-        throw error;
-      }
-      if (bbTurnFailed) {
-        throw new AttemptFailure('bb_turn_failed');
-      }
-      if (completedTurns(events) >= count) {
-        return;
-      }
-      await sleep(
-        Math.min(1000, Math.max(0, deadline - Date.now())),
-        undefined,
-        { signal },
-      );
+    const reason = await eventLog.wait(id, count, deadline, signal);
+    if (reason) {
+      throw new AttemptFailure(reason);
     }
-    throw new AttemptFailure('timeout');
-  }
-  function ownsThread(detail: Thread) {
-    try {
-      return (
-        detail.thread.providerId === selection.provider &&
-        detail.thread.title === title &&
-        detail.thread.visibility === 'hidden' &&
-        !!detail.environment &&
-        bbContext?.hostId === detail.environment.hostId &&
-        realpathSync(detail.environment.path) === workspace
-      );
-    } catch {
-      return false;
-    }
-  }
-  async function findOwnedThread() {
-    if (!bbContext) {
-      return null;
-    }
-    const matches = await bb<Array<Thread['thread'] & { id: string }>>(
-      [
-        'thread',
-        'list',
-        '--include-hidden',
-        '--project',
-        bbContext.projectId,
-        '--machine',
-        bbContext.hostId,
-      ],
-      { timeout: 5000 },
-    );
-    const owned = [];
-    for (const match of matches) {
-      if (
-        match.title !== title ||
-        match.visibility !== 'hidden' ||
-        match.providerId !== selection.provider
-      ) {
-        continue;
-      }
-      const detail = await bb<Thread>(['thread', 'show', match.id], {
-        timeout: 5000,
-      }).catch(() => null);
-      if (detail && ownsThread(detail)) {
-        owned.push(match.id);
-      }
-    }
-    return owned.length === 1 ? owned[0]! : null;
   }
   function collectNative() {
+    const { sessionId } = eventLog;
     if (!sessionId || !workspace || !fixture) {
       return null;
     }
@@ -471,6 +324,12 @@ async function attempt(
       throw new AttemptFailure('bb_project_unavailable');
     }
     workspace = realpathSync(mkdtempSync(join(tmpdir(), 'stelz-bench-work-')));
+    owner = {
+      ...bbContext,
+      providerId: selection.provider,
+      title: `bench: ${id} #${n}`,
+      workspace,
+    };
     home = createTestHome('service', workspace);
     const scratch = join(workspace, 'tmp');
     mkdirSync(scratch, { mode: 0o700 });
@@ -491,14 +350,7 @@ async function attempt(
     Object.assign(serviceEnv, await runner.useRuntimeCache(home, signal));
     await activeStelz('setup', '--yes', '--json');
     delete serviceEnv.STELZ_RUNTIME;
-    const versions = JSON.parse(
-      readFileSync(join(home, 'runtime/versions.json'), 'utf8'),
-    );
-    environment.browserBuild = {
-      version: versions.browserVersion?.version,
-      release: versions.browserVersion?.release,
-      executableSha256: versions.executableSha256,
-    };
+    runtime = readReportRuntime(home);
     const created = await activeStelz<{
       created: boolean;
       profile: { proxyConfigured: boolean; storage: string };
@@ -506,14 +358,9 @@ async function attempt(
     if (
       !created.created ||
       created.profile.proxyConfigured ||
-      created.profile.storage !== 'native'
+      created.profile.storage !== 'native' ||
+      anyProfileAllowsScripts(home)
     ) {
-      throw new AttemptFailure('profile_configuration_mismatch');
-    }
-    const restricted = await activeStelz<{
-      profile: { allowScripts: boolean };
-    }>('profile', 'config', profileId, '--no-allow-scripts', '--json');
-    if (restricted.profile.allowScripts !== false) {
       throw new AttemptFailure('profile_configuration_mismatch');
     }
     const mcpCommand = [
@@ -525,7 +372,7 @@ async function attempt(
       '--tools',
       'full',
     ];
-    writeReport(join(workspace, 'opencode.json'), {
+    writeReportJson(join(workspace, 'opencode.json'), {
       mcp: {
         servers: {
           stelz: {
@@ -576,7 +423,7 @@ async function attempt(
           '--environment',
           workspace,
           '--title',
-          title,
+          owner.title,
           '--visibility',
           'hidden',
           '--provider',
@@ -626,12 +473,7 @@ async function attempt(
         throw new AttemptFailure('restart_release_unverified');
       }
       stage = 'browser_restart';
-      await activeStelz('stop', profileId);
-      const between = await activeStelz<BrowserStatus>(
-        'status',
-        profileId,
-        '--json',
-      );
+      const between = await activeStelz<BrowserStatus>('stop', profileId);
       lifecycle.stoppedBetweenTurns = stopped(between);
       if (!lifecycle.stoppedBetweenTurns) {
         throw new AttemptFailure('restart_stop_unverified');
@@ -678,17 +520,8 @@ async function attempt(
     failure =
       error instanceof AttemptFailure ? error.message : `${stage}_failed`;
     commandCode = error instanceof CommandFailure ? error.code : null;
-    if (!threadId && stage === 'thread_spawn') {
-      // The spawn RPC can create the thread even if its CLI response is lost.
-      for (const delay of [0, 300, 600]) {
-        if (delay) {
-          await sleep(delay);
-        }
-        threadId = await findOwnedThread().catch(() => null);
-        if (threadId) {
-          break;
-        }
-      }
+    if (owner && !threadId && stage === 'thread_spawn') {
+      threadId = await recoverOwnedThread(bb, owner);
       if (!threadId) {
         cleanup.threadArchived = false;
         cleanup.issues.push('thread_spawn_unverified');
@@ -705,8 +538,7 @@ async function attempt(
   async function stopThread(id: string) {
     cleanup.threadStopped = false;
     try {
-      await bb(['thread', 'stop', id], { timeout: 15_000 });
-      await bb(['thread', 'wait', id, '--timeout', '15s'], { timeout: 18_000 });
+      await stopAndWaitForThread(bb, id);
       cleanup.threadStopped = true;
     } catch {
       cleanup.issues.push('thread_stop_failed');
@@ -716,11 +548,11 @@ async function attempt(
   if (threadId && failure) {
     await stopThread(threadId);
   }
-  if (threadId) {
+  if (threadId && owner) {
     if (failure) {
       try {
-        await collectEvents(threadId, { timeout: 15_000 });
-        if (bbTurnFailed && !signal.aborted) {
+        await eventLog.collect(threadId, { timeout: 15_000 });
+        if (eventLog.turnFailed && !signal.aborted) {
           failure = 'bb_turn_failed';
         }
       } catch {
@@ -736,14 +568,12 @@ async function attempt(
       evidenceIssues.push('opencode_session_unavailable');
     }
     try {
-      const detail = await bb<Thread>(['thread', 'show', threadId], {
-        timeout: 15_000,
-      });
-      const requested = events.filter(
+      const owned = await ownsThread(bb, threadId, owner);
+      const requested = eventLog.events.filter(
         ({ type }) => type === 'client/turn/requested',
       );
       const bbVerified =
-        ownsThread(detail) &&
+        owned &&
         requested.length === expectedTurns &&
         requested.every(
           ({ data }) =>
@@ -784,9 +614,8 @@ async function attempt(
   if (browserStartAttempted) {
     cleanup.browserStopped = false;
     try {
-      await stelz('stop', profileId);
       cleanup.browserStopped = stopped(
-        await stelz<BrowserStatus>('status', profileId, '--json'),
+        await stelz<BrowserStatus>('stop', profileId),
       );
     } catch {
       /* Preserve the test home for recovery. */
@@ -816,7 +645,9 @@ async function attempt(
     retries: native?.retries ?? null,
     humanInterventions,
   };
-  const finishedTurns = events.length ? completedTurns(events) : null;
+  const finishedTurns = eventLog.events.length
+    ? eventLog.completedTurns()
+    : null;
   const record = {
     schemaVersion,
     workflow: id,
@@ -828,12 +659,12 @@ async function attempt(
     rankingExclusions,
     stage: failure ? stage : null,
     commandCode,
-    environment,
+    environment: { ...runtime, ...environment },
     metrics,
     comparableUsage:
       selectionVerified === true &&
       finishedTurns === expectedTurns &&
-      !bbTurnFailed &&
+      !eventLog.turnFailed &&
       !signal.aborted &&
       failure !== 'timeout',
     checks,
@@ -841,7 +672,7 @@ async function attempt(
     lifecycle,
     evidence: {
       threadId,
-      sessionId,
+      sessionId: eventLog.sessionId,
       finishedTurns,
       expectedTurns,
       localProfileSeen: native?.localProfileSeen ?? null,
@@ -854,9 +685,9 @@ async function attempt(
     cleanup,
   };
   function save() {
-    writeReport(base + '.json', record);
-    writeFileSync(
-      base + '.md',
+    return writeReportPair(
+      base,
+      record,
       [
         `# ${id} #${n}`,
         '',
@@ -875,7 +706,6 @@ async function attempt(
           : []),
         '',
       ].join('\n'),
-      { mode: 0o600 },
     );
   }
   save();
@@ -912,9 +742,9 @@ async function attempt(
   if (workspace && !cleanup.workspaceRemoved) {
     console.error(`Retained workspace ${workspace}`);
   }
-  save();
-  console.log(base + '.json');
-  console.log(base + '.md');
+  const { json, markdown } = save();
+  console.log(json);
+  console.log(markdown);
   return record;
 }
 
@@ -1029,7 +859,7 @@ async function batch(
   }
   aborted ||= signal.aborted;
   const summaryPath = join(directory, 'summary.json');
-  writeReport(summaryPath, {
+  writeReportJson(summaryPath, {
     schemaVersion,
     selection: config.selection,
     aborted,

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -279,10 +279,10 @@ test('capability probe requires a snapshot of the fixture control from the desig
     status: 'completed',
     input: { profileId },
   };
+  const textResult = (text: unknown) =>
+    JSON.stringify([{ type: 'text', text }]);
   const snapshot = (pageUrl: string, line: string) =>
-    JSON.stringify([
-      { type: 'text', text: JSON.stringify({ url: pageUrl }) + '\n' + line },
-    ]);
+    textResult(JSON.stringify({ url: pageUrl }) + '\n' + line);
   const control = '- button "Menu target" [e1]';
   const seen = (content: string, calls = [receipt]) =>
     fixtureControlSeen('context-menu', url, profileId, calls, content);
@@ -297,6 +297,11 @@ test('capability probe requires a snapshot of the fixture control from the desig
     ]),
   ).toBe(false);
   expect(seen(snapshot(url, control), [receipt, receipt])).toBe(false);
+  expect(seen(textResult(42))).toBe(false);
+  expect(seen(textResult('bad header\n' + control))).toBe(false);
+  expect(seen(textResult(JSON.stringify({ url, snapshot: control })))).toBe(
+    false,
+  );
   expect(seen(snapshot(url, control))).toBe(true);
 });
 
@@ -465,8 +470,15 @@ test('task catalog exposes stable IDs, standalone prompts and both restart phase
     workspace: '/tmp/test-work',
     uploadPath: '/tmp/sample.bin',
   };
-  expect(Object.keys(taskCatalog)).toEqual([...workflowIds]);
-  expect(workflowIds).toHaveLength(7);
+  expect(workflowIds).toEqual([
+    'session-restart',
+    'long-form',
+    'dynamic-tabs',
+    'upload',
+    'download',
+    'shortcut',
+    'context-menu',
+  ]);
   for (const task of Object.values(taskCatalog)) {
     expect(task.prompt(input)).toContain(input.url);
     expect(task.successCheck.length).toBeGreaterThan(0);
@@ -518,11 +530,17 @@ async function runFakeBenchmark(mode: string) {
     const summary = read(path);
     const records = summary.attempts.map(
       ({ json, markdown }: { json: string; markdown: string }) => {
-        const raw = readFileSync(join(dirname(path), json), 'utf8');
+        const jsonPath = join(dirname(path), json);
+        const markdownPath = join(dirname(path), markdown);
+        const raw = readFileSync(jsonPath, 'utf8');
         expect(raw).not.toContain('private-test-handle');
-        expect(
-          readFileSync(join(dirname(path), markdown), 'utf8'),
-        ).not.toContain('private-test-handle');
+        expect(raw).not.toContain('private-test-executable');
+        expect(readFileSync(markdownPath, 'utf8')).not.toContain(
+          'private-test-handle',
+        );
+        for (const report of [path, jsonPath, markdownPath]) {
+          expect(statSync(report).mode & 0o777).toBe(0o600);
+        }
         return JSON.parse(raw);
       },
     );
@@ -542,13 +560,23 @@ test.each([
 ])(
   'a BB failure during %s overrides a complete fixture',
   async (mode, stage, completed, rankingExclusions) => {
-    const { records } = await runFakeBenchmark(mode);
+    const { records, operations } = await runFakeBenchmark(mode);
     expect(records[0]).toMatchObject({
       outcome: 'incomplete',
       reason: 'bb_turn_failed',
       stage,
       rankingExclusions,
       comparableUsage: false,
+      environment: {
+        gitCommit: 'fake-commit',
+        stelzVersion: 'test-stelz-version',
+        browserBuild: {
+          version: 'test-browser-version',
+          build: 'test-build',
+          release: 'test-release',
+          executableSha256: 'a'.repeat(64),
+        },
+      },
       metrics: { totalTokens: 20, toolCalls: 1, retries: 1 },
       evidence: { finishedTurns: completed },
       cleanup: {
@@ -558,6 +586,21 @@ test.each([
       },
     });
     expect(Object.values(records[0].checks).every(Boolean)).toBe(true);
+    if (mode === 'failed-second') {
+      expect(records[0].lifecycle).toMatchObject({
+        phaseBeforeRestart: 'ready',
+        stoppedBetweenTurns: true,
+        newBrowserInstance: true,
+        phaseAfterRestart: 'ready',
+      });
+      expect(operations).toEqual([
+        'browser-status:1',
+        'browser-stop:1',
+        'stop:thr_test1',
+        'browser-stop:1',
+        'archive:thr_test1',
+      ]);
+    }
   },
 );
 
@@ -600,7 +643,7 @@ test.each(['SIGINT', 'SIGTERM'])(
   },
 );
 
-test('SIGTERM interrupts a cold-cache download and records the partial batch', async () => {
+test('SIGTERM interrupts cold-cache preparation and records the partial batch', async () => {
   const { summary, records, operations } = await runFakeBenchmark('cold-cache');
   expect(summary).toMatchObject({
     aborted: true,
@@ -613,12 +656,9 @@ test('SIGTERM interrupts a cold-cache download and records the partial batch', a
     outcome: 'incomplete',
     reason: 'interrupted_sigterm',
     stage: 'setup',
+    environment: { stelzVersion: null, browserBuild: null },
     evidence: { threadId: null },
     cleanup: { browserStopped: null, workspaceRemoved: true },
   });
-  expect(operations).toEqual([
-    'cache-release',
-    'cache-download',
-    'cache-entries:0',
-  ]);
+  expect(operations).toEqual(['cache-started', 'cache-aborted:true']);
 });
