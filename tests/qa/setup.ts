@@ -44,8 +44,9 @@ const paired = pairedBrowser();
 const cached = browserPackage()
   .listInstalled()
   .find((entry) => entry.version.fullString === paired);
-if (!cached)
+if (!cached) {
   throw Error(`The clone case needs Camoufox ${paired} in the upstream cache.`);
+}
 const cache = cached.path;
 // The package suite passes its installation, so one archive installation serves every installed check.
 const shared = process.env.STELZ_TEST_INSTALLATION;
@@ -118,20 +119,22 @@ async function command(args: string[], env?: Record<string, string>) {
     stderr: 'pipe',
   });
   const result = await finish(child);
-  if (result.code)
+  if (result.code) {
     throw Error(`${args.join(' ')} failed: ${result.err || result.out}`);
+  }
 }
 function check(
   condition: unknown,
   message: string,
   detail?: unknown,
 ): asserts condition {
-  if (!condition)
+  if (!condition) {
     throw Error(
       detail === undefined
         ? message
         : `${message}: ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`,
     );
+  }
 }
 /** A failed JSON command prints nothing on stdout and one JSON error as the last stderr line. */
 function failure(result: Run, label: string) {
@@ -166,12 +169,13 @@ function report(result: Run, home: string, label: string) {
     `${label} printed an invalid report`,
     result.out,
   );
-  if (value.browser.source !== 'configured')
+  if (value.browser.source !== 'configured') {
     check(
       value.browser.executable.startsWith(join(home, 'browsers', paired) + '/'),
       `${label} selected an unmanaged browser`,
       value.browser,
     );
+  }
   check(
     readlinkSync(join(home, 'runtime')) ===
       join('runtime-generations', value.runtime.id),
@@ -215,9 +219,12 @@ async function until(
   child?: Child,
 ) {
   for (const end = Date.now() + timeout; !condition();) {
-    if (child && child.exitCode !== null)
+    if (child && child.exitCode !== null) {
       throw Error(`${message} Setup exited: ${(await finish(child)).err}`);
-    if (Date.now() > end) throw Error(message);
+    }
+    if (Date.now() > end) {
+      throw Error(message);
+    }
     await Bun.sleep(250);
   }
 }
@@ -600,7 +607,9 @@ try {
   const failed = (
     await Promise.allSettled([cacheCases(), interruptedCase()])
   ).find((result) => result.status === 'rejected');
-  if (failed) throw (failed as PromiseRejectedResult).reason;
+  if (failed) {
+    throw (failed as PromiseRejectedResult).reason;
+  }
   check(snapshot(cache) === cacheBefore, 'Setup changed the upstream cache');
 
   assertArchiveUnchanged(candidate);
@@ -622,24 +631,30 @@ try {
   console.log('Report: ' + join(reportDir, 'setup-report.json'));
 } finally {
   // End only the setup commands that this script started. Stop the test profile through the CLI.
-  for (const child of children) child.kill('SIGKILL');
+  for (const child of children) {
+    child.kill('SIGKILL');
+  }
   if (running) {
     const stop = await cli(
       ['stop', 'work', '--json'],
       running.env,
       running.cli,
     );
-    if (stop.code)
+    if (stop.code) {
       console.error(
         `Could not stop the test profile. Run stelz stop work with STELZ_HOME=${running.env.STELZ_HOME}: ${stop.err}`,
       );
+    }
   }
   // A shared installation belongs to the package suite.
   const owned = shared ? [temp] : [temp, installation];
-  if (passed)
-    for (const path of owned) rmSync(path, { recursive: true, force: true });
-  else
+  if (passed) {
+    for (const path of owned) {
+      rmSync(path, { recursive: true, force: true });
+    }
+  } else {
     console.error(
       `Kept the failed acceptance files in ${owned.map((path) => relative(process.cwd(), path) || path).join(' and ')}.`,
     );
+  }
 }

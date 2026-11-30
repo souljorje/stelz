@@ -25,10 +25,13 @@ export function annotate(plain: string, limit = LIMIT) {
     seen = new Map<string, number>();
   let counter = 1;
   for (const line of plain.split('\n')) {
-    if (counter > limit) break;
+    if (counter > limit) {
+      break;
+    }
     const match = line.match(/^\s*-\s+(\w+)(?:\s+"([^"]*)")?/);
-    if (!match || !INTERACTIVE_ROLES.includes(match[1]!.toLowerCase()))
+    if (!match || !INTERACTIVE_ROLES.includes(match[1]!.toLowerCase())) {
       continue;
+    }
     const role = match[1]!.toLowerCase(),
       name = match[2] ?? '',
       key = `${role}:${name}`,

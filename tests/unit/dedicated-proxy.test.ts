@@ -61,8 +61,9 @@ test('public checks preserve profile configuration and data across runs and reje
     const settings = readFileSync(join(home, 'profiles.json'), 'utf8');
     const binding = readFileSync(join(home, '.public-proxy.json'), 'utf8');
     writeFileSync(join(home, 'saved-identity'), 'cookie/device fixture');
-    for (const credential of ['fixture', 'secret'])
+    for (const credential of ['fixture', 'secret']) {
       expect(binding).not.toContain(credential);
+    }
     expect(() => lockPublicProfile(home, proxy)).toThrow('locked');
     first.release();
     const rotated = lockPublicProfile(
@@ -112,8 +113,9 @@ test('public checks refuse unowned homes, existing test profiles, and edited con
       JSON.parse(readFileSync(join(adopted, 'profiles.json'), 'utf8'))
         .profiles[0].id,
     ).toBe('other');
-    for (const name of ['.public-proxy.json', '.public-check.lock'])
+    for (const name of ['.public-proxy.json', '.public-check.lock']) {
       expect(existsSync(join(adopted, name))).toBe(false);
+    }
     lockPublicProfile(edited, proxy).release();
     const file = join(edited, 'profiles.json'),
       settings = JSON.parse(readFileSync(file, 'utf8'));
@@ -125,8 +127,9 @@ test('public checks refuse unowned homes, existing test profiles, and edited con
     );
     expect(readFileSync(file, 'utf8')).toBe(modified);
   } finally {
-    for (const path of [unowned, adopted, edited])
+    for (const path of [unowned, adopted, edited]) {
       rmSync(path, { recursive: true, force: true });
+    }
   }
 });
 

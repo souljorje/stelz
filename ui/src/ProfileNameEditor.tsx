@@ -36,7 +36,9 @@ export function ProfileNameEditor({
   useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (disabled || conflict || !dirty || !name.trim()) return;
+    if (disabled || conflict || !dirty || !name.trim()) {
+      return;
+    }
     setSaving(true);
     setError('');
     try {

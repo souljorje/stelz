@@ -20,10 +20,13 @@ function packageDirectory(name: string, from: string): string {
     if (
       existsSync(file) &&
       JSON.parse(readFileSync(file, 'utf8')).name === name
-    )
+    ) {
       return path;
+    }
     const parent = dirname(path);
-    if (parent === path) throw Error('Cannot resolve ' + name);
+    if (parent === path) {
+      throw Error('Cannot resolve ' + name);
+    }
     path = parent;
   }
 }
@@ -54,11 +57,12 @@ export function inspectBundledDependencies(
   }
   assertBundledPatches(server);
   const snapshot: Record<string, string> = {};
-  for (const file of serverFiles)
+  for (const file of serverFiles) {
     snapshot[`${serverName}/${file}`] = readFileSync(
       join(server, file),
       'utf8',
     );
+  }
   return snapshot;
 }
 
@@ -72,19 +76,25 @@ export function checkBundledArchive(files: readonly { path: string }[]): void {
         path.split('/').includes('..') ||
         path.includes('\\'),
     )
-  )
+  ) {
     throw Error('Unsafe archive path outside its package.');
+  }
   for (const required of [
     `node_modules/${serverName}/package.json`,
     `node_modules/${serverName}/server.js`,
     `node_modules/${serverName}/plugins/persistence/index.js`,
-  ])
-    if (!paths.includes(required))
+  ]) {
+    if (!paths.includes(required)) {
       throw Error('Archive is missing bundled dependency file: ' + required);
-  if (paths.some((path) => path.includes('node_modules/camoufox-js/')))
+    }
+  }
+  if (paths.some((path) => path.includes('node_modules/camoufox-js/'))) {
     throw Error('Archive contains the removed camoufox-js launcher.');
+  }
   for (const path of paths) {
-    if (!path.startsWith('node_modules/')) continue;
+    if (!path.startsWith('node_modules/')) {
+      continue;
+    }
     if (
       /(^|\/)(?:\.git|\.state|\.runtime|browser-data|\.cache|playwright-browsers)(?:\/|$)/.test(
         path,

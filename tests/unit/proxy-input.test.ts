@@ -82,7 +82,9 @@ describe('provider proxy input', () => {
       password: 'a%20b"\'',
     });
     expect(parsed.kind).toBe('proxy');
-    if (parsed.kind !== 'proxy') throw Error('Expected a proxy');
+    if (parsed.kind !== 'proxy') {
+      throw Error('Expected a proxy');
+    }
     expect(decodeURIComponent(new URL(parsed.url).username)).toBe('u:ser');
     expect(decodeURIComponent(new URL(parsed.url).password)).toBe('a%20b"\'');
     expect(parsed.display).toBe('https://[2001:db8::2]:443');

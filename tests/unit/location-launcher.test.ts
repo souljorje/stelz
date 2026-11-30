@@ -106,7 +106,9 @@ test('the launcher reads the paired engine version from a macOS bundle and requi
     mkdirSync(model);
     const pin = fingerprintModel().MODEL_PIN;
     writeFileSync(join(model, '.pinned-model'), pin.sha256);
-    for (const name of pin.files) writeFileSync(join(model, name), 'fixture');
+    for (const name of pin.files) {
+      writeFileSync(join(model, name), 'fixture');
+    }
     writeFileSync(
       join(model, 'values.json.zst'),
       zstdCompressSync(Buffer.from('{"0":4,"4":6}')),
@@ -192,14 +194,19 @@ test('the launcher reads the paired engine version from a macOS bundle and requi
       }
     });
     expect(probes).toBe(0);
-    for (const name of ['inherited-model', 'previous-model'])
+    for (const name of ['inherited-model', 'previous-model']) {
       expect(existsSync(join(home, name))).toBe(false);
+    }
   } finally {
     fingerprintModel().setModelDir(previousModel);
     Object.defineProperty(process, 'platform', platform);
-    for (const [key, value] of Object.entries(previous))
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
+    }
     rmSync(home, { recursive: true, force: true });
   }
 });

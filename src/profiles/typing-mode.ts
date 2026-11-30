@@ -13,14 +13,21 @@ export function profileTypingMode(
   id: string,
 ): TypingMode {
   const fallback = () => parseTypingMode(process.env.STELZ_TYPING_MODE);
-  if (!home) return fallback();
+  if (!home) {
+    return fallback();
+  }
   const catalog = JSON.parse(
     readFileSync(join(home, 'profiles.json'), 'utf8'),
   ) as { profiles: Array<{ id: string; typingMode?: unknown }> };
   const profile = catalog.profiles.find((item) => item.id === id);
-  if (!profile) throw Error('The selected profile is no longer configured.');
-  if (profile.typingMode === undefined) return fallback();
-  if (!isTypingMode(profile.typingMode))
+  if (!profile) {
+    throw Error('The selected profile is no longer configured.');
+  }
+  if (profile.typingMode === undefined) {
+    return fallback();
+  }
+  if (!isTypingMode(profile.typingMode)) {
     throw Error('Typing mode must be balanced, keyboard, or instant.');
+  }
   return profile.typingMode;
 }

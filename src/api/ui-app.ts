@@ -86,17 +86,20 @@ function equalSecret(a: string, b: string) {
 }
 
 function loadAssets(root: string): Record<string, Asset> {
-  if (!existsSync(join(root, 'index.html')))
+  if (!existsSync(join(root, 'index.html'))) {
     throw Error('UI assets are missing. Run bun run build before stelz ui.');
+  }
   const assets: Record<string, Asset> = {};
   function visit(folder: string, prefix = '') {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
-      if (entry.isSymbolicLink())
+      if (entry.isSymbolicLink()) {
         throw Error('UI assets must not contain symbolic links.');
+      }
       const name = `${prefix}/${entry.name}`,
         path = join(folder, entry.name);
-      if (entry.isDirectory()) visit(path, name);
-      else if (entry.isFile() && contentTypes[extname(entry.name)]) {
+      if (entry.isDirectory()) {
+        visit(path, name);
+      } else if (entry.isFile() && contentTypes[extname(entry.name)]) {
         assets[name] = {
           body: readFileSync(path),
           type: contentTypes[extname(entry.name)]!,
@@ -113,16 +116,21 @@ async function readJson(request: Request, limit = 16_384): Promise<JsonObject> {
   if (mediaType(request) !== 'application/json') {
     throw new UiHttpError('Send application/json.', 415);
   }
-  if (Number(request.headers.get('content-length')) > limit)
+  if (Number(request.headers.get('content-length')) > limit) {
     throw new UiHttpError('The request is too large.', 413);
+  }
   const chunks: Uint8Array[] = [];
   let length = 0;
   const reader = request.body?.getReader();
-  if (!reader) throw new UiHttpError('A JSON object is required.');
+  if (!reader) {
+    throw new UiHttpError('A JSON object is required.');
+  }
   try {
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) {
+        break;
+      }
       length += value.byteLength;
       if (length > limit) {
         await reader.cancel();
@@ -139,8 +147,9 @@ async function readJson(request: Request, limit = 16_384): Promise<JsonObject> {
   } catch {
     throw new UiHttpError('The request must contain valid JSON.');
   }
-  if (!value || typeof value !== 'object' || Array.isArray(value))
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new UiHttpError('A JSON object is required.');
+  }
   return value as JsonObject;
 }
 
@@ -181,8 +190,9 @@ const methodNotAllowedResponse = (c: Context<UiEnvironment>, allow: string) =>
 const cookieName = (origin: string) => 'stelz_ui_' + new URL(origin).port;
 
 function errorResponse(c: Context<UiEnvironment>, error: unknown) {
-  if (error instanceof LocationError)
+  if (error instanceof LocationError) {
     return c.json({ error: error.message, location: error.location }, 409);
+  }
   const value = error as { status?: unknown; message?: unknown } | null;
   const status =
     typeof value?.status === 'number' && errorStatuses.has(value.status)
@@ -215,16 +225,22 @@ export function createUiApp(options: UiAppOptions = {}) {
         state.activeMutations += delta;
       },
       reserve: (ids) => {
-        if (ids.some((id) => pending.has(id)))
+        if (ids.some((id) => pending.has(id))) {
           throw new UiHttpError(
             "Wait for the selected profiles' current operations before exporting.",
             409,
           );
-        for (const id of ids) pending.set(id, 'export');
+        }
+        for (const id of ids) {
+          pending.set(id, 'export');
+        }
       },
       release: (ids) => {
-        for (const id of ids)
-          if (pending.get(id) === 'export') pending.delete(id);
+        for (const id of ids) {
+          if (pending.get(id) === 'export') {
+            pending.delete(id);
+          }
+        }
       },
       redact: redactUiText,
     });
@@ -239,11 +255,12 @@ export function createUiApp(options: UiAppOptions = {}) {
       UiAction | 'save' | 'typing' | 'scripts' | 'rename' | 'delete' | 'show',
     run: () => Promise<T>,
   ) {
-    if (pending.has(id))
+    if (pending.has(id)) {
       throw new UiHttpError(
         'An operation is already active for this profile. Wait for its result.',
         409,
       );
+    }
     pending.set(id, action);
     try {
       return await run();
@@ -255,34 +272,46 @@ export function createUiApp(options: UiAppOptions = {}) {
   app.onError((error, c) => errorResponse(c, error));
   app.use('*', async (c, next) => {
     try {
-      if (c.req.header('host') !== new URL(c.env.origin).host)
+      if (c.req.header('host') !== new URL(c.env.origin).host) {
         throw new UiHttpError('The request host is not allowed.', 403);
+      }
       await next();
     } catch (error) {
       c.res = errorResponse(c, error);
     }
-    for (const [name, value] of Object.entries(headers))
+    for (const [name, value] of Object.entries(headers)) {
       c.res.headers.set(name, value);
+    }
   });
   app.use('/api/*', async (c, next) => {
-    if (!c.req.path.startsWith('/api/')) return next();
+    if (!c.req.path.startsWith('/api/')) {
+      return next();
+    }
     const suppliedOrigin = c.req.header('origin');
-    if (suppliedOrigin && suppliedOrigin !== c.env.origin)
+    if (suppliedOrigin && suppliedOrigin !== c.env.origin) {
       throw new UiHttpError('The request origin is not allowed.', 403);
+    }
     if (
       !['GET', 'HEAD'].includes(c.req.method) &&
       suppliedOrigin !== c.env.origin
-    )
+    ) {
       throw new UiHttpError('A same-origin request is required.', 403);
-    if (state.ended)
+    }
+    if (state.ended) {
       throw new UiHttpError(
         'The UI session has ended. Run stelz ui to start again.',
         401,
       );
+    }
     if (c.req.path !== '/api/session') {
       const cookie = getCookie(c, cookieName(c.env.origin));
-      if (!cookie || cookie.length > 128 || !equalSecret(cookie, state.session))
+      if (
+        !cookie ||
+        cookie.length > 128 ||
+        !equalSecret(cookie, state.session)
+      ) {
         throw new UiHttpError('Open the launch URL printed by stelz ui.', 401);
+      }
     }
     // Hono matches HEAD as GET. Reject it before model reads or ZIP downloads.
     if (c.req.method === 'HEAD') {
@@ -297,11 +326,15 @@ export function createUiApp(options: UiAppOptions = {}) {
     const mutation =
       !['GET', 'HEAD'].includes(c.req.method) &&
       !['/api/session', '/api/shutdown'].includes(c.req.path);
-    if (mutation) state.activeMutations++;
+    if (mutation) {
+      state.activeMutations++;
+    }
     try {
       await next();
     } finally {
-      if (mutation) state.activeMutations--;
+      if (mutation) {
+        state.activeMutations--;
+      }
     }
   });
   app.use(
@@ -325,8 +358,9 @@ export function createUiApp(options: UiAppOptions = {}) {
       body.token.length > 128 ||
       !state.bootstrapToken ||
       !equalSecret(body.token, state.bootstrapToken)
-    )
+    ) {
       throw new UiHttpError('Open the launch URL printed by stelz ui.', 401);
+    }
     state.bootstrapToken = null;
     setCookie(c, cookieName(c.env.origin), state.session, {
       httpOnly: true,
@@ -337,13 +371,15 @@ export function createUiApp(options: UiAppOptions = {}) {
   });
 
   app.post('/api/shutdown', jsonObject, (c) => {
-    if (Object.keys(c.var.body).length)
+    if (Object.keys(c.var.body).length) {
       throw new UiHttpError('UI shutdown takes no arguments.');
-    if (state.activeMutations || pending.size)
+    }
+    if (state.activeMutations || pending.size) {
       throw new UiHttpError(
         'Wait for the current UI operation before turning off the UI.',
         409,
       );
+    }
     state.ended = true;
     state.bootstrapToken = null;
     deleteCookie(c, cookieName(c.env.origin), {
@@ -428,8 +464,9 @@ export function createUiApp(options: UiAppOptions = {}) {
       Object.keys(body).length !== 1 ||
       typeof body.revision !== 'string' ||
       !/^[a-f\d]{64}$/.test(body.revision)
-    )
+    ) {
       throw new UiHttpError('Supply the current profile revision.');
+    }
     return body.revision;
   });
   app.delete(profilePath, profileRevision, async (c) => {
@@ -440,20 +477,24 @@ export function createUiApp(options: UiAppOptions = {}) {
 
   const lifecycleAction = jsonBody((body) => {
     const action = UI_ACTIONS.find((action) => action === body.action);
-    if (!action || Object.keys(body).length !== 1)
+    if (!action || Object.keys(body).length !== 1) {
       throw new UiHttpError('Select a supported lifecycle action.');
+    }
     return action;
   });
   app.post(`${profilePath}/actions`, lifecycleAction, async (c) => {
     const id = c.req.param('id'),
       action = c.var.body;
     const profile = await exclusive(id, action, async () => {
-      if (!(await model.hasProfile(id)))
+      if (!(await model.hasProfile(id))) {
         throw new UiHttpError('Unknown profile.', 404);
+      }
       try {
         await lifecycle(action, id, c.req.raw.signal);
       } catch (error) {
-        if (error instanceof LocationError) throw error;
+        if (error instanceof LocationError) {
+          throw error;
+        }
         throw new UiHttpError(redactUiText((error as Error).message), 409);
       }
       return model.summary(id);
@@ -486,8 +527,9 @@ export function createUiApp(options: UiAppOptions = {}) {
   });
   app.get(`${profilePath}/windows`, async (c) => {
     const id = c.req.param('id');
-    if (!(await model.hasProfile(id)))
+    if (!(await model.hasProfile(id))) {
       throw new UiHttpError('Unknown profile.', 404);
+    }
     return c.json(await windows.list(id));
   });
   const windowSelection = jsonBody((body) => {
@@ -499,8 +541,9 @@ export function createUiApp(options: UiAppOptions = {}) {
       typeof instanceId !== 'string' ||
       !windowIndex(windowId) ||
       !windowIndex(tabId)
-    )
+    ) {
       throw new UiHttpError('Select a current browser window.');
+    }
     return {
       instanceId,
       ...(windowId === undefined ? {} : { windowId }),
@@ -512,12 +555,15 @@ export function createUiApp(options: UiAppOptions = {}) {
       selection = c.var.body;
     await exclusive(id, 'show', async () => {
       const profile = await model.summary(id);
-      if (!profile) throw new UiHttpError('Unknown profile.', 404);
-      if (selection.instanceId !== profile.instanceId)
+      if (!profile) {
+        throw new UiHttpError('Unknown profile.', 404);
+      }
+      if (selection.instanceId !== profile.instanceId) {
         throw new UiHttpError(
           'The browser restarted. Refresh the profile before selecting its window.',
           409,
         );
+      }
       try {
         await windows.show(id, selection);
       } catch (error) {
@@ -528,13 +574,18 @@ export function createUiApp(options: UiAppOptions = {}) {
   });
 
   app.all('*', (c) => {
-    if (c.req.path.startsWith('/api/')) return c.notFound();
-    if (!['GET', 'HEAD'].includes(c.req.method))
+    if (c.req.path.startsWith('/api/')) {
+      return c.notFound();
+    }
+    if (!['GET', 'HEAD'].includes(c.req.method)) {
       return methodNotAllowedResponse(c, 'GET, HEAD');
+    }
     const asset = Object.hasOwn(assets, c.req.path)
       ? assets[c.req.path]
       : undefined;
-    if (!asset) return c.notFound();
+    if (!asset) {
+      return c.notFound();
+    }
     return c.newResponse(c.req.method === 'HEAD' ? null : asset.body, 200, {
       'Content-Type': asset.type,
     });

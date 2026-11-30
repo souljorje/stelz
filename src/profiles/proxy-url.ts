@@ -12,12 +12,14 @@ export function validateProxy(raw: string, id = 'Profile'): URL {
     (u.pathname !== '/' && u.pathname !== '') ||
     u.search ||
     u.hash
-  )
+  ) {
     throw Error(`${id}: use HTTP(S) or unauthenticated SOCKS5.`);
-  if (u.protocol === 'socks5:' && (u.username || u.password))
+  }
+  if (u.protocol === 'socks5:' && (u.username || u.password)) {
     throw Error(
       `${id}: SOCKS5 authentication is not supported. Use an HTTP proxy.`,
     );
+  }
   try {
     decodeURIComponent(u.username);
     decodeURIComponent(u.password);

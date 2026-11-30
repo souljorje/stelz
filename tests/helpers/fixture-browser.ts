@@ -56,7 +56,9 @@ el<HTMLFormElement>('marker-form').onsubmit = async (event) => {
   event.preventDefault();
   const value = el<HTMLInputElement>('marker').value;
   // A delayed native click after navigation must not erase the persisted test marker.
-  if (!value) return;
+  if (!value) {
+    return;
+  }
   document.cookie = `profile=${encodeURIComponent(value)}; Max-Age=604800; Path=/; SameSite=Lax`;
   localStorage.setItem('profile', value);
   await indexed(value);
@@ -65,12 +67,13 @@ el<HTMLFormElement>('marker-form').onsubmit = async (event) => {
 el('human').onclick = async (event) => {
   el('human-result').textContent = 'Human confirmation received';
   const id = new URL(location.href).searchParams.get('manual');
-  if (id)
+  if (id) {
     await fetch('/manual-confirmation', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, trusted: event.isTrusted }),
     });
+  }
 };
 const digest = async (value: BufferSource) =>
   Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', value)))
@@ -115,7 +118,9 @@ async function observe(id: string) {
     canvas.width = 240;
     canvas.height = 60;
     const draw = canvas.getContext('2d');
-    if (!draw) throw Error('2D canvas context is unavailable');
+    if (!draw) {
+      throw Error('2D canvas context is unavailable');
+    }
     draw.font = '16px Arial';
     draw.fillStyle = '#123456';
     draw.fillText('Camoufox profile continuity', 8, 30);
@@ -184,8 +189,9 @@ async function observe(id: string) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ id, value }),
   });
-  if (!response.ok)
+  if (!response.ok) {
     throw Error(`Observation upload failed: ${response.status}`);
+  }
 }
 // The feed reports its scroll position in the fixed header.
 const feed = document.querySelector('main')!;
@@ -243,7 +249,7 @@ function publish() {
   });
 }
 if (inputKey) {
-  for (const type of ['input', 'beforeinput', 'keydown', 'keypress', 'keyup'])
+  for (const type of ['input', 'beforeinput', 'keydown', 'keypress', 'keyup']) {
     document.addEventListener(type, (event) => {
       events.push({
         type,
@@ -255,15 +261,20 @@ if (inputKey) {
       clearTimeout(timer);
       timer = setTimeout(publish, 50);
     });
+  }
   publish();
 }
 // Enter in the message field submits this form. The page counts the submission and stays.
 el<HTMLFormElement>('typing-form').onsubmit = (event) => {
   event.preventDefault();
   submits++;
-  if (inputKey) publish();
+  if (inputKey) {
+    publish();
+  }
 };
 // The device probes run only for a capture.
 const capture = query.get('capture');
 void refresh();
-if (capture) void observe(capture);
+if (capture) {
+  void observe(capture);
+}

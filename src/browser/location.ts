@@ -203,16 +203,18 @@ export function readLocationFile(file: string): Buffer {
   const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
     const info = fstatSync(fd);
-    if (!info.isFile() || info.nlink !== 1)
+    if (!info.isFile() || info.nlink !== 1) {
       throw Error('Invalid location file.');
+    }
     return readFileSync(fd);
   } finally {
     closeSync(fd);
   }
 }
 export function writeLocationRecord(directory: string, value: LocationRecord) {
-  if (!lstatSync(directory).isDirectory())
+  if (!lstatSync(directory).isDirectory()) {
     throw Error('Invalid profile directory.');
+  }
   const file = join(directory, 'location.json'),
     temp = `${file}.${process.pid}.${crypto.randomUUID()}.tmp`;
   writeFileSync(temp, JSON.stringify(value), { mode: 0o600, flag: 'wx' });
@@ -223,22 +225,26 @@ export function readLocationRecord(
 ): LocationRecord | undefined {
   try {
     const raw = readLocationFile(join(directory, 'location.json'));
-    if (raw.length > 32768) return;
+    if (raw.length > 32768) {
+      return;
+    }
     const value = JSON.parse(raw.toString()) as LocationRecord;
     if (
       value.version !== 1 ||
       typeof value.inputId !== 'string' ||
       !value.result ||
       !['preflight', 'browser_verification'].includes(value.result.phase)
-    )
+    ) {
       return;
+    }
     return value;
   } catch (error) {
     if (
       (error as NodeJS.ErrnoException).code === 'ENOENT' ||
       error instanceof SyntaxError
-    )
+    ) {
       return;
+    }
     throw error;
   }
 }
@@ -264,18 +270,23 @@ type GeoipRecord = {
 } | null;
 export function countryLocale(country: string) {
   const result = applyProxyLocale({ 'locale:region': country }, true);
-  if (typeof result['locale:language'] !== 'string')
+  if (typeof result['locale:language'] !== 'string') {
     throw locationFailure('GEOIP_RESOLUTION_FAILED');
+  }
   return result;
 }
 /** Map an exit IP to location fields. The country selects its default language. */
 export function resolveLocation(reader: Reader, ip: string) {
   try {
-    if (!isIP(ip)) throw Error();
+    if (!isIP(ip)) {
+      throw Error();
+    }
     const record = reader.get(ip) as GeoipRecord,
       country = record?.country?.iso_code?.toUpperCase(),
       location = record?.location;
-    if (!country || !location?.time_zone) throw Error();
+    if (!country || !location?.time_zone) {
+      throw Error();
+    }
     const config: Fingerprint = {
       'geolocation:longitude': location.longitude,
       'geolocation:latitude': location.latitude,
@@ -301,8 +312,9 @@ export function validateLocationConfig(config: Fingerprint) {
     typeof config.timezone !== 'string' ||
     typeof config['locale:language'] !== 'string' ||
     typeof config['locale:region'] !== 'string'
-  )
+  ) {
     throw locationFailure('GEOIP_RESOLUTION_FAILED');
+  }
   new Intl.DateTimeFormat('en', { timeZone: config.timezone });
   new Intl.Locale(`${config['locale:language']}-${config['locale:region']}`);
 }
@@ -338,7 +350,9 @@ const datasets = new Map<
 >();
 export function fileIdentity(file: string) {
   const s = lstatSync(file);
-  if (!s.isFile() || s.nlink !== 1) throw Error('Invalid location file.');
+  if (!s.isFile() || s.nlink !== 1) {
+    throw Error('Invalid location file.');
+  }
   return [s.dev, s.ino, s.size, s.mtimeMs, s.ctimeMs].join(':');
 }
 export function validateGeoip(
@@ -357,8 +371,9 @@ export function validateGeoip(
     );
   }
   const sha256 = hash(bytes);
-  if (expectedHash && expectedHash !== sha256)
+  if (expectedHash && expectedHash !== sha256) {
     throw locationFailure('GEOIP_DATA_INVALID');
+  }
   let reader: Reader;
   try {
     // Load the reader only when location data is used.
@@ -374,11 +389,13 @@ export function validateGeoip(
     meta.databaseType !== GEOIP_SOURCES[role].databaseType ||
     meta.binaryFormatMajorVersion !== 2 ||
     meta.ipVersion !== 6
-  )
+  ) {
     throw locationFailure('GEOIP_DATA_INCOMPATIBLE');
+  }
   try {
-    for (const ip of ['8.8.8.8', '2001:4860:4860::8888'])
+    for (const ip of ['8.8.8.8', '2001:4860:4860::8888']) {
       resolveLocation(reader, ip);
+    }
   } catch {
     throw locationFailure('GEOIP_DATA_INVALID');
   }
@@ -391,8 +408,12 @@ export async function managedGeoip(runtime: string): Promise<GeoipData> {
     files = [geoipFile(runtime, 'selection'), geoipFile(runtime, 'comparison')];
   let stamp: string;
   try {
-    if (!lstatSync(runtime).isDirectory()) throw Error();
-    if (!lstatSync(dirname(manifestPath)).isDirectory()) throw Error();
+    if (!lstatSync(runtime).isDirectory()) {
+      throw Error();
+    }
+    if (!lstatSync(dirname(manifestPath)).isDirectory()) {
+      throw Error();
+    }
     stamp = [...files, manifestPath].map(fileIdentity).join(':');
   } catch (error) {
     throw locationFailure(
@@ -402,22 +423,26 @@ export async function managedGeoip(runtime: string): Promise<GeoipData> {
     );
   }
   const cached = datasets.get(manifestPath);
-  if (cached?.stamp === stamp) return cached.pending;
+  if (cached?.stamp === stamp) {
+    return cached.pending;
+  }
   const pending = (async () => {
     let manifest: GeoipManifest;
     try {
       manifest = JSON.parse(readLocationFile(manifestPath).toString());
       // Setup replaces any other manifest version.
-      if (manifest.version !== 2)
+      if (manifest.version !== 2) {
         throw locationFailure('GEOIP_DATA_INCOMPATIBLE');
+      }
       for (const role of ['selection', 'comparison'] as const) {
         const entry = manifest.datasets?.[role];
         if (
           !/^[a-f0-9]{64}$/.test(entry?.sha256) ||
           !Number.isFinite(Date.parse(entry.acquiredAt)) ||
           !Number.isFinite(Date.parse(entry.buildEpoch))
-        )
+        ) {
           throw Error();
+        }
       }
     } catch (error) {
       throw error instanceof LocationError
@@ -515,8 +540,12 @@ export function locationEvidence(
   };
 }
 export function parseLocationPolicy(value?: string): LocationPolicy {
-  if (value === undefined) return 'warn';
-  if (value === 'warn' || value === 'strict') return value;
+  if (value === undefined) {
+    return 'warn';
+  }
+  if (value === 'warn' || value === 'strict') {
+    return value;
+  }
   throw locationFailure('LOCATION_POLICY_INVALID');
 }
 /** The strict policy blocks a conflicting or stale location before launch. The default policy only reports it. */
@@ -525,11 +554,15 @@ export function assertCredibleLocation(
   policy: LocationPolicy,
   previous: LocationResult,
 ) {
-  if (policy !== 'strict') return;
-  if (evidence.comparison.result === 'conflicting')
+  if (policy !== 'strict') {
+    return;
+  }
+  if (evidence.comparison.result === 'conflicting') {
     throw locationFailure('LOCATION_CONFLICT', { ...previous, evidence });
-  if (evidence.stale)
+  }
+  if (evidence.stale) {
     throw locationFailure('GEOIP_DATA_STALE', { ...previous, evidence });
+  }
 }
 export function evidenceMessage(evidence: LocationEvidence) {
   const comparison =
@@ -609,16 +642,18 @@ export function checkBrowserLocation(
       ![observed.locale, observed.language, observed.languages[0]].every(
         (value) => value && normalizedLocale(value) === expected,
       )
-    )
+    ) {
       throw mismatch();
+    }
     const explicit = config['locale:all'];
     if (
       typeof explicit === 'string' &&
       JSON.stringify(
         explicit.split(',').map((v) => normalizedLocale(v.trim())),
       ) !== JSON.stringify(observed.languages.map(normalizedLocale))
-    )
+    ) {
       throw mismatch();
+    }
     if (
       !explicit &&
       observed.languages.some(
@@ -627,8 +662,9 @@ export function checkBrowserLocation(
           new Intl.Locale(value).baseName !==
             new Intl.Locale(preparedLanguage(config)).language,
       )
-    )
+    ) {
       throw mismatch();
+    }
   } catch {
     throw mismatch();
   }

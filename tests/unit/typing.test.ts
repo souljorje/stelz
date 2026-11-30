@@ -58,10 +58,11 @@ test('typing defaults to keyboard and rejects invalid settings', () => {
   expect(parseTypingMode('balanced')).toBe('balanced');
   expect(parseTypingMode('keyboard')).toBe('keyboard');
   expect(parseTypingMode('instant')).toBe('instant');
-  for (const value of ['auto', '', 'fast', 'paced', 'PACED'])
+  for (const value of ['auto', '', 'fast', 'paced', 'PACED']) {
     expect(() => parseTypingMode(value)).toThrow(
       'STELZ_TYPING_MODE must be balanced, keyboard, or instant.',
     );
+  }
 });
 
 test('paced input replaces existing text and preserves Unicode graphemes', async () => {
@@ -154,8 +155,9 @@ test('balanced changes methods at the 10-second threshold and bulk fills before 
     expect(f.events.filter((event) => event.action === 'type').length).toBe(
       paced ? length : 0,
     );
-    if (!paced)
+    if (!paced) {
       expect(f.events).toEqual([{ action: 'fill', text: 'x'.repeat(length) }]);
+    }
     expect(f.value()).toBe('x'.repeat(length));
   }
 });
@@ -226,14 +228,20 @@ test('correction planning is seeded and leaves at least 15 words between mistake
     let word = 0;
     const corrected: number[] = [];
     for (const event of f.events) {
-      if (event.action === 'type' && event.text === ' ') word++;
-      if (event.action === 'backspace' && corrected.at(-1) !== word)
+      if (event.action === 'type' && event.text === ' ') {
+        word++;
+      }
+      if (event.action === 'backspace' && corrected.at(-1) !== word) {
         corrected.push(word);
+      }
     }
     expect(corrected.length).toBeGreaterThan(0);
-    for (let i = 1; i < corrected.length; i++)
+    for (let i = 1; i < corrected.length; i++) {
       expect(corrected[i]! - corrected[i - 1]!).toBeGreaterThanOrEqual(16);
-    if (!seeded) expect(corrected).toEqual([0, 16, 32, 48, 64]);
+    }
+    if (!seeded) {
+      expect(corrected).toEqual([0, 16, 32, 48, 64]);
+    }
     return f.events;
   };
   expect(await run(true)).toEqual(await run(true));
@@ -287,8 +295,9 @@ test('corrections skip limited, code, suggestion, search, and rich-editor fields
     ['input', 'text', { suggestions: true }],
     ['input', 'search', {}],
     ['div', 'text', {}],
-  ] as const)
+  ] as const) {
     expect(await typos(tag, type, attributes)).toBe(false);
+  }
 });
 
 test('balanced includes corrections when selecting bulk entry before editing', async () => {
@@ -339,8 +348,9 @@ test('partial typing failures never retry or fall back to bulk fill', async () =
     const f = field(),
       type = f.raw.pressSequentially;
     f.raw.pressSequentially = async (text, options) => {
-      if (text === 'c')
+      if (text === 'c') {
         throw Error('Sensitive caller text must not appear in the error');
+      }
       await type(text, options);
     };
     await expect(
@@ -387,7 +397,9 @@ console.log(JSON.stringify({mode:typingMode(),hash:configurationHash({id:"typing
       new Response(child.stderr).text(),
       child.exited,
     ]);
-    if (code) throw Error(err);
+    if (code) {
+      throw Error(err);
+    }
     return JSON.parse(out) as { mode: string; hash: string };
   };
   try {

@@ -22,7 +22,9 @@ export function geoipFixture(
   function encode(value: unknown): Buffer {
     if (typeof value === 'string') {
       const bytes = Buffer.from(value);
-      if (bytes.length > 28) throw Error('Fixture string is too long');
+      if (bytes.length > 28) {
+        throw Error('Fixture string is too long');
+      }
       return Buffer.concat([Buffer.from([64 + bytes.length]), bytes]);
     }
     if (typeof value === 'number') {
@@ -30,11 +32,12 @@ export function geoipFixture(
       bytes.writeUInt32BE(value);
       return Buffer.concat([Buffer.from([196]), bytes]);
     }
-    if (Array.isArray(value))
+    if (Array.isArray(value)) {
       return Buffer.concat([
         Buffer.from([value.length, 4]),
         ...value.map(encode),
       ]);
+    }
     const entries = Object.entries(value as object);
     return Buffer.concat([
       Buffer.from([224 + entries.length]),
@@ -101,16 +104,18 @@ export function fixtureLocation(
 ) {
   const upstream = join(home, 'runtime', `camofox-${UPSTREAM_VERSION}`);
   mkdirSync(upstream, { recursive: true });
-  if (existsSync(join(upstream, 'server.js')))
+  if (existsSync(join(upstream, 'server.js'))) {
     appendFileSync(
       join(upstream, 'server.js'),
       "\n// Simulated server: const prepared = await (await import('./plugins/local-profile/index.js')).prepareProfileLaunch(baseOptions,\n",
     );
-  if (packageRoot)
+  }
+  if (packageRoot) {
     writeFileSync(
       join(packageRoot, 'src/runtime/public-ip.ts'),
       `export async function publicIP(proxy: string, signal: AbortSignal): Promise<string> { ${ipCode} }`,
     );
+  }
   managedFixture(join(home, 'runtime'));
   return upstream;
 }
@@ -118,7 +123,9 @@ export function fixtureLocation(
 export function fixtureModel(directory: string) {
   mkdirSync(directory, { recursive: true });
   const { MODEL_PIN } = fingerprintModel();
-  for (const file of MODEL_PIN.files) writeFileSync(join(directory, file), '');
+  for (const file of MODEL_PIN.files) {
+    writeFileSync(join(directory, file), '');
+  }
   writeFileSync(
     join(directory, 'values.json.zst'),
     zstdCompressSync(Buffer.from('{"0":2}')),

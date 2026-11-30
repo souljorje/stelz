@@ -70,8 +70,9 @@ function changed(): never {
   );
 }
 function cancelled(signal?: AbortSignal) {
-  if (signal?.aborted)
+  if (signal?.aborted) {
     throw new DOMException('Profile import was cancelled.', 'AbortError');
+  }
 }
 function safePath(path: unknown): path is string {
   return (
@@ -83,8 +84,9 @@ function safePath(path: unknown): path is string {
 }
 function allowedRelative(path: string, kind: 'file' | 'directory') {
   const [root, ...rest] = path.split('/');
-  if (['browser-data', 'cookies', 'uploads'].includes(root!))
+  if (['browser-data', 'cookies', 'uploads'].includes(root!)) {
     return rest.length > 0 || kind === 'directory';
+  }
   return (
     kind === 'file' &&
     !rest.length &&
@@ -108,8 +110,9 @@ function validateManifest(manifest: ProfileArchiveManifest) {
     !manifest.profiles.length ||
     !Array.isArray(manifest.files) ||
     !Array.isArray(manifest.directories)
-  )
+  ) {
     invalid();
+  }
   const ids = new Set<string>();
   for (const p of manifest.profiles) {
     if (
@@ -129,19 +132,26 @@ function validateManifest(manifest: ProfileArchiveManifest) {
           ].includes(key),
       ) ||
       (p.typingMode !== undefined && !isTypingMode(p.typingMode))
-    )
+    ) {
       invalid();
+    }
     ids.add(p.id);
     if (p.name !== undefined) {
       try {
-        if (parseProfileName(p.name) !== p.name) invalid();
+        if (parseProfileName(p.name) !== p.name) {
+          invalid();
+        }
       } catch {
         invalid();
       }
     }
     if (Object.hasOwn(p, 'proxy')) {
-      if (!object(p.proxy) || Object.keys(p.proxy).some((key) => key !== 'url'))
+      if (
+        !object(p.proxy) ||
+        Object.keys(p.proxy).some((key) => key !== 'url')
+      ) {
         invalid();
+      }
       if (Object.hasOwn(p.proxy, 'url')) {
         const value = p.proxy.url;
         if (
@@ -149,11 +159,12 @@ function validateManifest(manifest: ProfileArchiveManifest) {
           !value ||
           value.length > 8192 ||
           /[\s\\\x00-\x1f\x7f]/.test(value)
-        )
+        ) {
           throw new ProfileTransferError(
             400,
             'The archive proxy URL is invalid. Credentials are hidden.',
           );
+        }
         try {
           encodeURIComponent(value);
           validateProxy(value);
@@ -170,17 +181,22 @@ function validateManifest(manifest: ProfileArchiveManifest) {
       (typeof p.expectedIp !== 'string' ||
         (p.expectedIp !== '' &&
           (!isIP(p.expectedIp) || p.expectedIp.includes('%'))))
-    )
+    ) {
       throw new ProfileTransferError(
         400,
         'The archive expected IP must be empty or an IPv4 or IPv6 address.',
       );
+    }
   }
   const paths = new Set<string>();
   const entry = (path: unknown, kind: 'file' | 'directory') => {
-    if (!safePath(path) || paths.has(path)) invalid();
+    if (!safePath(path) || paths.has(path)) {
+      invalid();
+    }
     paths.add(path);
-    if (kind === 'directory' && path === 'profiles') return;
+    if (kind === 'directory' && path === 'profiles') {
+      return;
+    }
     const [root, id, ...rest] = path.split('/');
     if (
       root !== 'profiles' ||
@@ -189,10 +205,13 @@ function validateManifest(manifest: ProfileArchiveManifest) {
       (rest.length
         ? !allowedRelative(rest.join('/'), kind)
         : kind !== 'directory')
-    )
+    ) {
       invalid();
+    }
   };
-  for (const path of manifest.directories) entry(path, 'directory');
+  for (const path of manifest.directories) {
+    entry(path, 'directory');
+  }
   for (const file of manifest.files) {
     if (
       !object(file) ||
@@ -200,8 +219,9 @@ function validateManifest(manifest: ProfileArchiveManifest) {
       file.size < 0 ||
       typeof file.sha256 !== 'string' ||
       !/^[a-f\d]{64}$/.test(file.sha256)
-    )
+    ) {
       invalid();
+    }
     entry(file.path, 'file');
   }
 }
@@ -212,18 +232,25 @@ function stat(path: string) {
       info.isSymbolicLink() ||
       (!info.isDirectory() && (!info.isFile() || info.nlink !== 1)) ||
       (process.getuid && info.uid !== process.getuid())
-    )
+    ) {
       changed();
+    }
     return info;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return;
+    }
     throw error;
   }
 }
 function directory(path: string, optional = false) {
   const info = stat(path);
-  if (!info && optional) return false;
-  if (!info?.isDirectory()) changed();
+  if (!info && optional) {
+    return false;
+  }
+  if (!info?.isDirectory()) {
+    changed();
+  }
   return true;
 }
 type SourceProfile = {
@@ -240,14 +267,16 @@ async function sources(
   validateContents = true,
   signal?: AbortSignal,
 ): Promise<SourceProfile[]> {
-  if (typeof stagingDirectory !== 'string' || !isAbsolute(stagingDirectory))
+  if (typeof stagingDirectory !== 'string' || !isAbsolute(stagingDirectory)) {
     invalid();
+  }
   directory(stagingDirectory);
   const parent = join(stagingDirectory, 'profiles'),
     hasParent = directory(parent, true);
   const ids = new Set(manifest.profiles.map((p) => p.id));
-  if (hasParent && readdirSync(parent).some((name) => !ids.has(name)))
+  if (hasParent && readdirSync(parent).some((name) => !ids.has(name))) {
     changed();
+  }
   const fileLists = new Map<
       string,
       { file: ArchiveFile; relative: string }[]
@@ -261,7 +290,9 @@ async function sources(
   }
   for (const value of manifest.directories) {
     const [, id, ...rest] = value.split('/');
-    if (!id || !rest.length) continue;
+    if (!id || !rest.length) {
+      continue;
+    }
     const list = directoryLists.get(id) || new Set<string>();
     list.add(rest.join('/'));
     directoryLists.set(id, list);
@@ -281,50 +312,67 @@ async function sources(
       allowedDirectories = new Set(listedDirectories);
     for (const value of [...listed.keys(), ...listedDirectories]) {
       const parts = value.split('/');
-      for (let index = 1; index < parts.length; index++)
+      for (let index = 1; index < parts.length; index++) {
         allowedDirectories.add(parts.slice(0, index).join('/'));
+      }
     }
     const files: SourceProfile['files'] = [],
       directories: string[] = [];
     const walk = (root: string, relative = '') => {
-      if (!directory(root, true)) return;
+      if (!directory(root, true)) {
+        return;
+      }
       for (const name of readdirSync(root).sort()) {
         const child = join(root, name),
           current = relative ? `${relative}/${name}` : name,
           info = stat(child);
-        if (!info) changed();
+        if (!info) {
+          changed();
+        }
         const kind = info.isDirectory() ? 'directory' : 'file';
-        if (!safePath(current) || !allowedRelative(current, kind)) changed();
+        if (!safePath(current) || !allowedRelative(current, kind)) {
+          changed();
+        }
         if (kind === 'directory') {
           // Ancestor directories may be implicit in an archive. Extra empty directories are not imported.
-          if (!allowedDirectories.has(current)) changed();
+          if (!allowedDirectories.has(current)) {
+            changed();
+          }
           directories.push(current);
           walk(child, current);
         } else {
           const file = listed.get(current);
-          if (!file || info.size !== file.size) changed();
+          if (!file || info.size !== file.size) {
+            changed();
+          }
           files.push({ file, relative: current });
         }
       }
     };
-    if (hasParent) walk(path);
+    if (hasParent) {
+      walk(path);
+    }
     const presentDirectories = new Set(directories);
     if (
       files.length !== listed.size ||
       [...listedDirectories].some((name) => !presentDirectories.has(name))
-    )
+    ) {
       changed();
+    }
     const issues: string[] = [],
       names = new Set(files.map((item) => item.relative));
     const marker = names.has('native-profile.json'),
       native = directories.includes('browser-data');
-    if (marker && !native)
+    if (marker && !native) {
       issues.push('A native marker has no browser-data directory.');
+    }
     const json = (name: string, limit: number): unknown => {
       try {
         const file = join(path, name),
           info = stat(file);
-        if (!info?.isFile() || info.size > limit) return;
+        if (!info?.isFile() || info.size > limit) {
+          return;
+        }
         const fd = openSync(
           file,
           constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
@@ -337,8 +385,9 @@ async function sources(
             opened.ino !== info.ino ||
             opened.nlink !== 1 ||
             opened.size > limit
-          )
+          ) {
             changed();
+          }
           const buffer = Buffer.alloc(Math.min(opened.size + 1, limit + 1));
           let length = 0;
           while (length < buffer.length) {
@@ -349,13 +398,19 @@ async function sources(
               buffer.length - length,
               null,
             );
-            if (!count) break;
+            if (!count) {
+              break;
+            }
             length += count;
           }
-          if (length > limit || length !== opened.size) return;
+          if (length > limit || length !== opened.size) {
+            return;
+          }
           const bytes = buffer.subarray(0, length),
             text = bytes.toString('utf8');
-          if (!Buffer.from(text).equals(bytes)) return;
+          if (!Buffer.from(text).equals(bytes)) {
+            return;
+          }
           return JSON.parse(text);
         } finally {
           closeSync(fd);
@@ -366,29 +421,35 @@ async function sources(
     };
     if (validateContents && marker) {
       const value = json('native-profile.json', 64 * 1024);
-      if (!object(value) || value.version !== 1)
+      if (!object(value) || value.version !== 1) {
         issues.push('The native marker is invalid or exceeds 64 KiB.');
+      }
     }
     let fingerprint: TransferFingerprint = { status: 'uninitialized' };
     if (validateContents && names.has('fingerprint.json')) {
       const read = await readSavedFingerprint(join(path, 'fingerprint.json'));
-      if (read.status === 'missing') changed();
+      if (read.status === 'missing') {
+        changed();
+      }
       if (
         read.status === 'present' &&
         read.sha256 !== listed.get('fingerprint.json')!.sha256
-      )
+      ) {
         changed();
+      }
       const validation = checkSavedFingerprint(read, {
         expectedEngineSha256: manifest.source.engineSha256,
         admissionRequired: true,
       });
       fingerprint = { status: 'checked', validation };
-      if (validation.engineSha256 !== 'PASS')
+      if (validation.engineSha256 !== 'PASS') {
         issues.push(
           'The fingerprint pin is unreadable, exceeds 16 MiB, or uses a different or unknown browser executable.',
         );
-    } else if (!names.has('fingerprint.json') && (native || marker))
+      }
+    } else if (!names.has('fingerprint.json') && (native || marker)) {
       issues.push('Saved browser data requires a fingerprint pin.');
+    }
     result.push({
       profile,
       directory: path,
@@ -405,18 +466,21 @@ async function compatibility(
   signal?: AbortSignal,
 ): Promise<string[]> {
   const issues: string[] = [];
-  if (manifest.source.platform !== process.platform)
+  if (manifest.source.platform !== process.platform) {
     issues.push('The archive requires the same operating system.');
-  if (manifest.source.arch !== process.arch)
+  }
+  if (manifest.source.arch !== process.arch) {
     issues.push('The archive requires the same CPU architecture.');
+  }
   try {
     if (
       (await engineFileSha256(executable(), signal)) !==
       manifest.source.engineSha256
-    )
+    ) {
       issues.push(
         'The archive requires the exact browser executable. Engine migration is unavailable.',
       );
+    }
   } catch {
     cancelled(signal);
     issues.push(
@@ -434,7 +498,9 @@ function onDisk(id: string) {
     lstatSync(join(STATE, id));
     return true;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return false;
+    }
     throw error;
   }
 }
@@ -444,20 +510,27 @@ function suggestions(manifest: ProfileArchiveManifest, configured: string[]) {
   const occupied = new Set([...configured, ...readdirSync(STATE)]),
     used = new Set([...occupied, ...manifest.profiles.map((p) => p.id)]);
   return manifest.profiles.map((p) => {
-    if (!occupied.has(p.id) && !onDisk(p.id))
+    if (!occupied.has(p.id) && !onDisk(p.id)) {
       return { sourceId: p.id, id: p.id, name: p.name ?? p.id };
+    }
     for (let number = 1; ; number++) {
       const suffix = number === 1 ? '-copy' : `-copy-${number}`,
         id = p.id.slice(0, 64 - suffix.length) + suffix;
-      if (used.has(id) || onDisk(id)) continue;
+      if (used.has(id) || onDisk(id)) {
+        continue;
+      }
       used.add(id);
       return { sourceId: p.id, id, name: copyName(p.name ?? p.id, number) };
     }
   });
 }
 function proxyDisplay(profile: PortableProfile) {
-  if (!profile.proxy) return null;
-  if (!profile.proxy.url) return 'Proxy unavailable';
+  if (!profile.proxy) {
+    return null;
+  }
+  if (!profile.proxy.url) {
+    return 'Proxy unavailable';
+  }
   const url = validateProxy(profile.proxy.url);
   return `${url.protocol}//${url.hostname}:${url.port || (url.protocol === 'https:' ? '443' : url.protocol === 'http:' ? '80' : '1080')}`;
 }
@@ -474,7 +547,9 @@ export async function inspectProfileImport(
     compatibility(manifest),
   ]);
   const pending = pendingProfileImport();
-  if (pending) issues.push(pending);
+  if (pending) {
+    issues.push(pending);
+  }
   const proposed = suggestions(
     manifest,
     config.profiles.map((p) => p.id),
@@ -511,10 +586,12 @@ async function reservePort(port: number): Promise<Server | undefined> {
 }
 function importedLayout(source: SourceProfile): ImportPath[] {
   const paths: ImportPath[] = [{ path: '', kind: 'directory' }];
-  for (const path of source.directories)
+  for (const path of source.directories) {
     paths.push({ path, kind: 'directory' });
-  for (const { relative } of source.files)
+  }
+  for (const { relative } of source.files) {
     paths.push({ path: relative, kind: 'file' });
+  }
   return paths;
 }
 async function copyFile(
@@ -528,11 +605,14 @@ async function copyFile(
   cancelled(options.signal);
   directory(source.directory);
   const parts = relative.split('/');
-  for (let index = 1; index < parts.length; index++)
+  for (let index = 1; index < parts.length; index++) {
     directory(join(source.directory, ...parts.slice(0, index)));
+  }
   const path = join(source.directory, relative),
     info = stat(path);
-  if (!info?.isFile() || info.size !== expected.size) changed();
+  if (!info?.isFile() || info.size !== expected.size) {
+    changed();
+  }
   const input = openSync(
     path,
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
@@ -546,8 +626,9 @@ async function copyFile(
       opened.ino !== info.ino ||
       opened.nlink !== 1 ||
       opened.size !== expected.size
-    )
+    ) {
       changed();
+    }
     output = openSync(
       target,
       constants.O_CREAT |
@@ -562,12 +643,17 @@ async function copyFile(
     for (;;) {
       cancelled(options.signal);
       const count = readSync(input, buffer, 0, buffer.length, null);
-      if (!count) break;
+      if (!count) {
+        break;
+      }
       size += count;
-      if (size > expected.size) changed();
+      if (size > expected.size) {
+        changed();
+      }
       hash.update(buffer.subarray(0, count));
-      for (let written = 0; written < count;)
+      for (let written = 0; written < count;) {
         written += writeSync(output, buffer, written, count - written);
+      }
       progress.bytes += count;
       options.onProgress?.({ ...progress });
       await Bun.sleep(0);
@@ -584,14 +670,17 @@ async function copyFile(
       !current ||
       current.dev !== opened.dev ||
       current.ino !== opened.ino
-    )
+    ) {
       changed();
+    }
     fsyncSync(output);
     progress.files++;
     options.onProgress?.({ ...progress });
   } finally {
     closeSync(input);
-    if (output !== undefined) closeSync(output);
+    if (output !== undefined) {
+      closeSync(output);
+    }
   }
 }
 
@@ -610,8 +699,9 @@ export async function commitProfileImport(
     !/^[a-f\d]{64}$/.test(input.revision) ||
     !Array.isArray(input.profiles) ||
     !input.profiles.length
-  )
+  ) {
     invalid();
+  }
   const selections = structuredClone(input.profiles),
     manifest = structuredClone(input.manifest);
   const metadata = new Map(manifest.profiles.map((p) => [p.id, p]));
@@ -628,8 +718,9 @@ export async function commitProfileImport(
       Object.keys(selection).some(
         (key) => !['sourceId', 'id', 'name'].includes(key),
       )
-    )
+    ) {
       invalid();
+    }
     if (selection.name !== undefined) {
       try {
         selection.name = parseProfileName(selection.name);
@@ -644,11 +735,12 @@ export async function commitProfileImport(
     cancelled(input.signal);
     const before = readCatalogFiles(),
       config = validateSettings(JSON.parse(before.config));
-    if (catalogRevision(config) !== input.revision)
+    if (catalogRevision(config) !== input.revision) {
       throw new ProfileTransferError(
         409,
         'Profiles changed. Refresh the import preview before continuing.',
       );
+    }
     const proposed = new Map(
       suggestions(
         manifest,
@@ -659,12 +751,14 @@ export async function commitProfileImport(
       ...config.profiles.map((p) => p.id),
       ...readdirSync(STATE),
     ]);
-    for (const id of ids)
-      if (occupied.has(id) || onDisk(id))
+    for (const id of ids) {
+      if (occupied.has(id) || onDisk(id)) {
         throw new ProfileTransferError(
           409,
           'An import destination is occupied. Refresh the import preview before continuing.',
         );
+      }
+    }
     const [saved, issues] = await Promise.all([
       sources(manifest, input.stagingDirectory, true, input.signal),
       compatibility(manifest, input.signal),
@@ -672,21 +766,28 @@ export async function commitProfileImport(
     if (
       issues.length ||
       saved.some((p) => sourceIds.has(p.profile.id) && p.issues.length)
-    )
+    ) {
       throw new ProfileTransferError(
         409,
         'The selected profiles are incompatible with this service. Inspect the import preview before continuing.',
       );
+    }
     const ports = new Set(config.profiles.map((p) => p.port)),
       reservations: Server[] = [];
     for (const entry of readdirSync(STATE, { withFileTypes: true })) {
-      if (entry.isSymbolicLink()) changed();
-      if (!entry.isDirectory()) continue;
+      if (entry.isSymbolicLink()) {
+        changed();
+      }
+      if (!entry.isDirectory()) {
+        continue;
+      }
       const record = readCatalogFile(join(STATE, entry.name, 'running.json'));
       if (record) {
         try {
           const value = JSON.parse(record);
-          if (Number.isInteger(value.port)) ports.add(value.port);
+          if (Number.isInteger(value.port)) {
+            ports.add(value.port);
+          }
         } catch {
           throw new ProfileTransferError(
             409,
@@ -728,11 +829,12 @@ export async function commitProfileImport(
           (nextSecrets || '') +
           (nextSecrets && !nextSecrets.endsWith('\n') ? '\n' : '') +
           `${name}=${value}\n`;
-        if (parseEnv(nextSecrets)[name] !== value)
+        if (parseEnv(nextSecrets)[name] !== value) {
           throw new ProfileTransferError(
             409,
             'The secrets file cannot safely store the imported credentials.',
           );
+        }
       }
     };
     try {
@@ -740,12 +842,17 @@ export async function commitProfileImport(
         cancelled(input.signal);
         let reservation: Server | undefined;
         while (port <= 65535) {
-          if (!ports.has(port)) reservation = await reservePort(port);
-          if (reservation) break;
+          if (!ports.has(port)) {
+            reservation = await reservePort(port);
+          }
+          if (reservation) {
+            break;
+          }
           port++;
         }
-        if (!reservation)
+        if (!reservation) {
           throw new ProfileTransferError(409, 'No profile port is available.');
+        }
         reservations.push(reservation);
         ports.add(port);
         const source = metadata.get(selection.sourceId)!,
@@ -766,24 +873,33 @@ export async function commitProfileImport(
             ? { typingMode: source.typingMode }
             : {}),
         };
-        if (source.proxy) addSecret(p, 'proxyEnv', source.proxy.url);
-        if (Object.hasOwn(source, 'expectedIp'))
+        if (source.proxy) {
+          addSecret(p, 'proxyEnv', source.proxy.url);
+        }
+        if (Object.hasOwn(source, 'expectedIp')) {
           addSecret(p, 'expectedIPEnv', source.expectedIp);
+        }
         imported.push(p);
         result.profiles.push({ sourceId: source.id, id: p.id, name });
       }
-      if (nextSecrets !== null && Buffer.byteLength(nextSecrets) > 1024 * 1024)
+      if (
+        nextSecrets !== null &&
+        Buffer.byteLength(nextSecrets) > 1024 * 1024
+      ) {
         throw new ProfileTransferError(
           413,
           'Imported credentials exceed the secrets file size limit.',
         );
+      }
       const values = parseEnv(nextSecrets || '');
-      for (const [name, value] of Object.entries(oldSecrets))
-        if (values[name] !== value)
+      for (const [name, value] of Object.entries(oldSecrets)) {
+        if (values[name] !== value) {
           throw new ProfileTransferError(
             409,
             'The secrets file cannot safely store the imported credentials.',
           );
+        }
+      }
       const next = validateSettings({
         ...config,
         profiles: [...config.profiles, ...imported],
@@ -829,8 +945,9 @@ export async function commitProfileImport(
             cancelled(input.signal);
             const target = join(stage, selection.id);
             directory(target);
-            for (const relative of source.directories)
+            for (const relative of source.directories) {
               mkdirSync(join(target, relative), { mode: 0o700 });
+            }
             for (const { file, relative } of source.files) {
               let destination = join(target, relative);
               await copyFile(
@@ -850,26 +967,31 @@ export async function commitProfileImport(
               const read = await readSavedFingerprint(
                 join(target, 'fingerprint.json'),
               );
-              if (read.status === 'missing') changed();
+              if (read.status === 'missing') {
+                changed();
+              }
               if (
                 read.status === 'present' &&
                 read.sha256 !== pinFile.file.sha256
-              )
+              ) {
                 changed();
+              }
               const validation = checkSavedFingerprint(read, {
                 expectedEngineSha256: manifest.source.engineSha256,
                 admissionRequired: true,
               });
-              if (validation.engineSha256 !== 'PASS')
+              if (validation.engineSha256 !== 'PASS') {
                 throw new ProfileTransferError(
                   409,
                   'The imported fingerprint uses a different or unknown browser executable.',
                 );
+              }
               const diagnostic = result.fingerprintDiagnostics?.find(
                 (item) => item.sourceId === selection.sourceId,
               );
-              if (diagnostic)
+              if (diagnostic) {
                 diagnostic.fingerprint = { status: 'checked', validation };
+              }
             }
           }
           await sources(manifest, input.stagingDirectory, false, input.signal);

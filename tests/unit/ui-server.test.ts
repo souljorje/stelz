@@ -86,8 +86,9 @@ function fixture(
     },
     async detail(id) {
       const found = profiles.find((profile) => profile.id === id);
-      if (!found)
+      if (!found) {
         throw Object.assign(Error('Unknown profile.'), { status: 404 });
+      }
       return {
         profile: structuredClone(found),
         directory: `${snapshot.home}/profiles/${id}`,
@@ -107,11 +108,12 @@ function fixture(
       };
     },
     async updateNetwork(id, update) {
-      if (update.revision !== 'revision-1')
+      if (update.revision !== 'revision-1') {
         throw Object.assign(
           Error('Configuration changed. Reload before saving.'),
           { status: 409 },
         );
+      }
       calls.push(`save:${id}`);
       return profile(id);
     },
@@ -119,8 +121,9 @@ function fixture(
       if (
         update.revision !== 'typing-revision-1' ||
         (update.mode !== null && !isTypingMode(update.mode))
-      )
+      ) {
         throw Object.assign(Error('Typing input is invalid.'), { status: 400 });
+      }
       calls.push(`typing:${id}`);
       const row = profile(id);
       return {
@@ -130,10 +133,14 @@ function fixture(
       };
     },
     async updateScripts(id, update) {
-      if (typeof update.allow !== 'boolean' || Object.keys(update).length !== 1)
+      if (
+        typeof update.allow !== 'boolean' ||
+        Object.keys(update).length !== 1
+      ) {
         throw Object.assign(Error('Scripts input is invalid.'), {
           status: 400,
         });
+      }
       calls.push(`scripts:${id}:${update.allow}`);
       return { ...profile(id), allowScripts: update.allow };
     },
@@ -141,19 +148,24 @@ function fixture(
       if (
         update.revision !== snapshot.catalogRevision ||
         typeof update.name !== 'string'
-      )
+      ) {
         throw Object.assign(
           Error('Profiles changed. Refresh before continuing.'),
           { status: 409 },
         );
+      }
       const row = profiles.find((profile) => profile.id === id);
-      if (!row) throw Object.assign(Error('Unknown profile.'), { status: 404 });
+      if (!row) {
+        throw Object.assign(Error('Unknown profile.'), { status: 404 });
+      }
       calls.push(`rename:${id}`);
       row.name = update.name;
       return structuredClone(row);
     },
     async createProfile(input) {
-      if (typeof input.id !== 'string') throw Error('Expected a profile ID.');
+      if (typeof input.id !== 'string') {
+        throw Error('Expected a profile ID.');
+      }
       calls.push(`create:${input.id}`);
       const row = profile(input.id);
       profiles.push(row);
@@ -225,7 +237,9 @@ function fixture(
 
 const cleanup: (() => unknown)[] = [];
 afterEach(() => {
-  for (const stop of cleanup.splice(0)) stop();
+  for (const stop of cleanup.splice(0)) {
+    stop();
+  }
 });
 
 test('write routes dispatch one call to the model and return the saved profile', async () => {
@@ -291,7 +305,7 @@ test('profile deletion requires exactly one bounded revision', async () => {
     '{}',
     '{"revision":"invalid"}',
     JSON.stringify({ revision, force: true }),
-  ])
+  ]) {
     expect(
       (
         await f.request('/api/profiles/profile-02', {
@@ -301,6 +315,7 @@ test('profile deletion requires exactly one bounded revision', async () => {
         })
       ).status,
     ).toBe(400);
+  }
   expect(f.calls).toEqual([]);
   const deleted = await f.request('/api/profiles/profile-02', {
     method: 'DELETE',
@@ -727,8 +742,9 @@ describe('local UI lifecycle', () => {
     const ready = new Promise<void>((resolve, reject) => {
       idle.on('data', (chunk) => {
         idleResponse += chunk.toString();
-        if (idleResponse.endsWith('<!doctype html><title>stelz</title>'))
+        if (idleResponse.endsWith('<!doctype html><title>stelz</title>')) {
           resolve();
+        }
       });
       idle.once('error', reject);
     });
@@ -774,8 +790,9 @@ describe('local UI lifecycle', () => {
     expect(await response.json()).toMatchObject({ home: '/isolated/stelz' });
 
     const deadline = Date.now() + 2000;
-    while ((!idleClosed || !notifications) && Date.now() < deadline)
+    while ((!idleClosed || !notifications) && Date.now() < deadline) {
       await Bun.sleep(10);
+    }
     expect(idleClosed).toBe(true);
     expect(notifications).toBe(1);
     expect(f.calls).toEqual([]);
@@ -794,7 +811,7 @@ describe('local UI lifecycle', () => {
     expect(refused).toBe(true);
   });
 
-  for (const operation of ['start', 'create'] as const)
+  for (const operation of ['start', 'create'] as const) {
     test(`shutdown refuses while a ${operation} operation is active`, async () => {
       let finish!: () => void, entered!: () => void;
       const started = new Promise<void>((resolve) => {
@@ -809,11 +826,12 @@ describe('local UI lifecycle', () => {
       };
       const f = fixture(wait),
         auth = await f.authenticate();
-      if (operation === 'create')
+      if (operation === 'create') {
         f.model.createProfile = async (input) => {
           await wait();
           return profile(String(input.id));
         };
+      }
       const first = f.request(
         operation === 'start'
           ? '/api/profiles/profile-02/actions'
@@ -851,6 +869,7 @@ describe('local UI lifecycle', () => {
         ).status,
       ).toBe(200);
     });
+  }
 
   test('observations and closing the UI never change controller or browser lifetime', async () => {
     const f = fixture(),
@@ -995,7 +1014,9 @@ test('UI window routes require a current lifetime and an exclusive operation', a
   expect(calls).toEqual([]);
   expect((await request(path + 's')).status).toBe(200);
   const show = request(path, 'POST', { instanceId: 'lifetime-a', windowId: 2 });
-  for (let n = 0; n < 20 && calls.length < 2; n++) await Bun.sleep(1);
+  for (let n = 0; n < 20 && calls.length < 2; n++) {
+    await Bun.sleep(1);
+  }
   expect(
     (await request(path, 'POST', { instanceId: 'lifetime-a' })).status,
   ).toBe(409);

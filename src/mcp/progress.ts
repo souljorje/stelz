@@ -12,10 +12,14 @@ export async function withProgress<T>(
   intervalMs = 10_000,
 ): Promise<T> {
   const progressToken = extra._meta?.progressToken;
-  if (progressToken === undefined) return work;
+  if (progressToken === undefined) {
+    return work;
+  }
   let ticks = 0;
   const timer = setInterval(() => {
-    if (extra.signal.aborted) return clearInterval(timer);
+    if (extra.signal.aborted) {
+      return clearInterval(timer);
+    }
     // Progress is elapsed seconds. A failed notification must not fail the tool call.
     extra
       .sendNotification({

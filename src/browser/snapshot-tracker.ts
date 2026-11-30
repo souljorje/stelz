@@ -53,9 +53,13 @@ export function createSnapshotTracker(helpers: AriaHelpers) {
     controllers.get(controllerId)?.get(tabId);
   function record(controllerId: string, tabId: string) {
     let tabs = controllers.get(controllerId);
-    if (!tabs) controllers.set(controllerId, (tabs = new Map()));
+    if (!tabs) {
+      controllers.set(controllerId, (tabs = new Map()));
+    }
     let found = tabs.get(tabId);
-    if (!found) tabs.set(tabId, (found = { trusted: new Map() }));
+    if (!found) {
+      tabs.set(tabId, (found = { trusted: new Map() }));
+    }
     return found;
   }
   const finish = (
@@ -116,9 +120,11 @@ export function createSnapshotTracker(helpers: AriaHelpers) {
         page.rows.flatMap((row) => (row.ref ? [row.ref] : [])),
       );
       const trusted = new Map<string, string>();
-      for (const [ref, key] of refs)
-        if (shown.has(ref) || found.trusted.get(ref) === key)
+      for (const [ref, key] of refs) {
+        if (shown.has(ref) || found.trusted.get(ref) === key) {
           trusted.set(ref, key);
+        }
+      }
       found.trusted = trusted;
       found.view = {
         id,
@@ -147,10 +153,11 @@ export function createSnapshotTracker(helpers: AriaHelpers) {
     ): View {
       const found = find(controllerId, tabId),
         view = found?.view;
-      if (!found || !view || view.id !== viewId)
+      if (!found || !view || view.id !== viewId) {
         throw Error(
           'The viewId is unknown or replaced. Read a new tab_snapshot.',
         );
+      }
       const page = windowView(
         view.rows,
         offset,
@@ -160,11 +167,16 @@ export function createSnapshotTracker(helpers: AriaHelpers) {
       );
       // A ref on this window was reliable when the view was made. It is reliable now only if it still names the same element.
       for (const row of page.rows) {
-        if (!row.ref) continue;
+        if (!row.ref) {
+          continue;
+        }
         const was = view.identities.get(row.ref),
           now = refs.get(row.ref);
-        if (was !== undefined && was === now) found.trusted.set(row.ref, now);
-        else found.trusted.delete(row.ref);
+        if (was !== undefined && was === now) {
+          found.trusted.set(row.ref, now);
+        } else {
+          found.trusted.delete(row.ref);
+        }
       }
       return finish(page, view);
     },
@@ -177,7 +189,9 @@ export function createSnapshotTracker(helpers: AriaHelpers) {
       refs: ReadonlyMap<string, string> | undefined,
     ) {
       const key = find(controllerId, tabId)?.trusted.get(ref);
-      if (key === undefined || refs?.get(ref) !== key) throw shiftedRef(ref);
+      if (key === undefined || refs?.get(ref) !== key) {
+        throw shiftedRef(ref);
+      }
     },
 
     dropTab(controllerId: string, tabId: string) {

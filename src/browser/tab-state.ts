@@ -19,8 +19,9 @@ export function identityKey(entry: unknown): string {
     !Number.isInteger(nth) ||
     !text(frameName) ||
     !text(frameUrl)
-  )
+  ) {
     throw Error(TAB_STATE_CHANGED);
+  }
   return JSON.stringify([role, name, nth, frameName ?? null, frameUrl ?? null]);
 }
 
@@ -37,25 +38,37 @@ export function readTab(
   userId: string,
   tabId: string,
 ): TabRead | undefined {
-  if (!(sessions instanceof Map)) throw Error(TAB_STATE_CHANGED);
+  if (!(sessions instanceof Map)) {
+    throw Error(TAB_STATE_CHANGED);
+  }
   const session = sessions.get(userId) as { tabGroups?: unknown } | undefined;
-  if (session === undefined) return undefined;
+  if (session === undefined) {
+    return undefined;
+  }
   if (
     !session ||
     typeof session !== 'object' ||
     !(session.tabGroups instanceof Map)
-  )
+  ) {
     throw Error(TAB_STATE_CHANGED);
+  }
   for (const group of session.tabGroups.values()) {
-    if (!(group instanceof Map)) throw Error(TAB_STATE_CHANGED);
+    if (!(group instanceof Map)) {
+      throw Error(TAB_STATE_CHANGED);
+    }
     const tab = group.get(tabId) as
       { refs?: unknown; lastSnapshot?: unknown } | undefined;
-    if (tab === undefined) continue;
-    if (!tab || typeof tab !== 'object' || !(tab.refs instanceof Map))
+    if (tab === undefined) {
+      continue;
+    }
+    if (!tab || typeof tab !== 'object' || !(tab.refs instanceof Map)) {
       throw Error(TAB_STATE_CHANGED);
+    }
     const refs = new Map<string, string>();
     for (const [ref, entry] of tab.refs) {
-      if (typeof ref !== 'string') throw Error(TAB_STATE_CHANGED);
+      if (typeof ref !== 'string') {
+        throw Error(TAB_STATE_CHANGED);
+      }
       refs.set(ref, identityKey(entry));
     }
     return { refs, lastSnapshot: tab.lastSnapshot };

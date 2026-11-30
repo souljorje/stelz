@@ -21,8 +21,9 @@ export function ShowWindowButton({
   onShow: ShowWindow;
   compact?: boolean;
 }) {
-  if (!['ready', 'paused', 'verification_failed'].includes(profile.phase))
+  if (!['ready', 'paused', 'verification_failed'].includes(profile.phase)) {
     return null;
+  }
   const label = 'Show window for ' + profile.name;
   const reason = !context.connected
     ? 'Reconnect before showing a window.'

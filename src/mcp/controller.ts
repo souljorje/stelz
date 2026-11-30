@@ -33,14 +33,16 @@ export function createControllerLease(
     ) {
       throw Error('Controller details are invalid.');
     }
-    if (revoked.has(request.id))
+    if (revoked.has(request.id)) {
       throw Error(
         'This controller ID has been revoked. Acquire with a new ID.',
       );
-    if (owner?.id === request.id)
+    }
+    if (owner?.id === request.id) {
       throw Error(
         'Profile has an active controller. Release that controller first.',
       );
+    }
     if (
       owner &&
       !releasing &&
@@ -61,8 +63,9 @@ export function createControllerLease(
   }
 
   function assertOwner(id: string) {
-    if (!owner || owner.id !== id || releasing)
+    if (!owner || owner.id !== id || releasing) {
       throw Error('Acquire this profile before browser actions.');
+    }
   }
 
   async function run<T>(id: string, action: () => Promise<T>): Promise<T> {
@@ -87,11 +90,15 @@ export function createControllerLease(
   }
 
   async function release(id: string) {
-    if (typeof id !== 'string' || !id) throw Error('Controller ID is invalid.');
+    if (typeof id !== 'string' || !id) {
+      throw Error('Controller ID is invalid.');
+    }
     // Cleanup can arrive before acquire, or after another controller takes over.
     // Retire only this ID for the whole service lifetime.
     revoked.add(id);
-    if (!owner || owner.id !== id) return { released: true };
+    if (!owner || owner.id !== id) {
+      return { released: true };
+    }
     const previous = owner;
     releasing = true;
     await tail;

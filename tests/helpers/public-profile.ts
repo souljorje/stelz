@@ -12,10 +12,11 @@ export function lockPublicProfile(
   proxy: string,
   expected?: string,
 ) {
-  if (!directory)
+  if (!directory) {
     throw Error(
       'Set PUBLIC_TEST_HOME to a persistent home created with createTestHome().',
     );
+  }
   const home = assertTestHome(directory),
     lock = join(home, '.public-check.lock');
   try {
@@ -36,10 +37,11 @@ export function lockPublicProfile(
       .digest('hex');
     const existing = existsSync(bindingFile);
     if (existing) {
-      if (readFileSync(bindingFile, 'utf8') !== binding)
+      if (readFileSync(bindingFile, 'utf8') !== binding) {
         throw Error(
           'Public test home belongs to another proxy route or IP pin.',
         );
+      }
       const profiles = JSON.parse(readFileSync(settings, 'utf8')).profiles;
       if (
         !Array.isArray(profiles) ||
@@ -55,8 +57,9 @@ export function lockPublicProfile(
         );
       }
     } else {
-      if (existsSync(settings) || existsSync(join(home, 'profiles')))
+      if (existsSync(settings) || existsSync(join(home, 'profiles'))) {
         throw Error('First public check requires an empty test home.');
+      }
       const reservation = Bun.serve({
         hostname: '127.0.0.1',
         port: 0,

@@ -46,8 +46,9 @@ export function Profiles({
   onShow: ShowWindow;
   exportSelection?: { ids: string[]; onToggle: (id: string) => void };
 }) {
-  if (!snapshot.profiles.length)
+  if (!snapshot.profiles.length) {
     return <p className="empty-inline">Create a profile to start a browser.</p>;
+  }
   const selected = new Set(exportSelection?.ids);
   return (
     <div className="profile-table-wrap">
@@ -100,8 +101,9 @@ export function Profiles({
                       'button, a, input, select, textarea, summary, [data-row-control]',
                     ) ||
                     window.getSelection()?.toString()
-                  )
+                  ) {
                     return;
+                  }
                   onInspect(profile.id);
                 }}
               >

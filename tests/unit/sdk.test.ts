@@ -50,8 +50,9 @@ const ready = {
 
 const directories: string[] = [];
 afterEach(() => {
-  for (const directory of directories.splice(0))
+  for (const directory of directories.splice(0)) {
     rmSync(directory, { recursive: true, force: true });
+  }
 });
 function temporary(prefix: string) {
   const directory = mkdtempSync(join(tmpdir(), prefix));
@@ -74,7 +75,9 @@ function fixture(
     ...s.transport,
     async request(binding, action, body) {
       const result = await s.transport.request(binding, action, body);
-      if (action !== 'tool') return result;
+      if (action !== 'tool') {
+        return result;
+      }
       const { name, args } = body as {
         name: string;
         args: Record<string, unknown>;
@@ -106,18 +109,22 @@ function fixture(
     return {
       ...link,
       async call(name, args, signal) {
-        if (name === 'profile_status')
+        if (name === 'profile_status') {
           return { kind: 'json', payload: state.status };
+        }
         if (name === 'profile_start') {
           state.started.push({ args, signal });
-          if (state.startError) throw state.startError;
+          if (state.startError) {
+            throw state.startError;
+          }
           return { kind: 'json', payload: state.status };
         }
         const result = await link.call(name, args, signal);
-        if (name === 'profile_acquire')
+        if (name === 'profile_acquire') {
           state.handles.push(
             (result.payload as { controlHandle: string }).controlHandle,
           );
+        }
         return result;
       },
     };
@@ -524,12 +531,13 @@ test('snapshot returns the page as text, with no collapsed items and every windo
     collapse: false,
     maxChars: 80_000,
   });
-  for (const call of [...calls.slice(1, pages), ...calls.slice(pages + 1)])
+  for (const call of [...calls.slice(1, pages), ...calls.slice(pages + 1)]) {
     expect(call).toEqual({
       tabId: tab,
       offset: expect.any(Number),
       viewId: 'v1',
     });
+  }
 });
 
 test('snapshot joins a line that a window cut inside the line without a false line break', async () => {
@@ -736,9 +744,12 @@ test('open reuses a tab with the exact URL, then the blank tab, and otherwise cr
     expect(f.tools().map((call) => call.name)).toEqual(names);
     expect(page.tabId).toBe(tab);
     const last = f.tools().at(-1)!;
-    if (names.includes('tab_navigate'))
+    if (names.includes('tab_navigate')) {
       expect(last.args).toEqual({ tabId: tab, url });
-    if (names.includes('tab_create')) expect(last.args).toEqual({ url });
+    }
+    if (names.includes('tab_create')) {
+      expect(last.args).toEqual({ url });
+    }
   }
 });
 

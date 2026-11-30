@@ -55,12 +55,15 @@ export type TransferLimits = {
 export function transferLimits(): TransferLimits {
   const limit = (name: string, fallback: number) => {
     const value = process.env[name];
-    if (value === undefined) return fallback;
-    if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value)))
+    if (value === undefined) {
+      return fallback;
+    }
+    if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value))) {
       throw new ProfileTransferError(
         400,
         `${name} must be a positive safe integer.`,
       );
+    }
     return Number(value);
   };
   return {

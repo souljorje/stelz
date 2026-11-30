@@ -40,7 +40,9 @@ export async function runTyping({
       atSeconds: Math.round((performance.now() - began) / 1000),
     });
   function assert(value: unknown, message: string): asserts value {
-    if (!value) throw Error(message);
+    if (!value) {
+      throw Error(message);
+    }
   }
   async function command(...args: string[]) {
     const child = Bun.spawn([process.execPath, '--no-env-file', cli, ...args], {
@@ -53,7 +55,9 @@ export async function runTyping({
       new Response(child.stderr).text(),
       child.exited,
     ]);
-    if (code) throw Error(`${args[0]}: ${err || out}`);
+    if (code) {
+      throw Error(`${args[0]}: ${err || out}`);
+    }
     return out;
   }
   async function call(name: string, args: Record<string, unknown> = {}) {
@@ -66,14 +70,18 @@ export async function runTyping({
       .filter((block) => block.type === 'text')
       .map((block) => block.text)
       .join('\n');
-    if (response.isError) throw Error(`${name}: ${text}`);
+    if (response.isError) {
+      throw Error(`${name}: ${text}`);
+    }
     return parseToolText(text) as Record<string, unknown>;
   }
   async function observed(predicate: (value: Sample) => boolean) {
     const deadline = Date.now() + 3000;
     while (Date.now() < deadline) {
       const sample = site.input.get(key);
-      if (sample && predicate(sample)) return sample;
+      if (sample && predicate(sample)) {
+        return sample;
+      }
       await Bun.sleep(20);
     }
     throw Error('The browser did not report the expected input state.');
@@ -92,8 +100,11 @@ export async function runTyping({
     const down = events.filter((event) => event.type === 'keydown');
     let entered = '';
     for (const event of down) {
-      if (event.key === 'Backspace') entered = entered.slice(0, -1);
-      else if (event.key.length === 1) entered += event.key;
+      if (event.key === 'Backspace') {
+        entered = entered.slice(0, -1);
+      } else if (event.key.length === 1) {
+        entered += event.key;
+      }
     }
     assert(
       entered === text,
@@ -292,10 +303,12 @@ export async function runTyping({
         checks.push({ check, error: String(error) });
       }
     };
-    if (client)
+    if (client) {
       await cleanup('disconnect typing client', () => client!.close());
-    if (started)
+    }
+    if (started) {
       await cleanup('explicit stop', () => command('stop', profileId));
+    }
     writeFileSync(
       join(home, 'typing-report.json'),
       JSON.stringify(
@@ -306,6 +319,8 @@ export async function runTyping({
       { mode: 0o600 },
     );
   }
-  if (failure) throw failure;
+  if (failure) {
+    throw failure;
+  }
   return checks;
 }

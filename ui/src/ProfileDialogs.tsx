@@ -36,7 +36,9 @@ export function CreateProfile({
   const disabled = !connected || busy || saving;
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (disabled || duplicate || reserved || !proxyValid) return;
+    if (disabled || duplicate || reserved || !proxyValid) {
+      return;
+    }
     setSaving(true);
     setError('');
     try {
@@ -169,7 +171,9 @@ export function DeleteProfile({
     : 'This profile is no longer configured.';
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (reason || busy || saving || typed !== original.id) return;
+    if (reason || busy || saving || typed !== original.id) {
+      return;
+    }
     setSaving(true);
     setError('');
     try {

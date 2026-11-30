@@ -34,14 +34,17 @@ export function createControlRegistry<B extends Binding>(
     closed: Promise<void> | undefined;
 
   function assertOpen() {
-    if (closing) throw Error('This MCP connection is closing.');
+    if (closing) {
+      throw Error('This MCP connection is closing.');
+    }
   }
   function find(profileId: string, handle: string) {
     const lease = handles.get(handle);
-    if (!lease || lease.profileId !== profileId)
+    if (!lease || lease.profileId !== profileId) {
       throw Error(
         'The controlHandle does not belong to this profile and connection.',
       );
+    }
     return lease;
   }
   function envelope(lease: Lease<B>) {
@@ -53,15 +56,20 @@ export function createControlRegistry<B extends Binding>(
   }
   function finish(lease: Lease<B>) {
     lease.state = 'released';
-    if (profiles.get(lease.profileId) === lease)
+    if (profiles.get(lease.profileId) === lease) {
       profiles.delete(lease.profileId);
+    }
     return { profileId: lease.profileId, released: true as const };
   }
   function detach(
     lease: Lease<B>,
   ): Promise<{ profileId: string; released: true }> {
-    if (lease.state === 'released') return Promise.resolve(finish(lease));
-    if (lease.release) return lease.release;
+    if (lease.state === 'released') {
+      return Promise.resolve(finish(lease));
+    }
+    if (lease.release) {
+      return lease.release;
+    }
     lease.state = 'releasing'; // Close admission before waiting for outstanding work.
     lease.release = (async () => {
       await Promise.allSettled([...lease.operations]);
@@ -98,15 +106,16 @@ export function createControlRegistry<B extends Binding>(
         previous.state !== 'pending' &&
         previous.binding &&
         transport.ended(previous.binding)
-      )
+      ) {
         finish(previous);
-      else if (previous.state === 'uncertain' && !previous.pending) {
+      } else if (previous.state === 'uncertain' && !previous.pending) {
         await detach(previous);
         return acquire(profileId, label, signal);
-      } else
+      } else {
         throw Error(
           'This connection already has pending, active, or unconfirmed control of the profile. Release it first.',
         );
+      }
     }
     const lease: Lease<B> = {
       profileId,
@@ -119,7 +128,9 @@ export function createControlRegistry<B extends Binding>(
     const pending = (async () => {
       try {
         lease.binding = await transport.bind(profileId);
-        if (closing) throw Error('This MCP connection is closing.');
+        if (closing) {
+          throw Error('This MCP connection is closing.');
+        }
         signal?.throwIfAborted();
         const status = await transport.request(lease.binding, 'acquire', {
           profileId,
@@ -129,7 +140,9 @@ export function createControlRegistry<B extends Binding>(
           label,
         });
         transport.assertCurrent(lease.binding);
-        if (closing) throw Error('This MCP connection is closing.');
+        if (closing) {
+          throw Error('This MCP connection is closing.');
+        }
         signal?.throwIfAborted();
         lease.state = 'active';
         handles.set(lease.handle, lease);
@@ -157,10 +170,11 @@ export function createControlRegistry<B extends Binding>(
   ) {
     assertOpen();
     const lease = find(profileId, handle);
-    if (lease.state !== 'active')
+    if (lease.state !== 'active') {
       throw Error(
         'This controlHandle is released, releasing, or unavailable. Acquire fresh control before browser actions.',
       );
+    }
     try {
       transport.assertCurrent(lease.binding!);
     } catch (error) {
@@ -186,14 +200,17 @@ export function createControlRegistry<B extends Binding>(
       const leases = [...profiles.values()];
       const results = await Promise.allSettled(
         leases.map(async (lease) => {
-          if (lease.pending) await lease.pending.catch(() => {});
+          if (lease.pending) {
+            await lease.pending.catch(() => {});
+          }
           await detach(lease);
         }),
       );
-      if (results.some((result) => result.status === 'rejected'))
+      if (results.some((result) => result.status === 'rejected')) {
         throw Error(
           'Some controller cleanup is unconfirmed. Inspect the affected profiles with stelz doctor.',
         );
+      }
     })());
   }
   return { acquire, run, release, close };

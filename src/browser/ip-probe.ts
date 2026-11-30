@@ -63,8 +63,9 @@ export function profileIpProbeMain(config: IpProbeConfig) {
           details.tabId !== -1 ||
           !details.originUrl?.startsWith(origin) ||
           details.url !== activeUrl
-        )
+        ) {
           return {};
+        }
         const proxy = activeProxyAuth;
         if (
           !proxy ||
@@ -73,8 +74,9 @@ export function profileIpProbeMain(config: IpProbeConfig) {
             proxy.host ||
           details.challenger.port !== proxy.port ||
           authenticated.has(details.requestId)
-        )
+        ) {
           return { cancel: true };
+        }
         authenticated.add(details.requestId);
         return {
           authCredentials: {
@@ -100,9 +102,13 @@ export function profileIpProbeMain(config: IpProbeConfig) {
         cache: 'no-store',
         signal: AbortSignal.timeout(10_000),
       });
-      if (!response.ok) throw Error('IP provider request failed.');
+      if (!response.ok) {
+        throw Error('IP provider request failed.');
+      }
       const body = await response.text();
-      if (body.length > 4096) throw Error('IP provider response is too large.');
+      if (body.length > 4096) {
+        throw Error('IP provider response is too large.');
+      }
       return { id: request.id, body };
     } catch {
       return { id: request.id, failed: true };
@@ -127,8 +133,12 @@ export function profileIpProbeMain(config: IpProbeConfig) {
         body: JSON.stringify({ instanceId: config.instanceId, result: sent }),
         signal: AbortSignal.timeout(3_000),
       });
-      if (!response.ok) throw Error('Browser network bridge is unavailable.');
-      if (result === sent) result = undefined;
+      if (!response.ok) {
+        throw Error('Browser network bridge is unavailable.');
+      }
+      if (result === sent) {
+        result = undefined;
+      }
       const { request } = (await response.json()) as { request?: Request };
       if (
         request &&
@@ -136,8 +146,9 @@ export function profileIpProbeMain(config: IpProbeConfig) {
         request.id.length <= 64 &&
         Object.hasOwn(providers, request.provider)
       ) {
-        if (completed?.id === request.id) result = completed;
-        else if (!active) {
+        if (completed?.id === request.id) {
+          result = completed;
+        } else if (!active) {
           active = request.id;
           void probe(request).then((value) => {
             completed = result = value;

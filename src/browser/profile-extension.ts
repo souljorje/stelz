@@ -60,7 +60,9 @@ export function profileExtensionMain(config: ProfileExtensionConfig) {
   let configurationError: string | null = null;
   let lastFocused: number | undefined;
   api.windows.onFocusChanged.addListener((id: number) => {
-    if (id >= 0) lastFocused = id;
+    if (id >= 0) {
+      lastFocused = id;
+    }
   });
   void api.windows
     .getLastFocused()
@@ -69,7 +71,9 @@ export function profileExtensionMain(config: ProfileExtensionConfig) {
     })
     .catch(() => {});
   async function styleWindow(window: NativeWindow) {
-    if (!Number.isInteger(window.id) || styled.has(window.id)) return;
+    if (!Number.isInteger(window.id) || styled.has(window.id)) {
+      return;
+    }
     try {
       await api.windows.update(window.id, { titlePreface: config.titlePrefix });
       styled.add(window.id);
@@ -88,15 +92,19 @@ export function profileExtensionMain(config: ProfileExtensionConfig) {
           windowTypes: ['normal', 'popup'],
         })
       ).find((item) => item.id === command.windowId);
-      if (!current?.tabs?.some((tab) => tab.id === command.tabId))
+      if (!current?.tabs?.some((tab) => tab.id === command.tabId)) {
         throw Error('The page is no longer in this window.');
+      }
       await api.tabs.update(command.tabId, { active: true });
     }
-    if (window.state === 'minimized')
+    if (window.state === 'minimized') {
       await api.windows.update(command.windowId, { state: 'normal' });
+    }
     await api.windows.update(command.windowId, { focused: true });
     for (let attempt = 0; attempt < 20; attempt++) {
-      if ((await api.windows.get(command.windowId)).focused) return;
+      if ((await api.windows.get(command.windowId)).focused) {
+        return;
+      }
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
     throw Error('foreground');
@@ -126,8 +134,16 @@ export function profileExtensionMain(config: ProfileExtensionConfig) {
         windowTypes: ['normal', 'popup'],
       });
       const live = new Set(native.map((window) => window.id));
-      for (const id of styled) if (!live.has(id)) styled.delete(id);
-      for (const id of failedTitles) if (!live.has(id)) failedTitles.delete(id);
+      for (const id of styled) {
+        if (!live.has(id)) {
+          styled.delete(id);
+        }
+      }
+      for (const id of failedTitles) {
+        if (!live.has(id)) {
+          failedTitles.delete(id);
+        }
+      }
       native.sort(
         (a, b) => Number(b.id === lastFocused) - Number(a.id === lastFocused),
       );
@@ -156,9 +172,9 @@ export function profileExtensionMain(config: ProfileExtensionConfig) {
           windowTypes: ['normal', 'popup'],
         });
         const signature = (list: NativeWindow[], id: number) => {
-          for (const window of list)
-            for (const tab of window.tabs ?? [])
-              if (tab.id === id)
+          for (const window of list) {
+            for (const tab of window.tabs ?? []) {
+              if (tab.id === id) {
                 return JSON.stringify([
                   window.id,
                   window.state,
@@ -171,6 +187,9 @@ export function profileExtensionMain(config: ProfileExtensionConfig) {
                   tab.width,
                   tab.height,
                 ]);
+              }
+            }
+          }
         };
         await Promise.all(
           [...zooms].map(async ([id, zoom]) => {
@@ -181,8 +200,9 @@ export function profileExtensionMain(config: ProfileExtensionConfig) {
                 !before ||
                 before !== after ||
                 (await api.tabs.getZoom(id)) !== zoom
-              )
+              ) {
                 zooms.delete(id);
+              }
             } catch {
               zooms.delete(id);
             }
@@ -245,7 +265,9 @@ export function profileExtensionMain(config: ProfileExtensionConfig) {
         body,
         signal: AbortSignal.timeout(3_000),
       });
-      if (!response.ok) throw Error('Window bridge is unavailable.');
+      if (!response.ok) {
+        throw Error('Window bridge is unavailable.');
+      }
       acknowledgement = undefined;
       const result = (await response.json()) as {
         command?: { id: string; windowId: number; tabId?: number };

@@ -121,15 +121,20 @@ function operation(
       new ProfileTransferError(400, 'Profile transfer was cancelled.'),
     );
   options.signal?.addEventListener('abort', cancel, { once: true });
-  if (options.signal?.aborted) cancel();
+  if (options.signal?.aborted) {
+    cancel();
+  }
   return {
     signal: controller.signal,
     check() {
-      if (controller.signal.aborted) throw controller.signal.reason;
+      if (controller.signal.aborted) {
+        throw controller.signal.reason;
+      }
     },
     fail(error: unknown): ProfileTransferError {
-      if (!controller.signal.aborted)
+      if (!controller.signal.aborted) {
         controller.abort(safeError(error, status, message));
+      }
       return controller.signal.reason as ProfileTransferError;
     },
     progress(bytes: number, files: number, totalBytes?: number) {
@@ -152,8 +157,13 @@ function addBytes(
   maximum: number,
   message: string,
 ) {
-  if (!Number.isSafeInteger(amount) || amount < 0 || amount > maximum - current)
+  if (
+    !Number.isSafeInteger(amount) ||
+    amount < 0 ||
+    amount > maximum - current
+  ) {
     limit(message);
+  }
   return current + amount;
 }
 
@@ -165,16 +175,18 @@ function validateMetadata(
     !keys(value, ['format', 'version', 'createdAt', 'source', 'profiles']) ||
     value.format !== 'stelz-profiles' ||
     value.version !== 1
-  )
+  ) {
     invalid('The archive format or version is invalid.');
+  }
   if (
     typeof value.createdAt !== 'string' ||
     !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(value.createdAt) ||
     !Number.isFinite(Date.parse(value.createdAt)) ||
     new Date(value.createdAt).toISOString().replace('.000Z', 'Z') !==
       value.createdAt.replace('.000Z', 'Z')
-  )
+  ) {
     invalid('The archive creation time is invalid.');
+  }
   if (
     !keys(value.source, ['stelzVersion', 'platform', 'arch', 'engineSha256']) ||
     !text(value.source.stelzVersion) ||
@@ -182,12 +194,15 @@ function validateMetadata(
     !text(value.source.arch) ||
     typeof value.source.engineSha256 !== 'string' ||
     !digestPattern.test(value.source.engineSha256)
-  )
+  ) {
     invalid('The archive source metadata is invalid.');
-  if (!Array.isArray(value.profiles) || value.profiles.length === 0)
+  }
+  if (!Array.isArray(value.profiles) || value.profiles.length === 0) {
     invalid('The archive must contain profile metadata.');
-  if (value.profiles.length > limits.entries)
+  }
+  if (value.profiles.length > limits.entries) {
     limit('The archive exceeds the entry limit.');
+  }
   const ids = new Set<string>();
   for (const profile of value.profiles) {
     if (
@@ -198,13 +213,15 @@ function validateMetadata(
       ) ||
       !validId(profile.id) ||
       ids.has(profile.id)
-    )
+    ) {
       invalid(
         'Archive profile IDs must be valid, unique, and different from all.',
       );
+    }
     ids.add(profile.id);
-    if (profile.storage !== 'native')
+    if (profile.storage !== 'native') {
       invalid('Archive profiles must use native storage.');
+    }
     if (
       Object.hasOwn(profile, 'name') &&
       (typeof profile.name !== 'string' ||
@@ -212,23 +229,27 @@ function validateMetadata(
         !profile.name ||
         profile.name.length > 80 ||
         /[\p{Cc}\p{Bidi_Control}\u2028\u2029\u206a-\u206f]/u.test(profile.name))
-    )
+    ) {
       invalid('An archive profile display name is invalid.');
+    }
     if (
       Object.hasOwn(profile, 'typingMode') &&
       !isTypingMode(profile.typingMode)
-    )
+    ) {
       invalid('An archive profile typing mode is invalid.');
+    }
     if (
       Object.hasOwn(profile, 'expectedIp') &&
       (typeof profile.expectedIp !== 'string' ||
         (profile.expectedIp !== '' &&
           (!isIP(profile.expectedIp) || profile.expectedIp.includes('%'))))
-    )
+    ) {
       invalid('An archive profile expected IP is invalid.');
+    }
     if (Object.hasOwn(profile, 'proxy')) {
-      if (!keys(profile.proxy, [], ['url']))
+      if (!keys(profile.proxy, [], ['url'])) {
         invalid('An archive profile proxy is invalid.');
+      }
       if (Object.hasOwn(profile.proxy, 'url')) {
         const raw = profile.proxy.url;
         if (
@@ -236,8 +257,9 @@ function validateMetadata(
           !raw ||
           raw.length > 8192 ||
           /[\s\\\x00-\x1f\x7f]/.test(raw)
-        )
+        ) {
           invalid('An archive profile proxy URL is invalid.');
+        }
         try {
           const url = new URL(raw);
           if (
@@ -247,8 +269,9 @@ function validateMetadata(
             url.search ||
             url.hash ||
             (url.protocol === 'socks5:' && (url.username || url.password))
-          )
+          ) {
             throw Error();
+          }
           decodeURIComponent(url.username);
           decodeURIComponent(url.password);
         } catch {
@@ -271,8 +294,9 @@ function safePath(path: unknown): asserts path is string {
     Buffer.byteLength(path) > 0xffff ||
     Buffer.from(path).toString('utf8') !== path ||
     path.split('/').some((part) => !part || part === '.' || part === '..')
-  )
+  ) {
     invalid('The archive contains an unsafe path.');
+  }
 }
 function durablePath(
   path: string,
@@ -281,32 +305,43 @@ function durablePath(
 ) {
   safePath(path);
   const [root, id, durable, ...rest] = path.split('/');
-  if (root !== 'profiles' || (id !== undefined && !validId(id)))
+  if (root !== 'profiles' || (id !== undefined && !validId(id))) {
     invalid('The archive contains a path outside the profile layout.');
+  }
   if (!id) {
-    if (kind !== 'directory') invalid('The profiles root must be a directory.');
+    if (kind !== 'directory') {
+      invalid('The profiles root must be a directory.');
+    }
     return;
   }
   const profile = profiles?.get(id);
-  if (profiles && !profile) invalid('An archive path has no profile metadata.');
+  if (profiles && !profile) {
+    invalid('An archive path has no profile metadata.');
+  }
   if (!durable) {
-    if (kind !== 'directory') invalid('A profile root must be a directory.');
+    if (kind !== 'directory') {
+      invalid('A profile root must be a directory.');
+    }
     return;
   }
   if (['fingerprint.json', 'native-profile.json'].includes(durable)) {
-    if (kind !== 'file' || rest.length)
+    if (kind !== 'file' || rest.length) {
       invalid('An archive profile state path is invalid.');
+    }
   } else if (['browser-data', 'cookies', 'uploads'].includes(durable)) {
-    if (!rest.length && kind !== 'directory')
+    if (!rest.length && kind !== 'directory') {
       invalid('An archive profile data root must be a directory.');
+    }
     if (
       durable === 'browser-data' &&
       rest.length === 1 &&
       rootLocks.has(rest[0]!)
-    )
+    ) {
       invalid('The archive contains a native browser lock.');
-  } else
+    }
+  } else {
     invalid('The archive contains profile state that cannot be transferred.');
+  }
 }
 
 // Track implicit parents too. Reject aliases on case-insensitive filesystems.
@@ -333,8 +368,9 @@ class Paths {
         (previous.segment !== segment ||
           previous.kind !== expected ||
           (explicit && previous.explicit))
-      )
+      ) {
         invalid('The archive contains duplicate or conflicting paths.');
+      }
       const node: PathNode = previous ?? {
         segment,
         kind: expected,
@@ -362,14 +398,17 @@ function validateManifest(
       'directories',
       'files',
     ])
-  )
+  ) {
     invalid('The archive manifest schema is invalid.');
+  }
   const { files, directories, ...metadata } = value;
   validateMetadata(metadata, limits);
-  if (!Array.isArray(files) || !Array.isArray(directories))
+  if (!Array.isArray(files) || !Array.isArray(directories)) {
     invalid('The archive manifest must list files and directories.');
-  if (files.length + directories.length + 1 > limits.entries)
+  }
+  if (files.length + directories.length + 1 > limits.entries) {
     limit('The archive exceeds the entry limit.');
+  }
   const profiles = new Map(
       metadata.profiles.map((profile) => [profile.id, profile]),
     ),
@@ -380,7 +419,9 @@ function validateManifest(
     safePath(path);
     durablePath(path, 'directory', profiles);
     paths.add(path, 'directory');
-    if (path.split('/')[1]) represented.add(path.split('/')[1]!);
+    if (path.split('/')[1]) {
+      represented.add(path.split('/')[1]!);
+    }
   }
   for (const file of files) {
     if (
@@ -390,8 +431,9 @@ function validateManifest(
       file.size < 0 ||
       typeof file.sha256 !== 'string' ||
       !digestPattern.test(file.sha256)
-    )
+    ) {
       invalid('An archive manifest file record is invalid.');
+    }
     safePath(file.path);
     durablePath(file.path, 'file', profiles);
     paths.add(file.path, 'file');
@@ -403,20 +445,24 @@ function validateManifest(
       'The archive exceeds the expanded size limit.',
     );
   }
-  for (const profile of metadata.profiles)
-    if (!represented.has(profile.id))
+  for (const profile of metadata.profiles) {
+    if (!represented.has(profile.id)) {
       invalid('Archive profile metadata has no corresponding entries.');
+    }
+  }
 }
 
 function regular(info: Stats) {
-  if (!info.isFile() || info.nlink !== 1)
+  if (!info.isFile() || info.nlink !== 1) {
     invalid(
       'Profile transfer requires regular files without filesystem links.',
     );
+  }
 }
 function directory(info: Stats) {
-  if (!info.isDirectory() || info.isSymbolicLink())
+  if (!info.isDirectory() || info.isSymbolicLink()) {
     invalid('Profile transfer requires directories without filesystem links.');
+  }
 }
 function unchanged(before: Stats, after: Stats) {
   regular(after);
@@ -426,8 +472,9 @@ function unchanged(before: Stats, after: Stats) {
     before.size !== after.size ||
     before.mtimeMs !== after.mtimeMs ||
     before.ctimeMs !== after.ctimeMs
-  )
+  ) {
     invalid('A profile transfer input changed during the operation.');
+  }
 }
 async function parents(root: string, relative: string, create = false) {
   directory(await lstat(root));
@@ -438,7 +485,9 @@ async function parents(root: string, relative: string, create = false) {
       try {
         await mkdir(current, { mode: 0o700 });
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+          throw error;
+        }
       }
     }
     directory(await lstat(current));
@@ -456,18 +505,21 @@ function fileSink(file: FileHandle, signal: AbortSignal) {
     write(chunk: Buffer, _encoding, callback) {
       pending = (async () => {
         for (let offset = 0; offset < chunk.length;) {
-          if (signal.aborted) throw signal.reason;
+          if (signal.aborted) {
+            throw signal.reason;
+          }
           const { bytesWritten } = await file.write(
             chunk,
             offset,
             chunk.length - offset,
             null,
           );
-          if (bytesWritten === 0)
+          if (bytesWritten === 0) {
             throw new ProfileTransferError(
               500,
               'A profile transfer file write made no progress.',
             );
+          }
           offset += bytesWritten;
         }
       })();
@@ -506,8 +558,9 @@ async function snapshot(
   let manifestBytes = Buffer.byteLength(JSON.stringify(manifest)),
     totalBytes = 0,
     count = 1;
-  if (manifestBytes > limits.manifestBytes)
+  if (manifestBytes > limits.manifestBytes) {
     limit('The archive manifest exceeds the size limit.');
+  }
   const pending = [''],
     paths = new Paths(),
     profiles = new Map(
@@ -523,12 +576,16 @@ async function snapshot(
       const path = relative ? `${relative}/${entry.name}` : entry.name,
         info = await lstat(join(root, path));
       const kind: Kind = info.isDirectory() ? 'directory' : 'file';
-      if (kind === 'directory') directory(info);
-      else regular(info);
+      if (kind === 'directory') {
+        directory(info);
+      } else {
+        regular(info);
+      }
       durablePath(path, kind, profiles);
       paths.add(path, kind);
-      if (++count > limits.entries)
+      if (++count > limits.entries) {
         limit('The archive exceeds the entry limit.');
+      }
       if (kind === 'directory') {
         manifestBytes +=
           Buffer.byteLength(JSON.stringify(path)) +
@@ -553,8 +610,9 @@ async function snapshot(
         manifest.files.push(record);
         files.push({ record, info });
       }
-      if (manifestBytes > limits.manifestBytes)
+      if (manifestBytes > limits.manifestBytes) {
         limit('The archive manifest exceeds the size limit.');
+      }
     }
   }
   validateManifest(manifest, limits);
@@ -596,11 +654,12 @@ export async function writeProfileArchive(
     try {
       output = await open(outputPath, writeFlags, 0o600);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'EEXIST')
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
         throw new ProfileTransferError(
           409,
           'The archive output already exists.',
         );
+      }
       throw error;
     }
     outputInfo = await output.stat();
@@ -609,7 +668,9 @@ export async function writeProfileArchive(
     const fail = (error: unknown) => {
       const failure = op.fail(error);
       zipOutput.destroy(failure);
-      for (const source of sources) source.destroy(failure);
+      for (const source of sources) {
+        source.destroy(failure);
+      }
     };
     zip.on('error', fail);
     const abort = () => fail(op.signal.reason);
@@ -687,7 +748,9 @@ export async function writeProfileArchive(
                       null,
                     );
                     op.check();
-                    if (!bytesRead) break;
+                    if (!bytesRead) {
+                      break;
+                    }
                     const buffer = chunk.subarray(0, bytesRead);
                     size = addBytes(
                       size,
@@ -706,8 +769,9 @@ export async function writeProfileArchive(
                     op.progress(bytes, files, state.totalBytes);
                     yield buffer;
                   }
-                  if (size !== record.size)
+                  if (size !== record.size) {
                     invalid('A snapshot file has an inconsistent size.');
+                  }
                   unchanged(info, await input.stat());
                   record.sha256 = hash.digest('hex');
                   op.progress(bytes, ++files, state.totalBytes);
@@ -729,8 +793,9 @@ export async function writeProfileArchive(
         try {
           op.check();
           const buffer = Buffer.from(JSON.stringify(state.manifest));
-          if (buffer.length > limits.manifestBytes)
+          if (buffer.length > limits.manifestBytes) {
             limit('The archive manifest exceeds the size limit.');
+          }
           expanded = addBytes(
             expanded,
             buffer.length,
@@ -749,7 +814,9 @@ export async function writeProfileArchive(
       });
       zip.end();
       const error = await copying;
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       op.check();
       await output.sync();
       op.check();
@@ -761,15 +828,18 @@ export async function writeProfileArchive(
     }
   } catch (error) {
     const failure = op.fail(error);
-    for (const source of sources) source.destroy(failure);
+    for (const source of sources) {
+      source.destroy(failure);
+    }
     await copying;
     await Promise.allSettled([...completions]);
     await output?.close().catch(() => {});
     output = undefined;
     if (outputInfo && outputPath) {
       const current = await lstat(outputPath).catch(() => undefined);
-      if (current?.dev === outputInfo.dev && current.ino === outputInfo.ino)
+      if (current?.dev === outputInfo.dev && current.ino === outputInfo.ino) {
         await rm(outputPath, { force: true }).catch(() => {});
+      }
     }
     throw failure;
   } finally {
@@ -796,8 +866,9 @@ async function openArchive(file: string, limits: TransferLimits) {
   try {
     const info = await descriptorInfo(fd);
     regular(info);
-    if (info.size > limits.archiveBytes)
+    if (info.size > limits.archiveBytes) {
       limit('The archive exceeds the compressed size limit.');
+    }
     const zip = await yauzl.fromFdPromise(fd, {
       autoClose: false,
       lazyEntries: true,
@@ -865,19 +936,22 @@ function zipEntry(entry: yauzl.Entry): { path: string; kind: Kind } {
       invalid('A ZIP entry name is not valid UTF-8.');
     }
   }
-  if (entry.generalPurposeBitFlag & 0x2041)
+  if (entry.generalPurposeBitFlag & 0x2041) {
     invalid('Encrypted ZIP entries are not supported.');
-  if (![0, 8].includes(entry.compressionMethod))
+  }
+  if (![0, 8].includes(entry.compressionMethod)) {
     invalid('The archive uses an unsupported ZIP compression method.');
+  }
   const type = (entry.externalFileAttributes >>> 16) & 0o170000;
   if (
     (type !== 0 && type !== (kind === 'file' ? 0o100000 : 0o040000)) ||
     entry.externalFileAttributes & 0x448 ||
     (kind === 'file' && entry.externalFileAttributes & 0x10)
-  )
+  ) {
     invalid(
       'ZIP entries must be regular files or directories without filesystem links.',
     );
+  }
   for (const extra of entry.extraFields) {
     if (
       (extra.id === 0x000d && extra.data.length > 12) ||
@@ -886,8 +960,9 @@ function zipEntry(entry: yauzl.Entry): { path: string; kind: Kind } {
           ![0, kind === 'file' ? 0o100000 : 0o040000].includes(
             extra.data.readUInt16LE(4) & 0o170000,
           )))
-    )
+    ) {
       invalid('The archive contains ZIP filesystem link metadata.');
+    }
   }
   if (
     kind === 'directory' &&
@@ -895,18 +970,24 @@ function zipEntry(entry: yauzl.Entry): { path: string; kind: Kind } {
       entry.compressedSize !== 0 ||
       entry.compressionMethod !== 0 ||
       entry.crc32 !== 0)
-  )
+  ) {
     invalid('A ZIP directory has inconsistent sizes or data.');
-  if (path !== 'manifest.json') durablePath(path, kind);
-  else if (kind !== 'file')
+  }
+  if (path !== 'manifest.json') {
+    durablePath(path, kind);
+  } else if (kind !== 'file') {
     invalid('The archive manifest must be a regular file.');
+  }
   return { path, kind };
 }
 function uint64(buffer: Buffer, offset: number) {
-  if (offset + 8 > buffer.length) invalid('A ZIP64 size field is incomplete.');
+  if (offset + 8 > buffer.length) {
+    invalid('A ZIP64 size field is incomplete.');
+  }
   const value = buffer.readBigUInt64LE(offset);
-  if (value > BigInt(Number.MAX_SAFE_INTEGER))
+  if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
     invalid('A ZIP64 size field exceeds the supported integer range.');
+  }
   return Number(value);
 }
 async function readAt(fd: number, position: number, length: number) {
@@ -929,8 +1010,9 @@ async function localEntry(
     !local.fileName.equals(entry.fileNameRaw) ||
     local.generalPurposeBitFlag !== entry.generalPurposeBitFlag ||
     local.compressionMethod !== entry.compressionMethod
-  )
+  ) {
     invalid('ZIP local headers do not match the directory records.');
+  }
   let size = local.uncompressedSize,
     compressed = local.compressedSize,
     offset = 0;
@@ -938,27 +1020,33 @@ async function localEntry(
     const extra = yauzl
       .parseExtraFields(local.extraField)
       .find((field) => field.id === 1);
-    if (!extra) invalid('A ZIP64 local header has no size fields.');
+    if (!extra) {
+      invalid('A ZIP64 local header has no size fields.');
+    }
     if (size === 0xffffffff) {
       size = uint64(extra.data, offset);
       offset += 8;
     }
-    if (compressed === 0xffffffff) compressed = uint64(extra.data, offset);
+    if (compressed === 0xffffffff) {
+      compressed = uint64(extra.data, offset);
+    }
   }
   const streaming = (local.generalPurposeBitFlag & 8) !== 0;
   if (
     ((!streaming || size !== 0) && size !== entry.uncompressedSize) ||
     ((!streaming || compressed !== 0) && compressed !== entry.compressedSize) ||
     ((!streaming || local.crc32 !== 0) && local.crc32 !== entry.crc32)
-  )
+  ) {
     invalid('A ZIP local header has inconsistent sizes or checksum.');
+  }
   let end = local.fileDataStart + entry.compressedSize;
   if (
     !Number.isSafeInteger(end) ||
     entry.relativeOffsetOfLocalHeader < 0 ||
     end > centralStart
-  )
+  ) {
     invalid('ZIP file data overlaps the central directory.');
+  }
   if (streaming) {
     const data = await readAt(fd, end, Math.min(24, centralStart - end));
     let descriptorLength = 0;
@@ -966,37 +1054,50 @@ async function localEntry(
       if (
         start === 4 &&
         (data.length < 4 || data.readUInt32LE(0) !== 0x08074b50)
-      )
+      ) {
         continue;
-      if (data.length < start + 12 || data.readUInt32LE(start) !== entry.crc32)
+      }
+      if (
+        data.length < start + 12 ||
+        data.readUInt32LE(start) !== entry.crc32
+      ) {
         continue;
+      }
       if (
         data.readUInt32LE(start + 4) === entry.compressedSize &&
         data.readUInt32LE(start + 8) === entry.uncompressedSize
-      )
+      ) {
         descriptorLength = start + 12;
+      }
       if (
         data.length >= start + 20 &&
         data.readBigUInt64LE(start + 4) === BigInt(entry.compressedSize) &&
         data.readBigUInt64LE(start + 12) === BigInt(entry.uncompressedSize)
-      )
+      ) {
         descriptorLength = start + 20;
-      if (descriptorLength) break;
+      }
+      if (descriptorLength) {
+        break;
+      }
     }
-    if (!descriptorLength)
+    if (!descriptorLength) {
       invalid('A ZIP data descriptor has inconsistent sizes or checksum.');
+    }
     end += descriptorLength;
   }
   return { start: entry.relativeOffsetOfLocalHeader, end };
 }
 
 const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
-  for (let index = 0; index < 8; index++)
+  for (let index = 0; index < 8; index++) {
     value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
+  }
   return value >>> 0;
 });
 function updateCrc(crc: number, buffer: Buffer) {
-  for (const byte of buffer) crc = crcTable[(crc ^ byte) & 255]! ^ (crc >>> 8);
+  for (const byte of buffer) {
+    crc = crcTable[(crc ^ byte) & 255]! ^ (crc >>> 8);
+  }
   return crc;
 }
 
@@ -1022,32 +1123,38 @@ export async function readProfileArchive(
     zip.on('error', (error) => {
       op.fail(error);
     });
-    if (!Number.isSafeInteger(zip.entryCount) || zip.entryCount < 1)
+    if (!Number.isSafeInteger(zip.entryCount) || zip.entryCount < 1) {
       invalid('The archive ZIP entry count is invalid.');
-    if (zip.entryCount > limits.entries)
+    }
+    if (zip.entryCount > limits.entries) {
       limit('The archive exceeds the entry limit.');
+    }
     const centralStart = (zip as unknown as { readEntryCursor: number })
       .readEntryCursor;
     if (
       !Number.isSafeInteger(centralStart) ||
       centralStart < 0 ||
       centralStart > info.size
-    )
+    ) {
       invalid('The ZIP central directory offset is invalid.');
+    }
     const target = resolve(options.stagingDirectory);
     let initial: Stats | undefined;
     try {
       initial = await lstat(target);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        throw error;
+      }
     }
     if (initial) {
       directory(initial);
-      for await (const _entry of await opendir(target))
+      for await (const _entry of await opendir(target)) {
         throw new ProfileTransferError(
           409,
           'The archive staging directory must be empty.',
         );
+      }
     } else {
       await mkdir(target, { mode: 0o700 });
       created = true;
@@ -1064,7 +1171,9 @@ export async function readProfileArchive(
           await mkdir(current, { mode: 0o700 });
           createdDirectories.push(current);
         } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+          if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+            throw error;
+          }
         }
         directory(await lstat(current));
       }
@@ -1084,9 +1193,12 @@ export async function readProfileArchive(
     for (;;) {
       op.check();
       const entry = await nextEntry(zip, op.signal);
-      if (!entry) break;
-      if (++count > limits.entries)
+      if (!entry) {
+        break;
+      }
+      if (++count > limits.entries) {
         limit('The archive exceeds the entry limit.');
+      }
       const { path, kind } = zipEntry(entry);
       if (path !== 'manifest.json') {
         recordBytes = addBytes(
@@ -1111,11 +1223,14 @@ export async function readProfileArchive(
         entry.compressedSize,
         entry.uncompressedSize,
         entry.relativeOffsetOfLocalHeader,
-      ])
-        if (!Number.isSafeInteger(size) || size < 0)
+      ]) {
+        if (!Number.isSafeInteger(size) || size < 0) {
           invalid('A ZIP entry has an invalid size or offset.');
-      if (entry.compressedSize > info.size)
+        }
+      }
+      if (entry.compressedSize > info.size) {
         invalid('A ZIP entry exceeds the archive size.');
+      }
       declared = addBytes(
         declared,
         entry.uncompressedSize,
@@ -1125,8 +1240,9 @@ export async function readProfileArchive(
       if (
         path === 'manifest.json' &&
         entry.uncompressedSize > limits.manifestBytes
-      )
+      ) {
         limit('The archive manifest exceeds the size limit.');
+      }
       ranges.push(await localEntry(zip, fd, entry, centralStart));
       op.check();
       if (kind === 'directory') {
@@ -1140,10 +1256,11 @@ export async function readProfileArchive(
       try {
         output = await open(destination, writeFlags, 0o600);
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'EEXIST')
+        if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
           invalid(
             'An archive output path already exists or conflicts with another entry.',
           );
+        }
         throw error;
       }
       createdFiles.push(destination);
@@ -1162,13 +1279,15 @@ export async function readProfileArchive(
               'The archive exceeds the actual expanded size limit.',
             );
             size += chunk.length;
-            if (!Number.isSafeInteger(size) || size > entry.uncompressedSize)
+            if (!Number.isSafeInteger(size) || size > entry.uncompressedSize) {
               invalid('A ZIP entry exceeds its declared size.');
+            }
             hash.update(chunk);
             crc = updateCrc(crc, chunk);
             if (path === 'manifest.json') {
-              if (size > limits.manifestBytes)
+              if (size > limits.manifestBytes) {
                 limit('The archive manifest exceeds the size limit.');
+              }
               chunks.push(chunk);
             } else {
               bytes += chunk.length;
@@ -1187,22 +1306,25 @@ export async function readProfileArchive(
         const inflater =
           entry.compressionMethod === 8 ? createInflateRaw() : undefined;
         const targetStream = fileSink(output, op.signal);
-        if (inflater)
+        if (inflater) {
           await pipeline(source, inflater, counter, targetStream, {
             signal: op.signal,
           });
-        else
+        } else {
           await pipeline(source, counter, targetStream, { signal: op.signal });
-        if (inflater && inflater.bytesWritten !== entry.compressedSize)
+        }
+        if (inflater && inflater.bytesWritten !== entry.compressedSize) {
           invalid('A ZIP entry has an inconsistent compressed size.');
+        }
       } finally {
         await output.close().catch(() => {});
       }
       if (
         size !== entry.uncompressedSize ||
         (crc ^ 0xffffffff) >>> 0 !== entry.crc32
-      )
+      ) {
         invalid('A ZIP entry has an inconsistent size or checksum.');
+      }
       if (path === 'manifest.json') {
         manifestSize = size;
         let value: unknown;
@@ -1222,9 +1344,12 @@ export async function readProfileArchive(
         op.progress(bytes, files.size);
       }
     }
-    if (!manifest) invalid('The archive has no manifest.json file.');
-    if (count !== zip.entryCount)
+    if (!manifest) {
+      invalid('The archive has no manifest.json file.');
+    }
+    if (count !== zip.entryCount) {
       invalid('The ZIP entry count is inconsistent.');
+    }
     addBytes(
       manifest.files.reduce((total, file) => total + file.size, 0),
       manifestSize,
@@ -1235,23 +1360,27 @@ export async function readProfileArchive(
       files.size !== manifest.files.length ||
       directories.size !== manifest.directories.length ||
       manifest.directories.some((path) => !directories.has(path))
-    )
+    ) {
       invalid('ZIP entries do not match the archive manifest.');
+    }
     for (const expected of manifest.files) {
       const actual = files.get(expected.path);
       if (
         !actual ||
         actual.size !== expected.size ||
         actual.sha256 !== expected.sha256
-      )
+      ) {
         invalid(
           'An archive file does not match its manifest size or SHA-256 digest.',
         );
+      }
     }
     ranges.sort((left, right) => left.start - right.start);
-    for (let index = 1; index < ranges.length; index++)
-      if (ranges[index]!.start < ranges[index - 1]!.end)
+    for (let index = 1; index < ranges.length; index++) {
+      if (ranges[index]!.start < ranges[index - 1]!.end) {
         invalid('ZIP entries contain overlapping file data.');
+      }
+    }
     unchanged(info, await descriptorInfo(fd));
     op.progress(bytes, files.size, bytes);
     zip.close();
@@ -1262,11 +1391,15 @@ export async function readProfileArchive(
     archive?.zip.close();
     archive = undefined;
     // Remove only paths this call created. Preserve an existing empty staging root.
-    for (const file of createdFiles.reverse())
+    for (const file of createdFiles.reverse()) {
       await rm(file, { force: true }).catch(() => {});
-    for (const path of createdDirectories.reverse())
+    }
+    for (const path of createdDirectories.reverse()) {
       await rmdir(path).catch(() => {});
-    if (created && staging) await rmdir(staging).catch(() => {});
+    }
+    if (created && staging) {
+      await rmdir(staging).catch(() => {});
+    }
     throw failure;
   } finally {
     op.dispose();

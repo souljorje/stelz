@@ -58,8 +58,9 @@ function source() {
     'WRAPPER_PROXY=http://private-user:private-secret@proxy.test:8080\n',
     { mode: 0o600 },
   );
-  for (const id of ['valid', 'invalid', 'empty'])
+  for (const id of ['valid', 'invalid', 'empty']) {
     mkdirSync(join(directory, 'profiles', id), { mode: 0o700 });
+  }
   const valid = JSON.stringify({
     version: 2,
     engineSha256: engineHash,
@@ -75,8 +76,9 @@ function source() {
   return { directory, invalid };
 }
 afterEach(() => {
-  for (const directory of homes.splice(0))
+  for (const directory of homes.splice(0)) {
     rmSync(directory, { recursive: true, force: true });
+  }
 });
 async function spawn(home: string, args: string[]) {
   const child = Bun.spawn([process.execPath, '--no-env-file', ...args], {
@@ -149,8 +151,9 @@ test('export and import expose selected diagnostics in JSON and human output', a
       runtime: 'NOT_RUN',
     },
   });
-  if (invalid?.status !== 'checked')
+  if (invalid?.status !== 'checked') {
     throw Error('The invalid pin diagnostics are missing.');
+  }
   expect(invalid.validation.diagnostics).toContainEqual(
     expect.objectContaining({ code: 'coherence.gpu-matches-os' }),
   );

@@ -94,36 +94,46 @@ function localEntry(file: string, kind: 'file' | 'directory', optional = true) {
       (kind === 'file'
         ? !info.isFile() || info.nlink !== 1
         : !info.isDirectory())
-    )
+    ) {
       throw new ProfileConfigurationError(
         409,
         'Service state contains an unsafe file or directory. Inspect it before continuing.',
       );
+    }
     return info;
   } catch (error) {
-    if (optional && (error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    if (optional && (error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return;
+    }
     throw error;
   }
 }
 function readSettings(): Settings | undefined {
   try {
     localEntry(HOME_DIR, 'directory');
-    if (localEntry(configFile, 'file')) return settings();
+    if (localEntry(configFile, 'file')) {
+      return settings();
+    }
     const pending = pendingNetworkTransaction();
-    if (pending) throw new ProfileConfigurationError(409, pending.message);
+    if (pending) {
+      throw new ProfileConfigurationError(409, pending.message);
+    }
   } catch (error) {
     const pending = pendingNetworkTransaction();
-    if (pending) throw new ProfileConfigurationError(409, pending.message);
+    if (pending) {
+      throw new ProfileConfigurationError(409, pending.message);
+    }
     throw error;
   }
 }
 function readSecrets(): { text: string; values: ReturnType<typeof parseEnv> } {
   const info = localEntry(secretsFile, 'file');
-  if (info && info.size > 1024 * 1024)
+  if (info && info.size > 1024 * 1024) {
     throw new ProfileConfigurationError(
       409,
       'The secrets file exceeds the size limit.',
     );
+  }
   const text = info ? readFileSync(secretsFile, 'utf8') : '';
   return { text, values: parseEnv(text) };
 }
@@ -135,8 +145,9 @@ function checkProfileFiles(id: string) {
     'status.json',
     'stopped.json',
     'access-key',
-  ])
+  ]) {
     localEntry(join(dir(id), name), 'file');
+  }
 }
 
 function referencedElsewhere(config: Settings, p: Profile, name?: string) {
@@ -201,11 +212,12 @@ function validateUpdate(value: unknown): NetworkUpdate {
     ) ||
     typeof item.revision !== 'string' ||
     !/^[a-f\d]{64}$/.test(item.revision)
-  )
+  ) {
     throw new ProfileConfigurationError(
       400,
       'Network input is invalid. Supply the current network revision.',
     );
+  }
   const update: NetworkUpdate = { revision: item.revision };
   if (Object.hasOwn(item, 'proxyUrl')) {
     try {
@@ -219,11 +231,12 @@ function validateUpdate(value: unknown): NetworkUpdate {
     if (
       typeof item.expectedIp !== 'string' ||
       (item.expectedIp !== '' && !ip(item.expectedIp))
-    )
+    ) {
       throw new ProfileConfigurationError(
         400,
         'Expected IP must be empty or an IPv4 or IPv6 address.',
       );
+    }
     update.expectedIp = item.expectedIp;
   }
   return update;
@@ -251,19 +264,21 @@ function editSecrets(
       let valueEnd: number;
       if (quote === '"' || quote === "'") {
         const close = text.indexOf(quote, valueStart + 1);
-        if (close < 0)
+        if (close < 0) {
           throw new ProfileConfigurationError(
             409,
             'The secrets file contains an incomplete quoted value.',
           );
+        }
         const next = text.indexOf('\n', close + 1);
         end = next < 0 ? text.length : next;
         valueEnd = close + 1;
       } else {
         const comment = text.indexOf('#', valueStart);
         valueEnd = comment >= 0 && comment < lineEnd ? comment : lineEnd;
-        while (valueEnd > valueStart && /[ \t\r]/.test(text[valueEnd - 1]!))
+        while (valueEnd > valueStart && /[ \t\r]/.test(text[valueEnd - 1]!)) {
           valueEnd--;
+        }
       }
       if (updates.has(match[1]!)) {
         const value = updates.get(match[1]!);
@@ -278,14 +293,18 @@ function editSecrets(
     start = end + 1;
   }
   let result = text;
-  for (const edit of edits.reverse())
+  for (const edit of edits.reverse()) {
     result = result.slice(0, edit.start) + edit.value + result.slice(edit.end);
+  }
   const newline = text.includes('\r\n') ? '\r\n' : '\n';
-  for (const [name, value] of updates)
+  for (const [name, value] of updates) {
     if (!found.has(name) && value !== null) {
-      if (result && !result.endsWith('\n')) result += newline;
+      if (result && !result.endsWith('\n')) {
+        result += newline;
+      }
       result += `${name}=${value || '""'}${newline}`;
     }
+  }
   const before = parseEnv(text),
     after = parseEnv(result);
   for (const name of new Set([
@@ -296,26 +315,30 @@ function editSecrets(
     if (
       after[name] !==
       (updates.has(name) ? (updates.get(name) ?? undefined) : before[name])
-    )
+    ) {
       throw new ProfileConfigurationError(
         409,
         'The secrets file cannot be edited safely. Inspect its assignment syntax.',
       );
+    }
   }
   return result;
 }
 
 function findProfile(config: Settings | undefined, id: string) {
   const p = config?.profiles.find((p) => p.id === id);
-  if (!p)
+  if (!p) {
     throw new ProfileConfigurationError(404, 'Profile is not configured.');
+  }
   return p;
 }
 
 // The caller holds admission.lock. Recovery uses the same lock order as stop and UI saves.
 async function recoverNetworkConfiguration() {
   const id = networkTransactionProfile();
-  if (!id) return;
+  if (!id) {
+    return;
+  }
   try {
     await lock(join(dir(id), 'lifecycle.lock'), async () => {
       const o = observe(id);
@@ -326,15 +349,18 @@ async function recoverNetworkConfiguration() {
           [o.supervisor, o.server].some(
             (value) => value === 'owned' || value === 'unverified',
           ))
-      )
+      ) {
         throw new NetworkTransactionError(
           'Stop the journal profile cleanly before network recovery.',
           id,
         );
+      }
       recoverNetworkTransaction();
     });
   } catch (error) {
-    if (error instanceof NetworkTransactionError) throw error;
+    if (error instanceof NetworkTransactionError) {
+      throw error;
+    }
     throw new NetworkTransactionError(
       'Cannot verify the stopped profile for network recovery.',
       id,
@@ -349,11 +375,12 @@ export function catalogRevision(config: Settings | undefined): string {
 }
 
 function revisionMatches(revision: string, config: Settings) {
-  if (!/^[a-f\d]{64}$/.test(revision) || revision !== catalogRevision(config))
+  if (!/^[a-f\d]{64}$/.test(revision) || revision !== catalogRevision(config)) {
     throw new ProfileCatalogError(
       409,
       'Profiles changed. Refresh before continuing.',
     );
+  }
 }
 function validateInput(input: unknown): ProfileCreate {
   const value = data(input);
@@ -363,16 +390,18 @@ function validateInput(input: unknown): ProfileCreate {
     ) ||
     typeof value.revision !== 'string' ||
     !validId(value.id)
-  )
+  ) {
     throw new ProfileCatalogError(
       400,
       'Use a profile name with 1–64 lowercase letters, digits, or hyphens. Start with a letter.',
     );
-  if (value.id === 'all')
+  }
+  if (value.id === 'all') {
     throw new ProfileCatalogError(
       400,
       'The profile name all is reserved for lifecycle commands. Choose another name.',
     );
+  }
   const parsed: ProfileCreate = { id: value.id, revision: value.revision };
   if (value.proxyUrl !== undefined) {
     try {
@@ -386,11 +415,12 @@ function validateInput(input: unknown): ProfileCreate {
       typeof value.expectedIp !== 'string' ||
       (value.expectedIp &&
         (!isIP(value.expectedIp) || value.expectedIp.includes('%')))
-    )
+    ) {
       throw new ProfileCatalogError(
         400,
         'Expected IP must be empty or an IPv4 or IPv6 address.',
       );
+    }
     parsed.expectedIp = value.expectedIp;
   }
   return parsed;
@@ -411,13 +441,16 @@ export function removeSecret(name: string): Promise<boolean> {
   return prepareProfileConfiguration(async () => {
     const { text } = readSecrets(),
       next = editSecrets(text, new Map([[name, null]]));
-    if (next === text) return false;
+    if (next === text) {
+      return false;
+    }
     replaceFile(secretsFile, next, () => {
-      if (readSecrets().text !== text)
+      if (readSecrets().text !== text) {
         throw new ProfileConfigurationError(
           409,
           'The secrets file changed. Run the command again.',
         );
+      }
     });
     return true;
   });
@@ -447,11 +480,12 @@ export async function ensureProfile(
   if (
     (direct !== undefined && typeof direct !== 'boolean') ||
     (direct && create.proxyUrl !== undefined)
-  )
+  ) {
     throw new ProfileCatalogError(
       400,
       'Choose direct networking or a proxy, not both.',
     );
+  }
   return createOrReuseProfile({ ...create, revision: '' }, true, direct);
 }
 async function createOrReuseProfile(
@@ -463,7 +497,9 @@ async function createOrReuseProfile(
   return prepareProfileConfiguration(async () => {
     const before = readCatalogFiles(),
       config = validateSettings(JSON.parse(before.config));
-    if (!reuse) revisionMatches(input.revision, config);
+    if (!reuse) {
+      revisionMatches(input.revision, config);
+    }
     const existing = config.profiles.find((p) => p.id === input.id);
     if (reuse && existing) {
       const values = parseEnv(before.secrets || '');
@@ -488,36 +524,46 @@ async function createOrReuseProfile(
             new URL(input.proxyUrl).href !== new URL(proxyUrl).href)) ||
         (input.expectedIp !== undefined &&
           input.expectedIp !== value(existing.expectedIPEnv))
-      )
+      ) {
         throw new ProfileCatalogError(
           409,
           'The existing profile conflicts with the requested network settings. Its configuration is unchanged.',
         );
+      }
       return { profile: existing, created: false };
     }
     if (
       config.profiles.some((p) => p.id === input.id) ||
       existsSync(dir(input.id))
-    )
+    ) {
       throw new ProfileCatalogError(
         409,
         'This profile name already has configuration or saved state. Choose another name.',
       );
+    }
     const ports = new Set(config.profiles.map((p) => p.port));
     for (const entry of readdirSync(STATE, { withFileTypes: true })) {
-      if (entry.isSymbolicLink()) catalogNeedsInspection();
-      if (!entry.isDirectory()) continue;
+      if (entry.isSymbolicLink()) {
+        catalogNeedsInspection();
+      }
+      if (!entry.isDirectory()) {
+        continue;
+      }
       const record = readCatalogFile(join(STATE, entry.name, 'running.json'));
       if (record) {
         const port = JSON.parse(record).port;
-        if (Number.isInteger(port)) ports.add(port);
+        if (Number.isInteger(port)) {
+          ports.add(port);
+        }
       }
     }
     let port = 9377;
-    while (port <= 65535 && (ports.has(port) || !(await portAvailable(port))))
+    while (port <= 65535 && (ports.has(port) || !(await portAvailable(port)))) {
       port++;
-    if (port > 65535)
+    }
+    if (port > 65535) {
       throw new ProfileCatalogError(409, 'No profile port is available.');
+    }
     const p: Profile = { id: input.id, port, storage: 'native' };
     const secrets = parseEnv(before.secrets || '');
     const used = new Set([
@@ -530,7 +576,9 @@ async function createOrReuseProfile(
       ['proxyEnv', input.proxyUrl],
       ['expectedIPEnv', input.expectedIp],
     ] as const) {
-      if (!value) continue;
+      if (!value) {
+        continue;
+      }
       let name: string;
       do {
         name = `STELZ_${randomUUID().replaceAll('-', '').toUpperCase()}_${field === 'proxyEnv' ? 'PROXY_URL' : 'EXPECTED_IP'}`;
@@ -541,11 +589,12 @@ async function createOrReuseProfile(
         (nextSecrets || '') +
         (nextSecrets && !nextSecrets.endsWith('\n') ? '\n' : '') +
         `${name}=${value}\n`;
-      if (parseEnv(nextSecrets)[name] !== value)
+      if (parseEnv(nextSecrets)[name] !== value) {
         throw new ProfileCatalogError(
           409,
           'Inspect the secrets file before adding this proxy.',
         );
+      }
     }
     const next = validateSettings({
       ...config,
@@ -566,19 +615,22 @@ export async function deleteProfile(
   id: string,
   revision: string,
 ): Promise<void> {
-  if (!validId(id) || typeof revision !== 'string')
+  if (!validId(id) || typeof revision !== 'string') {
     throw new ProfileCatalogError(400, 'Profile deletion input is invalid.');
+  }
   await prepareProfileConfiguration(async () => {
     const before = readCatalogFiles(),
       config = validateSettings(JSON.parse(before.config));
     revisionMatches(revision, config);
-    if (!config.profiles.some((p) => p.id === id))
+    if (!config.profiles.some((p) => p.id === id)) {
       throw new ProfileCatalogError(404, 'Profile is not configured.');
+    }
     checkCatalogDirectory(dir(id), true);
     mkdirSync(dir(id), { recursive: true, mode: 0o700 });
     await lock(join(dir(id), 'lifecycle.lock'), async () => {
-      for (const name of ['running.json', 'stopped.json', 'status.json'])
+      for (const name of ['running.json', 'stopped.json', 'status.json']) {
         readCatalogFile(join(dir(id), name));
+      }
       assertStoppedProfile(id);
       const next = {
         ...config,
@@ -614,23 +666,26 @@ export async function updateNetwork(id: string, input: unknown) {
       const recordFile = join(dir(id), 'running.json');
       if (existsSync(recordFile)) {
         const record = data(JSON.parse(readFileSync(recordFile, 'utf8')));
-        if (record.version !== 2)
+        if (record.version !== 2) {
           throw new ProfileConfigurationError(
             409,
             'The process record version is unknown. Inspect it before changing the network.',
           );
+        }
       }
       const observation = observeStatus(p);
-      if (observation.phase !== 'stopped' || running(id))
+      if (observation.phase !== 'stopped' || running(id)) {
         throw new ProfileConfigurationError(
           409,
           'Stop the profile cleanly before changing its network.',
         );
-      if (update.revision !== networkRevision(config, p, secrets))
+      }
+      if (update.revision !== networkRevision(config, p, secrets)) {
         throw new ProfileConfigurationError(
           409,
           'Network configuration changed. Refresh it before saving.',
         );
+      }
       const candidate = structuredClone(config),
         index = candidate.profiles.findIndex((item) => item.id === id);
       const next = candidate.profiles[index]!;
@@ -652,11 +707,12 @@ export async function updateNetwork(id: string, input: unknown) {
           (process.env[name] !== undefined ||
             referencedElsewhere(config, p, name) ||
             p.proxyEnv === p.expectedIPEnv)
-        )
+        ) {
           throw new ProfileConfigurationError(
             409,
             'This secret has an environment override or a shared reference. Edit it outside the UI.',
           );
+        }
         if (!name) {
           do {
             name = `STELZ_${id.replaceAll('-', '_').toUpperCase()}_${field === 'proxyEnv' ? 'PROXY_URL' : 'EXPECTED_IP'}_${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
@@ -666,13 +722,17 @@ export async function updateNetwork(id: string, input: unknown) {
         }
         updates.set(name, value);
       };
-      if (update.proxyUrl === null) delete next.proxyEnv;
-      else if (update.proxyUrl !== undefined) set('proxyEnv', update.proxyUrl);
+      if (update.proxyUrl === null) {
+        delete next.proxyEnv;
+      } else if (update.proxyUrl !== undefined) {
+        set('proxyEnv', update.proxyUrl);
+      }
       if (
         update.expectedIp !== undefined &&
         (update.expectedIp || next.expectedIPEnv)
-      )
+      ) {
         set('expectedIPEnv', update.expectedIp);
+      }
       validateSettings(candidate);
       const changedSecrets = editSecrets(secrets.text, updates),
         candidateSecrets = {
@@ -688,10 +748,10 @@ export async function updateNetwork(id: string, input: unknown) {
           candidateSecrets.values[next.expectedIPEnv]);
       let error: string | null = null;
       if (next.proxyEnv !== undefined) {
-        if (!proxy)
+        if (!proxy) {
           error =
             'Proxy URL is missing. Configure a proxy before starting this profile.';
-        else {
+        } else {
           try {
             validateProxy(proxy);
           } catch {
@@ -700,9 +760,12 @@ export async function updateNetwork(id: string, input: unknown) {
           }
         }
       }
-      if (!error && expected && !ip(expected))
+      if (!error && expected && !ip(expected)) {
         error = 'Expected IP must be an IPv4 or IPv6 address.';
-      if (error) throw new ProfileConfigurationError(400, error);
+      }
+      if (error) {
+        throw new ProfileConfigurationError(400, error);
+      }
 
       const previousConfig = readFileSync(configFile, 'utf8');
       const before = {
@@ -734,11 +797,12 @@ export async function renameProfile(id: string, input: unknown) {
     Object.keys(value).some((key) => !['revision', 'name'].includes(key)) ||
     typeof revision !== 'string' ||
     !/^[a-f\d]{64}$/.test(revision)
-  )
+  ) {
     throw new ProfileConfigurationError(
       400,
       'Supply the current profile revision and a display name.',
     );
+  }
   let name: string;
   try {
     name = parseProfileName(value.name);
@@ -752,8 +816,11 @@ export async function renameProfile(id: string, input: unknown) {
     revisionMatches(revision, config);
     const candidate = structuredClone(config),
       next = candidate.profiles.find((item) => item.id === p.id)!;
-    if (name === id) delete next.name;
-    else next.name = name;
+    if (name === id) {
+      delete next.name;
+    } else {
+      next.name = name;
+    }
     validateSettings(candidate);
     save(configFile, JSON.parse(serializeSettings(candidate)));
     return { config: candidate, profile: next, secrets };
@@ -770,24 +837,29 @@ export async function updateTyping(id: string, input: unknown) {
     typeof revision !== 'string' ||
     !/^[a-f\d]{64}$/.test(revision) ||
     (mode !== null && !isTypingMode(mode))
-  )
+  ) {
     throw new ProfileConfigurationError(
       400,
       'Supply the current typing revision and balanced, keyboard, instant, or null for the service default.',
     );
+  }
   return prepareProfileConfiguration(async () => {
     const config = readSettings()!,
       p = findProfile(config, id),
       secrets = readSecrets();
-    if (revision !== typingRevision(p))
+    if (revision !== typingRevision(p)) {
       throw new ProfileConfigurationError(
         409,
         'Typing settings changed. Refresh before saving the typing mode.',
       );
+    }
     const candidate = structuredClone(config),
       next = candidate.profiles.find((item) => item.id === id)!;
-    if (mode === null) delete next.typingMode;
-    else next.typingMode = mode;
+    if (mode === null) {
+      delete next.typingMode;
+    } else {
+      next.typingMode = mode;
+    }
     validateSettings(candidate);
     // A single atomic catalog replacement needs no secrets-file transaction.
     save(configFile, JSON.parse(serializeSettings(candidate)));
@@ -804,16 +876,20 @@ export async function updateScripts(id: string, input: unknown) {
     !input ||
     Object.keys(value).some((key) => key !== 'allow') ||
     typeof allow !== 'boolean'
-  )
+  ) {
     throw new ProfileConfigurationError(400, 'Supply allow as true or false.');
+  }
   return prepareProfileConfiguration(async () => {
     const config = readSettings()!,
       secrets = readSecrets();
     findProfile(config, id);
     const candidate = structuredClone(config),
       next = candidate.profiles.find((item) => item.id === id)!;
-    if (allow) next.allowScripts = true;
-    else delete next.allowScripts;
+    if (allow) {
+      next.allowScripts = true;
+    } else {
+      delete next.allowScripts;
+    }
     validateSettings(candidate);
     // A single atomic catalog replacement needs no secrets-file transaction.
     save(configFile, JSON.parse(serializeSettings(candidate)));

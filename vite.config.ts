@@ -39,7 +39,9 @@ const stelzUi: Plugin = {
       { overrideGlobalObjects: false },
     );
     vite.middlewares.use((req, res, next) => {
-      if (req.url?.startsWith('/api/')) return api(req, res);
+      if (req.url?.startsWith('/api/')) {
+        return api(req, res);
+      }
       next();
     });
   },
@@ -95,8 +97,9 @@ export default defineConfig({
           builder.build(environment),
         ),
       );
-      if (readFileSync(join(dist, 'plugin.js'), 'utf8').includes(root))
+      if (readFileSync(join(dist, 'plugin.js'), 'utf8').includes(root)) {
         throw Error('The plugin bundle contains the project root path.');
+      }
     },
   },
 });

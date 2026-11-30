@@ -95,9 +95,10 @@ async function fixture() {
         const authorized =
           req.headers.get('authorization') === 'Bearer fixture-key';
         requests.push({ profileId, action, method: req.method, authorized });
-        if (!authorized)
+        if (!authorized) {
           return Response.json({ error: 'Unauthorized.' }, { status: 401 });
-        if (action === 'status')
+        }
+        if (action === 'status') {
           return Response.json({
             profileId,
             instanceId,
@@ -113,16 +114,19 @@ async function fixture() {
                 }
               : null,
           });
+        }
         const body = (await req.json()) as Record<string, unknown>;
         sent.push({ profileId, action, body });
-        if (body.profileId !== profileId || body.instanceId !== instanceId)
+        if (body.profileId !== profileId || body.instanceId !== instanceId) {
           return Response.json({ error: 'Wrong service.' }, { status: 409 });
+        }
         if (action === 'acquire') {
-          if (state.owner)
+          if (state.owner) {
             return Response.json(
               { error: 'Profile has an active controller.' },
               { status: 409 },
             );
+          }
           state.owner = String(body.id);
           return Response.json({
             profileId,
@@ -133,11 +137,14 @@ async function fixture() {
           });
         }
         if (action === 'release') {
-          if (body.controllerId === state.owner) state.owner = '';
+          if (body.controllerId === state.owner) {
+            state.owner = '';
+          }
           return Response.json({ released: true });
         }
-        if (body.controllerId !== state.owner)
+        if (body.controllerId !== state.owner) {
           return Response.json({ error: 'Wrong controller.' }, { status: 409 });
+        }
         return Response.json({ kind: 'json', payload: { profileId } });
       },
     });
@@ -209,8 +216,12 @@ async function fixture() {
     sent,
     requests,
     async close() {
-      for (const client of clients) await client.close();
-      for (const server of services) server.stop(true);
+      for (const client of clients) {
+        await client.close();
+      }
+      for (const server of services) {
+        server.stop(true);
+      }
       rmSync(assertTestHome(home), { recursive: true, force: true });
     },
   };
@@ -277,11 +288,12 @@ test('stdio routing requires connection-local handles, strips routing, and never
   try {
     const client = await f.connect(),
       other = await f.connect();
-    for (const profileId of ['alpha', 'beta'])
+    for (const profileId of ['alpha', 'beta']) {
       await client.callTool({
         name: 'profile_create',
         arguments: { profileId },
       });
+    }
     const a = f.service('alpha'),
       b = f.service('beta');
     const acquired = async (profileId: string) =>
@@ -324,10 +336,11 @@ test('stdio routing requires connection-local handles, strips routing, and never
         'accessKey',
         'typingMode',
       ].map((key) => ({ ...valid, [key]: 'injected' })),
-    ])
+    ]) {
       expect(
         (await client.callTool({ name: 'tab_list', arguments: args })).isError,
       ).toBe(true);
+    }
     expect(
       (await other.callTool({ name: 'tab_list', arguments: valid })).isError,
     ).toBe(true);

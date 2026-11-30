@@ -84,8 +84,9 @@ test('uncertain click detection accepts only the shared diagnostic and its 409 H
     diagnostic,
     `409: ${diagnostic}`,
     `409: ${JSON.stringify({ error: diagnostic, retryable: false })}`,
-  ])
+  ]) {
     expect(guard.isUncertainClickError(Error(value))).toBe(true);
+  }
   for (const value of [
     `500: ${JSON.stringify({ error: diagnostic })}`,
     `Other failure: ${diagnostic}`,
@@ -94,8 +95,9 @@ test('uncertain click detection accepts only the shared diagnostic and its 409 H
     '409: invalid JSON',
     '409: null',
     `409: ${JSON.stringify(diagnostic)}`,
-  ])
+  ]) {
     expect(guard.isUncertainClickError(Error(value))).toBe(false);
+  }
   expect(guard.isUncertainClickError(undefined)).toBe(false);
 });
 
@@ -173,7 +175,7 @@ for (const reason of [
   });
 }
 
-for (const forceFirst of [false, true])
+for (const forceFirst of [false, true]) {
   test(`an uncertain force click never permits DOM fallback (forceFirst=${forceFirst})`, async () => {
     const f = flow();
     f.click = async (options) => {
@@ -185,6 +187,7 @@ for (const forceFirst of [false, true])
     expect(f.calls).toHaveLength(forceFirst ? 1 : 2);
     expect([f.dom, f.mouse]).toEqual([0, 0]);
   });
+}
 
 test('a force-first click uses sequential native input within the unchanged budget', async () => {
   const f = flow();
@@ -193,13 +196,16 @@ test('a force-first click uses sequential native input within the unchanged budg
   expect([f.dom, f.mouse]).toEqual([0, 0]);
 });
 
-for (const stage of ['normal', 'force-first', 'force', 'dom', 'mouse'])
+for (const stage of ['normal', 'force-first', 'force', 'dom', 'mouse']) {
   test(`exhausted budget prevents the ${stage} attempt`, async () => {
     const f = flow();
-    if (stage === 'normal' || stage === 'force-first') f.remaining = 0;
+    if (stage === 'normal' || stage === 'force-first') {
+      f.remaining = 0;
+    }
     f.click = async (options) => {
-      if (stage === 'force' || (stage === 'dom' && options.force))
+      if (stage === 'force' || (stage === 'dom' && options.force)) {
         f.remaining = 0;
+      }
       throw timeout('intercepts pointer events');
     };
     f.domClick = async () => {
@@ -219,6 +225,7 @@ for (const stage of ['normal', 'force-first', 'force', 'dom', 'mouse'])
     expect(f.dom).toBe(stage === 'mouse' ? 1 : 0);
     expect(f.mouse).toBe(0);
   });
+}
 
 test('an uncertain DOM click never permits a mouse fallback', async () => {
   const f = flow();
@@ -295,8 +302,9 @@ const mouseStart = server.indexOf(
   'const dispatchMouseSequence = async (locator) => {',
 );
 const mouseEnd = server.indexOf('// On Google SERPs', mouseStart);
-if (mouseStart < 0 || mouseEnd < 0)
+if (mouseStart < 0 || mouseEnd < 0) {
   throw Error('Missing patched mouse sequence');
+}
 const mouseSequence = new Function(
   'tabState',
   'withTimeout',
@@ -312,7 +320,9 @@ function mouseFlow(expireAfter?: string, initialBudget = 1000) {
     timeouts: { label: string; timeout: number }[] = [];
   const record = async (name: string) => {
     calls.push(name);
-    if (expireAfter === name) remaining = 0;
+    if (expireAfter === name) {
+      remaining = 0;
+    }
   };
   const dispatch = mouseSequence(
     {
@@ -346,7 +356,7 @@ function mouseFlow(expireAfter?: string, initialBudget = 1000) {
   };
 }
 
-for (const budget of [50, 5000])
+for (const budget of [50, 5000]) {
   test(`mouse fallback bounds the box and sends each native command once (${budget}ms)`, async () => {
     const f = mouseFlow(undefined, budget);
     await f.run();
@@ -363,18 +373,20 @@ for (const budget of [50, 5000])
       })),
     );
   });
+}
 
 for (const [after, expected] of [
   ['box', ['box']],
   ['wait-1', ['box', 'move', 'wait-1']],
   ['wait-2', ['box', 'move', 'wait-1', 'down', 'wait-2']],
-] as const)
+] as const) {
   test(`budget exhaustion after ${after} prevents the next native command`, async () => {
     const f = mouseFlow(after);
     await expect(f.run()).rejects.toThrow('Click budget exhausted');
     expect(f.calls).toEqual([...expected]);
     expect(f.timeouts.every((entry) => entry.timeout > 0)).toBe(true);
   });
+}
 
 test('an exhausted mouse budget never invokes boundingBox', async () => {
   const f = mouseFlow(undefined, 0);

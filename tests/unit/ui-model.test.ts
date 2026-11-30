@@ -40,7 +40,9 @@ function fixture(
     secretFile = join(home, 'secrets.env');
   if (initialized) {
     mkdirSync(state, { recursive: true });
-    for (const p of profiles) mkdirSync(join(state, p.id), { recursive: true });
+    for (const p of profiles) {
+      mkdirSync(join(state, p.id), { recursive: true });
+    }
     writeFileSync(config, JSON.stringify({ profiles: profiles }), {
       mode: 0o600,
     });
@@ -49,8 +51,9 @@ function fixture(
   return { home, state, config, secrets: secretFile, profiles };
 }
 afterEach(() => {
-  for (const home of homes.splice(0))
+  for (const home of homes.splice(0)) {
     rmSync(home, { recursive: true, force: true });
+  }
 });
 
 async function run(
@@ -86,8 +89,9 @@ try {
     new Response(child.stdout).text(),
     new Response(child.stderr).text(),
   ]);
-  if (code !== 0)
+  if (code !== 0) {
     throw Error(stderr || stdout || `UI model test process exited ${code}.`);
+  }
   return JSON.parse(stdout.trim());
 }
 function tree(folder: string): unknown[] {
@@ -180,7 +184,9 @@ test('the UI creates named profiles with optional proxies', async () => {
   expect(JSON.stringify(result)).not.toMatch(/private-reader|private-password/);
   const config = JSON.parse(readFileSync(f.config, 'utf8')),
     secrets = readFileSync(f.secrets, 'utf8');
-  for (const p of config.profiles) expect(p).not.toHaveProperty('mode');
+  for (const p of config.profiles) {
+    expect(p).not.toHaveProperty('mode');
+  }
   for (const row of result.value.snapshot.profiles) {
     expect(row).not.toHaveProperty('mode');
     expect(row.network).not.toHaveProperty('mode');
@@ -353,7 +359,7 @@ test('an interrupted creation recovers secrets and configuration before a start'
   expect(existsSync(join(f.state, 'work/running.json'))).toBe(false);
 });
 
-for (const action of ['start', 'stop', 'recover'])
+for (const action of ['start', 'stop', 'recover']) {
   test(`${action} recovers an interrupted deletion and cannot recreate the archived profile`, async () => {
     const f = fixture();
     writeFileSync(
@@ -388,6 +394,7 @@ for (const action of ['start', 'stop', 'recover'])
       'keep the original profile',
     );
   });
+}
 
 test('catalog recovery refuses manual file changes without overwriting them', async () => {
   const f = fixture();
@@ -470,10 +477,11 @@ async function interruptedSave(f: Fixture, rollback = false) {
     new Response(child.stderr).text(),
     new Response(child.stdout).text(),
   ]);
-  if (child.signalCode !== 'SIGKILL')
+  if (child.signalCode !== 'SIGKILL') {
     throw Error(
       stderr || `Expected an interrupted save, received exit ${code}.`,
     );
+  }
   expect(lstatSync(join(f.home, journalName)).mode & 0o777).toBe(0o600);
   expect(
     JSON.parse(readFileSync(f.config, 'utf8')).profiles[0],
@@ -618,8 +626,9 @@ test('live observations call only authenticated status and expose no controller 
   expect(result.value.snapshot.profiles[0].error).toContain(
     'NS_ERROR_UNKNOWN_HOST',
   );
-  for (const value of ['hidden-user', 'hidden-password', 'private-query'])
+  for (const value of ['hidden-user', 'hidden-password', 'private-query']) {
     expect(JSON.stringify(result.value)).not.toContain(value);
+  }
   expect(result.value.snapshot.profiles[0].controller.label).toBe(
     'Live client',
   );
@@ -704,7 +713,9 @@ test('the scripts switch shows in the profile row and detail', async () => {
   expect(result.ok).toBe(true);
   const { before, on, listed, detail, off } = result.value;
   expect(before.allowScripts).toBe(false);
-  for (const row of [on, listed, detail]) expect(row.allowScripts).toBe(true);
+  for (const row of [on, listed, detail]) {
+    expect(row.allowScripts).toBe(true);
+  }
   expect(off.allowScripts).toBe(false);
 });
 
@@ -752,22 +763,24 @@ test('typing inherits the active service fallback and permits explicit balanced 
   expect(result.ok).toBe(true);
   const { inherited, detail, explicit, cleared, older, invalid, stopped } =
     result.value;
-  for (const row of [inherited, detail, cleared])
+  for (const row of [inherited, detail, cleared]) {
     expect(row).toMatchObject({
       phase: 'ready',
       typingMode: 'instant',
       typing: { mode: null, defaultMode: 'instant' },
     });
+  }
   expect(explicit).toMatchObject({
     typingMode: 'balanced',
     typing: { mode: 'balanced', defaultMode: 'instant' },
   });
   expect(explicit.typing.revision).not.toBe(inherited.typing.revision);
-  for (const row of [older, invalid, stopped])
+  for (const row of [older, invalid, stopped]) {
     expect(row).toMatchObject({
       typingMode: 'balanced',
       typing: { mode: null, defaultMode: 'balanced' },
     });
+  }
   expect(stopped.phase).toBe('stopped');
   expect(result.value.persisted).not.toHaveProperty('typingMode');
   expect(result.value.unchanged).toBe(true);
@@ -1020,11 +1033,12 @@ test('all outward state, diagnostics, devices, errors, and both logs redact cred
       proxy: { password: leak },
     }),
   );
-  for (const name of ['server.log', 'supervisor.log'])
+  for (const name of ['server.log', 'supervisor.log']) {
     writeFileSync(
       join(state, name),
       Array.from({ length: 120 }, (_, i) => `${i} ${leak}`).join('\n'),
     );
+  }
   const result = await run(
     f,
     `return { snapshot: await model.snapshot(), detail: await model.detail('test'), diagnostics: await model.diagnostics(), redacted: redactUiText(${JSON.stringify(leak)}) };`,
@@ -1047,8 +1061,9 @@ test('all outward state, diagnostics, devices, errors, and both logs redact cred
     'odd-user',
     "pa'ss",
     'unknown-bearer-value',
-  ])
+  ]) {
     expect(output).not.toContain(value);
+  }
   const profile = result.value.snapshot.profiles[0];
   expect(profile.network).toMatchObject({
     proxyDisplay: 'http://proxy.test:8080',
@@ -1173,7 +1188,9 @@ test('network edits create distinct safe environment references without changing
     p.expectedIPEnv,
   ]);
   expect(new Set(refs).size).toBe(4);
-  for (const ref of refs) expect(ref).toMatch(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/);
+  for (const ref of refs) {
+    expect(ref).toMatch(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/);
+  }
   expect(
     config.profiles.map((p: Profile) => ({ id: p.id, storage: p.storage })),
   ).toEqual([
@@ -1628,8 +1645,9 @@ test('an interrupted save stays read-only in observations and recovers all netwo
     'recovered-password',
     'old-user',
     'recovered-user',
-  ])
+  ]) {
     expect(JSON.stringify(observed)).not.toContain(value);
+  }
   expect(tree(f.home)).toEqual(before);
   const started = await run(f, "return await runtime.start('test');");
   expect(started).toMatchObject({
@@ -1652,7 +1670,7 @@ test('an interruption during rollback resumes rollback instead of applying the r
   expectRecovered(f, false);
 });
 
-for (const direction of ['commit', 'rollback'])
+for (const direction of ['commit', 'rollback']) {
   test(`an interrupted proxy unlink recovers ${direction} without touching shared credentials`, async () => {
     const original: SavedProfile = { ...proxyProfile };
     const other: Profile = {
@@ -1709,6 +1727,7 @@ for (const direction of ['commit', 'rollback'])
     );
     expect(existsSync(journal)).toBe(false);
   });
+}
 
 test('manual edits to either file block recovery, preserve all bytes, and provide a scoped command', async () => {
   for (const target of ['config', 'secrets'] as const) {
@@ -1718,11 +1737,12 @@ test('manual edits to either file block recovery, preserve all bytes, and provid
       const value = JSON.parse(readFileSync(f.config, 'utf8'));
       value.profiles[0].name = 'Preserve this manual edit';
       writeFileSync(f.config, JSON.stringify(value));
-    } else
+    } else {
       writeFileSync(
         f.secrets,
         readFileSync(f.secrets, 'utf8') + '# preserve this manual edit\n',
       );
+    }
     const journal = join(f.home, journalName),
       before = [
         readFileSync(f.config, 'utf8'),
@@ -1835,8 +1855,9 @@ test('a concurrent start waits for a normal UI commit without inspecting its liv
   try {
     const deadline = Date.now() + 3000;
     while (!existsSync(ready)) {
-      if (Date.now() > deadline)
+      if (Date.now() > deadline) {
         throw Error('UI commit did not reach the gate.');
+      }
       await Bun.sleep(5);
     }
     const prelude = `import { mock } from 'bun:test';
@@ -1865,7 +1886,9 @@ mock.module('node:fs', () => ({ ...originalFs, openSync(path, ...args) {
       new Response(writer.stderr).text(),
       new Response(writer.stdout).text(),
     ]);
-    if (code !== 0) throw Error(stderr || `UI save exited ${code}.`);
+    if (code !== 0) {
+      throw Error(stderr || `UI save exited ${code}.`);
+    }
     expect(await start).toMatchObject({
       ok: false,
       message: 'Run stelz setup first.',
@@ -1948,7 +1971,9 @@ test('network saves reject symlinks instead of writing outside the service direc
       rmSync(join(f.state, 'test'), { recursive: true });
       symlinkSync(f.home, join(f.state, 'test'));
     }
-    if (kind === 'lock') symlinkSync(outside, join(f.state, 'admission.lock'));
+    if (kind === 'lock') {
+      symlinkSync(outside, join(f.state, 'admission.lock'));
+    }
     const result = await run(
       f,
       `return await model.updateNetwork('test', { revision: '0'.repeat(64) });`,
@@ -1966,8 +1991,9 @@ test('MCP commands quote STELZ_HOME and stay identical across profiles', async (
     original = f.home;
   const quotedHome = join(original, "service's $(literal) directory");
   mkdirSync(quotedHome);
-  for (const p of f.profiles)
+  for (const p of f.profiles) {
     mkdirSync(join(quotedHome, 'profiles', p.id), { recursive: true });
+  }
   writeFileSync(join(quotedHome, 'profiles.json'), readFileSync(f.config));
   const result = await run(
     { ...f, home: quotedHome },

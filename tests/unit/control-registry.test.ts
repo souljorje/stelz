@@ -95,7 +95,9 @@ test('cancellation and shutdown settle a pending acquire and reconcile the servi
     );
     await Promise.resolve();
     expect(s.owners.has('alpha')).toBe(true);
-    if (cancel) controller.abort();
+    if (cancel) {
+      controller.abort();
+    }
     const closing = registry.close();
     await expect(registry.acquire('beta', 'test')).rejects.toThrow('closing');
     gate.resolve();
@@ -217,7 +219,9 @@ test('disconnect releases idle profiles while another acquisition is pending', a
   const pending = registry.acquire('beta', 'test').catch((error) => error);
   await Promise.resolve();
   const closing = registry.close();
-  for (let i = 0; i < 10 && s.owners.has('alpha'); i++) await Promise.resolve();
+  for (let i = 0; i < 10 && s.owners.has('alpha'); i++) {
+    await Promise.resolve();
+  }
   expect(s.owners.has('alpha')).toBe(false);
   expect(s.owners.has('beta')).toBe(true);
   gate.resolve();

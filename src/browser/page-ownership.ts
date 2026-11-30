@@ -5,7 +5,9 @@ const owned = new WeakSet<object>();
 export function ownPage<Page extends object | null | undefined>(
   page: Page,
 ): Page {
-  if (page) owned.add(page);
+  if (page) {
+    owned.add(page);
+  }
   return page;
 }
 

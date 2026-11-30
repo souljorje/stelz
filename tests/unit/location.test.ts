@@ -37,8 +37,9 @@ const temp = () => {
   return home;
 };
 afterEach(() => {
-  for (const home of homes.splice(0))
+  for (const home of homes.splice(0)) {
     rmSync(home, { recursive: true, force: true });
+  }
 });
 function thrown(work: () => unknown) {
   try {
@@ -52,7 +53,7 @@ test('the actual reader and resolver accept IPv4, IPv6, and zero coordinates', a
   const home = temp();
   managedFixture(home);
   const data = await managedGeoip(home);
-  for (const ip of ['8.8.8.8', '2001:4860:4860::8888'])
+  for (const ip of ['8.8.8.8', '2001:4860:4860::8888']) {
     expect(resolveLocation(data.reader, ip)).toEqual({
       timezone: 'Europe/London',
       'geolocation:longitude': 0,
@@ -60,6 +61,7 @@ test('the actual reader and resolver accept IPv4, IPv6, and zero coordinates', a
       'locale:language': 'en',
       'locale:region': 'GB',
     });
+  }
 });
 test('missing, corrupt, incompatible and incomplete databases are distinct blockers', async () => {
   const home = temp(),
@@ -175,7 +177,9 @@ test('an older build that is still the latest release needs only a release reque
           url ===
           `https://api.github.com/repos/${repositories[role]}/releases/latest`,
       );
-      if (!role) throw Error('Unexpected request');
+      if (!role) {
+        throw Error('Unexpected request');
+      }
       const { asset } = GEOIP_SOURCES[role],
         repository = repositories[role];
       const digest =
@@ -224,7 +228,7 @@ test('setup validates release integrity for both datasets before retaining them'
           repository = repositories[role];
         if (
           url === `https://api.github.com/repos/${repository}/releases/latest`
-        )
+        ) {
           return Response.json({
             tag_name: 'test',
             assets: [
@@ -236,11 +240,13 @@ test('setup validates release integrity for both datasets before retaining them'
               },
             ],
           });
+        }
         if (
           url ===
           `https://github.com/${repository}/releases/download/test/${asset}`
-        )
+        ) {
           return new Response(bytes[role]);
+        }
       }
       throw Error('Unexpected request');
     }) as unknown as typeof fetch;
@@ -264,13 +270,14 @@ test('setup uses CamoufoxCloud when GeoIP AIO is unavailable and keeps newer cac
   const { asset } = GEOIP_SOURCES.selection;
   const { selection: repository, comparison } = repositories;
   const request = (async (url: string) => {
-    if (url === `https://api.github.com/repos/${repository}/releases/latest`)
+    if (url === `https://api.github.com/repos/${repository}/releases/latest`) {
       return new Response(null, { status: 404 });
+    }
     for (const source of [cloud, comparison]) {
       const name =
         source === comparison ? GEOIP_SOURCES.comparison.asset : asset;
       const download = `https://github.com/${source}/releases/download/${tag}/${name}`;
-      if (url === `https://api.github.com/repos/${source}/releases/latest`)
+      if (url === `https://api.github.com/repos/${source}/releases/latest`) {
         return Response.json({
           tag_name: tag,
           assets: [
@@ -282,7 +289,10 @@ test('setup uses CamoufoxCloud when GeoIP AIO is unavailable and keeps newer cac
             },
           ],
         });
-      if (url === download && source === cloud) return new Response(bytes);
+      }
+      if (url === download && source === cloud) {
+        return new Response(bytes);
+      }
     }
     throw Error(`Unexpected request: ${url}`);
   }) as unknown as typeof fetch;
@@ -396,7 +406,7 @@ test('the resolver reports null or incomplete locations as resolution failures',
     null,
     {},
     { country: { iso_code: 'GB' }, location: { latitude: 0, longitude: 0 } },
-  ])
+  ]) {
     expect(
       thrown(() =>
         resolveLocation(
@@ -407,6 +417,7 @@ test('the resolver reports null or incomplete locations as resolution failures',
         ),
       ),
     ).toMatchObject({ code: 'GEOIP_RESOLUTION_FAILED' });
+  }
 });
 
 test('a rotated browser exit must resolve to compatible settings and gets its own evidence', async () => {
@@ -480,8 +491,12 @@ test('a rotated browser exit must resolve to compatible settings and gets its ow
       location: { code: 'BROWSER_LOCATION_MISMATCH' },
     });
   } finally {
-    for (const [key, value] of Object.entries(previous))
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
+    }
   }
 });

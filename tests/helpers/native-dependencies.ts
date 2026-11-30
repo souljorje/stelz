@@ -59,8 +59,9 @@ export async function nativeSmoke(
     new Response(child.stderr).text(),
     child.exited,
   ]);
-  if (code)
+  if (code) {
     throw Error(`Installed native-addon execution failed: ${err || out}`);
+  }
   return JSON.parse(out) as {
     sqlite: string;
     impit: string;

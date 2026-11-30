@@ -163,7 +163,9 @@ function isBrowserNetworkFailure(value: unknown) {
   } else if (value && typeof value === 'object') {
     diagnostic = (value as { error?: unknown }).error;
   }
-  if (typeof diagnostic !== 'string') return false;
+  if (typeof diagnostic !== 'string') {
+    return false;
+  }
   // Inspect the diagnostic prefix, never page contents, URLs, or a Playwright call log.
   const firstLine = diagnostic
     .split(/\r?\n/, 1)[0]!
@@ -225,7 +227,9 @@ const refused = (payload: unknown) =>
 // An embedded snapshot can be larger than a page window. Stelz drops it and sends the caller to tab_snapshot, which can shape it.
 const READ_SNAPSHOT = 'Read tab_snapshot for the current page.';
 function withoutEmbeddedSnapshot(body: unknown, tool: string) {
-  if (!body || typeof body !== 'object' || !('snapshot' in body)) return body;
+  if (!body || typeof body !== 'object' || !('snapshot' in body)) {
+    return body;
+  }
   const { snapshot: _dropped, ...rest } = body as Record<string, unknown>;
   // The upstream mismatch reply says "use the returned snapshot".
   return tool === 'tab_click' && rest.code === 'semantic_target_mismatch'
@@ -244,7 +248,9 @@ function withoutEmbeddedSnapshotError(error: unknown) {
     error instanceof Error
       ? /^(409|422):\s*([\s\S]*)$/.exec(error.message)
       : null;
-  if (!reply) return error;
+  if (!reply) {
+    return error;
+  }
   try {
     return Error(
       `${reply[1]}: ${JSON.stringify(withoutEmbeddedSnapshot(JSON.parse(reply[2]!), 'tab_extract'))}`,
@@ -271,10 +277,11 @@ export async function register(
 ) {
   const id = process.env.STELZ_PROFILE_ID!;
   const stateDir = process.env.STELZ_PROFILE_DIR!;
-  if (!id || !stateDir)
+  if (!id || !stateDir) {
     throw Error(
       'local-profile requires STELZ_PROFILE_ID and STELZ_PROFILE_DIR',
     );
+  }
   const file = join(stateDir, 'status.json');
   const proxied = !!process.env.PROXY_HOST;
   const location = launchLocation();
@@ -326,8 +333,9 @@ export async function register(
     !owner.attemptId ||
     !owner.configurationHash ||
     !process.env.STELZ_BOOTSTRAP_TOKEN
-  )
+  ) {
     throw Error('The service startup reservation is missing.');
+  }
   let fingerprint: ReturnType<typeof applyFingerprint> | undefined;
   const windows = createProfileWindows({
     id,
@@ -353,12 +361,16 @@ export async function register(
     lastVerifiedAt = undefined;
     context = undefined;
     tracker.reset();
-    if (!stopping) persist({ phase: 'blocked', error });
+    if (!stopping) {
+      persist({ phase: 'blocked', error });
+    }
   }
   const shutdown =
     options.shutdown ?? (() => process.kill(process.pid, 'SIGTERM'));
   function browserClosed() {
-    if (stopping) return;
+    if (stopping) {
+      return;
+    }
     stopping = true;
     invalidated = true;
     context = undefined;
@@ -376,8 +388,9 @@ export async function register(
     if (
       !fingerprint ||
       !initializedFingerprint(stateDir, owner, fingerprint.pinSha256)
-    )
+    ) {
       throw Error('The profile startup transaction is not admitted.');
+    }
   }
   function assertUsable() {
     assertAdmitted();
@@ -390,8 +403,9 @@ export async function register(
     }
   }
   function verificationIsFresh() {
-    if (lastVerifiedAt === undefined || invalidated || stopping || !context)
+    if (lastVerifiedAt === undefined || invalidated || stopping || !context) {
       return false;
+    }
     const elapsed = now() - lastVerifiedAt;
     return elapsed >= 0 && elapsed < interval;
   }
@@ -413,8 +427,9 @@ export async function register(
   }
   function ownedController(body: Record<string, unknown> | undefined): string {
     assertIdentity(body);
-    if (typeof body.controllerId !== 'string' || !body.controllerId)
+    if (typeof body.controllerId !== 'string' || !body.controllerId) {
       throw Error('Controller ID is invalid.');
+    }
     return (body as OwnedControlRequest).controllerId;
   }
   function optionalController(
@@ -425,8 +440,9 @@ export async function register(
       ['controllerId', 'profileId', 'instanceId'].some((key) =>
         Object.hasOwn(body, key),
       )
-    )
+    ) {
       return ownedController(body);
+    }
     return undefined;
   }
   function runControl<T>(
@@ -453,7 +469,9 @@ export async function register(
     try {
       return await Promise.race([work, deadline]);
     } finally {
-      if (timer) clearTimeout(timer);
+      if (timer) {
+        clearTimeout(timer);
+      }
     }
   }
 
@@ -465,8 +483,14 @@ export async function register(
     startupPage?: Page,
   ) {
     if (startup) {
-      if (invalidated || stopping || state.phase !== 'starting' || !fingerprint)
+      if (
+        invalidated ||
+        stopping ||
+        state.phase !== 'starting' ||
+        !fingerprint
+      ) {
         throw Error('Startup verification is unavailable.');
+      }
     } else if (explicit) {
       assertAdmitted();
       if (
@@ -480,12 +504,17 @@ export async function register(
       assertUsable();
     }
     const original = context;
-    if (!original)
+    if (!original) {
       throw Error(
         'Original browser context is unavailable; explicit restart required',
       );
-    if (!requiresCheck) return;
-    if (!explicit && verificationIsFresh()) return;
+    }
+    if (!requiresCheck) {
+      return;
+    }
+    if (!explicit && verificationIsFresh()) {
+      return;
+    }
     try {
       const ip = await ipVerification.check();
       if (location) {
@@ -494,15 +523,17 @@ export async function register(
         if (
           !page ||
           (state.phase === 'starting' && page.url() !== 'about:blank')
-        )
+        ) {
           throw locationFailure('BROWSER_LOCATION_MISMATCH');
+        }
         const { observed, evidence } = await verifyLaunchLocation(
           location,
           ip,
           page,
         );
-        if (invalidated || stopping || context !== original)
+        if (invalidated || stopping || context !== original) {
           throw Error('Original browser context was lost during verification');
+        }
         // This verifies applied settings, not the physical location. The evidence states how credible the location is.
         saveLaunchLocation(location, {
           ...location.result,
@@ -517,8 +548,9 @@ export async function register(
           message: `The browser uses the checked exit and the prepared timezone and language.${evidence ? ` ${evidenceMessage(evidence)}` : ''}`,
         });
       }
-      if (invalidated || stopping || context !== original)
+      if (invalidated || stopping || context !== original) {
         throw Error('Original browser context was lost during verification');
+      }
       const phase =
         state.phase === 'verification_failed' && explicit
           ? restorePhase
@@ -550,10 +582,12 @@ export async function register(
           },
         );
         // Keep what the failed check measured, including a rotated exit's own evidence.
-        if (error instanceof LocationError && error.location.observed)
+        if (error instanceof LocationError && error.location.observed) {
           failure.location.observed = error.location.observed;
-        if (error instanceof LocationError && error.location.evidence)
+        }
+        if (error instanceof LocationError && error.location.evidence) {
           failure.location.evidence = error.location.evidence;
+        }
         saveLaunchLocation(location, failure.location);
         if (state.phase === 'starting') {
           invalidated = true;
@@ -571,8 +605,9 @@ export async function register(
         }
       }
       if (!invalidated && !stopping && context === original) {
-        if (state.phase !== 'verification_failed')
+        if (state.phase !== 'verification_failed') {
           restorePhase = state.phase === 'paused' ? 'paused' : 'ready';
+        }
         persist({
           phase: 'verification_failed',
           verificationStatus: 'verification_failed',
@@ -586,7 +621,9 @@ export async function register(
       }
       throw error;
     }
-    if (!explicit && !startup) assertUsable();
+    if (!explicit && !startup) {
+      assertUsable();
+    }
   }
 
   // The snapshot route of Camofox keeps the full annotated page in the tab state. Read it in the same queued action, so no other action changes it.
@@ -626,8 +663,9 @@ export async function register(
       typeof yaml !== 'string' ||
       reply.totalChars !== yaml.length ||
       reply.refsCount !== tab.refs.size
-    )
+    ) {
       throw Error(TAB_STATE_CHANGED);
+    }
     return { reply, tab, yaml, url: reply.url };
   }
 
@@ -640,7 +678,9 @@ export async function register(
     const tabId = args.tabId as string;
     if (typeof args.offset === 'number' && args.offset > 0) {
       const tab = readTab(ctx.sessions, id, tabId);
-      if (!tab) throw Error('The tab no longer exists. Read tab_list.');
+      if (!tab) {
+        throw Error('The tab no longer exists. Read tab_list.');
+      }
       return snapshotResult(
         tracker.page(
           controllerId,
@@ -725,7 +765,9 @@ export async function register(
     try {
       return await Promise.race([work, deadline]);
     } finally {
-      if (timer) clearTimeout(timer);
+      if (timer) {
+        clearTimeout(timer);
+      }
     }
   }
 
@@ -757,8 +799,12 @@ export async function register(
         condition,
         ariaHelpers,
       );
-      if (matched !== undefined) return result(true, { matched });
-      if (elapsed() >= timeout) return result(false, { reason: 'timeout' });
+      if (matched !== undefined) {
+        return result(true, { matched });
+      }
+      if (elapsed() >= timeout) {
+        return result(false, { reason: 'timeout' });
+      }
       await new Promise((resolve) =>
         setTimeout(resolve, Math.min(WAIT_POLL_MS, timeout - elapsed())),
       );
@@ -767,7 +813,9 @@ export async function register(
         : state.phase === 'paused'
           ? 'paused'
           : undefined;
-      if (reason) return result(false, { reason });
+      if (reason) {
+        return result(false, { reason });
+      }
       assertUsable();
     }
   }
@@ -779,8 +827,9 @@ export async function register(
       stopping ||
       !context ||
       !isBrowserNetworkFailure(value)
-    )
+    ) {
       return;
+    }
     lastVerifiedAt = undefined;
     persist({
       verificationStatus: 'unverified',
@@ -791,13 +840,15 @@ export async function register(
   }
   // What a failed browser call means for the lifetime. A network failure checks the exit again. A timeout can leave work in the browser, so it blocks the lifetime.
   async function afterFailure(error: unknown) {
-    if (isUncertainClickError(error)) invalidate(UNCERTAIN_CLICK);
-    else if (isBrowserNetworkFailure(error))
+    if (isUncertainClickError(error)) {
+      invalidate(UNCERTAIN_CLICK);
+    } else if (isBrowserNetworkFailure(error)) {
       await recheckAfterNetworkFailure(error);
-    else if (/timed out|timeout/i.test((error as Error).message))
+    } else if (/timed out|timeout/i.test((error as Error).message)) {
       invalidate(
         'A browser action timed out. Stop the profile before another browser action.',
       );
+    }
   }
 
   persist({});
@@ -830,7 +881,9 @@ export async function register(
           );
           saveLaunchLocation(location, failure.location);
           setTimeout(() => {
-            if (!stopping) shutdown();
+            if (!stopping) {
+              shutdown();
+            }
           }, 20);
           throw failure;
         }
@@ -846,7 +899,9 @@ export async function register(
     } catch (error) {
       invalidate((error as Error).message);
       setTimeout(() => {
-        if (!stopping) shutdown();
+        if (!stopping) {
+          shutdown();
+        }
       }, 20);
       throw error;
     }
@@ -855,8 +910,9 @@ export async function register(
     browser.on('disconnected', browserClosed),
   );
   ctx.events.on('session:creating', ({ userId, contextOptions }) => {
-    if (userId !== id)
+    if (userId !== id) {
       throw Error('This runtime belongs to a different profile');
+    }
     if (
       !launchAdmitted ||
       sessionAdmitted ||
@@ -870,8 +926,9 @@ export async function register(
       throw Error(error);
     }
     sessionAdmitted = true;
-    if (contextOptions.proxy)
+    if (contextOptions.proxy) {
       contextOptions.proxy.bypass = '127.0.0.1,localhost';
+    }
   });
   ctx.events.on('session:created', async ({ userId, context: created }) => {
     if (
@@ -894,17 +951,21 @@ export async function register(
       page.on('close', () => {
         // Firefox on macOS can keep its process and context connected after the
         // last window closes. That browser still has no pages left to control.
-        if (context === created && created.pages().length === 0)
+        if (context === created && created.pages().length === 0) {
           browserClosed();
+        }
       });
-    for (const page of created.pages()) watchPage(page);
+    for (const page of created.pages()) {
+      watchPage(page);
+    }
     created.on('page', watchPage);
     let verifyingNetwork = false;
     try {
       await controller.runExclusive(() =>
         bounded(async () => {
-          if (!fingerprint)
+          if (!fingerprint) {
             throw Error('The staged fingerprint is unavailable.');
+          }
           const page = options.verifyFingerprint
             ? await options.verifyFingerprint(created, fingerprint)
             : await verifyProfileFingerprint(
@@ -912,10 +973,11 @@ export async function register(
                 fingerprint,
                 windows.observeStartup,
               );
-          if (invalidated || stopping || context !== created)
+          if (invalidated || stopping || context !== created) {
             throw Error(
               'Original browser context was lost during verification.',
             );
+          }
           verifyingNetwork = true;
           await ensureVerified(false, true, page || undefined);
           verifyingNetwork = false;
@@ -924,8 +986,9 @@ export async function register(
             stopping ||
             context !== created ||
             state.phase !== 'starting'
-          )
+          ) {
             throw Error('Startup ownership changed during verification.');
+          }
           persist({ startupPrepared: true });
         }),
       );
@@ -968,7 +1031,9 @@ export async function register(
     }
   });
   ctx.events.on('session:destroying', async ({ userId }) => {
-    if (userId !== id) return;
+    if (userId !== id) {
+      return;
+    }
     invalidate(
       'Original browser context is being destroyed; explicit stop/start is required',
     );
@@ -1007,10 +1072,11 @@ export async function register(
         !context ||
         state.phase !== 'starting' ||
         !state.startupPrepared
-      )
+      ) {
         throw Error(
           'Startup acknowledgment does not match this browser instance.',
         );
+      }
       assertAdmitted();
       persist({ phase: 'ready' });
       res.json(snapshot());
@@ -1038,8 +1104,9 @@ export async function register(
   app.post('/local-profile/window-show', ctx.auth(), async (req, res) => {
     try {
       assertAdmitted();
-      if (!['ready', 'paused', 'verification_failed'].includes(state.phase))
+      if (!['ready', 'paused', 'verification_failed'].includes(state.phase)) {
         throw Error(`Profile is ${state.phase}.`);
+      }
       await controller.runExclusive(() => windows.show(req.body));
       res.json({ shown: true });
     } catch (error) {
@@ -1051,8 +1118,9 @@ export async function register(
       const body = req.body;
       assertIdentity(body);
       assertAdmitted();
-      if (!['ready', 'paused', 'verification_failed'].includes(state.phase))
+      if (!['ready', 'paused', 'verification_failed'].includes(state.phase)) {
         throw Error(`Profile is ${state.phase}.`);
+      }
       const lease = controller.acquire(body as AcquireControlRequest);
       // A new controller has seen nothing. A person or another controller changed the pages after the last one.
       tracker.reset();
@@ -1082,7 +1150,9 @@ export async function register(
       const body = req.body || {};
       const name = String(body.name || '');
       const found = browserTools.get(name);
-      if (!found) throw Error('Unknown browser tool.');
+      if (!found) {
+        throw Error('Unknown browser tool.');
+      }
       let args = toolArguments(found.tool, body.args);
       const baseUrl = `http://127.0.0.1:${process.env.CAMOFOX_PORT}`;
       const config = {
@@ -1097,8 +1167,9 @@ export async function register(
         const action = await bounded(
           async () => {
             // Read the switch on each call, inside the queue, so a change applies to a running browser.
-            if (found.entry.policy === 'scripts')
+            if (found.entry.policy === 'scripts') {
               assertScriptsAllowed(process.env.STELZ_HOME, id, name);
+            }
             await ensureVerified();
             if (name === 'tab_type') {
               const { mode, ...input } = args;
@@ -1114,27 +1185,30 @@ export async function register(
               typeof args.tabId === 'string' &&
               found.tool.inputSchema.properties &&
               'ref' in found.tool.inputSchema.properties
-            )
+            ) {
               tracker.check(
                 controllerId,
                 args.tabId,
                 String(args.ref),
                 readTab(ctx.sessions, id, args.tabId)?.refs,
               );
+            }
             try {
               const tabId = args.tabId as string;
-              if (name === 'tab_snapshot')
+              if (name === 'tab_snapshot') {
                 return await readSnapshot(controllerId, args, baseUrl, config);
+              }
               if (
                 name === 'tab_wait' &&
                 (args.target !== undefined || args.contains !== undefined)
-              )
+              ) {
                 return await waitFor(tabId, args, baseUrl, config);
+              }
               // Upstream does not know these two arguments.
               const { observe, target, ...request } = args;
               // A target becomes a ref in this queued action, from a fresh snapshot. No controller receives that snapshot,
               // so it changes no baseline, view, or shown ref. The ref needs no guard. Upstream checks nothing more: the ref and the page agree.
-              if (target)
+              if (target) {
                 request.ref = resolveTarget(
                   parseAria(
                     (await fetchPage(tabId, false, baseUrl, config)).yaml,
@@ -1142,6 +1216,7 @@ export async function register(
                   target as Target,
                   ariaHelpers,
                 );
+              }
               const { spec, payload } = await upstream.runTool(
                 found.entry.upstream,
                 request,
@@ -1150,7 +1225,9 @@ export async function register(
                 config,
               );
               await recheckAfterNetworkFailure(payload);
-              if (name === 'tab_close') tracker.dropTab(controllerId, tabId);
+              if (name === 'tab_close') {
+                tracker.dropTab(controllerId, tabId);
+              }
               // Return the raw payload. Only the MCP server formats it.
               const done: ToolResult = {
                 kind: spec?.responseKind ?? 'json',
@@ -1164,12 +1241,15 @@ export async function register(
                 'observe' in found.tool.inputSchema.properties &&
                 observe !== 'none' &&
                 !refused(payload)
-              )
+              ) {
                 observed = tabId;
+              }
               return done;
             } catch (error) {
               // A selector that matches no safe element is the caller's mistake. The name in its message can contain "timeout".
-              if (error instanceof SelectorError) throw error;
+              if (error instanceof SelectorError) {
+                throw error;
+              }
               if (name === 'tab_evaluate' && isEvaluateTimeout(error)) {
                 // Upstream kept the tab and reported the timeout itself, so the browser lifetime stays usable.
                 throw Error(EVALUATE_TIMEOUT);
@@ -1238,17 +1318,21 @@ export async function register(
     try {
       assertAdmitted();
       const controllerId = optionalController(req.body);
-      if (controllerId !== undefined) controller.assertOwner(controllerId);
-      if (state.phase !== 'ready' && state.phase !== 'paused')
+      if (controllerId !== undefined) {
+        controller.assertOwner(controllerId);
+      }
+      if (state.phase !== 'ready' && state.phase !== 'paused') {
         throw Error(`Cannot pause ${state.phase} profile`);
+      }
       pauseGeneration++;
       persist({ phase: 'paused' });
       // Admit a barrier after changing phase so release also waits for this pause.
       await runControl(controllerId, async () => {});
-      if (state.phase !== 'paused')
+      if (state.phase !== 'paused') {
         throw Error(
           `Cannot acknowledge human takeover of a ${state.phase} profile. Stop it before further work.`,
         );
+      }
       res.json(snapshot());
     } catch (error) {
       res.status(409).json({ error: (error as Error).message });
@@ -1261,14 +1345,18 @@ export async function register(
       const generation = pauseGeneration;
       await runControl(controllerId, () =>
         bounded(async () => {
-          if (state.phase !== 'paused')
+          if (state.phase !== 'paused') {
             throw Error(`Cannot resume ${state.phase} profile`);
+          }
           // A person used the window during the pause, so no controller can rely on what it saw before.
           tracker.reset();
           await ensureVerified(true);
-          if (generation !== pauseGeneration)
+          if (generation !== pauseGeneration) {
             throw Error('A newer pause superseded this resume.');
-          if (state.phase === 'paused') persist({ phase: 'ready' });
+          }
+          if (state.phase === 'paused') {
+            persist({ phase: 'ready' });
+          }
         }),
       );
       res.json(snapshot());

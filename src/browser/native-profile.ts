@@ -69,7 +69,9 @@ function trackInitialPage(context: Context): {
       ? first
       : undefined;
   const navigating = (request: NavigationRequest) => {
-    if (request.isNavigationRequest()) take();
+    if (request.isNavigationRequest()) {
+      take();
+    }
   };
   const take = () => {
     const page = initial;
@@ -101,33 +103,39 @@ export async function launchProfileBrowser(
   contextOptions: Options,
   storage = runtimeStorage(),
 ): Promise<Browser> {
-  if (!isAbsolute(storage.directory))
+  if (!isAbsolute(storage.directory)) {
     throw Error('An absolute profile directory is required');
+  }
   const marker = join(storage.directory, 'native-profile.json');
   const directory = join(storage.directory, 'browser-data');
-  if (existsSync(marker) && !existsSync(directory))
+  if (existsSync(marker) && !existsSync(directory)) {
     throw Error(
       'Native browser data is missing; restore the original browser-data directory before starting this profile',
     );
-  if ('storageState' in contextOptions)
+  }
+  if ('storageState' in contextOptions) {
     throw Error(
       'Native profiles must not restore a storage checkpoint on launch',
     );
+  }
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   // Context options (locale, timezone, viewport) must apply at launch,
   // not to a new incognito context after the native profile has already opened.
   // Like the official launcher, use the host media features instead of Playwright's emulation.
   const effective = { ...options, ...withoutPermissions(contextOptions) };
   for (const [key, value] of Object.entries(launcher().STOCK_MEDIA_DEFAULTS)) {
-    if (effective[key] === undefined) effective[key] = value;
+    if (effective[key] === undefined) {
+      effective[key] = value;
+    }
   }
   const context = await firefox.launchPersistentContext(directory, effective);
   try {
     const browser = context.browser();
-    if (!browser)
+    if (!browser) {
       throw Error(
         'Persistent context has no browser; refusing an ephemeral substitute',
       );
+    }
     const initial = trackInitialPage(context);
     const record: ProfileContext = {
       context,
@@ -145,11 +153,12 @@ export async function launchProfileBrowser(
       record.releaseStartup?.();
     });
     contexts.set(browser, record);
-    if (!existsSync(marker))
+    if (!existsSync(marker)) {
       writeFileSync(marker, JSON.stringify({ version: 1 }), {
         flag: 'wx',
         mode: 0o600,
       });
+    }
     return browser;
   } catch (error) {
     await context.close().catch(() => {});
@@ -162,11 +171,14 @@ export async function claimProfileContext(
   options: Options,
 ): Promise<Context> {
   const record = contexts.get(browser);
-  if (!record) throw Error('Original persistent context is unavailable');
-  if (record.claimed || record.closed)
+  if (!record) {
+    throw Error('Original persistent context is unavailable');
+  }
+  if (record.claimed || record.closed) {
     throw Error(
       'Persistent context was already claimed or closed; explicit restart required',
     );
+  }
   for (const [key, value] of Object.entries(withoutPermissions(options))) {
     if (
       key === 'storageState' ||
@@ -185,12 +197,14 @@ export async function claimProfileContext(
 function originalContext(context: Context): ProfileContext {
   const browser = context.browser();
   const record = browser && contexts.get(browser);
-  if (!record || record.context !== context)
+  if (!record || record.context !== context) {
     throw Error('Original persistent context is unavailable');
-  if (!record.claimed || record.closed)
+  }
+  if (!record.claimed || record.closed) {
     throw Error(
       'Persistent context is not claimed or is closed; explicit restart required',
     );
+  }
   return record;
 }
 
@@ -207,14 +221,17 @@ export function protectProfileStartup<
   },
 ): () => void {
   const record = originalContext(session.context);
-  if (record.startupProtected)
+  if (record.startupProtected) {
     throw Error(
       'Profile startup was already protected; explicit restart required',
     );
+  }
   record.startupProtected = true;
   const leases: Lease[] = [];
   const release = () => {
-    for (const lease of leases.splice(0)) api.releasePageLease(session, lease);
+    for (const lease of leases.splice(0)) {
+      api.releasePageLease(session, lease);
+    }
     record.releaseStartup = undefined;
   };
   record.releaseStartup = release;
@@ -224,7 +241,9 @@ export function protectProfileStartup<
     for (const page of pages.length ? pages : [undefined]) {
       const lease = api.acquirePageLease(session);
       leases.push(lease);
-      if (page) api.setLeasedPage(lease, page);
+      if (page) {
+        api.setLeasedPage(lease, page);
+      }
     }
   } catch (error) {
     release();
@@ -241,8 +260,9 @@ export async function createProfilePage(context: Context): Promise<Page> {
     !initial.isClosed() &&
     initial.url() === 'about:blank' &&
     context.pages().includes(initial)
-  )
+  ) {
     return initial;
+  }
   return record.newPage();
 }
 
@@ -265,47 +285,55 @@ export function validateStartupGeometry(
   platform: NodeJS.Platform,
   now = Date.now(),
 ) {
-  if (platform !== 'darwin')
+  if (platform !== 'darwin') {
     throw Error(
       'The display platform has no supported startup geometry contract.',
     );
-  if (window.state !== 'normal' || page.fullscreen !== false)
+  }
+  if (window.state !== 'normal' || page.fullscreen !== false) {
     throw Error('The startup window mode is unknown or unsupported.');
-  if (window.zoom !== 1 || page.visualScale !== 1)
+  }
+  if (window.zoom !== 1 || page.visualScale !== 1) {
     throw Error('The startup window zoom or viewport scale is unsupported.');
+  }
   if (
     !Number.isFinite(window.sampledAt) ||
     !Number.isFinite(window.receivedAt) ||
     window.sampledAt > window.receivedAt ||
     now < window.receivedAt ||
     now - window.sampledAt > 5000
-  )
+  ) {
     throw Error('The startup window observation is stale.');
+  }
   for (const value of [
     page.innerWidth,
     page.innerHeight,
     page.outerWidth,
     page.outerHeight,
     page.devicePixelRatio,
-  ])
-    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0)
+  ]) {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
       throw Error('Startup window geometry is incomplete.');
+    }
+  }
   if (
     window.outerHeight <= window.viewportHeight ||
     window.outerWidth < window.viewportWidth
-  )
+  ) {
     throw Error(
       'The normal window frame and viewport geometry are inconsistent.',
     );
+  }
   if (
     page.outerWidth !== window.outerWidth ||
     page.outerHeight !== window.outerHeight ||
     page.innerWidth !== window.viewportWidth ||
     page.innerHeight !== window.viewportHeight
-  )
+  ) {
     throw Error(
       `The page geometry differs from the privileged window and tab observation. Page outer: ${page.outerWidth}x${page.outerHeight}, viewport: ${page.innerWidth}x${page.innerHeight}. Native outer: ${window.outerWidth}x${window.outerHeight}, viewport: ${window.viewportWidth}x${window.viewportHeight}.`,
     );
+  }
 }
 
 async function restoreStartupTitle(
@@ -318,8 +346,9 @@ async function restoreStartupTitle(
     const restored = await Promise.race([
       page.evaluate(
         ({ token, previous }) => {
-          if (location.href !== 'about:blank' || document.title !== token)
+          if (location.href !== 'about:blank' || document.title !== token) {
             return false;
+          }
           document.title = previous;
           return document.title === previous;
         },
@@ -332,12 +361,15 @@ async function restoreStartupTitle(
         );
       }),
     ]);
-    if (!restored)
+    if (!restored) {
       throw Error(
         'The startup page changed before its title could be restored.',
       );
+    }
   } finally {
-    if (timer) clearTimeout(timer);
+    if (timer) {
+      clearTimeout(timer);
+    }
   }
 }
 
@@ -368,38 +400,43 @@ export async function verifyProfileFingerprint(
   platform: NodeJS.Platform = process.platform,
 ) {
   const record = originalContext(context);
-  if (record.options.headless !== false || record.options.viewport !== null)
+  if (record.options.headless !== false || record.options.viewport !== null) {
     throw Error(
       'The browser display mode is unknown; fingerprint admission is blocked.',
     );
+  }
   const executable = record.options.executablePath;
   if (
     typeof executable !== 'string' ||
     !isAbsolute(executable) ||
     createHash('sha256').update(readFileSync(executable)).digest('hex') !==
       prepared.engineSha256
-  )
+  ) {
     throw Error(
       'The launched browser engine does not match the fingerprint pin.',
     );
+  }
   const page = record.initialPage();
   if (
     !page ||
     page.isClosed() ||
     page.url() !== 'about:blank' ||
     !context.pages().includes(page)
-  )
+  ) {
     throw Error(
       'An owned blank startup page is unavailable; existing pages were preserved.',
     );
+  }
   const previousTitle = await page.evaluate(() => document.title);
-  if (typeof previousTitle !== 'string')
+  if (typeof previousTitle !== 'string') {
     throw Error('The startup page title is unavailable.');
+  }
   const token = `stelz-startup:${randomUUID()}`;
   try {
     await page.evaluate((value: string) => {
-      if (location.href !== 'about:blank')
+      if (location.href !== 'about:blank') {
         throw Error('Startup page navigated.');
+      }
       document.title = value;
     }, token);
     // The extension and the page read geometry at different times, and a startup window can still change.
@@ -408,8 +445,9 @@ export async function verifyProfileFingerprint(
     const deadline = Date.now() + 8000;
     const observe = (notBefore?: number) => {
       const remaining = deadline - Date.now();
-      if (remaining <= 0)
+      if (remaining <= 0) {
         throw Error('The startup window did not settle before the deadline.');
+      }
       return observeWindow(token, remaining, notBefore);
     };
     const readGeometry = () =>
@@ -427,10 +465,11 @@ export async function verifyProfileFingerprint(
         },
       }));
     let before = await observe();
-    if (before.instanceId !== prepared.owner.browserInstanceId)
+    if (before.instanceId !== prepared.owner.browserInstanceId) {
       throw Error(
         'Startup window evidence belongs to another browser instance.',
       );
+    }
     let pageGeometry = await readGeometry(),
       nativeWindow = await observe(Date.now());
     while (!sameWindow(before, nativeWindow)) {
@@ -458,7 +497,9 @@ export async function verifyProfileFingerprint(
           kind === 'webgl'
             ? canvas.getContext('webgl')
             : canvas.getContext('webgl2');
-        if (!context) return { available: false };
+        if (!context) {
+          return { available: false };
+        }
         try {
           const debug = context.getExtension('WEBGL_debug_renderer_info');
           return {
@@ -507,15 +548,18 @@ export async function verifyProfileFingerprint(
       record.context !== context ||
       page.isClosed() ||
       page.url() !== 'about:blank'
-    )
+    ) {
       throw Error('The startup page changed during fingerprint verification.');
+    }
     const identity: Record<string, unknown> = {
       ...observed.identity,
       ...geometryIdentity,
     };
-    for (const key of ['navigator.userAgent', 'navigator.platform'])
-      if (typeof identity[key] !== 'string' || !identity[key])
+    for (const key of ['navigator.userAgent', 'navigator.platform']) {
+      if (typeof identity[key] !== 'string' || !identity[key]) {
         throw Error(`Runtime identity evidence is missing: ${key}.`);
+      }
+    }
     for (const key of [
       'navigator.hardwareConcurrency',
       'screen.width',
@@ -526,8 +570,9 @@ export async function verifyProfileFingerprint(
       'screen.pixelDepth',
     ]) {
       const value = identity[key];
-      if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0)
+      if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
         throw Error(`Runtime geometry evidence is missing: ${key}.`);
+      }
     }
     if (
       (identity['screen.availWidth'] as number) >
@@ -535,26 +580,34 @@ export async function verifyProfileFingerprint(
       (identity['screen.availHeight'] as number) >
         (identity['screen.height'] as number) ||
       identity['screen.colorDepth'] !== identity['screen.pixelDepth']
-    )
+    ) {
       throw Error('Runtime screen or window geometry is inconsistent.');
+    }
     for (const [prefix, gl] of [
       ['webGl:', observed.webgl],
       ['webGl2:', observed.webgl2],
     ] as const) {
-      if (!gl.available) continue;
-      for (const key of ['vendor', 'renderer', 'version'] as const)
-        if (gl[key] !== undefined) identity[prefix + key] = gl[key];
+      if (!gl.available) {
+        continue;
+      }
+      for (const key of ['vendor', 'renderer', 'version'] as const) {
+        if (gl[key] !== undefined) {
+          identity[prefix + key] = gl[key];
+        }
+      }
       for (const key of [
         'maxTextureSize',
         'maxRenderbufferSize',
         'maxVertexAttribs',
-      ] as const)
+      ] as const) {
         if (
           typeof gl[key] !== 'number' ||
           !Number.isFinite(gl[key]) ||
           gl[key] <= 0
-        )
+        ) {
           throw Error('WebGL capability evidence is unavailable.');
+        }
+      }
       const parameters = prepared.effective[prefix + 'parameters'];
       if (
         parameters &&
@@ -569,8 +622,9 @@ export async function verifyProfileFingerprint(
           const expected =
             (parameters as Record<string, unknown>)[name] ??
             (parameters as Record<string, unknown>)[number];
-          if (expected !== undefined && !isDeepStrictEqual(expected, gl[key]))
+          if (expected !== undefined && !isDeepStrictEqual(expected, gl[key])) {
             throw Error(`WebGL capability ${name} differs from the pin.`);
+          }
         }
       }
       const extensions = prepared.effective[prefix + 'supportedExtensions'];
@@ -578,18 +632,21 @@ export async function verifyProfileFingerprint(
         Array.isArray(extensions) &&
         (!Array.isArray(gl.extensions) ||
           !isDeepStrictEqual([...extensions].sort(), [...gl.extensions].sort()))
-      )
+      ) {
         throw Error('WebGL extensions differ from the pin.');
+      }
     }
     const webglExpected = prepared.preferences['webgl.disabled'] !== true;
-    if (observed.webgl.available !== webglExpected)
+    if (observed.webgl.available !== webglExpected) {
       throw Error('WebGL availability differs from the launch preferences.');
+    }
     const webgl2Expected = prepared.preferences['webgl.enable-webgl2'];
     if (
       typeof webgl2Expected === 'boolean' &&
       observed.webgl2.available !== webgl2Expected
-    )
+    ) {
       throw Error('WebGL2 availability differs from the launch preferences.');
+    }
     const runtime = validateRuntimeObservation({
       expectedIdentity: prepared.effective,
       observedIdentity: identity,
@@ -606,13 +663,14 @@ export async function verifyProfileFingerprint(
         runtime,
       },
     );
-    if (admission.admissionBlocked)
+    if (admission.admissionBlocked) {
       throw Error(
         `Runtime fingerprint validation failed: ${admission.diagnostics
           .filter((d) => d.severity === 'error')
           .map((d) => d.code)
           .join(', ')}`,
       );
+    }
     return page;
   } finally {
     await restoreStartupTitle(page, token, previousTitle);

@@ -14,10 +14,11 @@ export type WindowModel = {
 async function request(id: string, action: string, body?: unknown) {
   const p = assertRunning(id),
     record = running(id);
-  if (!record?.port)
+  if (!record?.port) {
     throw Error(
       'The browser service is unavailable. Inspect this profile before continuing.',
     );
+  }
   const token = readFileSync(join(dir(id), 'access-key'), 'utf8').trim();
   const response = await fetch(
     base({ ...p, port: record.port }) + '/local-profile/' + action,
@@ -32,21 +33,24 @@ async function request(id: string, action: string, body?: unknown) {
       signal: AbortSignal.timeout(body === undefined ? 3_000 : 75_000),
     },
   );
-  if (response.status === 404)
+  if (response.status === 404) {
     throw Error(
       'Update the runtime with stelz setup, then start this profile again.',
     );
+  }
   const value = (await response.json()) as Record<string, unknown>;
-  if (!response.ok)
+  if (!response.ok) {
     throw Error(
       typeof value.error === 'string'
         ? value.error
         : 'Update the runtime with stelz setup, then start this profile again.',
     );
-  if (running(id)?.instanceId !== record.instanceId)
+  }
+  if (running(id)?.instanceId !== record.instanceId) {
     throw Error(
       'The browser restarted. Refresh the profile before selecting its window.',
     );
+  }
   return value;
 }
 
@@ -64,16 +68,18 @@ export function createWindowModel(): WindowModel {
         updatedAt: null,
         windows: [],
       });
-      if (status.phase === 'stopped')
+      if (status.phase === 'stopped') {
         return unavailable('Start this profile to see its browser windows.');
+      }
       if (
         !['ready', 'paused', 'verification_failed'].includes(
           String(status.phase),
         )
-      )
+      ) {
         return unavailable(
           'Window controls are unavailable while this browser needs attention.',
         );
+      }
       const redact = createUiRedactor();
       const url = (value: string) => {
         // Never display a malformed URL, which can contain partial credentials.
@@ -93,10 +99,11 @@ export function createWindowModel(): WindowModel {
           value.profileId !== id ||
           value.instanceId !== status.instanceId ||
           !Array.isArray(value.windows)
-        )
+        ) {
           throw Error(
             'The browser window inventory changed. Refresh the profile.',
           );
+        }
         return {
           ...value,
           reason: value.reason ? redact(value.reason, 300) : null,
@@ -116,8 +123,9 @@ export function createWindowModel(): WindowModel {
     },
     async show(id, selection) {
       const result = await request(id, 'window-show', selection);
-      if (result.shown !== true)
+      if (result.shown !== true) {
         throw Error('The browser did not confirm the selected window.');
+      }
     },
   };
 }

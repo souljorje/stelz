@@ -19,10 +19,12 @@ export function assertScriptsAllowed(
   const profile = home
     ? catalog(home).profiles.find((item) => item.id === id)
     : undefined;
-  if (!profile && home)
+  if (!profile && home) {
     throw Error('The selected profile is no longer configured.');
-  if (profile?.allowScripts !== true)
+  }
+  if (profile?.allowScripts !== true) {
     throw Error(
       `${tool} is refused. Scripts are off for profile ${id}. A person can turn them on with "stelz profile config ${id} --allow-scripts" or with the Allow scripts setting in the UI. MCP cannot change this setting.`,
     );
+  }
 }

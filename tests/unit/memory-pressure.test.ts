@@ -22,8 +22,9 @@ const { loadConfig } = await import(
 );
 const start = source.indexOf('const MEM_PRESSURE_RESTART_COOLDOWN_MS'),
   end = source.indexOf('}, 30_000);', start) + '}, 30_000);'.length;
-if (start < 0 || end < start)
+if (start < 0 || end < start) {
   throw Error('The memory-pressure timer no longer matches.');
+}
 
 function upstreamConfig(environment: Record<string, string>) {
   const names = [
@@ -32,7 +33,9 @@ function upstreamConfig(environment: Record<string, string>) {
     ],
     previous = names.map((name) => process.env[name]);
   try {
-    for (const name of names) delete process.env[name];
+    for (const name of names) {
+      delete process.env[name];
+    }
     Object.assign(process.env, environment);
     return loadConfig();
   } finally {

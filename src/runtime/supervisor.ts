@@ -40,11 +40,13 @@ const p = profile(process.argv[2]!);
 initDir(p.id);
 const runtimeDir = dir(p.id),
   instanceId = process.argv[3];
-if (!instanceId)
+if (!instanceId) {
   throw Error('A supervisor requires a reserved service instance.');
+}
 const bootstrapToken = crypto.randomUUID() + crypto.randomUUID();
-for (const name of ['storage', 'cookies', 'uploads', 'traces', 'tmp'])
+for (const name of ['storage', 'cookies', 'uploads', 'traces', 'tmp']) {
   mkdirSync(join(runtimeDir, name), { recursive: true, mode: 0o700 });
+}
 const secrets: string[] = [];
 function redact(s: string) {
   let value = s.replace(
@@ -74,8 +76,11 @@ for (const name of [
   'LOGNAME',
   'SHELL',
   'TMPDIR',
-])
-  if (process.env[name]) inherited[name] = process.env[name]!;
+]) {
+  if (process.env[name]) {
+    inherited[name] = process.env[name]!;
+  }
+}
 const env = {
   ...inherited,
   // Upstream reads CAMOUFOX_EXECUTABLE and runs its own executable shim. The plugin passes this path to the launcher.
@@ -184,12 +189,14 @@ const server = await lock(join(STATE, 'admission.lock'), async () => {
     (record.pid &&
       (record.pid !== process.pid ||
         record.supervisorStart !== supervisorStart))
-  )
+  ) {
     throw Error('The service reservation is no longer valid.');
+  }
   try {
     const current = profile(p.id);
-    if (record.configurationHash !== configurationHash(current))
+    if (record.configurationHash !== configurationHash(current)) {
       throw Error('Profile configuration changed during startup.');
+    }
     env.STELZ_CONFIGURATION_HASH = record.configurationHash;
     assertRuntimePlugin();
     const proxy = proxyEnvironment(current);
@@ -209,8 +216,9 @@ const server = await lock(join(STATE, 'admission.lock'), async () => {
         !location?.prepared ||
         location.attemptId !== instanceId ||
         location.result.status !== 'ready'
-      )
+      ) {
         throw Error('Location preflight is missing for this startup.');
+      }
       await assertLocationCurrent(current.id, location.inputId);
       Object.assign(env, { STELZ_LOCATION_LAUNCH: JSON.stringify(location) });
     }
@@ -283,8 +291,11 @@ async function capture(stream: ReadableStream<Uint8Array>) {
       }
     }
   }
-  if (dropping) log('[oversized log line omitted]');
-  else if (pending) log(pending);
+  if (dropping) {
+    log('[oversized log line omitted]');
+  } else if (pending) {
+    log(pending);
+  }
 }
 const logs = Promise.all([
   capture(server.stdout),
@@ -294,7 +305,9 @@ const logs = Promise.all([
 });
 let stopping = false;
 function stop() {
-  if (stopping) return;
+  if (stopping) {
+    return;
+  }
   stopping = true;
   const record = json<Running>(join(runtimeDir, 'running.json'));
   if (
@@ -302,9 +315,11 @@ function stop() {
     record.serverPid === server.pid &&
     record.serverStart &&
     processStart(server.pid) === record.serverStart
-  )
+  ) {
     server.kill('SIGTERM');
-  else log('Server ownership could not be verified; no signal was sent.');
+  } else {
+    log('Server ownership could not be verified; no signal was sent.');
+  }
   // Leave an unresponsive owned server recorded instead of killing an unknown
   // browser tree or hanging the supervisor forever.
   setTimeout(() => {
@@ -341,14 +356,16 @@ const initialize = async () => {
             }),
             signal: AbortSignal.timeout(65000),
           });
-          if (!r.ok)
+          if (!r.ok) {
             throw Error('Original browser context could not be initialized');
+          }
           const response = await fetch(`${base(p)}/local-profile/status`, {
             headers: { Authorization: `Bearer ${key(p.id)}` },
             signal: AbortSignal.timeout(2000),
           });
-          if (!response.ok)
+          if (!response.ok) {
             throw Error('Prepared browser status is unavailable.');
+          }
           const prepared = (await response.json()) as {
             instanceId?: unknown;
             startupPrepared?: unknown;
@@ -360,8 +377,9 @@ const initialize = async () => {
             typeof prepared.pinSha256 !== 'string' ||
             prepared.startupPrepared !== true ||
             prepared.phase !== 'starting'
-          )
+          ) {
             throw Error('Browser verification did not prepare startup.');
+          }
           await lock(join(STATE, 'admission.lock'), async () =>
             lock(join(runtimeDir, 'lifecycle.lock'), async () => {
               const current = json<Running>(join(runtimeDir, 'running.json'));
@@ -383,10 +401,11 @@ const initialize = async () => {
                 status?.startupPrepared !== true ||
                 status.phase !== 'starting' ||
                 status.pinSha256 !== prepared.pinSha256
-              )
+              ) {
                 throw Error(
                   'The service reservation changed before fingerprint admission.',
                 );
+              }
               const owner: FingerprintOwner = {
                 profileId: p.id,
                 attemptId: instanceId,
@@ -420,7 +439,9 @@ const initialize = async () => {
             }),
             signal: AbortSignal.timeout(5000),
           });
-          if (!ack.ok) throw Error('Browser startup acknowledgment failed.');
+          if (!ack.ok) {
+            throw Error('Browser startup acknowledgment failed.');
+          }
           return;
         } catch (error) {
           log(`Startup failed: ${String(error)}`);
@@ -429,7 +450,9 @@ const initialize = async () => {
         }
       }
     } catch {
-      if (stopping) return;
+      if (stopping) {
+        return;
+      }
     }
     await Bun.sleep(250);
   }
@@ -447,5 +470,7 @@ save(join(runtimeDir, 'status.json'), {
   phase: failed ? 'blocked' : clean ? 'stopped' : 'unclean',
   exitCode,
 });
-if (clean) save(join(runtimeDir, 'stopped.json'), { instanceId });
+if (clean) {
+  save(join(runtimeDir, 'stopped.json'), { instanceId });
+}
 process.exit(exitCode);

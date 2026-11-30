@@ -29,9 +29,12 @@ function observationProblem(
   value: Observation,
   key: string,
 ): string | undefined {
-  if (!Object.hasOwn(value, key) || value[key] === undefined) return 'missing';
-  if (record(value.errors) && Object.hasOwn(value.errors, key))
+  if (!Object.hasOwn(value, key) || value[key] === undefined) {
+    return 'missing';
+  }
+  if (record(value.errors) && Object.hasOwn(value.errors, key)) {
     return `probe failed: ${String(value.errors[key])}`;
+  }
   const field = value[key];
   let valid: boolean;
   switch (key) {
@@ -82,8 +85,9 @@ export function compareObservations(before: Observation, after: Observation) {
   for (const key of FIELDS) {
     const problem =
       observationProblem(before, key) || observationProblem(after, key);
-    if (problem)
+    if (problem) {
       throw Error(`Incomplete browser observation: ${key} (${problem})`);
+    }
   }
   return {
     stableDifferences: STABLE_OBSERVATIONS.filter(

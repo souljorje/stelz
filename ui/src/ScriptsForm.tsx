@@ -27,8 +27,9 @@ export function ScriptsForm({
       !connected ||
       pending ||
       selection !== null
-    )
+    ) {
       return;
+    }
     setSelection(next);
     setError('');
     setSaved(false);

@@ -75,9 +75,13 @@ function keys(
 function directory(file: string, optional = false) {
   try {
     const info = lstatSync(file);
-    if (!info.isDirectory() || info.isSymbolicLink()) fail();
+    if (!info.isDirectory() || info.isSymbolicLink()) {
+      fail();
+    }
   } catch (error) {
-    if (optional && (error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    if (optional && (error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return;
+    }
     throw error;
   }
 }
@@ -85,7 +89,9 @@ function read(file: string, privateFile = false, limit = LIMIT): string | null {
   let fd: number | undefined;
   try {
     const path = lstatSync(file);
-    if (!path.isFile() || path.isSymbolicLink() || path.nlink !== 1) fail();
+    if (!path.isFile() || path.isSymbolicLink() || path.nlink !== 1) {
+      fail();
+    }
     fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW);
     const info = fstatSync(fd);
     if (
@@ -96,17 +102,24 @@ function read(file: string, privateFile = false, limit = LIMIT): string | null {
       path.ino !== info.ino ||
       (process.getuid && info.uid !== process.getuid()) ||
       (privateFile && (info.mode & 0o7777) !== 0o600)
-    )
+    ) {
       fail();
+    }
     const bytes = readFileSync(fd),
       text = bytes.toString('utf8');
-    if (!Buffer.from(text).equals(bytes)) fail();
+    if (!Buffer.from(text).equals(bytes)) {
+      fail();
+    }
     return text;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return null;
+    }
     throw error;
   } finally {
-    if (fd !== undefined) closeSync(fd);
+    if (fd !== undefined) {
+      closeSync(fd);
+    }
   }
 }
 function syncHome() {
@@ -119,8 +132,9 @@ function syncHome() {
         !['EINVAL', 'ENOTSUP'].includes(
           (error as NodeJS.ErrnoException).code || '',
         )
-      )
+      ) {
         throw error;
+      }
     }
   } finally {
     closeSync(fd);
@@ -132,7 +146,9 @@ function sameFiles(value: NetworkFiles, other: NetworkFiles) {
 function files(): NetworkFiles {
   directory(HOME_DIR);
   const config = read(configFile, false, Infinity);
-  if (config === null) fail();
+  if (config === null) {
+    fail();
+  }
   return { config, secrets: read(secretsFile) };
 }
 function validate(value: unknown): Transaction {
@@ -151,8 +167,9 @@ function validate(value: unknown): Transaction {
     typeof value.profileId !== 'string' ||
     !/^[a-z][a-z\d-]{0,63}$/.test(value.profileId) ||
     !['commit', 'rollback'].includes(value.direction as string)
-  )
+  ) {
     fail();
+  }
   const transaction = value as unknown as Transaction;
   const configs: Settings[] = [];
   for (const state of [transaction.before, transaction.after]) {
@@ -162,8 +179,9 @@ function validate(value: unknown): Transaction {
       (state.secrets !== null &&
         (typeof state.secrets !== 'string' ||
           Buffer.byteLength(state.secrets) > LIMIT))
-    )
+    ) {
       fail();
+    }
     configs.push(validateSettings(JSON.parse(state.config)));
   }
   const [before, after] = configs;
@@ -173,12 +191,16 @@ function validate(value: unknown): Transaction {
   const newProfile = after!.profiles.find(
     (p) => p.id === transaction.profileId,
   );
-  if (!oldProfile || !newProfile) fail();
+  if (!oldProfile || !newProfile) {
+    fail();
+  }
   // A journal can change only this profile's network fields.
   const withoutNetwork = (config: Settings) => ({
     ...config,
     profiles: config.profiles.map((p) => {
-      if (p.id !== transaction.profileId) return p;
+      if (p.id !== transaction.profileId) {
+        return p;
+      }
       const { proxyEnv: _proxy, expectedIPEnv: _expected, ...rest } = p;
       return rest;
     }),
@@ -190,8 +212,9 @@ function validate(value: unknown): Transaction {
       oldProfile.proxyEnv !== newProfile.proxyEnv) ||
     (oldProfile.expectedIPEnv &&
       oldProfile.expectedIPEnv !== newProfile.expectedIPEnv)
-  )
+  ) {
     fail();
+  }
   const oldSecrets = parseEnv(transaction.before.secrets || ''),
     newSecrets = parseEnv(transaction.after.secrets || '');
   for (const field of ['proxyEnv', 'expectedIPEnv'] as const) {
@@ -203,15 +226,18 @@ function validate(value: unknown): Transaction {
         before!.profiles.some((p) =>
           [p.proxyEnv, p.expectedIPEnv].includes(name),
         ))
-    )
+    ) {
       fail();
+    }
   }
   const references = [newProfile.proxyEnv, newProfile.expectedIPEnv];
   for (const name of new Set([
     ...Object.keys(oldSecrets),
     ...Object.keys(newSecrets),
   ])) {
-    if (oldSecrets[name] === newSecrets[name]) continue;
+    if (oldSecrets[name] === newSecrets[name]) {
+      continue;
+    }
     if (
       !references.includes(name) ||
       after!.profiles.some(
@@ -219,18 +245,22 @@ function validate(value: unknown): Transaction {
           p.id !== transaction.profileId &&
           [p.proxyEnv, p.expectedIPEnv].includes(name),
       )
-    )
+    ) {
       fail();
+    }
     if (name === newProfile.proxyEnv) {
-      if (!newSecrets[name]) fail();
+      if (!newSecrets[name]) {
+        fail();
+      }
       validateProxy(newSecrets[name]!);
     }
     if (
       name === newProfile.expectedIPEnv &&
       newSecrets[name] &&
       (!isIP(newSecrets[name]!) || newSecrets[name]!.includes('%'))
-    )
+    ) {
       fail();
+    }
   }
   return transaction;
 }
@@ -238,7 +268,9 @@ function readJournal(): Transaction | undefined {
   directory(HOME_DIR, true);
   // The journal contains complete catalog snapshots. Only secrets and state files have byte limits.
   const text = read(NETWORK_JOURNAL, true, Infinity);
-  if (text === null) return;
+  if (text === null) {
+    return;
+  }
   try {
     return validate(JSON.parse(text));
   } catch {
@@ -248,23 +280,26 @@ function readJournal(): Transaction | undefined {
 function profilePaths(transaction: Transaction) {
   directory(STATE);
   directory(dir(transaction.profileId));
-  for (const name of ['running.json', 'stopped.json'])
+  for (const name of ['running.json', 'stopped.json']) {
     read(join(dir(transaction.profileId), name));
+  }
 }
 function unchanged(transaction: Transaction) {
-  if (!isDeepStrictEqual(readJournal(), transaction))
+  if (!isDeepStrictEqual(readJournal(), transaction)) {
     fail(transaction.profileId);
+  }
   profilePaths(transaction);
   const current = files();
   for (const key of ['config', 'secrets'] as const) {
     if (
       current[key] !== transaction.before[key] &&
       current[key] !== transaction.after[key]
-    )
+    ) {
       throw new NetworkTransactionError(
         'Network save conflicts with manually changed service files.',
         transaction.profileId,
       );
+    }
   }
   return current;
 }
@@ -274,10 +309,12 @@ function replace(file: string, value: string, check: () => void) {
 }
 function journal(transaction: Transaction, previous?: Transaction) {
   replace(NETWORK_JOURNAL, JSON.stringify(transaction) + '\n', () => {
-    if (!isDeepStrictEqual(readJournal(), previous))
+    if (!isDeepStrictEqual(readJournal(), previous)) {
       fail(transaction.profileId);
-    if (!previous && !sameFiles(files(), transaction.before))
+    }
+    if (!previous && !sameFiles(files(), transaction.before)) {
       fail(transaction.profileId);
+    }
   });
 }
 function complete(transaction: Transaction) {
@@ -288,17 +325,22 @@ function complete(transaction: Transaction) {
     ['config', configFile],
     ['secrets', secretsFile],
   ] as const) {
-    if (unchanged(transaction)[key] === desired[key]) continue;
+    if (unchanged(transaction)[key] === desired[key]) {
+      continue;
+    }
     if (desired[key] === null) {
       unchanged(transaction);
       unlinkSync(file);
       syncHome();
-    } else
+    } else {
       replace(file, desired[key], () => {
         unchanged(transaction);
       });
+    }
   }
-  if (!sameFiles(unchanged(transaction), desired)) fail(transaction.profileId);
+  if (!sameFiles(unchanged(transaction), desired)) {
+    fail(transaction.profileId);
+  }
   unlinkSync(NETWORK_JOURNAL);
   syncHome();
 }
@@ -306,11 +348,15 @@ function complete(transaction: Transaction) {
 export function networkTransactionProfile(): string | undefined {
   try {
     const transaction = readJournal();
-    if (!transaction) return;
+    if (!transaction) {
+      return;
+    }
     unchanged(transaction);
     return transaction.profileId;
   } catch (error) {
-    if (error instanceof NetworkTransactionError) throw error;
+    if (error instanceof NetworkTransactionError) {
+      throw error;
+    }
     fail();
   }
 }
@@ -319,9 +365,13 @@ export function networkTransactionProfile(): string | undefined {
 export function recoverNetworkTransaction() {
   try {
     const transaction = readJournal();
-    if (transaction) complete(transaction);
+    if (transaction) {
+      complete(transaction);
+    }
   } catch (error) {
-    if (error instanceof NetworkTransactionError) throw error;
+    if (error instanceof NetworkTransactionError) {
+      throw error;
+    }
     fail();
   }
 }
@@ -340,7 +390,9 @@ export function saveNetworkTransaction(
     before,
     after,
   });
-  if (readJournal()) fail(profileId);
+  if (readJournal()) {
+    fail(profileId);
+  }
   journal(transaction);
   try {
     complete(transaction);
@@ -352,7 +404,9 @@ export function saveNetworkTransaction(
       journal(rollback, transaction);
       complete(rollback);
     } catch {
-      if (error instanceof NetworkTransactionError) throw error;
+      if (error instanceof NetworkTransactionError) {
+        throw error;
+      }
       throw new NetworkTransactionError(
         'Network save is pending after an interrupted write.',
         profileId,
@@ -373,7 +427,9 @@ export function pendingNetworkTransaction(): {
   let transaction: Transaction | undefined;
   try {
     transaction = readJournal();
-    if (!transaction) return null;
+    if (!transaction) {
+      return null;
+    }
     unchanged(transaction);
     return {
       profileId: transaction.profileId,

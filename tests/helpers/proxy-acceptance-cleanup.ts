@@ -13,8 +13,9 @@ export async function cleanupProxyAcceptance(
     failures: string[] = [];
   for (const id of [...owned]) {
     try {
-      if (!PROXY_PROFILE_IDS.some((profile) => profile === id))
+      if (!PROXY_PROFILE_IDS.some((profile) => profile === id)) {
         throw Error('Unexpected proxy acceptance profile.');
+      }
       await stop(id);
       owned.delete(id);
     } catch (error) {
@@ -28,9 +29,12 @@ export async function cleanupProxyAcceptance(
       for (const part of parts.slice(0, -1)) {
         parent = join(parent, part);
         const stat = lstatSync(parent, { throwIfNoEntry: false });
-        if (!stat) return;
-        if (!stat.isDirectory())
+        if (!stat) {
+          return;
+        }
+        if (!stat.isDirectory()) {
           throw Error('Refusing a linked or non-directory parent.');
+        }
       }
       rmSync(join(home, ...parts), { recursive, force: true });
     } catch (error) {
@@ -40,12 +44,18 @@ export async function cleanupProxyAcceptance(
   // All owned stops must finish before deleting any profile files.
   remove(['secrets.env']);
   for (const id of PROXY_PROFILE_IDS) {
-    if (owned.size === 0) remove(['profiles', id], true);
-    else remove(['profiles', id, 'window-addon', 'background.js']);
+    if (owned.size === 0) {
+      remove(['profiles', id], true);
+    } else {
+      remove(['profiles', id, 'window-addon', 'background.js']);
+    }
   }
-  if (owned.size)
+  if (owned.size) {
     failures.push(
       'Profile data retained after a stop failure. Credential cleanup cannot be guaranteed while a browser may still run.',
     );
-  if (failures.length) throw Error(failures.join('\n'));
+  }
+  if (failures.length) {
+    throw Error(failures.join('\n'));
+  }
 }

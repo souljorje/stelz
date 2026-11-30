@@ -71,10 +71,13 @@ function key(text: string): string {
 
 function quoted(text: string): { value: string; end: number } | undefined {
   const match = /^("(?:\\.|[^"\\])*"|'(?:''|[^'])*')/.exec(text);
-  if (!match) return;
+  if (!match) {
+    return;
+  }
   const token = match[0];
-  if (token[0] === "'")
+  if (token[0] === "'") {
     return { value: token.slice(1, -1).replace(/''/g, "'"), end: token.length };
+  }
   try {
     return { value: JSON.parse(token), end: token.length };
   } catch {
@@ -95,20 +98,29 @@ function parse(snapshot: string): Node[] {
   let blockIndent: number | undefined;
   let documentationLevel: number | undefined;
   for (const line of snapshot.split(/\r?\n/)) {
-    if (!line.trim()) continue;
+    if (!line.trim()) {
+      continue;
+    }
     const indent = /^\s*/.exec(line)![0].length;
     if (blockIndent !== undefined) {
-      if (indent > blockIndent) continue;
+      if (indent > blockIndent) {
+        continue;
+      }
       blockIndent = undefined;
     }
     const entry = /^\s*-\s+(.+)$/.exec(line);
-    if (!entry) continue;
+    if (!entry) {
+      continue;
+    }
     let source = entry[1]!;
     const outer = quoted(source);
-    if (outer && /^\s*:/.test(source.slice(outer.end)))
+    if (outer && /^\s*:/.test(source.slice(outer.end))) {
       source = outer.value + source.slice(outer.end);
+    }
     const role = /^([a-z][\w-]*)(?=\s|:|$)/.exec(source)?.[1];
-    if (!role) continue;
+    if (!role) {
+      continue;
+    }
     const rest = source.slice(role.length).trim();
     const scalar = rest.startsWith(':') ? rest.slice(1).trim() : undefined;
     const text = clean(
@@ -117,16 +129,21 @@ function parse(snapshot: string): Node[] {
         : (quoted(rest)?.value ?? ''),
     );
     const literal = scalar !== undefined && /^[|>][+-]?$/.test(scalar);
-    if (literal) blockIndent = indent;
-    while (stack.length && stack[stack.length - 1]!.indent >= indent)
+    if (literal) {
+      blockIndent = indent;
+    }
+    while (stack.length && stack[stack.length - 1]!.indent >= indent) {
       stack.pop()!.end = nodes.length;
+    }
     const parent = stack[stack.length - 1];
     if (role === 'heading') {
       const level = Number(/\[level=(\d+)\]/.exec(rest)?.[1] ?? 1);
-      if (documentationLevel !== undefined && level <= documentationLevel)
+      if (documentationLevel !== undefined && level <= documentationLevel) {
         documentationLevel = undefined;
-      if (documentation(text))
+      }
+      if (documentation(text)) {
         documentationLevel = Math.min(documentationLevel ?? level, level);
+      }
     }
     const node: Node = {
       role,
@@ -148,7 +165,9 @@ function parse(snapshot: string): Node[] {
     nodes.push(node);
     stack.push(node);
   }
-  for (const node of stack) node.end = nodes.length;
+  for (const node of stack) {
+    node.end = nodes.length;
+  }
   return nodes;
 }
 
@@ -166,10 +185,13 @@ function section(
       (node.role === 'heading' ||
         node.role === 'region' ||
         (textMarker && /^(?:text|generic)$/.test(node.role)))
-    )
+    ) {
       first = node.index;
+    }
   }
-  if (first < 0) return;
+  if (first < 0) {
+    return;
+  }
   let last = nodes.length;
   for (let i = first + 1; i < nodes.length; i++) {
     const node = nodes[i]!;
@@ -250,23 +272,30 @@ function fields(
         cells.length ? cellText(cells[0]!, nodes) : node.text,
         labels,
       );
-      if (label)
+      if (label) {
         result.push({
           ...label,
           value: label.value || (cells[1] ? cellText(cells[1], nodes) : ''),
           index: node.index,
           busy: node.busy || cells.some((cell) => cell.busy),
         });
-      while (i + 1 < nodes.length && nodes[i + 1]!.index < node.end) i++;
+      }
+      while (i + 1 < nodes.length && nodes[i + 1]!.index < node.end) {
+        i++;
+      }
       continue;
     }
-    if (options.rowsOnly || !VALUE_ROLES.has(node.role)) continue;
+    if (options.rowsOnly || !VALUE_ROLES.has(node.role)) {
+      continue;
+    }
     const label = splitField(
       node.text,
       labels,
       options.spaceSeparator ?? false,
     );
-    if (!label) continue;
+    if (!label) {
+      continue;
+    }
     let value = label.value;
     let busy = node.busy;
     if (!value) {
@@ -276,8 +305,9 @@ function fields(
         if (
           splitField(next.text, labels, options.spaceSeparator ?? false) ||
           next.role === 'row'
-        )
+        ) {
           break;
+        }
         if (VALUE_ROLES.has(next.role) && next.text) {
           value = next.text;
           busy ||= next.busy;
@@ -292,11 +322,12 @@ function fields(
 
 function detailsFor(observed: Field[]): Record<string, string> {
   const details: Record<string, string> = {};
-  for (const field of observed)
+  for (const field of observed) {
     details[field.label] =
       details[field.label] === undefined
         ? field.value
         : `${details[field.label]} | ${field.value}`;
+  }
   return details;
 }
 
@@ -322,37 +353,45 @@ function humanChallenge(nodes: Node[]): string | undefined {
   );
   for (const node of visible) {
     const name = key(node.text);
-    if (/^(?:heading|dialog|alert)$/.test(node.role) && verification.test(name))
+    if (
+      /^(?:heading|dialog|alert)$/.test(node.role) &&
+      verification.test(name)
+    ) {
       return `Human action required: ${node.text}`;
+    }
     if (
       node.role === 'checkbox' &&
       /^(?:i'm not a robot|i am not a robot|i am human|verify you are human)$/.test(
         name,
       )
-    )
+    ) {
       return `Human verification required: ${node.text}`;
+    }
     if (
       node.role === 'iframe' &&
       /^(?:recaptcha|hcaptcha|(?:widget containing a )?cloudflare security challenge)$/.test(
         name,
       )
-    )
+    ) {
       return `Human verification required: ${node.text}`;
+    }
     if (
       node.role === 'textbox' &&
       /^(?:captcha|captcha code|verification code|authentication code|one-time (?:code|password)|security code)$/.test(
         name,
       )
-    )
+    ) {
       return `Human authentication required: ${node.text}`;
+    }
     if (
       /^(?:text|generic|paragraph|status)$/.test(node.role) &&
       (/^verifying you are human(?:\. this may take a few seconds)?$/.test(
         name,
       ) ||
         (action && verification.test(name)))
-    )
+    ) {
       return `Human verification required: ${node.text}`;
+    }
     if (
       /^(?:heading|form|dialog)$/.test(node.role) &&
       /^(?:sign in|log in|login|two-factor authentication|multi-factor authentication)$/.test(
@@ -368,7 +407,9 @@ function humanChallenge(nodes: Node[]): string | undefined {
           (node.role === 'heading' ||
             (input.index > node.index && input.index < node.end)),
       );
-      if (inputs) return `Human authentication required: ${node.text}`;
+      if (inputs) {
+        return `Human authentication required: ${node.text}`;
+      }
     }
   }
 }
@@ -378,7 +419,9 @@ export function detectHumanChallenge(snapshot: string): string | undefined {
 }
 
 function binary(field: Field): 'clear' | 'detected' | 'unknown' {
-  if (field.busy) return 'unknown';
+  if (field.busy) {
+    return 'unknown';
+  }
   const value = key(
     field.value.replace(
       /^[\p{S}\uFE0F\u200D\s]+|[\p{S}\uFE0F\u200D\s]+$/gu,
@@ -396,8 +439,9 @@ function binary(field: Field): 'clear' | 'detected' | 'unknown' {
       `${label} not detected`,
       `no ${label} detected`,
     ].includes(value)
-  )
+  ) {
     return 'clear';
+  }
   if (
     [
       'yes',
@@ -409,20 +453,23 @@ function binary(field: Field): 'clear' | 'detected' | 'unknown' {
       'tampering detected',
       `${label} detected`,
     ].includes(value)
-  )
+  ) {
     return 'detected';
+  }
   if (
     field.label === 'VPN' &&
     /^you are using a vpn(?: 🌐)?(?: \(timezone mismatch\))?$/.test(value)
-  )
+  ) {
     return 'detected';
+  }
   if (
     field.label === 'Proxy Detection' &&
     /^your ip is used by (?:a |an )?(?:residential|public|datacenter|data center|mobile) proxy(?: \(confidence: (?:low|medium|high), ml score: [\d.]+\))?$/.test(
       value,
     )
-  )
+  ) {
     return 'detected';
+  }
   return 'unknown';
 }
 
@@ -432,11 +479,12 @@ function playground(nodes: Node[]): Assessment {
     'SMART SIGNALS',
     /^(?:mobile smart signals|how to use this demo|json responses?)$/,
   );
-  if (!scope)
+  if (!scope) {
     return assessment(
       'INCONCLUSIVE',
       'The desktop SMART SIGNALS section is absent.',
     );
+  }
   const observed = fields(scope, SIGNALS, { rowsOnly: true });
   const details = detailsFor(observed);
   const advisory = (field: Field) =>
@@ -449,21 +497,26 @@ function playground(nodes: Node[]): Assessment {
   const detected = observed.find(
     (field) => binary(field) === 'detected' && !advisory(field),
   );
-  if (detected)
+  if (detected) {
     return assessment(
       'FAIL',
       `${detected.label} reports detection.`,
       details,
       warnings,
     );
+  }
   const missing = SIGNALS.filter(
     (label) => !observed.some((field) => field.label === label),
   );
   const unknown = observed
     .filter((field) => binary(field) === 'unknown')
     .map((field) => field.label);
-  if (missing.length) details.missingSignals = missing.join(', ');
-  if (unknown.length) details.unknownSignals = unknown.join(', ');
+  if (missing.length) {
+    details.missingSignals = missing.join(', ');
+  }
+  if (unknown.length) {
+    details.unknownSignals = unknown.join(', ');
+  }
   if (
     missing.length ||
     unknown.length ||
@@ -506,11 +559,12 @@ function pixelscan(nodes: Node[]): Assessment {
     /^(?:what websites see about you|faq|faqs|frequently asked questions(?: \(faq\))?)$/,
     true,
   );
-  if (!scope)
+  if (!scope) {
     return assessment(
       'INCONCLUSIVE',
       'The Fingerprint Scan summary is absent.',
     );
+  }
   const labels = [
     'Browser',
     'Location',
@@ -558,7 +612,9 @@ function pixelscan(nodes: Node[]): Assessment {
   const consistent = headlines.some(
     (node) => key(node.text) === 'your browser fingerprint is consistent',
   );
-  if (consistent) details.headline = 'Your Browser Fingerprint is consistent';
+  if (consistent) {
+    details.headline = 'Your Browser Fingerprint is consistent';
+  }
   const clear = (field: Field): boolean => {
     const value = clean(field.value);
     if (
@@ -566,8 +622,9 @@ function pixelscan(nodes: Node[]): Assessment {
       /\b(?:unknown|unavailable|undefined|null|error|loading)\b|n\/a/i.test(
         value,
       )
-    )
+    ) {
       return false;
+    }
     switch (field.label) {
       case 'Browser':
         return /^(?:(?:google|microsoft) )?(?:chrome|chromium|firefox|safari|edge|opera|brave|vivaldi|samsung internet)\s+\d[\d.]*\s+on\s+\S.+$/i.test(
@@ -595,7 +652,9 @@ function pixelscan(nodes: Node[]): Assessment {
   const missing = CHECKS.filter(
     (label) => !observed.some((field) => field.label === label),
   );
-  if (missing.length) details.missingChecks = missing.join(', ');
+  if (missing.length) {
+    details.missingChecks = missing.join(', ');
+  }
   if (
     !consistent ||
     missing.length ||
@@ -630,8 +689,9 @@ function flightCard(observed: Field[]): boolean {
       !field.value ||
       pending(field.value) ||
       /^(?:unknown|n\/a|select|choose|example|sample)\b/i.test(field.value)
-    )
+    ) {
       return false;
+    }
     return label === 'Price per adult' || label === 'Total'
       ? money(field.value)
       : true;
@@ -640,43 +700,52 @@ function flightCard(observed: Field[]): boolean {
 
 function flights(nodes: Node[]): Assessment {
   const scope = section(nodes, "Search for today's flights", /^learn more$/);
-  if (!scope)
+  if (!scope) {
     return assessment('INCONCLUSIVE', 'The flight result section is absent.');
+  }
   const messages = scope.filter((node) => VALUE_ROLES.has(node.role));
   const denied = messages.find((node) =>
     /^(?:(?:error|result|status): )?(?:you are a bot|bot detected|automation detected|browser tampering detected|tampering detected|access denied|access blocked|request blocked|suspicious activity detected)(?:[.!]|[!:] .*)?$/.test(
       clean(node.text).toLowerCase(),
     ),
   );
-  if (denied)
+  if (denied) {
     return assessment(
       'FAIL',
       'The flight result reports bot detection, tampering, or denied access.',
       { result: denied.text },
     );
+  }
   const error = messages.find((node) =>
     /^(?:error|(?:network|application|server|internal server) error|service unavailable|request timed out|(?:failed|unable) to (?:load|fetch|retrieve)(?: (?:the )?(?:flights|results|data))?|something went wrong|an error occurred)(?:[.!]|[.:] .*)?$/.test(
       clean(node.text).toLowerCase(),
     ),
   );
-  if (error)
+  if (error) {
     return assessment(
       'ERROR',
       'The flight result reports an operational error.',
       { error: error.text },
     );
-  if (scope.some((node) => node.busy || pending(node.text)))
+  }
+  if (scope.some((node) => node.busy || pending(node.text))) {
     return assessment('INCONCLUSIVE', 'The flight results are still loading.');
+  }
   const observed = fields(scope, FLIGHT_FIELDS, { spaceSeparator: true });
   for (let i = 0; i < observed.length; i++) {
-    if (observed[i]!.label !== 'Departure') continue;
+    if (observed[i]!.label !== 'Departure') {
+      continue;
+    }
     let end = i + 1;
-    while (end < observed.length && observed[end]!.label !== 'Departure') end++;
+    while (end < observed.length && observed[end]!.label !== 'Departure') {
+      end++;
+    }
     let container = scope.find(
       (node) => node.index === observed[i]!.index,
     )?.parent;
-    while (container && !/^(?:article|listitem|group)$/.test(container.role))
+    while (container && !/^(?:article|listitem|group)$/.test(container.role)) {
       container = container.parent;
+    }
     const card = observed
       .slice(i, end)
       .filter(
@@ -684,12 +753,13 @@ function flights(nodes: Node[]): Assessment {
           !container ||
           (field.index > container.index && field.index < container.end),
       );
-    if (flightCard(card))
+    if (flightCard(card)) {
       return assessment(
         'PASS',
         'A rendered flight card contains routes and prices.',
         detailsFor(card),
       );
+    }
   }
   for (const node of scope) {
     if (
@@ -697,25 +767,29 @@ function flights(nodes: Node[]): Assessment {
         node.role,
       ) ||
       node.busy
-    )
+    ) {
       continue;
+    }
     const card =
       /^Departure[: ]+(.+?)\s+Arrival[: ]+(.+?)\s+Price per adult[: ]+(.+?)\s+Total[: ]+(.+)$/i.exec(
         node.text,
       );
-    if (!card) continue;
+    if (!card) {
+      continue;
+    }
     const values = FLIGHT_FIELDS.map((label, i) => ({
       label,
       value: card[i + 1]!,
       index: node.index,
       busy: false,
     }));
-    if (flightCard(values))
+    if (flightCard(values)) {
       return assessment(
         'PASS',
         'A rendered flight card contains routes and prices.',
         detailsFor(values),
       );
+    }
   }
   return assessment(
     'INCONCLUSIVE',
@@ -727,7 +801,9 @@ function flights(nodes: Node[]): Assessment {
 export function assessSite(site: SiteId, snapshot: string): Assessment {
   const nodes = parse(snapshot);
   const challenge = humanChallenge(nodes);
-  if (challenge) return assessment('INCONCLUSIVE', challenge, { challenge });
+  if (challenge) {
+    return assessment('INCONCLUSIVE', challenge, { challenge });
+  }
   switch (site) {
     case 'fingerprint-web-scraping':
       return flights(nodes);

@@ -9,8 +9,9 @@ test('the reaper closes only pages that Camofox owned and no longer tracks', () 
     dropped = {},
     leased = {},
     person = {};
-  for (const page of [managed, dropped, leased])
+  for (const page of [managed, dropped, leased]) {
     expect(ownership.ownPage(page)).toBe(page);
+  }
   const registered = new Set([managed]);
   expect(ownership.isOrphanPage(dropped, registered, false)).toBe(true);
   expect(ownership.isOrphanPage(managed, registered, false)).toBe(false);

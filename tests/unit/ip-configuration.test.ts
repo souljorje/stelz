@@ -25,7 +25,9 @@ console.log(JSON.stringify({interval:ipCheckIntervalMs(),hash:configurationHash(
       new Response(child.stderr).text(),
       child.exited,
     ]);
-    if (code) throw Error(err);
+    if (code) {
+      throw Error(err);
+    }
     return JSON.parse(out) as { interval: number; hash: string };
   };
   try {

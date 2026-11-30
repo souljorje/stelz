@@ -25,7 +25,9 @@ const root = resolve(import.meta.dir, '../..'),
   temporary: string[] = [];
 const realNode = Bun.which('node')!;
 afterAll(() => {
-  for (const path of temporary) rmSync(path, { recursive: true, force: true });
+  for (const path of temporary) {
+    rmSync(path, { recursive: true, force: true });
+  }
 });
 
 function file(path: string, value: string) {
@@ -346,7 +348,9 @@ function launch(
     SETUP_TEST_REAL_NODE: realNode,
     ...extra,
   };
-  if (!env.CAMOUFOX_EXECUTABLE) delete env.CAMOUFOX_EXECUTABLE;
+  if (!env.CAMOUFOX_EXECUTABLE) {
+    delete env.CAMOUFOX_EXECUTABLE;
+  }
   return Bun.spawn(
     [
       process.execPath,
@@ -368,7 +372,9 @@ async function finish(child: ReturnType<typeof launch>) {
 async function until(predicate: () => boolean, description: string) {
   const deadline = Date.now() + 10000;
   while (Date.now() < deadline) {
-    if (predicate()) return;
+    if (predicate()) {
+      return;
+    }
     await Bun.sleep(10);
   }
   throw Error(`Timed out waiting for ${description}`);
@@ -400,7 +406,9 @@ const stages = (f: Fixture) =>
     : [];
 async function prepared(f: Fixture) {
   const result = await finish(launch(f));
-  if (result.code) throw Error(result.stderr || result.stdout);
+  if (result.code) {
+    throw Error(result.stderr || result.stdout);
+  }
   return (
     JSON.parse(result.stdout.trim().split('\n').at(-1)!) as {
       runtime: { id: string; status: 'reused' | 'prepared' };
@@ -457,7 +465,7 @@ test('activates a complete runtime generation, replacing the installed runtime, 
       join(f.home, 'runtime/camofox-1.18.1/plugins/local-profile/index.js'),
     ),
   ).toBe(true);
-  for (const name of ['better-sqlite3', 'impit'])
+  for (const name of ['better-sqlite3', 'impit']) {
     expect(
       existsSync(
         join(
@@ -468,6 +476,7 @@ test('activates a complete runtime generation, replacing the installed runtime, 
         ),
       ),
     ).toBe(true);
+  }
   expect(runtimes.map((runtime) => runtime.status)).toEqual([
     'prepared',
     'reused',
@@ -569,16 +578,18 @@ test('a failed location download cannot replace active data or unrelated setting
     'profiles.json': '{"profiles":[]}',
     'secrets.env': 'UNCHANGED=private-fixture\n',
   };
-  for (const [name, value] of Object.entries(files))
+  for (const [name, value] of Object.entries(files)) {
     file(join(f.home, name), value);
+  }
   const result = await finish(
     launch(f, 'setup', { SETUP_TEST_GEOIP_FAIL: '1' }),
   );
   expect(result.code).not.toBe(0);
   expect(result.stderr).toContain('Location-data integrity');
   oldRuntime(f);
-  for (const [name, value] of Object.entries(files))
+  for (const [name, value] of Object.entries(files)) {
     expect(readFileSync(join(f.home, name), 'utf8')).toBe(value);
+  }
   expect(stages(f)).toEqual([]);
 });
 
@@ -620,8 +631,9 @@ test('missing contract modules or required exports cannot replace the runtime', 
   for (const item of cases) {
     const f = fixture();
     installedRuntime(f);
-    if (item === 'missing-contract')
+    if (item === 'missing-contract') {
       rmSync(join(f.upstream, 'mcp/lib/tool-contracts.mjs'));
+    }
     if (item.startsWith('contract:')) {
       const missing = item.slice('contract:'.length);
       const code = contractExports
@@ -687,7 +699,9 @@ test('interruption during old-runtime cleanup leaves the new runtime complete', 
   installedRuntime(f);
   const bulk = join(f.home, 'runtime/bulk');
   mkdirSync(bulk);
-  for (let i = 0; i < 8000; i++) writeFileSync(join(bulk, String(i)), 'old');
+  for (let i = 0; i < 8000; i++) {
+    writeFileSync(join(bulk, String(i)), 'old');
+  }
   const child = launch(f, 'setup', gated(f));
   try {
     await until(() => existsSync(f.gate), 'staged validation');
@@ -756,7 +770,9 @@ test('simultaneous first setups initialize and activate safely', async () => {
   const second = launch(f);
   const results = await Promise.all([finish(first), finish(second)]);
   for (const result of results) {
-    if (result.code) throw Error(result.stderr || result.stdout);
+    if (result.code) {
+      throw Error(result.stderr || result.stdout);
+    }
     expect(result.code).toBe(0);
   }
   expect(
@@ -845,7 +861,9 @@ test('a clean stopped record permits setup, but a matching marker cannot hide a 
       expect(result.code).not.toBe(0);
       oldRuntime(f);
     } else {
-      if (result.code) throw Error(result.stderr || result.stdout);
+      if (result.code) {
+        throw Error(result.stderr || result.stdout);
+      }
       expect(result.code).toBe(0);
     }
   }
@@ -862,7 +880,9 @@ test('symlinks in runtime, lock, profile state, and setup sources cannot be foll
     const f = fixture(),
       outside = join(f.base, 'outside');
     file(outside, 'untouched');
-    if (kind === 'runtime') symlinkSync(f.base, join(f.home, 'runtime'));
+    if (kind === 'runtime') {
+      symlinkSync(f.base, join(f.home, 'runtime'));
+    }
     if (kind === 'lock') {
       mkdirSync(join(f.home, 'profiles'));
       symlinkSync(outside, join(f.home, 'profiles/admission.lock'));
@@ -882,7 +902,9 @@ test('symlinks in runtime, lock, profile state, and setup sources cannot be foll
     const result = await finish(launch(f));
     expect(result.code).not.toBe(0);
     expect(readFileSync(outside, 'utf8')).toBe('untouched');
-    if (kind === 'source') oldRuntime(f);
+    if (kind === 'source') {
+      oldRuntime(f);
+    }
   }
 });
 
@@ -892,7 +914,7 @@ for (const [before, after] of [
     'await locator.fill(text, { timeout: 10000 });',
   ],
   ['await clickWithFallback({', 'await oldClickFlow({'],
-])
+]) {
   test(`setup rejects an unpatched dependency without rewriting the installed package or old runtime: ${after}`, async () => {
     const f = fixture();
     installedRuntime(f);
@@ -907,6 +929,7 @@ for (const [before, after] of [
     expect(readFileSync(path, 'utf8')).toBe(patched);
     oldRuntime(f);
   });
+}
 
 test('setup copies a prepared model without network access or changes to the current model', async () => {
   const root = mkdtempSync(join(tmpdir(), 'stelz-setup-model-')),

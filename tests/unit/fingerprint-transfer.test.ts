@@ -74,8 +74,9 @@ function source() {
   return { directory, pin };
 }
 afterEach(() => {
-  for (const directory of homes.splice(0))
+  for (const directory of homes.splice(0)) {
     rmSync(directory, { recursive: true, force: true });
+  }
 });
 async function child(home: string, args: string[]) {
   const process_ = Bun.spawn([process.execPath, '--no-env-file', ...args], {
@@ -223,8 +224,9 @@ test('an exported profile with scripts on imports with scripts off', async () =>
     readFileSync(join(destination, 'profiles.json'), 'utf8'),
   ).profiles as Array<{ id: string }>;
   expect(saved.map((item) => item.id).sort()).toEqual(['empty', 'work']);
-  for (const item of saved)
+  for (const item of saved) {
     expect(item, item.id).not.toHaveProperty('allowScripts');
+  }
 });
 
 test('engine mismatch, missing pins, and unsafe links remain fatal', async () => {

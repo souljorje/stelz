@@ -75,12 +75,14 @@ function directory(path: string, optional = false): boolean {
       !info.isDirectory() ||
       info.isSymbolicLink() ||
       (process.getuid && info.uid !== process.getuid())
-    )
+    ) {
       fail();
+    }
     return true;
   } catch (error) {
-    if (optional && (error as NodeJS.ErrnoException).code === 'ENOENT')
+    if (optional && (error as NodeJS.ErrnoException).code === 'ENOENT') {
       return false;
+    }
     throw error;
   }
 }
@@ -88,7 +90,9 @@ function read(path: string, privateFile = false, limit = LIMIT): string | null {
   let fd: number | undefined;
   try {
     const info = lstatSync(path);
-    if (!info.isFile() || info.isSymbolicLink() || info.nlink !== 1) fail();
+    if (!info.isFile() || info.isSymbolicLink() || info.nlink !== 1) {
+      fail();
+    }
     fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
     const opened = fstatSync(fd);
     if (
@@ -98,17 +102,24 @@ function read(path: string, privateFile = false, limit = LIMIT): string | null {
       opened.size > limit ||
       (process.getuid && opened.uid !== process.getuid()) ||
       (privateFile && (opened.mode & 0o7777) !== 0o600)
-    )
+    ) {
       fail();
+    }
     const bytes = readFileSync(fd),
       text = bytes.toString('utf8');
-    if (!Buffer.from(text).equals(bytes)) fail();
+    if (!Buffer.from(text).equals(bytes)) {
+      fail();
+    }
     return text;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return null;
+    }
     throw error;
   } finally {
-    if (fd !== undefined) closeSync(fd);
+    if (fd !== undefined) {
+      closeSync(fd);
+    }
   }
 }
 function sync(path: string) {
@@ -120,8 +131,9 @@ function sync(path: string) {
       !['EINVAL', 'ENOTSUP'].includes(
         (error as NodeJS.ErrnoException).code || '',
       )
-    )
+    ) {
       throw error;
+    }
   } finally {
     closeSync(fd);
   }
@@ -133,11 +145,12 @@ function replace(path: string, value: string, check: () => void) {
 function files(): Files {
   directory(HOME_DIR);
   const config = read(configFile, false, Infinity);
-  if (config === null)
+  if (config === null) {
     throw new ProfileCatalogError(
       409,
       'Run stelz setup before creating profiles.',
     );
+  }
   return { config, secrets: read(secretsFile) };
 }
 function validate(value: unknown): Transaction {
@@ -148,8 +161,9 @@ function validate(value: unknown): Transaction {
     !validId(value.id) ||
     typeof value.token !== 'string' ||
     !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/.test(value.token)
-  )
+  ) {
     fail();
+  }
   const t = value as unknown as Transaction;
   for (const state of [t.before, t.after]) {
     if (
@@ -158,8 +172,9 @@ function validate(value: unknown): Transaction {
       (state.secrets !== null &&
         (typeof state.secrets !== 'string' ||
           Buffer.byteLength(state.secrets) > LIMIT))
-    )
+    ) {
       fail();
+    }
   }
   const before = validateSettings(JSON.parse(t.before.config)),
     after = validateSettings(JSON.parse(t.after.config));
@@ -169,41 +184,59 @@ function validate(value: unknown): Transaction {
   });
   const old = before.profiles.find((p) => p.id === t.id),
     next = after.profiles.find((p) => p.id === t.id);
-  if (!isDeepStrictEqual(removed(before), removed(after))) fail();
+  if (!isDeepStrictEqual(removed(before), removed(after))) {
+    fail();
+  }
   if (t.operation === 'delete') {
-    if (!old || next || t.before.secrets !== t.after.secrets) fail();
+    if (!old || next || t.before.secrets !== t.after.secrets) {
+      fail();
+    }
   } else {
-    if (old || !next || next.storage !== 'native' || t.id === 'all') fail();
+    if (old || !next || next.storage !== 'native' || t.id === 'all') {
+      fail();
+    }
     const previousSecrets = parseEnv(t.before.secrets || ''),
       nextSecrets = parseEnv(t.after.secrets || '');
     const references = [next.proxyEnv, next.expectedIPEnv].filter(
       (name): name is string => !!name,
     );
-    if (new Set(references).size !== references.length) fail();
+    if (new Set(references).size !== references.length) {
+      fail();
+    }
     for (const name of references) {
       if (
         Object.hasOwn(previousSecrets, name) ||
         before.profiles.some((p) =>
           [p.proxyEnv, p.expectedIPEnv].includes(name),
         )
-      )
+      ) {
         fail();
+      }
     }
     for (const name of new Set([
       ...Object.keys(previousSecrets),
       ...Object.keys(nextSecrets),
     ])) {
-      if (previousSecrets[name] === nextSecrets[name]) continue;
-      if (!references.includes(name)) fail();
+      if (previousSecrets[name] === nextSecrets[name]) {
+        continue;
+      }
+      if (!references.includes(name)) {
+        fail();
+      }
     }
-    if (next.proxyEnv && !nextSecrets[next.proxyEnv]) fail();
-    if (next.proxyEnv) validateProxy(nextSecrets[next.proxyEnv] || '');
+    if (next.proxyEnv && !nextSecrets[next.proxyEnv]) {
+      fail();
+    }
+    if (next.proxyEnv) {
+      validateProxy(nextSecrets[next.proxyEnv] || '');
+    }
     if (
       next.expectedIPEnv &&
       (!isIP(nextSecrets[next.expectedIPEnv] || '') ||
         nextSecrets[next.expectedIPEnv]!.includes('%'))
-    )
+    ) {
       fail();
+    }
   }
   return t;
 }
@@ -211,7 +244,9 @@ function journal(): Transaction | undefined {
   directory(HOME_DIR, true);
   // The journal contains complete catalog snapshots. Only secrets and state files have byte limits.
   const text = read(CATALOG_JOURNAL, true, Infinity);
-  if (text === null) return;
+  if (text === null) {
+    return;
+  }
   try {
     return validate(JSON.parse(text));
   } catch {
@@ -219,14 +254,17 @@ function journal(): Transaction | undefined {
   }
 }
 function unchanged(t: Transaction): Files {
-  if (!isDeepStrictEqual(journal(), t)) fail();
+  if (!isDeepStrictEqual(journal(), t)) {
+    fail();
+  }
   const current = files();
   for (const key of ['config', 'secrets'] as const) {
-    if (current[key] !== t.before[key] && current[key] !== t.after[key])
+    if (current[key] !== t.before[key] && current[key] !== t.after[key]) {
       throw new ProfileCatalogError(
         409,
         'Profile save conflicts with manually changed service files. Inspect the private profile journal.',
       );
+    }
   }
   return current;
 }
@@ -237,29 +275,39 @@ function profileDirectory(t: Transaction): string | undefined {
   const archive = archiveDirectory(t);
   const archived =
     directory(archive, true) && directory(join(archive, 'profile'), true);
-  if (original && archived) fail();
+  if (original && archived) {
+    fail();
+  }
   return original ? dir(t.id) : archived ? join(archive, 'profile') : undefined;
 }
 function checkStopped(t: Transaction, path: string) {
   directory(path);
-  for (const name of ['running.json', 'stopped.json', 'status.json'])
+  for (const name of ['running.json', 'stopped.json', 'status.json']) {
     read(join(path, name));
+  }
   assertStoppedProfile(t.id, path);
 }
 function archive(t: Transaction) {
   unchanged(t);
   const path = profileDirectory(t);
-  if (!path) fail();
+  if (!path) {
+    fail();
+  }
   checkStopped(t, path);
-  if (!directory(trash, true)) mkdirSync(trash, { mode: 0o700 });
+  if (!directory(trash, true)) {
+    mkdirSync(trash, { mode: 0o700 });
+  }
   const target = archiveDirectory(t);
-  if (!directory(target, true)) mkdirSync(target, { mode: 0o700 });
+  if (!directory(target, true)) {
+    mkdirSync(target, { mode: 0o700 });
+  }
   if (
     readdirSync(target).some(
       (name) => !['profile.json', 'profile'].includes(name),
     )
-  )
+  ) {
     fail();
+  }
   const metadataFile = join(target, 'profile.json');
   const metadata =
     JSON.stringify(
@@ -272,11 +320,14 @@ function archive(t: Transaction) {
       2,
     ) + '\n';
   const saved = read(metadataFile);
-  if (saved !== null && saved !== metadata) fail();
-  if (saved === null)
+  if (saved !== null && saved !== metadata) {
+    fail();
+  }
+  if (saved === null) {
     replace(metadataFile, metadata, () => {
       unchanged(t);
     });
+  }
   if (path === dir(t.id)) {
     unchanged(t);
     checkStopped(t, path);
@@ -288,26 +339,36 @@ function archive(t: Transaction) {
 }
 function complete(t: Transaction) {
   unchanged(t);
-  if (t.operation === 'delete') archive(t);
+  if (t.operation === 'delete') {
+    archive(t);
+  }
   // New secrets must be durable before their profile becomes visible.
   for (const [key, path] of [
     ['secrets', secretsFile],
     ['config', configFile],
   ] as const) {
-    if (unchanged(t)[key] === t.after[key]) continue;
-    if (t.after[key] === null) fail();
+    if (unchanged(t)[key] === t.after[key]) {
+      continue;
+    }
+    if (t.after[key] === null) {
+      fail();
+    }
     replace(path, t.after[key]!, () => {
       unchanged(t);
     });
   }
-  if (!isDeepStrictEqual(unchanged(t), t.after)) fail();
+  if (!isDeepStrictEqual(unchanged(t), t.after)) {
+    fail();
+  }
   unlinkSync(CATALOG_JOURNAL);
   sync(HOME_DIR);
 }
 function commit(t: Transaction) {
   validate(t);
   replace(CATALOG_JOURNAL, JSON.stringify(t) + '\n', () => {
-    if (journal() || !isDeepStrictEqual(files(), t.before)) fail();
+    if (journal() || !isDeepStrictEqual(files(), t.before)) {
+      fail();
+    }
   });
   try {
     complete(t);
@@ -322,14 +383,18 @@ function commit(t: Transaction) {
 // The caller holds admission.lock. Recovery never starts or stops a browser.
 export async function recoverProfileCatalog() {
   const t = journal();
-  if (!t) return;
+  if (!t) {
+    return;
+  }
   unchanged(t);
   if (t.operation === 'create') {
     complete(t);
     return;
   }
   const path = profileDirectory(t);
-  if (!path) fail();
+  if (!path) {
+    fail();
+  }
   await lock(join(path, 'lifecycle.lock'), async () => {
     checkStopped(t, path);
     complete(t);
@@ -338,7 +403,9 @@ export async function recoverProfileCatalog() {
 export function pendingProfileCatalog(): string | null {
   try {
     const t = journal();
-    if (!t) return null;
+    if (!t) {
+      return null;
+    }
     unchanged(t);
     return 'A profile save is pending. Retry the operation to complete it.';
   } catch (error) {

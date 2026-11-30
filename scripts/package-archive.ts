@@ -20,13 +20,17 @@ export function packageArguments(
       archive === undefined &&
       args[index + 1] &&
       !args[index + 1]!.startsWith('--')
-    )
+    ) {
       archive = resolve(args[++index]!);
-    else if (allowed.includes(argument) && !flags.has(argument))
+    } else if (allowed.includes(argument) && !flags.has(argument)) {
       flags.add(argument);
-    else throw Error('Use --archive FILE and the documented acceptance flags.');
+    } else {
+      throw Error('Use --archive FILE and the documented acceptance flags.');
+    }
   }
-  if (!archive) throw Error('An archive is required. Use --archive FILE.');
+  if (!archive) {
+    throw Error('An archive is required. Use --archive FILE.');
+  }
   return { archive, flags };
 }
 
@@ -42,7 +46,9 @@ export function inspectPackageArchive(file: string) {
       stdout: 'pipe',
       stderr: 'pipe',
     });
-    if (result.exitCode) throw Error('Cannot read the release archive.');
+    if (result.exitCode) {
+      throw Error('Cannot read the release archive.');
+    }
     return result.stdout.toString();
   }
   const entries = tar(['-tzf', archive]).split('\n').filter(Boolean);
@@ -54,8 +60,9 @@ export function inspectPackageArchive(file: string) {
         path.includes('\\'),
     ) ||
     new Set(entries).size !== entries.length
-  )
+  ) {
     throw Error('The release archive contains unsafe or duplicate paths.');
+  }
   const files = entries
     .filter((path) => !path.endsWith('/'))
     .map((path) => ({ path: path.slice('package/'.length) }));
@@ -64,11 +71,13 @@ export function inspectPackageArchive(file: string) {
   for (const [path, source] of Object.entries(
     inspectBundledDependencies(resolve(import.meta.dir, '..')),
   )) {
-    if (tar(['-xOf', archive, `package/node_modules/${path}`]) !== source)
+    if (tar(['-xOf', archive, `package/node_modules/${path}`]) !== source) {
       throw Error('The release archive changed a patched dependency: ' + path);
+    }
   }
-  if (archiveSha256(archive) !== sha256)
+  if (archiveSha256(archive) !== sha256) {
     throw Error('The release archive changed during inspection.');
+  }
   return { archive, sha256, files };
 }
 
@@ -76,8 +85,9 @@ export function assertArchiveUnchanged(candidate: {
   archive: string;
   sha256: string;
 }) {
-  if (archiveSha256(candidate.archive) !== candidate.sha256)
+  if (archiveSha256(candidate.archive) !== candidate.sha256) {
     throw Error(
       'The tested release archive changed. Repeat acceptance before publication.',
     );
+  }
 }

@@ -42,15 +42,18 @@ export const fingerprintModel = () => {
 };
 /** Upstream's installed check excludes values.dat. Check its indexed length without triggering decompression or downloads. */
 export function isPreparedModel(directory: string): boolean {
-  if (!fingerprintModel().isModelInstalled(directory)) return false;
+  if (!fingerprintModel().isModelInstalled(directory)) {
+    return false;
+  }
   try {
     const values: unknown = JSON.parse(
       zstdDecompressSync(
         readFileSync(join(directory, 'values.json.zst')),
       ).toString('utf8'),
     );
-    if (!values || typeof values !== 'object' || Array.isArray(values))
+    if (!values || typeof values !== 'object' || Array.isArray(values)) {
       return false;
+    }
     let size = 0;
     for (const [offset, length] of Object.entries(values)) {
       const start = Number.parseInt(offset, 16);
@@ -61,8 +64,9 @@ export function isPreparedModel(directory: string): boolean {
         !Number.isSafeInteger(length) ||
         length < 0 ||
         !Number.isSafeInteger(start + length)
-      )
+      ) {
         return false;
+      }
       size = Math.max(size, start + length);
     }
     const data = statSync(join(directory, 'values.dat'));

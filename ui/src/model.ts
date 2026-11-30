@@ -45,7 +45,9 @@ export function redact(value: string): string {
 }
 
 export function proxyDisplay(value: string | null): string {
-  if (!value) return 'Not configured';
+  if (!value) {
+    return 'Not configured';
+  }
   try {
     const url = new URL(value);
     return url.host ? `${url.protocol}//${url.host}` : 'Configured proxy';
@@ -71,10 +73,18 @@ export const mcpCommand = (_id: string, home: string): string =>
   homeCommand('mcp', home);
 
 export function profileAttention(profile: UiProfile): string | null {
-  if (profile.configurationError) return redact(profile.configurationError);
-  if (profile.location?.status === 'blocked') return profile.location.message;
-  if (profile.error) return redact(profile.error);
-  if (profile.controlError) return redact(profile.controlError);
+  if (profile.configurationError) {
+    return redact(profile.configurationError);
+  }
+  if (profile.location?.status === 'blocked') {
+    return profile.location.message;
+  }
+  if (profile.error) {
+    return redact(profile.error);
+  }
+  if (profile.controlError) {
+    return redact(profile.controlError);
+  }
   switch (profile.phase) {
     case 'paused':
       return 'Paused for manual work. Resume only after authentication is complete in the same browser.';
@@ -103,10 +113,12 @@ export function deleteReason(
   profile: UiProfile,
   context: ActionContext,
 ): string | null {
-  if (!context.connected)
+  if (!context.connected) {
     return 'Refresh the connection before making changes.';
-  if (context.pending || profile.pendingAction)
+  }
+  if (context.pending || profile.pendingAction) {
     return 'Wait for the current service action to finish.';
+  }
   return profile.phase === 'stopped'
     ? null
     : 'Stop this profile cleanly before deleting it.';
@@ -117,28 +129,38 @@ export function actionReason(
   action: UiAction,
   context: ActionContext,
 ): string | null {
-  if (!context.connected)
+  if (!context.connected) {
     return 'Refresh the connection before making changes.';
-  if (context.pending || profile.pendingAction)
+  }
+  if (context.pending || profile.pendingAction) {
     return 'Wait for the current service action to finish.';
-  if (profile.phase === 'starting' || profile.phase === 'stopping')
+  }
+  if (profile.phase === 'starting' || profile.phase === 'stopping') {
     return `Wait until the browser finishes ${profile.phase}.`;
-  if (profile.phase === 'ownership_unknown')
+  }
+  if (profile.phase === 'ownership_unknown') {
     return 'Run doctor and inspect process ownership first.';
-  if (profile.phase === 'unclean')
+  }
+  if (profile.phase === 'unclean') {
     return 'Run doctor, then recover after the recorded processes exit.';
+  }
   switch (action) {
     case 'start':
-      if (profile.phase !== 'stopped')
+      if (profile.phase !== 'stopped') {
         return 'Stop this profile before starting it.';
-      if (!context.snapshot.initialized || !context.snapshot.setup)
+      }
+      if (!context.snapshot.initialized || !context.snapshot.setup) {
         return 'Run stelz setup first.';
-      if (profile.configurationError)
+      }
+      if (profile.configurationError) {
         return 'Correct the configuration before starting.';
-      if (profile.location?.status === 'blocked')
+      }
+      if (profile.location?.status === 'blocked') {
         return profile.location.message;
-      if (profile.location?.status === 'checking')
+      }
+      if (profile.location?.status === 'checking') {
         return 'Wait for the location check to finish.';
+      }
       return null;
     case 'pause':
       return profile.phase === 'ready'
@@ -149,17 +171,21 @@ export function actionReason(
         ? null
         : 'Resume is available when the browser is paused.';
     case 'recheck':
-      if (profile.phase === 'stopped' && hasProxy(profile.network))
+      if (profile.phase === 'stopped' && hasProxy(profile.network)) {
         return profile.location?.status === 'checking'
           ? 'Wait for the location check to finish.'
           : null;
-      if (!hasProxy(profile.network) && !profile.network.expectedIp)
+      }
+      if (!hasProxy(profile.network) && !profile.network.expectedIp) {
         return 'IP verification is not enabled for this profile.';
+      }
       return ['ready', 'paused', 'verification_failed'].includes(profile.phase)
         ? null
         : 'Start the browser before checking its IP.';
     case 'release':
-      if (!profile.controller) return 'No controller holds this profile.';
+      if (!profile.controller) {
+        return 'No controller holds this profile.';
+      }
       return profile.controller.releasing
         ? 'The controller is already releasing.'
         : null;
@@ -180,11 +206,16 @@ export const hasProxy = (network: UiNetwork) =>
   !!(network.proxyEnv || network.proxyDisplay);
 export function locationLabel(profile: UiProfile) {
   const location = profile.location;
-  if (!location)
+  if (!location) {
     return hasProxy(profile.network) ? 'Not checked' : 'Not applicable';
+  }
   // The browser check confirms applied settings. The evidence rows describe how credible the location is.
-  if (location.phase === 'browser_verification' && location.status === 'ready')
+  if (
+    location.phase === 'browser_verification' &&
+    location.status === 'ready'
+  ) {
     return 'Settings applied in browser';
+  }
   return {
     not_applicable: 'Not applicable',
     not_checked: 'Not checked',
@@ -195,7 +226,9 @@ export function locationLabel(profile: UiProfile) {
 }
 export function locationEvidenceRows(location: UiProfile['location']) {
   const evidence = location?.evidence;
-  if (!evidence) return [];
+  if (!evidence) {
+    return [];
+  }
   const { comparison } = evidence;
   const detail = [
     comparison.timezone,
@@ -255,7 +288,9 @@ export function networkUpdate(
 }
 
 export function dateTime(value: string | null): string {
-  if (!value) return 'Not checked';
+  if (!value) {
+    return 'Not checked';
+  }
   const date = new Date(value);
   return Number.isNaN(date.valueOf())
     ? 'Unknown time'

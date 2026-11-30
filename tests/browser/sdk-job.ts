@@ -2,15 +2,18 @@
 // It uses the targets section of the fixture page. It writes no storage, cookies, or marker.
 export {};
 const [sdkModule, profileId, origin] = process.argv.slice(2);
-if (!sdkModule || !profileId || !origin)
+if (!sdkModule || !profileId || !origin) {
   throw Error(
     'Use: bun tests/browser/sdk-job.ts SDK_MODULE PROFILE_ID FIXTURE_ORIGIN',
   );
+}
 const { acquire, start } = (await import(
   sdkModule
 )) as typeof import('../../src/sdk/index.ts');
 function assert(value: unknown, message: string): asserts value {
-  if (!value) throw Error(message);
+  if (!value) {
+    throw Error(message);
+  }
 }
 
 // A repeated start keeps the browser that runs. The caller compares the browser instance before and after the job.

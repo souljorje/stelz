@@ -22,8 +22,9 @@ function home() {
   return value;
 }
 afterEach(() => {
-  for (const directory of homes.splice(0))
+  for (const directory of homes.splice(0)) {
     rmSync(directory, { recursive: true, force: true });
+  }
 });
 async function run(
   home: string,

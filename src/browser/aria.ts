@@ -40,11 +40,14 @@ function splitKey(rest: string): { key: string; value?: string } {
     let key = '',
       i = 1;
     for (; i < rest.length; i++) {
-      if (rest[i] !== "'") key += rest[i];
-      else if (rest[i + 1] === "'") {
+      if (rest[i] !== "'") {
+        key += rest[i];
+      } else if (rest[i + 1] === "'") {
         key += "'";
         i++;
-      } else break;
+      } else {
+        break;
+      }
     }
     const after = rest.slice(i + 1);
     return {
@@ -56,11 +59,16 @@ function splitKey(rest: string): { key: string; value?: string } {
   for (let i = 0; i < rest.length; i++) {
     const c = rest[i];
     if (quoted) {
-      if (c === '\\') i++;
-      else if (c === '"') quoted = false;
-    } else if (c === '"') quoted = true;
-    else if (c === ':' && (i + 1 === rest.length || rest[i + 1] === ' '))
+      if (c === '\\') {
+        i++;
+      } else if (c === '"') {
+        quoted = false;
+      }
+    } else if (c === '"') {
+      quoted = true;
+    } else if (c === ':' && (i + 1 === rest.length || rest[i + 1] === ' ')) {
       return { key: rest.slice(0, i), value: rest.slice(i + 1).trim() };
+    }
   }
   return { key: rest };
 }
@@ -78,7 +86,9 @@ export function parseAria(yaml: string): AriaNode[] {
   const nodes: AriaNode[] = [];
   const open: number[] = [];
   for (const raw of yaml.split('\n')) {
-    if (!raw.trim()) continue;
+    if (!raw.trim()) {
+      continue;
+    }
     const marked = markers[0]!.exec(raw) ?? markers[1]!.exec(raw);
     const text = marked
       ? marked[1]! +
@@ -96,14 +106,18 @@ export function parseAria(yaml: string): AriaNode[] {
       role = (/^[^\s"[]+/.exec(key)?.[0] ?? '').toLowerCase();
       const after = key.slice(role.length);
       const quoted = /^\s+"((?:[^"\\]|\\.)*)"/.exec(after);
-      if (quoted) name = unquote(quoted[1]!);
+      if (quoted) {
+        name = unquote(quoted[1]!);
+      }
       for (const group of after
         .slice(quoted?.[0].length ?? 0)
-        .matchAll(/\[([^\]]*)\]/g))
+        .matchAll(/\[([^\]]*)\]/g)) {
         attributes.push(group[1]!);
+      }
     }
-    while (open.length && nodes[open.at(-1)!]!.indent >= indent)
+    while (open.length && nodes[open.at(-1)!]!.indent >= indent) {
       nodes[open.pop()!]!.end = nodes.length;
+    }
     const index = nodes.length;
     nodes.push({
       index,
@@ -119,7 +133,9 @@ export function parseAria(yaml: string): AriaNode[] {
     });
     open.push(index);
   }
-  for (const index of open) nodes[index]!.end = nodes.length;
+  for (const index of open) {
+    nodes[index]!.end = nodes.length;
+  }
   return nodes;
 }
 
@@ -150,8 +166,9 @@ export async function loadAriaHelpers(upstream: string): Promise<AriaHelpers> {
     typeof normalizedAccessibleName !== 'function' ||
     !Array.isArray(SKIP_PATTERNS) ||
     !Array.isArray(INTERACTIVE_ROLES)
-  )
+  ) {
     throw Error('Camofox does not provide the ARIA helpers that Stelz needs.');
+  }
   return {
     normalize: normalizedAccessibleName as (value: unknown) => string,
     interactive: (node) =>

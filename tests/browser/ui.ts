@@ -70,8 +70,9 @@ function writeState(id: string, state: Record<string, unknown>) {
     mode: 0o600,
   });
   const running = join(folder, 'running.json');
-  if (state.phase === 'stopped') rmSync(running, { force: true });
-  else
+  if (state.phase === 'stopped') {
+    rmSync(running, { force: true });
+  } else {
     writeFileSync(
       running,
       JSON.stringify({
@@ -87,6 +88,7 @@ function writeState(id: string, state: Record<string, unknown>) {
       }),
       { mode: 0o600 },
     );
+  }
 }
 
 for (const [index, id] of ['profile-01', 'profile-02'].entries()) {
@@ -97,9 +99,10 @@ for (const [index, id] of ['profile-01', 'profile-02'].entries()) {
     hostname: '127.0.0.1',
     port: 0,
     async fetch(request) {
-      if (request.headers.get('authorization') !== `Bearer ${key}`)
+      if (request.headers.get('authorization') !== `Bearer ${key}`) {
         return Response.json({ error: 'Unauthorized' }, { status: 401 });
-      if (new URL(request.url).pathname === '/local-profile/status')
+      }
+      if (new URL(request.url).pathname === '/local-profile/status') {
         return Response.json({
           ...states.get(id),
           windowControls: {
@@ -109,9 +112,10 @@ for (const [index, id] of ['profile-01', 'profile-02'].entries()) {
               : null,
           },
         });
+      }
       if (new URL(request.url).pathname === '/local-profile/windows') {
         inventoryReads.set(id, (inventoryReads.get(id) ?? 0) + 1);
-        if (unavailableWindows.has(id))
+        if (unavailableWindows.has(id)) {
           return Response.json({
             profileId: id,
             instanceId: states.get(id)!.instanceId,
@@ -120,6 +124,7 @@ for (const [index, id] of ['profile-01', 'profile-02'].entries()) {
             updatedAt: null,
             windows: [],
           });
+        }
         return Response.json({
           profileId: id,
           instanceId: states.get(id)!.instanceId,
@@ -165,11 +170,12 @@ for (const [index, id] of ['profile-01', 'profile-02'].entries()) {
           windowId?: number;
           tabId?: number;
         };
-        if (selection.instanceId !== states.get(id)!.instanceId)
+        if (selection.instanceId !== states.get(id)!.instanceId) {
           return Response.json(
             { error: 'Stale window selection.' },
             { status: 409 },
           );
+        }
         windowSelections.push({
           id,
           windowId: selection.windowId,
@@ -301,14 +307,18 @@ const ui = createUiServer({
     }
     commands.push(`${action}:${id}`);
     const state = states.get(id)!;
-    if (action === 'start') state.phase = 'ready';
-    else if (action === 'stop') {
+    if (action === 'start') {
+      state.phase = 'ready';
+    } else if (action === 'stop') {
       state.phase = 'stopped';
       state.controller = null;
-    } else if (action === 'pause') state.phase = 'paused';
-    else if (action === 'resume') state.phase = 'ready';
-    else if (action === 'release') state.controller = null;
-    else {
+    } else if (action === 'pause') {
+      state.phase = 'paused';
+    } else if (action === 'resume') {
+      state.phase = 'ready';
+    } else if (action === 'release') {
+      state.controller = null;
+    } else {
       state.exitIp = '203.0.113.8';
       state.checkedAt = new Date().toISOString();
       state.fixedIpVerified = true;
@@ -319,17 +329,20 @@ const ui = createUiServer({
 
 function close() {
   ui.stop();
-  for (const service of services) service.stop(true);
+  for (const service of services) {
+    service.stop(true);
+  }
   rmSync(home, { recursive: true, force: true });
 }
 
 if (process.argv.includes('--serve')) {
   console.log(ui.launchUrl);
-  for (const signal of ['SIGINT', 'SIGTERM'] as const)
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.once(signal, () => {
       close();
       process.exit(0);
     });
+  }
 } else {
   const executablePath =
     process.env.STELZ_UI_CHROME ||
@@ -358,12 +371,14 @@ if (process.argv.includes('--serve')) {
           document.documentElement,
         ).backgroundColor;
         // The stylesheet blocks rendering, so wait until it applies.
-        if (app && color !== 'rgba(0, 0, 0, 0)')
+        if (app && color !== 'rgba(0, 0, 0, 0)') {
           resolve({
             ground: color,
             shown: getComputedStyle(app).visibility === 'visible',
           });
-        else requestAnimationFrame(record);
+        } else {
+          requestAnimationFrame(record);
+        }
       };
       requestAnimationFrame(record);
     });
@@ -375,11 +390,14 @@ if (process.argv.includes('--serve')) {
     external: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
-    if (message.type() === 'error' && !message.text().includes('401'))
+    if (message.type() === 'error' && !message.text().includes('401')) {
       errors.push(message.text());
+    }
   });
   await page.route('**/*', (route) => {
-    if (route.request().url().startsWith(`${ui.url}/`)) return route.continue();
+    if (route.request().url().startsWith(`${ui.url}/`)) {
+      return route.continue();
+    }
     external.push(route.request().url());
     return route.abort();
   });
@@ -414,8 +432,9 @@ if (process.argv.includes('--serve')) {
           await page.evaluate(
             () => document.documentElement.scrollWidth > innerWidth,
           )
-        )
+        ) {
           throw Error(`The ${name} ${size} ${theme} view scrolls sideways.`);
+        }
       }
     }
     await systemScheme('light');
@@ -428,19 +447,23 @@ if (process.argv.includes('--serve')) {
       .waitFor();
     await page.getByText('profile-02', { exact: true }).first().waitFor();
     await expectTheme('dark');
-    if ((await firstUiFrame()).ground !== ground.dark)
+    if ((await firstUiFrame()).ground !== ground.dark) {
       throw Error(
         'The system theme was not applied before the first page frame.',
       );
-    if (new URL(page.url()).hash)
+    }
+    if (new URL(page.url()).hash) {
       throw Error('The launch token remains in the browser URL.');
-    if (commands.length)
+    }
+    if (commands.length) {
       throw Error('Observing the UI dispatched a lifecycle action.');
+    }
     const cookie = (await page.context().cookies()).find((cookie) =>
       cookie.name.startsWith('stelz_ui_'),
     );
-    if (!cookie?.httpOnly || cookie.sameSite !== 'Strict')
+    if (!cookie?.httpOnly || cookie.sameSite !== 'Strict') {
       throw Error('The browser session cookie is not HttpOnly and strict.');
+    }
     for (const theme of ['light', 'dark'] as const) {
       await systemScheme(theme);
       for (const [width, height, name] of [
@@ -449,8 +472,9 @@ if (process.argv.includes('--serve')) {
         [390, 844, 'mobile'],
       ] as const) {
         await page.setViewportSize({ width, height });
-        if (name === 'desktop')
+        if (name === 'desktop') {
           await page.locator('.profile-row').first().hover();
+        }
         await page.screenshot({
           path: join(reports, `${name}${theme === 'dark' ? '-dark' : ''}.png`),
           fullPage: true,
@@ -460,8 +484,9 @@ if (process.argv.includes('--serve')) {
           await page.evaluate(
             () => document.documentElement.scrollWidth > innerWidth,
           )
-        )
+        ) {
           throw Error(`The ${name} UI scrolls sideways.`);
+        }
         const overlap = await page.evaluate(() =>
           [...document.querySelectorAll('tr')].some((row) => {
             const boxes = [...row.querySelectorAll('button')]
@@ -482,7 +507,9 @@ if (process.argv.includes('--serve')) {
             );
           }),
         );
-        if (overlap) throw Error(`The ${name} table controls overlap.`);
+        if (overlap) {
+          throw Error(`The ${name} table controls overlap.`);
+        }
         const controls = page.getByRole('row').filter({
           has: page.getByRole('button', {
             name: 'Inspect profile-01',
@@ -498,8 +525,9 @@ if (process.argv.includes('--serve')) {
         const stop = await controls
           .getByRole('button', { name: 'Stop profile-01', exact: true })
           .boundingBox();
-        if (!show || !stop || Math.abs(show.y - stop.y) > 1)
+        if (!show || !stop || Math.abs(show.y - stop.y) > 1) {
           throw Error(`The ${name} profile actions are not on the same line.`);
+        }
       }
     }
     await page
@@ -516,15 +544,17 @@ if (process.argv.includes('--serve')) {
     await page
       .getByRole('heading', { name: 'Settings', exact: true })
       .waitFor();
-    if (await navigation.isVisible())
+    if (await navigation.isVisible()) {
       throw Error(
         'Mobile navigation did not close after a keyboard selection.',
       );
+    }
     if (
       (await page.getByLabel('Theme', { exact: true }).inputValue()) !==
       'system'
-    )
+    ) {
       throw Error('Theme preference does not default to System.');
+    }
     await page
       .getByRole('button', { name: 'Open navigation', exact: true })
       .click();
@@ -557,10 +587,11 @@ if (process.argv.includes('--serve')) {
         .getByRole('heading', { name: 'Profiles', exact: true })
         .isVisible()) ||
       commands.length
-    )
+    ) {
       throw Error(
         'Clicking a disabled row action navigated or dispatched a command.',
       );
+    }
     await page
       .getByRole('row')
       .filter({
@@ -578,8 +609,9 @@ if (process.argv.includes('--serve')) {
       !(await page
         .getByRole('button', { name: 'Start profile-02', exact: true })
         .isDisabled())
-    )
+    ) {
       throw Error('A blocked detail Start is not visible and disabled.');
+    }
     const alignment = page.getByRole('region', {
       name: 'Location alignment',
       exact: true,
@@ -595,8 +627,9 @@ if (process.argv.includes('--serve')) {
       !(await alignment
         .getByRole('button', { name: 'Check again', exact: true })
         .isEnabled())
-    )
+    ) {
       throw Error('The location blocker has no usable recovery action.');
+    }
     managedFixture(join(home, 'runtime'));
     await page
       .getByRole('button', { name: 'Refresh service state', exact: true })
@@ -606,7 +639,9 @@ if (process.argv.includes('--serve')) {
       .getByRole('button', { name: 'Check connection', exact: true })
       .click();
     await alignment.getByText('Ready to start', { exact: true }).waitFor();
-    if (commands.length) throw Error('Check connection launched a browser.');
+    if (commands.length) {
+      throw Error('Check connection launched a browser.');
+    }
     writeFileSync(configFile, initialConfig, { mode: 0o600 });
     await page
       .getByRole('button', { name: 'All profiles', exact: true })
@@ -630,11 +665,13 @@ if (process.argv.includes('--serve')) {
       !(await page
         .getByRole('heading', { name: 'Profiles', exact: true })
         .isVisible())
-    )
+    ) {
       throw Error('A row lifecycle action opened profile details.');
+    }
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-    if (commands.length)
+    if (commands.length) {
       throw Error('Row navigation dispatched a lifecycle action.');
+    }
     await page
       .getByRole('button', { name: 'Inspect profile-02', exact: true })
       .focus();
@@ -646,21 +683,24 @@ if (process.argv.includes('--serve')) {
       .getByRole('group', { name: 'Browser lifecycle actions', exact: true })
       .getByRole('button')
       .allTextContents();
-    if (stoppedActions.join(',') !== 'Start')
+    if (stoppedActions.join(',') !== 'Start') {
       throw Error('A stopped profile shows unavailable lifecycle actions.');
+    }
     if (
       (await page.getByRole('tab', { name: 'Network', exact: true }).count()) ||
       (await page.locator('.detail-view details').count())
-    )
+    ) {
       throw Error(
         'The profile still has a Network tab or collapsible sections.',
       );
+    }
     const tabs = await page
       .getByRole('tablist')
       .getByRole('tab')
       .allTextContents();
-    if (tabs.join(',') !== 'Overview,Device,Logs')
+    if (tabs.join(',') !== 'Overview,Device,Logs') {
       throw Error('Profile navigation was not consolidated.');
+    }
     await page.getByRole('tab', { name: 'Device', exact: true }).click();
     await page
       .getByText(`127.0.0.1:${profiles[1]!.port}`, { exact: true })
@@ -670,11 +710,13 @@ if (process.argv.includes('--serve')) {
       !(await page.getByLabel('Command', { exact: true }).innerText()).includes(
         home,
       )
-    )
+    ) {
       throw Error('The MCP command does not select this service home.');
+    }
     await captureScreen('overview');
-    if (await page.getByLabel('Connection mode', { exact: true }).count())
+    if (await page.getByLabel('Connection mode', { exact: true }).count()) {
       throw Error('The UI still requires an explicit connection mode.');
+    }
     await page
       .getByLabel(/^Proxy Optional/)
       .fill('http://new-user:new-password@proxy.example:8081');
@@ -683,8 +725,9 @@ if (process.argv.includes('--serve')) {
       !(await page
         .getByRole('button', { name: 'Start profile-02', exact: true })
         .isDisabled())
-    )
+    ) {
       throw Error('Start ignores unsaved network changes.');
+    }
     await page.getByRole('tab', { name: 'Device', exact: true }).click();
     await page
       .getByRole('tab', {
@@ -704,18 +747,20 @@ if (process.argv.includes('--serve')) {
       await page
         .getByRole('button', { name: 'Save network', exact: true })
         .isDisabled()
-    )
+    ) {
       throw Error(
         'Saving typing preferences invalidated a dirty network form.',
       );
+    }
     // A background observation must not overwrite an operator's unsaved form.
     await page.waitForTimeout(2300);
     await page.getByLabel(/^Proxy Optional/).focus();
     if (
       (await page.getByLabel(/^Proxy Optional/).inputValue()) !==
       'http://new-user:new-password@proxy.example:8081'
-    )
+    ) {
       throw Error('A status refresh discarded unsaved proxy edits.');
+    }
     await page
       .getByRole('button', { name: 'Save network', exact: true })
       .click();
@@ -724,19 +769,23 @@ if (process.argv.includes('--serve')) {
       JSON.parse(readFileSync(configFile, 'utf8')).profiles.find(
         (profile: { id: string }) => profile.id === 'profile-02',
       ).typingMode !== 'keyboard'
-    )
+    ) {
       throw Error('Saving a network draft overwrote the typing preference.');
+    }
     if (
       (await page.getByLabel(/^Proxy Optional/).inputValue()) !==
       'http://proxy.example:8081'
-    )
+    ) {
       throw Error('The UI does not show the saved proxy address.');
+    }
     if (
       (await page.getByLabel(/^Proxy Optional/).getAttribute('type')) !== 'text'
-    )
+    ) {
       throw Error('The saved safe proxy address is hidden.');
-    if ((await page.locator('body').innerText()).includes('new-password'))
+    }
+    if ((await page.locator('body').innerText()).includes('new-password')) {
       throw Error('The UI displays a proxy password.');
+    }
     const savedSecrets = readFileSync(join(home, 'secrets.env'), 'utf8');
     await page.getByLabel(/^Expected exit IP/).fill('');
     await page
@@ -747,8 +796,9 @@ if (process.argv.includes('--serve')) {
       readFileSync(join(home, 'secrets.env'), 'utf8').includes(
         'new-user:new-password@proxy.example:8081',
       ) === false
-    )
+    ) {
       throw Error('An IP-only save lost proxy credentials.');
+    }
     await page.getByLabel(/^Proxy Optional/).fill('');
     await page
       .getByRole('button', { name: 'Discard edits', exact: true })
@@ -756,8 +806,9 @@ if (process.argv.includes('--serve')) {
     if (
       (await page.getByLabel(/^Proxy Optional/).inputValue()) !==
       'http://proxy.example:8081'
-    )
+    ) {
       throw Error('Discard did not restore the saved proxy address.');
+    }
     await page.getByLabel(/^Proxy Optional/).fill('');
     await page
       .getByRole('button', { name: 'Save network', exact: true })
@@ -770,17 +821,19 @@ if (process.argv.includes('--serve')) {
       directProfile.proxyEnv !== undefined ||
       directProfile.mode !== undefined ||
       (await page.getByLabel(/^Proxy Optional/).inputValue())
-    )
+    ) {
       throw Error(
         'Clearing the proxy did not restore a mode-free direct connection.',
       );
+    }
     if (
       !savedSecrets.includes('new-user:new-password@proxy.example:8081') ||
       !readFileSync(join(home, 'secrets.env'), 'utf8').includes(
         'new-user:new-password@proxy.example:8081',
       )
-    )
+    ) {
       throw Error('Removing the proxy deleted saved secret data.');
+    }
     await page
       .getByLabel(/^Proxy Optional/)
       .fill('proxy.example:8080:provider-user:provider-password');
@@ -788,10 +841,11 @@ if (process.argv.includes('--serve')) {
     if (
       (await page.getByLabel(/^Proxy Optional/).inputValue()) !==
       'http://proxy.example:8080'
-    )
+    ) {
       throw Error(
         'The provider preview leaks credentials or shows the raw format.',
       );
+    }
     await page
       .getByText('HTTP assumed · Credentials hidden', { exact: true })
       .waitFor();
@@ -803,8 +857,9 @@ if (process.argv.includes('--serve')) {
       !readFileSync(join(home, 'secrets.env'), 'utf8').includes(
         'http://provider-user:provider-password@proxy.example:8080',
       )
-    )
+    ) {
       throw Error('Provider shorthand was not normalized.');
+    }
     await page
       .getByRole('button', { name: 'Edit details', exact: true })
       .click();
@@ -823,8 +878,9 @@ if (process.argv.includes('--serve')) {
       !(await page
         .getByRole('button', { name: 'Save network', exact: true })
         .isDisabled())
-    )
+    ) {
       throw Error('Ambiguous proxy input can be saved without confirmation.');
+    }
     await page
       .getByRole('button', { name: 'Discard edits', exact: true })
       .click();
@@ -850,8 +906,9 @@ if (process.argv.includes('--serve')) {
     if (
       (await page.getByLabel(/^Proxy Optional/).inputValue()) !==
       'https://second.example:8443'
-    )
+    ) {
       throw Error('List import did not choose the requested endpoint.');
+    }
     await page
       .getByRole('button', { name: 'Discard edits', exact: true })
       .click();
@@ -873,8 +930,9 @@ if (process.argv.includes('--serve')) {
     if (
       !/\bstelz mcp$/.test(sharedMcpCommand.trim()) ||
       sharedMcpCommand.includes('--profile')
-    )
+    ) {
       throw Error('The UI must show the shared MCP command.');
+    }
     const secretsBeforeRename = readFileSync(join(home, 'secrets.env'), 'utf8');
     await page
       .getByRole('button', { name: 'Rename profile', exact: true })
@@ -905,10 +963,11 @@ if (process.argv.includes('--serve')) {
       JSON.stringify(states.get('profile-02')) !== beforeRename ||
       commands.length !== renameCommands ||
       readFileSync(join(home, 'secrets.env'), 'utf8') !== secretsBeforeRename
-    )
+    ) {
       throw Error(
         'Renaming changed a browser lifetime, lifecycle, or secrets.',
       );
+    }
     await page
       .getByRole('button', { name: 'All profiles', exact: true })
       .click();
@@ -934,8 +993,9 @@ if (process.argv.includes('--serve')) {
         .locator('..')
         .locator('dd')
         .innerText()) !== 'profile-02'
-    )
+    ) {
       throw Error('Renaming changed the profile ID for tool calls.');
+    }
     await page
       .getByRole('button', { name: 'Rename profile', exact: true })
       .click();
@@ -961,8 +1021,9 @@ if (process.argv.includes('--serve')) {
       (await page
         .getByRole('button', { name: 'Resume profile-02', exact: true })
         .count())
-    )
+    ) {
       throw Error('A running profile offers start or resume.');
+    }
     await page.waitForFunction(
       () =>
         !(
@@ -984,8 +1045,9 @@ if (process.argv.includes('--serve')) {
     );
     // Pausing never causes an automatic resume, including after a status refresh.
     await page.waitForTimeout(2300);
-    if (commands.some((command) => command === 'resume:profile-02'))
+    if (commands.some((command) => command === 'resume:profile-02')) {
       throw Error('The UI resumed without an operator action.');
+    }
     await page
       .getByRole('button', { name: 'Resume profile-02', exact: true })
       .click();
@@ -1003,8 +1065,9 @@ if (process.argv.includes('--serve')) {
     await page
       .getByRole('dialog', { name: 'Stop profile-02?', exact: true })
       .waitFor();
-    if (commands.includes('stop:profile-02'))
+    if (commands.includes('stop:profile-02')) {
       throw Error('Opening the stop confirmation stopped the browser.');
+    }
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await page
       .getByRole('button', { name: 'Stop profile-02', exact: true })
@@ -1028,11 +1091,15 @@ if (process.argv.includes('--serve')) {
       (
         await page.getByLabel('server log', { exact: true }).innerText()
       ).includes('fixture-password')
-    )
+    ) {
       throw Error('The UI log exposes proxy credentials.');
+    }
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    if (!(await page.getByLabel('Command').first().innerText()).includes(home))
+    if (
+      !(await page.getByLabel('Command').first().innerText()).includes(home)
+    ) {
       throw Error('The MCP command does not select this service home.');
+    }
     await page.getByLabel('Theme', { exact: true }).selectOption('light');
     await page.emulateMedia({ colorScheme: 'dark' });
     await expectTheme('light');
@@ -1045,13 +1112,15 @@ if (process.argv.includes('--serve')) {
       .waitFor();
     await expectTheme('dark');
     const reloaded = await firstUiFrame();
-    if (reloaded.shown && reloaded.ground !== ground.dark)
+    if (reloaded.shown && reloaded.ground !== ground.dark) {
       throw Error('The app appeared in the system theme before its override.');
+    }
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     if (
       (await page.getByLabel('Theme', { exact: true }).inputValue()) !== 'dark'
-    )
+    ) {
       throw Error('The theme override was not persisted.');
+    }
     const otherTab = await browserContext.newPage();
     await otherTab.goto(ui.url);
     await otherTab
@@ -1093,10 +1162,11 @@ if (process.argv.includes('--serve')) {
       !(await page
         .getByRole('heading', { name: 'Profiles', exact: true })
         .isVisible())
-    )
+    ) {
       throw Error(
         'An unavailable window control dispatched a selection or opened the profile.',
       );
+    }
     unavailableWindows.delete('profile-01');
     await page
       .getByRole('button', { name: 'Refresh service state', exact: true })
@@ -1126,10 +1196,11 @@ if (process.argv.includes('--serve')) {
     if (
       (await typingSelect.inputValue()) !== 'instant' ||
       (await typingSelect.getByRole('option').count()) !== 3
-    )
+    ) {
       throw Error(
         'The UI does not show exactly three modes with the active inherited mode selected.',
       );
+    }
     sessionState.pending.set('profile-01', 'stop');
     try {
       await page
@@ -1164,8 +1235,9 @@ if (process.argv.includes('--serve')) {
           response.request().method() === 'PUT',
       );
       await typingSelect.selectOption(mode);
-      if (!(await response).ok())
+      if (!(await response).ok()) {
         throw Error('The UI could not save the typing mode.');
+      }
       await page
         .getByText('Typing mode saved. Applies to future typing actions.', {
           exact: true,
@@ -1177,16 +1249,18 @@ if (process.argv.includes('--serve')) {
       if (
         saved.typingMode !== mode ||
         (await typingSelect.inputValue()) !== mode
-      )
+      ) {
         throw Error('The UI typing selection was not persisted.');
+      }
     }
     if (
       commands.length !== commandsBeforeTyping ||
       JSON.stringify(states.get('profile-01')) !== beforeTyping
-    )
+    ) {
       throw Error(
         'Saving typing preferences changed the controller or browser lifetime.',
       );
+    }
     await captureScreen('browser-windows');
     const controllerBeforeShow = JSON.stringify(
         states.get('profile-01')!.controller,
@@ -1211,20 +1285,23 @@ if (process.argv.includes('--serve')) {
           selection.windowId === 1 &&
           selection.tabId === 10,
       )
-    )
+    ) {
       throw Error('Selecting a page did not show its native window.');
+    }
     if (
       commands.length !== commandsBeforeShow ||
       JSON.stringify(states.get('profile-01')!.controller) !==
         controllerBeforeShow
-    )
+    ) {
       throw Error('Showing a window changed lifecycle or controller state.');
+    }
     await page.getByRole('tab', { name: 'Device', exact: true }).click();
     await page.waitForTimeout(200);
     const readsWhileHidden = inventoryReads.get('profile-01') ?? 0;
     await page.waitForTimeout(5_200);
-    if ((inventoryReads.get('profile-01') ?? 0) !== readsWhileHidden)
+    if ((inventoryReads.get('profile-01') ?? 0) !== readsWhileHidden) {
       throw Error('A hidden window list continues polling.');
+    }
     await page.getByRole('tab', { name: 'Overview', exact: true }).click();
     await browserWindows
       .getByRole('button', {
@@ -1236,8 +1313,9 @@ if (process.argv.includes('--serve')) {
       await page
         .getByRole('button', { name: 'Delete profile', exact: true })
         .isVisible()
-    )
+    ) {
       throw Error('A running profile offers deletion in the UI.');
+    }
     await page
       .getByRole('button', { name: 'Release profile-01', exact: true })
       .click();
@@ -1259,8 +1337,9 @@ if (process.argv.includes('--serve')) {
     if (
       states.get('profile-01')!.phase !== 'ready' ||
       states.get('profile-01')!.controller !== null
-    )
+    ) {
       throw Error('Controller release did not preserve the running profile.');
+    }
     await page
       .getByRole('button', { name: 'All profiles', exact: true })
       .click();
@@ -1292,11 +1371,14 @@ if (process.argv.includes('--serve')) {
         (await dialog
           .getByLabel('Profile name', { exact: true })
           .inputValue()) !== id
-      )
+      ) {
         throw Error(
           'Cancelling proxy import discarded the profile creation draft.',
         );
-      if (proxy) await dialog.getByLabel(/^Proxy Optional/).fill(proxy);
+      }
+      if (proxy) {
+        await dialog.getByLabel(/^Proxy Optional/).fill(proxy);
+      }
       if (!proxy) {
         await page.screenshot({
           path: join(reports, 'create-desktop.png'),
@@ -1311,8 +1393,9 @@ if (process.argv.includes('--serve')) {
           await page.evaluate(
             () => document.documentElement.scrollWidth > innerWidth,
           )
-        )
+        ) {
           throw Error('The create dialog scrolls sideways.');
+        }
         await page.setViewportSize({ width: 1440, height: 900 });
       }
       await dialog
@@ -1327,12 +1410,17 @@ if (process.argv.includes('--serve')) {
         Object.hasOwn(created, 'mode') ||
         !!created.proxyEnv !== !!proxy ||
         created.storage !== 'native'
-      )
+      ) {
         throw Error('Creation did not preserve the selected optional proxy.');
-      if (commands.length !== beforeCreate)
+      }
+      if (commands.length !== beforeCreate) {
         throw Error('Creating a profile started a browser.');
-      if ((await page.locator('body').innerText()).includes('created-password'))
+      }
+      if (
+        (await page.locator('body').innerText()).includes('created-password')
+      ) {
         throw Error('Creation echoed proxy credentials.');
+      }
       await page
         .getByRole('button', { name: 'Delete profile', exact: true })
         .click();
@@ -1340,14 +1428,17 @@ if (process.argv.includes('--serve')) {
         name: `Delete ${id}?`,
         exact: true,
       });
-      if (id!.length === 64) await captureScreen('delete-long-id');
+      if (id!.length === 64) {
+        await captureScreen('delete-long-id');
+      }
       const confirm = deletion.getByRole('button', {
         name: 'Delete profile',
         exact: true,
       });
       await deletion.getByRole('textbox').fill('wrong-name');
-      if (await confirm.isEnabled())
+      if (await confirm.isEnabled()) {
         throw Error('Deletion does not require the exact profile name.');
+      }
       await deletion.getByRole('textbox').fill(id!);
       await confirm.click();
       await page
@@ -1357,25 +1448,30 @@ if (process.argv.includes('--serve')) {
         JSON.parse(
           readFileSync(join(home, 'profiles.json'), 'utf8'),
         ).profiles.some((p: { id: string }) => p.id === id)
-      )
+      ) {
         throw Error('Deleted profile remains in the catalog.');
+      }
       if (
         !readdirSync(join(home, 'trash')).some((name) =>
           name.startsWith(`${id}-`),
         )
-      )
+      ) {
         throw Error('Deletion did not archive the profile.');
+      }
     }
     const beforeClose = commands.slice();
     const context = page.context();
     await page.close();
-    if (JSON.stringify(commands) !== JSON.stringify(beforeClose))
+    if (JSON.stringify(commands) !== JSON.stringify(beforeClose)) {
       throw Error('Closing the UI dispatched an action.');
+    }
     const offPage = await context.newPage();
     offPage.on('pageerror', (error) => errors.push(error.message));
     let apiRequests = 0;
     offPage.on('request', (request) => {
-      if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests++;
+      if (new URL(request.url()).pathname.startsWith('/api/')) {
+        apiRequests++;
+      }
     });
     await offPage.goto(ui.url);
     await offPage
@@ -1396,8 +1492,9 @@ if (process.argv.includes('--serve')) {
     await unsaved
       .getByRole('button', { name: 'Keep editing', exact: true })
       .click();
-    if (!(await fetch(ui.url)).ok)
+    if (!(await fetch(ui.url)).ok) {
       throw Error('Cancelling UI shutdown stopped the listener.');
+    }
     await offPage
       .getByRole('button', { name: 'Discard edits', exact: true })
       .click();
@@ -1420,29 +1517,38 @@ if (process.argv.includes('--serve')) {
       await offPage.evaluate(
         () => document.documentElement.scrollWidth > innerWidth,
       )
-    )
+    ) {
       throw Error('The ended-session screen scrolls sideways.');
+    }
     const requestsAfterEnd = apiRequests;
     await offPage.waitForTimeout(2500);
-    if (apiRequests !== requestsAfterEnd)
+    if (apiRequests !== requestsAfterEnd) {
       throw Error('The ended UI session continued polling.');
-    if ((await context.cookies()).some((value) => value.name === cookie.name))
+    }
+    if ((await context.cookies()).some((value) => value.name === cookie.name)) {
       throw Error('The ended UI session retained its cookie.');
+    }
     if (
       JSON.stringify(commands) !== JSON.stringify(beforeClose) ||
       states.get('profile-01')!.phase !== 'ready'
-    )
+    ) {
       throw Error('Turning off the UI changed a browser lifetime.');
+    }
     let listening = false;
     try {
       await fetch(ui.url, { signal: AbortSignal.timeout(1000) });
       listening = true;
     } catch {}
-    if (listening)
+    if (listening) {
       throw Error('The UI listener remained active after shutdown.');
+    }
     await offPage.close();
-    if (errors.length) throw Error(`Browser errors: ${errors.join('; ')}`);
-    if (external.length) throw Error('The UI requested external assets.');
+    if (errors.length) {
+      throw Error(`Browser errors: ${errors.join('; ')}`);
+    }
+    if (external.length) {
+      throw Error('The UI requested external assets.');
+    }
     writeFileSync(
       join(reports, 'report.json'),
       JSON.stringify(

@@ -9,10 +9,11 @@ export function dedicatedProxyInputs(
   file: string | undefined,
   usage: 'acceptance' | 'public',
 ) {
-  if (!file || !isAbsolute(file))
+  if (!file || !isAbsolute(file)) {
     throw Error(
       'Set PROXY_TEST_ENV to an absolute dedicated test input file path.',
     );
+  }
   let input: Record<string, string | undefined>;
   try {
     input = parseEnv(readFileSync(file, 'utf8'));
@@ -25,7 +26,8 @@ export function dedicatedProxyInputs(
     );
   }
   suppliedProxyEndpoints(input);
-  if (usage === 'public' && input.PROXY_TEST_SECOND_URL)
+  if (usage === 'public' && input.PROXY_TEST_SECOND_URL) {
     throw Error('Public checks require one dedicated proxy route.');
+  }
   return input;
 }

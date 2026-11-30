@@ -70,10 +70,13 @@ function packagePath(name: string, from: string): string {
     if (
       existsSync(manifest) &&
       JSON.parse(readFileSync(manifest, 'utf8')).name === name
-    )
+    ) {
       return path;
+    }
     const parent = dirname(path);
-    if (parent === path) throw Error(`Cannot locate dependency: ${name}`);
+    if (parent === path) {
+      throw Error(`Cannot locate dependency: ${name}`);
+    }
     path = parent;
   }
 }
@@ -82,26 +85,37 @@ function stat(path: string) {
   try {
     return lstatSync(path);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return;
+    }
     throw error;
   }
 }
 
 function directory(path: string) {
   const info = stat(path);
-  if (info && !info.isDirectory())
+  if (info && !info.isDirectory()) {
     throw Error(`Expected a directory, not a link or file: ${path}`);
+  }
 }
 
 /** Accept a missing runtime, an earlier plain directory, or a link to a generation. Reject any other link. */
 function runtimeLayout(): 'missing' | 'plain' | 'generation' {
   directory(RUNTIME_GENERATIONS);
   const info = stat(RUNTIME);
-  if (!info) return 'missing';
-  if (info.isDirectory()) return 'plain';
-  if (info.isSymbolicLink() && currentRuntimeId()) return 'generation';
+  if (!info) {
+    return 'missing';
+  }
+  if (info.isDirectory()) {
+    return 'plain';
+  }
+  if (info.isSymbolicLink() && currentRuntimeId()) {
+    return 'generation';
+  }
   // A dangling link has no running user, so activation replaces it. A link to anything else is refused.
-  if (info.isSymbolicLink() && !existsSync(RUNTIME)) return 'missing';
+  if (info.isSymbolicLink() && !existsSync(RUNTIME)) {
+    return 'missing';
+  }
   throw Error(
     `Expected a runtime directory or a link to a runtime generation: ${RUNTIME}`,
   );
@@ -111,14 +125,20 @@ function runtimeLayout(): 'missing' | 'plain' | 'generation' {
 function runningServices(): Running[] {
   const services: Running[] = [];
   for (const item of readdirSync(STATE, { withFileTypes: true })) {
-    if (item.isSymbolicLink())
+    if (item.isSymbolicLink()) {
       throw Error(`Invalid profile directory: ${item.name}`);
-    if (!item.isDirectory()) continue;
+    }
+    if (!item.isDirectory()) {
+      continue;
+    }
     const record = stat(join(STATE, item.name, 'running.json'));
-    if (record && !record.isFile())
+    if (record && !record.isFile()) {
       throw Error(`Invalid profile state: ${item.name}`);
+    }
     const service = running(item.name);
-    if (service) services.push(service);
+    if (service) {
+      services.push(service);
+    }
   }
   return services;
 }
@@ -127,8 +147,9 @@ function copy(source: string, target: string) {
   cpSync(source, target, {
     recursive: true,
     filter: (path) => {
-      if (lstatSync(path).isSymbolicLink())
+      if (lstatSync(path).isSymbolicLink()) {
         throw Error(`Setup source contains a symbolic link: ${path}`);
+      }
       return true;
     },
   });
@@ -172,8 +193,9 @@ function copyDependencies(source: string, upstream: string) {
     const dependency = packagePath(name, name in product ? ROOT : source);
     paths.set(name, dependency);
     symlinkSync(dependency, target, 'dir');
-    if (realpathSync(target) !== realpathSync(dependency))
+    if (realpathSync(target) !== realpathSync(dependency)) {
       throw Error(`Cannot validate dependency: ${name}`);
+    }
   }
   return paths;
 }
@@ -190,7 +212,9 @@ function writeManifest(
   const versions = Object.fromEntries(
     ['camoufox', 'playwright-core', '@modelcontextprotocol/sdk'].map((name) => {
       const path = dependencies.get(name);
-      if (!path) throw Error(`Missing dependency: ${name}`);
+      if (!path) {
+        throw Error(`Missing dependency: ${name}`);
+      }
       return [
         name,
         JSON.parse(readFileSync(join(path, 'package.json'), 'utf8')).version,
@@ -292,9 +316,13 @@ export async function prepareModel(
 ): Promise<'reused' | 'downloaded'> {
   const target = join(stage, 'fpgen'),
     previous = join(current, 'fpgen');
-  if (stat(previous)?.isDirectory()) copy(previous, target);
+  if (stat(previous)?.isDirectory()) {
+    copy(previous, target);
+  }
   const reused = isPreparedModel(target);
-  if (!reused) progress('Downloading the fingerprint model…');
+  if (!reused) {
+    progress('Downloading the fingerprint model…');
+  }
   await fingerprintModel().ensureModel({ dir: target });
   return reused ? 'reused' : 'downloaded';
 }
@@ -320,12 +348,14 @@ function treeDigest(root: string) {
     )) {
       const full = join(path, item.name),
         name = prefix + item.name;
-      if (item.isSymbolicLink())
+      if (item.isSymbolicLink()) {
         entries.push(`l ${name} ${readlinkSync(full)}`);
-      else if (item.isDirectory()) {
+      } else if (item.isDirectory()) {
         entries.push(`d ${name}`);
         walk(full, `${name}/`);
-      } else entries.push(`f ${name} ${sha256(readFileSync(full))}`);
+      } else {
+        entries.push(`f ${name} ${sha256(readFileSync(full))}`);
+      }
     }
   };
   walk(root, '');
@@ -379,10 +409,11 @@ function activate(id: string) {
     services = runningServices(),
     retired: string[] = [];
   if (layout === 'plain') {
-    if (services.length)
+    if (services.length) {
       throw Error(
         'Stop running profiles from an earlier Stelz version before you run stelz setup.',
       );
+    }
     retired.push(retire(RUNTIME));
   }
   const temporary = `${RUNTIME}.${process.pid}.${crypto.randomUUID()}.tmp`;
@@ -392,8 +423,9 @@ function activate(id: string) {
   for (const item of readdirSync(RUNTIME_GENERATIONS, {
     withFileTypes: true,
   })) {
-    if (item.isDirectory() && isRuntimeId(item.name) && !keep.has(item.name))
+    if (item.isDirectory() && isRuntimeId(item.name) && !keep.has(item.name)) {
       retired.push(retire(join(RUNTIME_GENERATIONS, item.name)));
+    }
   }
   return retired;
 }
@@ -486,12 +518,13 @@ async function plannedDownloads(
       ...downloadSources(browserReleaseSources()),
     });
   }
-  for (const role of await geoipPlan(current))
+  for (const role of await geoipPlan(current)) {
     downloads.push({
       name: `${GEOIP_SOURCES[role].name} location data`,
       ...locationPurpose[role],
       ...downloadSources(GEOIP_SOURCES[role].sources),
     });
+  }
   if (!isPreparedModel(join(current, 'fpgen'))) {
     const { repo, tag, size } = fingerprintModel().MODEL_PIN;
     downloads.push({
@@ -554,15 +587,18 @@ async function prepare(
   const unsupported = problem?.file
     ? `${problem.reason} Stelz requires Camoufox ${pairedBrowser()}.`
     : undefined;
-  if (unsupported) configured = undefined;
+  if (unsupported) {
+    configured = undefined;
+  }
   // `yes` authorizes the replacement and every planned download, so only an unconfirmed setup needs the plan.
   if (!options.yes) {
     const downloads = await plannedDownloads(configured);
     if (
       (downloads.length || unsupported) &&
       !(await options.confirm?.(downloads, unsupported))
-    )
+    ) {
       throw new SetupConfirmationError(downloads, unsupported);
+    }
   }
   const progress = options.progress ?? console.error;
   const browser = await (options.prepareBrowser ?? prepareBrowser)(
@@ -588,13 +624,16 @@ async function prepare(
     );
   }
   const plugin = join(ROOT, 'dist/plugin.js');
-  if (!stat(plugin)?.isFile()) throw Error('Build the package before setup.');
+  if (!stat(plugin)?.isFile()) {
+    throw Error('Build the package before setup.');
+  }
 
   mkdirSync(RUNTIME_GENERATIONS, { recursive: true, mode: 0o700 });
   // The setup lock guarantees that every stage is stale.
   for (const name of readdirSync(RUNTIME_GENERATIONS)) {
-    if (name.startsWith('.stage-'))
+    if (name.startsWith('.stage-')) {
       rmSync(join(RUNTIME_GENERATIONS, name), { recursive: true, force: true });
+    }
   }
   const stage = mkdtempSync(join(RUNTIME_GENERATIONS, '.stage-'));
   try {
@@ -625,8 +664,9 @@ async function prepare(
     if (id !== currentRuntimeId()) {
       // A generation appears only by rename of a complete stage, so an existing one is complete.
       const existing = stat(target);
-      if (existing && !existing.isDirectory())
+      if (existing && !existing.isDirectory()) {
         throw Error(`Expected a directory, not a link or file: ${target}`);
+      }
       if (!existing) {
         renameSync(stage, target);
         runtime.status = 'prepared';
@@ -635,10 +675,11 @@ async function prepare(
     rmSync(stage, { recursive: true, force: true });
     const retired = await lock(admission, async () => activate(id));
     // The runtime is active now. The next setup removes any stage that remains.
-    for (const path of retired)
+    for (const path of retired) {
       try {
         rmSync(path, { recursive: true, force: true });
       } catch {}
+    }
     return {
       home: HOME_DIR,
       browser,

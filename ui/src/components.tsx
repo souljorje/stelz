@@ -290,8 +290,9 @@ export function Modal({
     node.showModal();
     return () => {
       node.close();
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected)
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
         previousFocus.focus();
+      }
     };
   }, []);
   return (
@@ -303,7 +304,9 @@ export function Modal({
       onCancel={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (!busy) onClose();
+        if (!busy) {
+          onClose();
+        }
       }}
     >
       <div className="modal-heading">

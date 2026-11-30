@@ -15,17 +15,21 @@ import { parseToolText, routeProfileTools } from '../helpers/mcp-client.ts';
 import { assertTestHome } from '../helpers/test-home.ts';
 
 const [cli, origin, ...ids] = process.argv.slice(2);
-if (!cli || !origin || ids.length !== 2)
+if (!cli || !origin || ids.length !== 2) {
   throw Error(
     'Use: bun tests/browser/windows.ts CLI FIXTURE_ORIGIN PROFILE_1 PROFILE_2, with STELZ_HOME set to an owned test home.',
   );
+}
 const home = assertTestHome(process.env.STELZ_HOME || '');
 const { createWindowModel } = await import('../../src/api/window-model.ts');
 const windows = createWindowModel();
 const bun = Bun.which('bun')!;
 const env: Record<string, string> = { STELZ_HOME: home };
-for (const key of ['PATH', 'HOME', 'LANG', 'TMPDIR', 'CAMOUFOX_EXECUTABLE'])
-  if (process.env[key]) env[key] = process.env[key]!;
+for (const key of ['PATH', 'HOME', 'LANG', 'TMPDIR', 'CAMOUFOX_EXECUTABLE']) {
+  if (process.env[key]) {
+    env[key] = process.env[key]!;
+  }
+}
 const clients: Client[] = [];
 const report: Record<string, unknown> = { home, checks: [] };
 const foregroundLimits: string[] = [];
@@ -44,7 +48,9 @@ async function call(
     .filter((item) => item.type === 'text')
     .map((item) => item.text)
     .join('\n');
-  if (result.isError) throw Error(text);
+  if (result.isError) {
+    throw Error(text);
+  }
   return parseToolText(text);
 }
 async function connect(id: string) {
@@ -71,7 +77,9 @@ async function waitFor(
   let value: ProfileWindows;
   do {
     value = await windows.list(id);
-    if (value.available && predicate(value)) return value;
+    if (value.available && predicate(value)) {
+      return value;
+    }
     await Bun.sleep(150);
   } while (Date.now() < deadline);
   throw Error(
@@ -159,7 +167,9 @@ try {
         );
         shown = true;
       } catch (error) {
-        if (!/foreground/.test(String(error))) throw error;
+        if (!/foreground/.test(String(error))) {
+          throw error;
+        }
         foregroundLimits.push(id + ': ' + String(error));
       }
       await call(client, 'tab_navigate', {
@@ -227,8 +237,9 @@ try {
       await client.close();
       const cleanup = await connect(id);
       try {
-        for (const tabId of ownedTabs)
+        for (const tabId of ownedTabs) {
           await call(cleanup, 'tab_close', { tabId });
+        }
         assert.deepEqual(
           await call(cleanup, 'tab_list'),
           initialTabs,
@@ -255,7 +266,9 @@ try {
   report.error = String(error);
   process.exitCode = 1;
 } finally {
-  for (const client of clients) await client.close().catch(() => {});
+  for (const client of clients) {
+    await client.close().catch(() => {});
+  }
   writeFileSync(
     join(home, 'windows-report.json'),
     JSON.stringify(report, null, 2),

@@ -25,8 +25,9 @@ import { createMockPackage } from '../helpers/mock-package.ts';
 
 const homes: string[] = [];
 afterEach(() => {
-  for (const home of homes.splice(0))
+  for (const home of homes.splice(0)) {
     rmSync(home, { recursive: true, force: true });
+  }
 });
 function fixture(ipCode?: string) {
   const home = mkdtempSync(join(tmpdir(), 'stelz-preflight-'));
@@ -271,7 +272,7 @@ test('the default policy reports a location conflict; the strict policy blocks c
   });
   expect(existsSync(join(f.directory, 'running.json'))).toBe(false);
 });
-for (const code of ['PROXY_AUTHENTICATION', 'IP_DETECTION_FAILED'] as const)
+for (const code of ['PROXY_AUTHENTICATION', 'IP_DETECTION_FAILED'] as const) {
   test(`${code} remains specific and sanitized after a failed check`, async () => {
     const f = fixture(
       `throw Object.assign(Error('http://fixture-user:fixture-password@proxy.test:8080'),{code:${JSON.stringify(code)}});`,
@@ -293,6 +294,7 @@ for (const code of ['PROXY_AUTHENTICATION', 'IP_DETECTION_FAILED'] as const)
       await f.script(`return (await runtime.reportStatus('test')).location;`),
     ).toMatchObject({ code, status: 'blocked' });
   });
+}
 
 test('edits during preflight reject stale completion without replacing the current configuration', async () => {
   const f = fixture(

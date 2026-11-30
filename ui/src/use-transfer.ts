@@ -27,8 +27,9 @@ const phaseOrder: Record<UiTransfer['phase'], number> = {
 };
 
 export function exportUnavailable(profile: UiProfile): string | null {
-  if (profile.pendingAction)
+  if (profile.pendingAction) {
     return 'Wait for the current service action to finish.';
+  }
   return profile.phase === 'stopped'
     ? null
     : 'Stop this profile cleanly before exporting.';
@@ -62,25 +63,31 @@ export function useTransfer() {
     if (
       current.current?.id === next.id &&
       phaseOrder[next.phase] < phaseOrder[current.current.phase]
-    )
+    ) {
       return;
+    }
     version.current += 1;
     current.current = next;
     setTransfer(next);
   }, []);
   const refreshStatus = useCallback(async () => {
     const active = current.current;
-    if (!active) return;
+    if (!active) {
+      return;
+    }
     const run = generation.current,
       observed = version.current;
     try {
       const result = await request<{ transfer: UiTransfer }>(path(active.id));
-      if (generation.current !== run || version.current !== observed) return;
+      if (generation.current !== run || version.current !== observed) {
+        return;
+      }
       apply(result.transfer);
       setStatusError('');
       setUncertain(false);
-      if (['importing', 'complete'].includes(result.transfer.phase))
+      if (['importing', 'complete'].includes(result.transfer.phase)) {
         setError('');
+      }
     } catch (cause) {
       if (generation.current === run && version.current === observed) {
         if (
@@ -96,15 +103,23 @@ export function useTransfer() {
           setUncertain(false);
           setStatusError('');
           setError('');
-        } else setStatusError(errorMessage(cause));
+        } else {
+          setStatusError(errorMessage(cause));
+        }
       }
     }
-    if (generation.current === run) setPollVersion((value) => value + 1);
+    if (generation.current === run) {
+      setPollVersion((value) => value + 1);
+    }
   }, [apply]);
   const recover = useCallback(
     (force = false): Promise<boolean> => {
-      if (recoveryFlight.current) return recoveryFlight.current;
-      if (!force && intent.current) return Promise.resolve(false);
+      if (recoveryFlight.current) {
+        return recoveryFlight.current;
+      }
+      if (!force && intent.current) {
+        return Promise.resolve(false);
+      }
       const run = generation.current;
       recoveryKnown.current = false;
       setRecovering(true);
@@ -114,10 +129,14 @@ export function useTransfer() {
           const result = await request<{ transfers: UiTransfer[] }>(
             '/api/profile-transfers',
           );
-          if (generation.current !== run) return false;
+          if (generation.current !== run) {
+            return false;
+          }
           recoveryKnown.current = true;
           const active = result.transfers[0];
-          if (!active) return false;
+          if (!active) {
+            return false;
+          }
           intent.current =
             active.kind === 'import'
               ? { kind: 'import' }
@@ -136,12 +155,16 @@ export function useTransfer() {
           }
           return false;
         } finally {
-          if (generation.current === run) setRecovering(false);
+          if (generation.current === run) {
+            setRecovering(false);
+          }
         }
       })();
       recoveryFlight.current = task;
       void task.finally(() => {
-        if (recoveryFlight.current === task) recoveryFlight.current = null;
+        if (recoveryFlight.current === task) {
+          recoveryFlight.current = null;
+        }
       });
       return task;
     },
@@ -178,8 +201,9 @@ export function useTransfer() {
       working.current === 'importing' ||
       current.current?.phase === 'importing' ||
       uncertain
-    )
+    ) {
       return;
+    }
     closeRequested.current = true;
     // Keep the creation response so its staging area can be removed by ID.
     if (!current.current && working.current === 'creating') {
@@ -191,7 +215,9 @@ export function useTransfer() {
       closingRef.current = true;
       setClosing(true);
       await recover(true);
-      if (generation.current !== run) return;
+      if (generation.current !== run) {
+        return;
+      }
       closingRef.current = false;
       setClosing(false);
       const restored = readCurrent();
@@ -201,7 +227,9 @@ export function useTransfer() {
           return;
         }
         await dismiss();
-      } else if (recoveryKnown.current) reset();
+      } else if (recoveryKnown.current) {
+        reset();
+      }
       return;
     }
     closingRef.current = true;
@@ -213,11 +241,15 @@ export function useTransfer() {
         path(current.current.id),
         { method: 'DELETE' },
       );
-      if (generation.current !== run) return;
+      if (generation.current !== run) {
+        return;
+      }
       if (result.transfer.phase === 'importing') {
         apply(result.transfer);
         closeRequested.current = false;
-      } else reset();
+      } else {
+        reset();
+      }
     } catch (cause) {
       if (generation.current === run) {
         if (cause instanceof ApiError && cause.status === 404) {
@@ -258,7 +290,9 @@ export function useTransfer() {
           body: next.kind === 'import' ? { kind: 'import' } : next,
         },
       );
-      if (generation.current !== run) return;
+      if (generation.current !== run) {
+        return;
+      }
       apply(result.transfer);
       if (closeRequested.current) {
         markOperation(null);
@@ -278,8 +312,9 @@ export function useTransfer() {
             timeout: 0,
           },
         );
-        if (generation.current === run && !closingRef.current)
+        if (generation.current === run && !closingRef.current) {
           apply(uploaded.transfer);
+        }
       }
     } catch (cause) {
       if (generation.current === run && !closingRef.current) {
@@ -289,7 +324,9 @@ export function useTransfer() {
             if (readCurrent()?.phase === 'importing') {
               closeRequested.current = false;
               setClosing(false);
-            } else await dismiss();
+            } else {
+              await dismiss();
+            }
           }
         } else if (generation.current === run) {
           setError(errorMessage(cause));
@@ -305,12 +342,14 @@ export function useTransfer() {
   };
 
   const beginImport = (file: File) => {
-    if (!intent.current && !recoveryFlight.current)
+    if (!intent.current && !recoveryFlight.current) {
       void create({ kind: 'import', file });
+    }
   };
   const beginExport = (profileIds: string[]) => {
-    if (!intent.current && !recoveryFlight.current && profileIds.length)
+    if (!intent.current && !recoveryFlight.current && profileIds.length) {
       void create({ kind: 'export', profileIds });
+    }
   };
 
   const retry = async () => {
@@ -322,8 +361,9 @@ export function useTransfer() {
       closingRef.current ||
       current.current?.phase === 'importing' ||
       uncertain
-    )
+    ) {
       return;
+    }
     const run = generation.current;
     closingRef.current = true;
     setClosing(true);
@@ -335,21 +375,29 @@ export function useTransfer() {
             path(current.current.id),
             { method: 'DELETE' },
           );
-          if (generation.current !== run) return;
+          if (generation.current !== run) {
+            return;
+          }
           if (result.transfer.phase === 'importing') {
             apply(result.transfer);
             return;
           }
         } catch (cause) {
-          if (!(cause instanceof ApiError && cause.status === 404)) throw cause;
+          if (!(cause instanceof ApiError && cause.status === 404)) {
+            throw cause;
+          }
         }
       }
-      if (generation.current !== run) return;
+      if (generation.current !== run) {
+        return;
+      }
       closingRef.current = false;
       setClosing(false);
       await create(next);
     } catch (cause) {
-      if (generation.current === run) setError(errorMessage(cause));
+      if (generation.current === run) {
+        setError(errorMessage(cause));
+      }
     } finally {
       if (generation.current === run) {
         closingRef.current = false;
@@ -367,8 +415,9 @@ export function useTransfer() {
       working.current ||
       closingRef.current ||
       uncertain
-    )
+    ) {
       return;
+    }
     const run = generation.current;
     version.current += 1;
     markOperation('importing');
@@ -379,15 +428,21 @@ export function useTransfer() {
         `${path(active.id)}/import`,
         { method: 'POST', body: input },
       );
-      if (generation.current === run) apply(result.transfer);
+      if (generation.current === run) {
+        apply(result.transfer);
+      }
     } catch (cause) {
-      if (generation.current !== run) return;
+      if (generation.current !== run) {
+        return;
+      }
       setError(errorMessage(cause));
       // A lost response can still mean the atomic import has started.
       setUncertain(true);
       await refreshStatus();
     } finally {
-      if (generation.current === run) markOperation(null);
+      if (generation.current === run) {
+        markOperation(null);
+      }
     }
   };
 
@@ -398,8 +453,9 @@ export function useTransfer() {
       (settled(transfer) &&
         !(transfer.kind === 'export' && transfer.phase === 'ready') &&
         !uncertain)
-    )
+    ) {
       return;
+    }
     const run = generation.current;
     const id = transfer.id;
     const controller = new AbortController();
@@ -417,8 +473,9 @@ export function useTransfer() {
           generation.current !== run ||
           version.current !== observed ||
           closingRef.current
-        )
+        ) {
           return;
+        }
         const wasPreparing = current.current?.phase !== 'ready';
         apply(result.transfer);
         setStatusError('');
@@ -426,8 +483,9 @@ export function useTransfer() {
         if (
           ['importing', 'complete'].includes(result.transfer.phase) ||
           (wasPreparing && result.transfer.phase === 'ready')
-        )
+        ) {
           setError('');
+        }
       } catch (cause) {
         if (
           !disposed &&
@@ -447,12 +505,15 @@ export function useTransfer() {
             setUncertain(false);
             setStatusError('');
             setError('');
-          } else setStatusError(errorMessage(cause));
+          } else {
+            setStatusError(errorMessage(cause));
+          }
         }
         delay = 3_000;
       } finally {
-        if (!disposed && generation.current === run)
+        if (!disposed && generation.current === run) {
           timer = setTimeout(poll, delay);
+        }
       }
     };
     timer = setTimeout(poll, 400);
@@ -480,7 +541,9 @@ export function useTransfer() {
     !intent.current.file &&
     ['awaiting_upload', 'failed', 'cancelled'].includes(transfer?.phase ?? '');
   useEffect(() => {
-    if (!busy) return;
+    if (!busy) {
+      return;
+    }
     const guard = (event: BeforeUnloadEvent) => {
       event.preventDefault();
     };
@@ -512,8 +575,14 @@ export function useTransfer() {
     commit,
     recover,
     chooseFile: (file: File) => {
-      if (kind !== 'import' || working.current || closingRef.current || atomic)
+      if (
+        kind !== 'import' ||
+        working.current ||
+        closingRef.current ||
+        atomic
+      ) {
         return;
+      }
       intent.current = { kind: 'import', file };
       void retry();
     },

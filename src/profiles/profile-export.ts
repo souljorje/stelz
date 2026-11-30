@@ -60,7 +60,9 @@ async function optionalInfo(path: string) {
   try {
     return await lstat(path);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return;
+    }
     throw error;
   }
 }
@@ -92,11 +94,12 @@ export async function exportProfileArchive(
     ) ||
     (options.profileIds &&
       new Set(options.profileIds).size !== options.profileIds.length)
-  )
+  ) {
     throw new ProfileTransferError(
       400,
       'Select one or more distinct profiles to export.',
     );
+  }
   const snapshot = join(options.workDirectory, 'snapshot');
   const temporary = join(
     dirname(options.outputFile),
@@ -108,11 +111,12 @@ export async function exportProfileArchive(
     entries = 0;
   const fingerprintDiagnostics: TransferFingerprintDiagnostic[] = [];
   const count = () => {
-    if (++entries > limits.entries - 1)
+    if (++entries > limits.entries - 1) {
       throw new ProfileTransferError(
         413,
         'The profiles contain too many files for one archive.',
       );
+    }
   };
   const progress = () => options.onProgress?.({ bytes, files });
   async function copy(source: string, target: string, nativeRoot = false) {
@@ -121,11 +125,12 @@ export async function exportProfileArchive(
     if (
       info.isSymbolicLink() ||
       (!info.isDirectory() && (!info.isFile() || info.nlink !== 1))
-    )
+    ) {
       throw new ProfileTransferError(
         409,
         'Saved profile data contains a link or special file. Inspect it before exporting.',
       );
+    }
     count();
     if (info.isDirectory()) {
       await mkdir(target, { mode: 0o700 });
@@ -133,8 +138,9 @@ export async function exportProfileArchive(
         if (
           nativeRoot &&
           ['.parentlock', 'parent.lock', 'lock'].includes(item.name)
-        )
+        ) {
           continue;
+        }
         await copy(join(source, item.name), join(target, item.name));
       }
       const after = await lstat(source);
@@ -142,18 +148,20 @@ export async function exportProfileArchive(
         after.dev !== info.dev ||
         after.ino !== info.ino ||
         after.mtimeMs !== info.mtimeMs
-      )
+      ) {
         throw new ProfileTransferError(
           409,
           'Saved profile data changed during export. Keep the profiles stopped and try again.',
         );
+      }
       return;
     }
-    if (bytes + info.size > limits.expandedBytes)
+    if (bytes + info.size > limits.expandedBytes) {
       throw new ProfileTransferError(
         413,
         'The saved profile data exceeds the transfer size limit.',
       );
+    }
     const handle = await open(
       source,
       constants.O_RDONLY | constants.O_NOFOLLOW,
@@ -165,21 +173,23 @@ export async function exportProfileArchive(
         opened.nlink !== 1 ||
         opened.dev !== info.dev ||
         opened.ino !== info.ino
-      )
+      ) {
         throw new ProfileTransferError(
           409,
           'Saved profile data changed during export. Try again after inspection.',
         );
+      }
       const meter = new Transform({
         transform(chunk, _encoding, callback) {
           bytes += chunk.length;
-          if (bytes > limits.expandedBytes)
+          if (bytes > limits.expandedBytes) {
             return callback(
               new ProfileTransferError(
                 413,
                 'The saved profile data exceeds the transfer size limit.',
               ),
             );
+          }
           progress();
           callback(null, chunk);
         },
@@ -197,11 +207,12 @@ export async function exportProfileArchive(
         after.mtimeMs !== info.mtimeMs ||
         current.dev !== info.dev ||
         current.ino !== info.ino
-      )
+      ) {
         throw new ProfileTransferError(
           409,
           'Saved profile data changed during export. Keep the profiles stopped and try again.',
         );
+      }
       files++;
       progress();
     } finally {
@@ -218,19 +229,21 @@ export async function exportProfileArchive(
         const ids = options.all
           ? config.profiles.map((p) => p.id)
           : options.profileIds!;
-        if (!ids.length)
+        if (!ids.length) {
           throw new ProfileTransferError(
             400,
             'There are no profiles to export.',
           );
+        }
         const selected = ids
           .map((id) => {
             const profile = config.profiles.find((p) => p.id === id);
-            if (!profile)
+            if (!profile) {
               throw new ProfileTransferError(
                 404,
                 'An export profile is no longer configured. Refresh the profile list.',
               );
+            }
             return profile;
           })
           .sort((a, b) => a.id.localeCompare(b.id));
@@ -243,7 +256,9 @@ export async function exportProfileArchive(
           index: number,
           action: () => Promise<T>,
         ): Promise<T> {
-          if (index === selected.length) return action();
+          if (index === selected.length) {
+            return action();
+          }
           await Promise.resolve();
           return lock(join(dir(selected[index]!.id), 'lifecycle.lock'), () =>
             withLocks(index + 1, action),
@@ -291,11 +306,12 @@ export async function exportProfileArchive(
             }
             if (p.expectedIPEnv) {
               const expected = value(p.expectedIPEnv) || '';
-              if (expected && (!isIP(expected) || expected.includes('%')))
+              if (expected && (!isIP(expected) || expected.includes('%'))) {
                 throw new ProfileTransferError(
                   409,
                   'A selected profile has an invalid expected IP. Correct it before exporting.',
                 );
+              }
               portable.expectedIp = expected;
             }
             profiles.push(portable);
@@ -305,22 +321,24 @@ export async function exportProfileArchive(
             count();
             const native = await optionalInfo(join(root, 'browser-data')),
               marker = await optionalInfo(join(root, 'native-profile.json'));
-            if (marker && !native)
+            if (marker && !native) {
               throw new ProfileTransferError(
                 409,
                 'A selected profile has inconsistent saved storage. Inspect it before exporting.',
               );
+            }
             if (marker) {
               if (
                 !marker.isFile() ||
                 marker.isSymbolicLink() ||
                 marker.nlink !== 1 ||
                 marker.size > 64 * 1024
-              )
+              ) {
                 throw new ProfileTransferError(
                   409,
                   'A selected profile has an unsafe native marker.',
                 );
+              }
               let valid = false;
               try {
                 valid =
@@ -328,20 +346,22 @@ export async function exportProfileArchive(
                     await readFile(join(root, 'native-profile.json'), 'utf8'),
                   )?.version === 1;
               } catch {}
-              if (!valid)
+              if (!valid) {
                 throw new ProfileTransferError(
                   409,
                   'A selected profile has an invalid native marker. Inspect it before exporting.',
                 );
+              }
             }
             const fingerprint = await optionalInfo(
               join(root, 'fingerprint.json'),
             );
-            if (!fingerprint && (native || marker))
+            if (!fingerprint && (native || marker)) {
               throw new ProfileTransferError(
                 409,
                 'Saved browser data has no fingerprint pin. Restore the original pin before exporting.',
               );
+            }
             let pinBytesSha256: string | undefined;
             if (fingerprint) {
               if (
@@ -349,85 +369,95 @@ export async function exportProfileArchive(
                 fingerprint.isSymbolicLink() ||
                 fingerprint.nlink !== 1 ||
                 fingerprint.size > 16 * 1024 ** 2
-              )
+              ) {
                 throw new ProfileTransferError(
                   409,
                   'A selected profile has an unsafe fingerprint file.',
                 );
+              }
               const read = await readSavedFingerprint(
                 join(root, 'fingerprint.json'),
               );
-              if (read.status !== 'present')
+              if (read.status !== 'present') {
                 throw new ProfileTransferError(
                   409,
                   'A selected profile has an unsafe or unreadable fingerprint. Its browser executable cannot be checked.',
                 );
+              }
               pinBytesSha256 = read.sha256;
             }
-            if (fingerprint)
+            if (fingerprint) {
               await copy(
                 join(root, 'fingerprint.json'),
                 join(target, 'fingerprint.json'),
               );
-            else if (await optionalInfo(join(root, 'fingerprint.json')))
+            } else if (await optionalInfo(join(root, 'fingerprint.json'))) {
               throw new ProfileTransferError(
                 409,
                 'The fingerprint changed during export. Inspect the profile and try again.',
               );
+            }
             for (const name of ['cookies', 'uploads']) {
-              if (await optionalInfo(join(root, name)))
+              if (await optionalInfo(join(root, name))) {
                 await copy(join(root, name), join(target, name));
+              }
             }
             if (fingerprint) {
               // Diagnose the copied bytes, which are the bytes that enter the archive.
               const read = await readSavedFingerprint(
                 join(target, 'fingerprint.json'),
               );
-              if (read.status !== 'present' || read.sha256 !== pinBytesSha256)
+              if (read.status !== 'present' || read.sha256 !== pinBytesSha256) {
                 throw new ProfileTransferError(
                   409,
                   'The fingerprint changed during export. Inspect the profile and try again.',
                 );
+              }
               const validation = checkSavedFingerprint(read, {
                 expectedEngineSha256: engineSha256,
                 admissionRequired: true,
               });
-              if (validation.engineSha256 !== 'PASS')
+              if (validation.engineSha256 !== 'PASS') {
                 throw new ProfileTransferError(
                   409,
                   'A selected profile uses a different or unknown Camoufox executable. Restore the matching pin and executable.',
                 );
+              }
               fingerprintDiagnostics.push({
                 sourceId: p.id,
                 fingerprint: { status: 'checked', validation },
               });
-            } else
+            } else {
               fingerprintDiagnostics.push({
                 sourceId: p.id,
                 fingerprint: { status: 'uninitialized' },
               });
-            if (marker)
+            }
+            if (marker) {
               await copy(
                 join(root, 'native-profile.json'),
                 join(target, 'native-profile.json'),
               );
-            if (native)
+            }
+            if (native) {
               await copy(
                 join(root, 'browser-data'),
                 join(target, 'browser-data'),
                 true,
               );
+            }
           }
           // Verify the catalog did not change outside the service's lock protocol.
           const after = readCatalogFiles();
           if (
             before.config !== after.config ||
             before.secrets !== after.secrets
-          )
+          ) {
             throw new ProfileTransferError(
               409,
               'The configuration changed during export. Refresh and try again.',
             );
+          }
           return {
             format: 'stelz-profiles',
             version: 1,
@@ -456,11 +486,12 @@ export async function exportProfileArchive(
     try {
       await link(temporary, options.outputFile);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'EEXIST')
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
         throw new ProfileTransferError(
           409,
           'The output file already exists. Choose a new archive filename.',
         );
+      }
       throw error;
     }
     return { ...manifest, fingerprintDiagnostics };

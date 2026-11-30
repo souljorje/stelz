@@ -75,7 +75,9 @@ type Step =
 function corrections(value: string, clock: Timing): Map<number, Correction> {
   const plan = new Map<number, Correction>();
   const tokens = [...words.segment(value)].filter((word) => word.isWordLike);
-  if (tokens.length < 2) return plan;
+  if (tokens.length < 2) {
+    return plan;
+  }
   let previous = -16;
   for (const [index, word] of tokens.entries()) {
     const text = word.segment;
@@ -84,8 +86,9 @@ function corrections(value: string, clock: Timing): Map<number, Correction> {
       !/^[a-z]{4,}$/i.test(text) ||
       /^([a-z])\1+$/i.test(text) ||
       clock.random() >= 0.03
-    )
+    ) {
       continue;
+    }
     const last = text.at(-1)!;
     const kind = Math.floor(clock.random() * 4);
     let correct = last,
@@ -93,14 +96,18 @@ function corrections(value: string, clock: Timing): Map<number, Correction> {
     if (kind === 0) {
       const adjacent = neighbors[last.toLowerCase()]!;
       typo = adjacent[Math.floor(clock.random() * adjacent.length)]!;
-      if (last === last.toUpperCase()) typo = typo.toUpperCase();
-    } else if (kind === 1) typo = last + last;
-    else if (kind === 2) {
+      if (last === last.toUpperCase()) {
+        typo = typo.toUpperCase();
+      }
+    } else if (kind === 1) {
+      typo = last + last;
+    } else if (kind === 2) {
       correct = text.slice(-2);
       typo = last;
-    } else
+    } else {
       typo =
         last === last.toLowerCase() ? last.toUpperCase() : last.toLowerCase();
+    }
     plan.set(word.index + text.length - correct.length, { correct, typo });
     previous = index;
   }
@@ -112,8 +119,12 @@ export function isTypingMode(value: unknown): value is TypingMode {
 }
 
 export function parseTypingMode(value?: string): TypingMode {
-  if (value === undefined) return 'keyboard';
-  if (isTypingMode(value)) return value;
+  if (value === undefined) {
+    return 'keyboard';
+  }
+  if (isTypingMode(value)) {
+    return value;
+  }
   throw Error('STELZ_TYPING_MODE must be balanced, keyboard, or instant.');
 }
 
@@ -128,17 +139,21 @@ export async function typeIntoLocator(
   mode: TypingMode = parseTypingMode(process.env.STELZ_TYPING_MODE),
   clock: Timing = timing,
 ) {
-  if (!isTypingMode(mode))
+  if (!isTypingMode(mode)) {
     throw Error('Typing mode must be balanced, keyboard, or instant.');
-  if (mode === 'instant') return target.fill(text, { timeout: 10_000 });
+  }
+  if (mode === 'instant') {
+    return target.fill(text, { timeout: 10_000 });
+  }
   const deadline = clock.now() + TYPING_LIMIT_MS;
   const remaining = () => {
     const ms = deadline - clock.now();
-    if (ms <= 0)
+    if (ms <= 0) {
       throw typingError(
         'Typing timeout. Stop and start the profile before another browser action.',
         'typing_timeout',
       );
+    }
     return Math.min(ms, 10_000);
   };
   const field = await target.evaluate(
@@ -160,8 +175,9 @@ export async function typeIntoLocator(
     { timeout: remaining() },
   );
   // Date and similar controls require Playwright's specialized fill behavior.
-  if (field.tag === 'input' && !textInputs.has(field.type))
+  if (field.tag === 'input' && !textInputs.has(field.type)) {
     return target.fill(text, { timeout: remaining() });
+  }
   // Match the native newline normalization performed by fill().
   const value =
     field.tag === 'input'
@@ -186,10 +202,11 @@ export async function typeIntoLocator(
   const append = (segment: string) => {
     const hold = Math.round(15 + clock.random() * 25);
     let gap = Math.round(base * (0.6 + clock.random() * 0.8));
-    if (/[.!?,;:\n]$/u.test(segment))
+    if (/[.!?,;:\n]$/u.test(segment)) {
       gap += Math.round(120 + clock.random() * 180);
-    else if (/\s$/u.test(segment) && clock.random() < 0.2)
+    } else if (/\s$/u.test(segment) && clock.random() < 0.2) {
       gap += Math.round(80 + clock.random() * 120);
+    }
     duration += hold * Array.from(segment).length + gap;
     plan.push({ text: segment, hold, gap });
   };
@@ -199,11 +216,16 @@ export async function typeIntoLocator(
   };
   let skipUntil = 0;
   for (const { segment, index } of segmenter.segment(value)) {
-    if (index < skipUntil) continue;
+    if (index < skipUntil) {
+      continue;
+    }
     const mistake = mistakes.get(index);
-    if (!mistake) append(segment);
-    else {
-      for (const letter of mistake.typo) append(letter);
+    if (!mistake) {
+      append(segment);
+    } else {
+      for (const letter of mistake.typo) {
+        append(letter);
+      }
       pause(Math.round(150 + clock.random() * 250));
       for (const _ of mistake.typo) {
         const hold = Math.round(15 + clock.random() * 25),
@@ -212,12 +234,15 @@ export async function typeIntoLocator(
         duration += hold + gap;
       }
       pause(Math.round(80 + clock.random() * 170));
-      for (const letter of mistake.correct) append(letter);
+      for (const letter of mistake.correct) {
+        append(letter);
+      }
       skipUntil = index + mistake.correct.length;
     }
     // Select bulk entry before clearing the field. Never fall back after typing.
-    if (mode === 'balanced' && duration > BALANCED_TYPING_BUDGET_MS)
+    if (mode === 'balanced' && duration > BALANCED_TYPING_BUDGET_MS) {
       return target.fill(text, { timeout: remaining() });
+    }
   }
   // Refuse text that cannot finish within the limit before the field changes.
   const estimate = duration + plan.length * STEP_OVERHEAD_MS;
@@ -233,19 +258,21 @@ export async function typeIntoLocator(
     // Preserve replacement and empty-string semantics. This also checks editability.
     await target.fill('', { timeout: remaining() });
     for (const step of plan) {
-      if ('backspace' in step)
+      if ('backspace' in step) {
         await target.press('Backspace', {
           delay: step.hold,
           timeout: remaining(),
         });
-      else if ('text' in step)
+      } else if ('text' in step) {
         await target.pressSequentially(step.text, {
           delay: step.hold,
           timeout: remaining(),
         });
+      }
       const gap = 'pause' in step ? step.pause : step.gap;
-      if (gap >= remaining())
+      if (gap >= remaining()) {
         throw typingError('Typing timeout.', 'typing_timeout');
+      }
       await clock.sleep(gap);
     }
     remaining();

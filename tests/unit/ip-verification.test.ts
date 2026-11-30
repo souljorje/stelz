@@ -124,8 +124,9 @@ test('a valid unexpected exit fails immediately without searching for another pr
 
 test('provider failures leave no pending request and allow an explicit new check', async () => {
   const h = harness();
-  for (const provider of ['ipify', 'cloudflare'])
+  for (const provider of ['ipify', 'cloudflare']) {
     h.responses.set(provider, { fail: true });
+  }
   await assert.rejects(h.check(), {
     message: 'Browser exit IP verification failed at all configured providers',
   });

@@ -62,7 +62,9 @@ function patchedServer() {
         .filter((line) => /^[ +]/.test(line))
         .map((line) => line.slice(1))
         .join('\n') + '\n';
-    if (source.includes(after)) continue;
+    if (source.includes(after)) {
+      continue;
+    }
     assert.equal(
       source.split(before).length,
       2,
@@ -158,7 +160,9 @@ function fixture(initialUrls = ['about:blank']) {
           'previous' in argument
         ) {
           const input = argument as { token: string; previous: string };
-          if (url !== 'about:blank' || title !== input.token) return false as T;
+          if (url !== 'about:blank' || title !== input.token) {
+            return false as T;
+          }
           title = input.previous;
           return true as T;
         }
@@ -512,7 +516,7 @@ test('geometry admission rejects a changed launched engine', async () => {
   }
 });
 
-for (const urls of [['https://existing.example/'], []])
+for (const urls of [['https://existing.example/'], []]) {
   test(`startup preserves launch pages when no owned blank startup page exists: ${JSON.stringify(urls)}`, async () => {
     const f = fixture(urls);
     try {
@@ -531,6 +535,7 @@ for (const urls of [['https://existing.example/'], []])
       f.close();
     }
   });
+}
 
 test('headed geometry compares the measured dimensions without a fixed chrome height', async () => {
   for (const chromeHeight of [31, 117]) {
@@ -804,14 +809,19 @@ for (const change of [
       );
       const initial = f.pages[0]!,
         userBlank = await f.context.newPage();
-      if (change === 'navigation started')
+      if (change === 'navigation started') {
         initial.emit('request', { isNavigationRequest: () => true });
+      }
       if (change === 'returned to blank') {
         initial.navigate('https://example.test/');
         initial.navigate('about:blank');
       }
-      if (change === 'closed') await initial.close();
-      if (change === 'removed') f.pages.shift();
+      if (change === 'closed') {
+        await initial.close();
+      }
+      if (change === 'removed') {
+        f.pages.shift();
+      }
       const context = await claimProfileContext(browser, {});
       const created = await createProfilePage(context);
       assert.notEqual(created, initial);
@@ -965,7 +975,9 @@ async function startupHarness() {
       return { session, page, lease };
     },
     getTabGroup(_session: unknown, key: string) {
-      if (!session.tabGroups.has(key)) session.tabGroups.set(key, new Map());
+      if (!session.tabGroups.has(key)) {
+        session.tabGroups.set(key, new Map());
+      }
       return session.tabGroups.get(key)!;
     },
     fly: { makeTabId: () => String(++sequence) },
@@ -976,7 +988,9 @@ async function startupHarness() {
     isOrphanPage: ownership.isOrphanPage,
     attachDownloadListener() {},
     attachPopupHandler() {
-      if (failRegistration) throw Error('registration interrupted');
+      if (failRegistration) {
+        throw Error('registration interrupted');
+      }
     },
     pluginEvents: { emit() {} },
     withTimeout(work: Promise<unknown>, ms: number, label: string) {
@@ -1087,7 +1101,9 @@ test('slow startup survives both upstream reapers and starts its tab deadline af
     });
     await setImmediate();
     // Fire the actual 60-second reapers while the startup hook is still pending.
-    for (const reap of h.reapers) reap();
+    for (const reap of h.reapers) {
+      reap();
+    }
     await setImmediate();
     assert.equal(h.sessionClosures(), 0);
     assert.equal(h.pages[0]!.isClosed(), false);
@@ -1107,7 +1123,9 @@ test('slow startup survives both upstream reapers and starts its tab deadline af
     assert.equal(h.session.pageLeases.size, 0);
     assert.equal(h.session.releaseProfileStartup, undefined);
     assert.equal(h.pageCreations(), 0);
-    for (const reap of h.reapers) reap();
+    for (const reap of h.reapers) {
+      reap();
+    }
     assert.equal(h.sessionClosures(), 0);
     assert.equal(h.pages[0]!.isClosed(), false);
     assert.equal((await h.request()).code, 409);

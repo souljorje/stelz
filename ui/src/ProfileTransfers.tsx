@@ -26,7 +26,9 @@ const phaseLabels: Record<UiTransfer['phase'], string> = {
 };
 
 function bytes(value: number): string {
-  if (value < 1024) return `${value.toLocaleString()} B`;
+  if (value < 1024) {
+    return `${value.toLocaleString()} B`;
+  }
   const unit = Math.min(3, Math.floor(Math.log(value) / Math.log(1024)));
   return `${(value / 1024 ** unit).toLocaleString(undefined, { maximumFractionDigits: 1 })} ${['B', 'KB', 'MB', 'GB'][unit]}`;
 }
@@ -131,7 +133,9 @@ export function ProfileTransfer({
           onChange={(event) => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = '';
-            if (file) state.chooseFile(file);
+            if (file) {
+              state.chooseFile(file);
+            }
           }}
         />
       )}
@@ -160,8 +164,11 @@ export function ProfileTransfer({
           state={state}
           onCommit={state.commit}
           onReload={() => {
-            if (state.fileName) void state.retry();
-            else archiveInput.current?.click();
+            if (state.fileName) {
+              void state.retry();
+            } else {
+              archiveInput.current?.click();
+            }
           }}
         />
       ) : (
@@ -267,7 +274,9 @@ export function ProfileTransfer({
                 aria-disabled={state.closing || undefined}
                 tabIndex={state.closing ? -1 : undefined}
                 onClick={(event) => {
-                  if (state.closing) event.preventDefault();
+                  if (state.closing) {
+                    event.preventDefault();
+                  }
                 }}
               >
                 Download ZIP
@@ -310,11 +319,12 @@ function ImportPreview({
   const selected = drafts.filter((draft) => draft.selected);
   const existingIds = new Set(snapshot.profiles.map((profile) => profile.id));
   const destinationCounts = new Map<string, number>();
-  for (const draft of selected)
+  for (const draft of selected) {
     destinationCounts.set(
       draft.id.trim(),
       (destinationCounts.get(draft.id.trim()) ?? 0) + 1,
     );
+  }
   const profileIssues = new Map(
     preview.profiles.map((profile) => [profile.sourceId, profile.issues]),
   );
@@ -326,27 +336,32 @@ function ImportPreview({
     );
   const validation = (draft: Draft): DraftIssue | null => {
     const id = draft.id.trim();
-    if (!/^[a-z][a-z0-9-]{0,63}$/.test(id))
+    if (!/^[a-z][a-z0-9-]{0,63}$/.test(id)) {
       return {
         field: 'id',
         message:
           'Use 1–64 lowercase letters, digits, or hyphens. Start with a letter.',
       };
-    if (id === 'all')
+    }
+    if (id === 'all') {
       return { field: 'id', message: 'The profile ID all is reserved.' };
-    if (existingIds.has(id))
+    }
+    if (existingIds.has(id)) {
       return { field: 'id', message: 'This profile ID already exists.' };
-    if (destinationCounts.get(id)! > 1)
+    }
+    if (destinationCounts.get(id)! > 1) {
       return { field: 'id', message: 'Choose a unique destination ID.' };
+    }
     if (
       draft.name.trim().length > 80 ||
       /[\p{Cc}\p{Bidi_Control}\u2028\u2029\u206a-\u206f]/u.test(draft.name)
-    )
+    ) {
       return {
         field: 'name',
         message:
           'Use a display name of up to 80 characters, without control characters.',
       };
+    }
     return null;
   };
   const incompatible = !preview.compatible || preview.issues.length > 0;
@@ -362,8 +377,9 @@ function ImportPreview({
       catalogChanged ||
       invalid ||
       !selected.length
-    )
+    ) {
       return;
+    }
     void onCommit({
       revision: preview.revision,
       profiles: selected.map((draft) => ({
@@ -413,9 +429,10 @@ function ImportPreview({
               autoFocus
               checked={selected.length === drafts.length && drafts.length > 0}
               ref={(node) => {
-                if (node)
+                if (node) {
                   node.indeterminate =
                     selected.length > 0 && selected.length < drafts.length;
+                }
               }}
               disabled={disabled || !drafts.length}
               onChange={(event) => {

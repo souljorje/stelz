@@ -167,8 +167,9 @@ const colors = [
 
 export function profileAppearance(id: string) {
   let hash = 2166136261;
-  for (const character of id)
+  for (const character of id) {
     hash = Math.imul(hash ^ character.charCodeAt(0), 16777619) >>> 0;
+  }
   const suffix = /(?:^|-)(\d+)$/.exec(id)?.[1];
   const badge = suffix
     ? suffix.slice(-3)

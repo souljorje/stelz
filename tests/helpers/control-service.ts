@@ -28,16 +28,18 @@ export function service() {
     recordChanged = false;
   const transport: ControlTransport<Binding> = {
     async bind(profileId) {
-      if (!lifetimes.has(profileId))
+      if (!lifetimes.has(profileId)) {
         lifetimes.set(profileId, crypto.randomUUID());
+      }
       return { profileId, instanceId: lifetimes.get(profileId)! };
     },
     assertCurrent(binding) {
       if (
         recordChanged ||
         binding.instanceId !== lifetimes.get(binding.profileId)
-      )
+      ) {
         throw Error('Recorded service changed.');
+      }
     },
     ended(binding) {
       return binding.instanceId !== lifetimes.get(binding.profileId);
@@ -46,11 +48,14 @@ export function service() {
       transport.assertCurrent(binding);
       sent.push({ binding, action, body });
       if (action === 'acquire') {
-        if (owners.has(binding.profileId) || revoked.has(String(body.id)))
+        if (owners.has(binding.profileId) || revoked.has(String(body.id))) {
           throw Error('Already controlled.');
+        }
         owners.set(binding.profileId, String(body.id));
         await acquireGate?.promise;
-        if (loseAcquireResponse) throw Error('Lost acquire response.');
+        if (loseAcquireResponse) {
+          throw Error('Lost acquire response.');
+        }
         return {
           acquired: true,
           profileId: binding.profileId,
@@ -58,14 +63,18 @@ export function service() {
         };
       }
       if (action === 'release') {
-        if (failRelease) throw Error('Release unavailable.');
+        if (failRelease) {
+          throw Error('Release unavailable.');
+        }
         revoked.add(String(body.controllerId));
-        if (owners.get(binding.profileId) === body.controllerId)
+        if (owners.get(binding.profileId) === body.controllerId) {
           owners.delete(binding.profileId);
+        }
         return { released: true };
       }
-      if (owners.get(binding.profileId) !== body.controllerId)
+      if (owners.get(binding.profileId) !== body.controllerId) {
         throw Error('Wrong controller.');
+      }
       await workGate?.promise;
       return { completed: true, profileId: binding.profileId };
     },

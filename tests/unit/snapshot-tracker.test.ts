@@ -109,8 +109,9 @@ test('an unchanged ref stays reliable when a reply does not show its line', () =
   );
   expect(reply.text).toContain('+  - link "Terms" [e44]');
   expect(s.allowed('a', 'e44')).toBe(true);
-  for (const ref of ['e1', 'e5', 'e25', 'e42'])
+  for (const ref of ['e1', 'e5', 'e25', 'e42']) {
     expect(s.allowed('a', ref), ref).toBe(true);
+  }
   // A scope that shows only the form leaves the other refs reliable.
   s.read('a', shop(), { scope: { role: 'form' } });
   expect(s.allowed('a', 'e5')).toBe(true);
@@ -335,7 +336,9 @@ test('a ref on a window is not reliable if its element moved after the view', ()
     (match) => match[1]!,
   );
   expect(shown.length).toBeGreaterThan(3);
-  for (const ref of shown) expect(s.allowed('a', ref), ref).toBe(false);
+  for (const ref of shown) {
+    expect(s.allowed('a', ref), ref).toBe(false);
+  }
   // The refs of the first window were reliable, and the second window does not change them.
   expect(s.allowed('a', 'e7')).toBe(true);
 });

@@ -40,12 +40,13 @@ export function replaceFile(
     move(temp);
   } catch (error) {
     // The cleanup must not hide the cause. A failed cleanup leaves a private temporary file.
-    if (fd !== undefined)
+    if (fd !== undefined) {
       try {
         closeSync(fd);
       } catch {
         /* The first error is the cause. */
       }
+    }
     try {
       unlinkSync(temp);
     } catch {

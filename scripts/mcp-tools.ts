@@ -24,4 +24,6 @@ export async function toolTable(): Promise<string> {
   ].join('\n');
 }
 
-if (import.meta.main) console.log(await toolTable());
+if (import.meta.main) {
+  console.log(await toolTable());
+}

@@ -45,8 +45,9 @@ const scriptTools = ['tab_evaluate', 'tab_init_script'];
 
 const homes: string[] = [];
 afterEach(() => {
-  for (const home of homes.splice(0))
+  for (const home of homes.splice(0)) {
     rmSync(home, { recursive: true, force: true });
+  }
 });
 function home(
   profiles: Array<Record<string, unknown>> = [
@@ -96,7 +97,9 @@ test('core lists the nine profile tools and the core browser tools', () => {
 test('full lists every listed tool, and core is a subset of full', () => {
   const core = fixture().names,
     full = fixture({ tools: 'full' }).names;
-  for (const name of core) expect(full).toContain(name);
+  for (const name of core) {
+    expect(full).toContain(name);
+  }
   expect(full).toEqual(
     expect.arrayContaining([
       'tab_forward',
@@ -122,23 +125,26 @@ test('every owned tool takes profileId and controlHandle, and profile_list takes
   const { dispatch } = fixture({ tools: 'full' });
   for (const tool of dispatch.tools) {
     const properties = Object.keys(tool.inputSchema.properties ?? {});
-    if (['profile_list'].includes(tool.name)) expect(properties).toEqual([]);
-    else if (
+    if (['profile_list'].includes(tool.name)) {
+      expect(properties).toEqual([]);
+    } else if (
       [
         'profile_create',
         'profile_start',
         'profile_status',
         'profile_acquire',
       ].includes(tool.name)
-    )
+    ) {
       expect(properties).toEqual(['profileId']);
-    else
+    } else {
       expect(properties, tool.name).toEqual(
         expect.arrayContaining(['profileId', 'controlHandle']),
       );
+    }
     expect(tool.inputSchema.additionalProperties, tool.name).toBe(false);
-    for (const name of ['userId', 'sessionKey'])
+    for (const name of ['userId', 'sessionKey']) {
       expect(properties, tool.name).not.toContain(name);
+    }
   }
 });
 
@@ -153,8 +159,9 @@ test('scripts tools are absent when no profile allows scripts, even for full or 
     'tab_evaluate,tab_init_script',
   ]) {
     const names = fixture({ tools, profiles }).names;
-    for (const name of scriptTools)
+    for (const name of scriptTools) {
       expect(names, `${tools}: ${name}`).not.toContain(name);
+    }
   }
   expect(fixture({ tools: 'full', profiles }).names).toContain('tab_ax');
 });
@@ -201,10 +208,11 @@ test('an unknown, held, or excluded tool name fails at startup', () => {
     ',core',
     'Full',
     'core;full',
-  ])
+  ]) {
     expect(() => fixture({ tools }), JSON.stringify(tools)).toThrow(
       'Unknown tool in --tools',
     );
+  }
 });
 
 test('a tool that the connection does not list is unknown, so the tool list stays fixed', async () => {
@@ -217,10 +225,11 @@ test('a tool that the connection does not list is unknown, so the tool list stay
     'tab_activate',
     'camofox_snapshot',
     'camofox_evaluate',
-  ])
+  ]) {
     await expect(
       f.dispatch.call(name, { profileId: 'alpha', controlHandle, tabId }),
     ).rejects.toThrow('Unknown tool.');
+  }
   expect(f.s.sent).toHaveLength(count);
 });
 
@@ -260,11 +269,12 @@ test('an owned tool needs a well-formed profileId and controlHandle', async () =
     'profile_pause',
     'profile_resume',
     'profile_recheck',
-  ])
+  ]) {
     await expect(
       f.dispatch.call(name, { profileId: 'alpha' }),
       name,
     ).rejects.toThrow('Missing required argument: controlHandle');
+  }
   expect(f.s.sent).toHaveLength(count);
 });
 
@@ -352,12 +362,13 @@ test('unknown, hidden, and routing arguments are refused before any request', as
     'controllerId',
     'instanceId',
     'accessKey',
-  ])
+  ]) {
     await refused(
       'tab_snapshot',
       { tabId, [name]: 'other' },
       'Unknown tool argument',
     );
+  }
   await refused(
     'tab_snapshot',
     { tabId: '../local-profile/stop' },
@@ -439,7 +450,7 @@ test('a profile without the switch can still use every other tool', async () => 
     ['tab_snapshot', {}],
     ['tab_forward', {}],
     ['tab_ax', {}],
-  ] as const)
+  ] as const) {
     expect(
       await f.dispatch.call(name, {
         profileId: 'beta',
@@ -448,4 +459,5 @@ test('a profile without the switch can still use every other tool', async () => 
         ...args,
       }),
     ).toMatchObject({ completed: true });
+  }
 });

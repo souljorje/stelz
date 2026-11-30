@@ -59,8 +59,9 @@ function clone(source: string, target: string) {
   if (
     process.platform === 'darwin' &&
     spawnSync('/bin/cp', ['-cR', source, target]).status === 0
-  )
+  ) {
     return;
+  }
   rmSync(target, { recursive: true, force: true });
   cpSync(source, target, { recursive: true, verbatimSymlinks: true });
 }
@@ -109,17 +110,19 @@ export function configuredBrowserProblem(
     process.env.CAMOUFOX_EXECUTABLE === configured
       ? undefined
       : join(home, 'secrets.env');
-  if (!existsSync(configured) || !statSync(configured).isFile())
+  if (!existsSync(configured) || !statSync(configured).isFile()) {
     return {
       reason: `The configured Camoufox is missing: ${configured}.`,
       file,
     };
+  }
   const version = browserVersion(configured);
-  if (!version)
+  if (!version) {
     return {
       reason: `The configured Camoufox is incomplete: ${configured}.`,
       file,
     };
+  }
   return version === pairedBrowser()
     ? undefined
     : {
@@ -142,17 +145,20 @@ export function browserPlan(
   if (configured) {
     // Setup replaces a setting in the secrets file before it makes this plan. It cannot change the process environment.
     const problem = configuredBrowserProblem(home, configured);
-    if (problem)
+    if (problem) {
       throw Error(
         `${problem.reason} Stelz requires Camoufox ${pairedBrowser()}. ` +
           (problem.file
             ? 'Run stelz setup to install it.'
             : 'Unset CAMOUFOX_EXECUTABLE, then run stelz setup again.'),
       );
+    }
     return { source: 'configured' as const, executable: configured };
   }
   const executable = browserExecutable(browserDirectory(home));
-  if (paired(executable)) return { source: 'managed' as const, executable };
+  if (paired(executable)) {
+    return { source: 'managed' as const, executable };
+  }
   // Read the shared upstream cache only. Its own commands can prune or delete it, so Stelz keeps a clone.
   const cached = installed().find(
     (entry) =>
@@ -174,14 +180,18 @@ export async function prepareBrowser(
   dependencies: BrowserDependencies = {},
 ): Promise<{ executable: string; source: BrowserSource }> {
   const plan = browserPlan(home, configured, dependencies);
-  if (plan.source === 'configured' || plan.source === 'managed') return plan;
+  if (plan.source === 'configured' || plan.source === 'managed') {
+    return plan;
+  }
   const { unzip, makeExecutable } = browserPackage(),
     target = browserDirectory(home);
   mkdirSync(join(home, 'browsers'), { recursive: true, mode: 0o700 });
   // The caller holds the browser lock, so an existing stage belongs to an interrupted setup.
-  for (const name of readdirSync(join(home, 'browsers')))
-    if (name.startsWith('.stage-'))
+  for (const name of readdirSync(join(home, 'browsers'))) {
+    if (name.startsWith('.stage-')) {
       rmSync(join(home, 'browsers', name), { recursive: true, force: true });
+    }
+  }
   const stage = mkdtempSync(join(home, 'browsers', '.stage-')),
     install = join(stage, 'browser');
   try {
@@ -222,10 +232,11 @@ export async function prepareBrowser(
         ),
       );
     }
-    if (!paired(browserExecutable(install)))
+    if (!paired(browserExecutable(install))) {
       throw Error(
         'The prepared Camoufox is incomplete. Run stelz setup again.',
       );
+    }
     // An unusable earlier copy cannot run, so no browser depends on it.
     rmSync(target, { recursive: true, force: true });
     renameSync(install, target);

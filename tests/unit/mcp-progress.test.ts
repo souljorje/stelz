@@ -68,7 +68,9 @@ test('a slow call with a progress token reports progress and returns its result'
         resetTimeoutOnProgress: true,
       },
     );
-    while (received.length < 3) await wait(interval);
+    while (received.length < 3) {
+      await wait(interval);
+    }
     f.finish();
     expect((await call).content).toEqual([{ type: 'text', text: 'done' }]);
     const progress = received.map((entry) => entry.progress);
@@ -107,7 +109,9 @@ test('a cancelled call stops progress notifications', async () => {
       undefined,
       { onprogress: () => {}, signal: controller.signal },
     );
-    while (f.sent.length < 1) await wait(interval);
+    while (f.sent.length < 1) {
+      await wait(interval);
+    }
     controller.abort();
     await expect(call).rejects.toThrow();
     await wait(interval);

@@ -87,7 +87,9 @@ export function App({ session }: { session: Promise<void> }) {
   );
 
   useEffect(() => {
-    if (!connected || checkedTransfers.current) return;
+    if (!connected || checkedTransfers.current) {
+      return;
+    }
     checkedTransfers.current = true;
     void transfer.recover();
   }, [connected, transfer.recover]);
@@ -95,16 +97,20 @@ export function App({ session }: { session: Promise<void> }) {
     if (
       transfer.transfer?.phase !== 'complete' ||
       refreshedTransfer.current === transfer.transfer.id
-    )
+    ) {
       return;
+    }
     refreshedTransfer.current = transfer.transfer.id;
     void service.refresh();
   }, [transfer.transfer?.id, transfer.transfer?.phase, service.refresh]);
   useEffect(() => {
-    if (transferWasOpen.current && !transfer.kind)
+    if (transferWasOpen.current && !transfer.kind) {
       requestAnimationFrame(() => {
-        if (document.activeElement === document.body) heading.current?.focus();
+        if (document.activeElement === document.body) {
+          heading.current?.focus();
+        }
       });
+    }
     transferWasOpen.current = transfer.kind !== null;
   }, [transfer.kind]);
 
@@ -127,11 +133,16 @@ export function App({ session }: { session: Promise<void> }) {
       setMenuOpen(false);
       return;
     }
-    if (dirty) setNextRoute(next);
-    else go(next);
+    if (dirty) {
+      setNextRoute(next);
+    } else {
+      go(next);
+    }
   };
   const requestAction = (profile: UiProfile, action: UiAction) => {
-    if (!context) return;
+    if (!context) {
+      return;
+    }
     const reason = actionReason(profile, action, context);
     if (reason) {
       setFeedback(reason);
@@ -141,7 +152,9 @@ export function App({ session }: { session: Promise<void> }) {
     if (action === 'stop' || action === 'release') {
       setConfirmationError('');
       setConfirmation({ profile, action });
-    } else void perform(profile, action);
+    } else {
+      void perform(profile, action);
+    }
   };
   const perform = async (profile: UiProfile, action: UiAction) => {
     try {
@@ -149,9 +162,11 @@ export function App({ session }: { session: Promise<void> }) {
       setFeedback(null);
       setConfirmation(null);
     } catch (cause) {
-      if (action === 'stop' || action === 'release')
+      if (action === 'stop' || action === 'release') {
         setConfirmationError(errorMessage(cause));
-      else setFeedback(errorMessage(cause));
+      } else {
+        setFeedback(errorMessage(cause));
+      }
     }
   };
   const showWindow = (id: string, selection?: ShowProfileWindow) => {
@@ -161,7 +176,9 @@ export function App({ session }: { session: Promise<void> }) {
       .catch((cause) => setFeedback(errorMessage(cause)));
   };
   const exportProfiles = (ids: string[]) => {
-    if (!connected || busy || !ids.length) return;
+    if (!connected || busy || !ids.length) {
+      return;
+    }
     if (dirty) {
       setFeedback('Save or discard your edits before exporting.');
       return;
@@ -225,7 +242,7 @@ export function App({ session }: { session: Promise<void> }) {
   );
   const ending = service.connection === 'ending';
 
-  if (service.connection === 'ended')
+  if (service.connection === 'ended') {
     return (
       <main className="ui-ended">
         <div className="ui-ended-content">
@@ -236,6 +253,7 @@ export function App({ session }: { session: Promise<void> }) {
         </div>
       </main>
     );
+  }
 
   return (
     <div className="app-shell">
@@ -270,8 +288,11 @@ export function App({ session }: { session: Promise<void> }) {
             service.connection === 'unauthorized'
           }
           onClick={() => {
-            if (dirty) setConfirmShutdown(true);
-            else void turnOff();
+            if (dirty) {
+              setConfirmShutdown(true);
+            } else {
+              void turnOff();
+            }
           }}
         >
           <Icon name="power" />
@@ -549,10 +570,11 @@ export function App({ session }: { session: Promise<void> }) {
                               selectedExportIds.length === exportable.length
                             }
                             ref={(node) => {
-                              if (node)
+                              if (node) {
                                 node.indeterminate =
                                   selectedExportIds.length > 0 &&
                                   selectedExportIds.length < exportable.length;
+                              }
                             }}
                             disabled={!connected || busy || !exportable.length}
                             onChange={(event) =>
@@ -656,7 +678,9 @@ export function App({ session }: { session: Promise<void> }) {
           busy={busy}
           error={confirmationError}
           onClose={() => {
-            if (!busy) setConfirmation(null);
+            if (!busy) {
+              setConfirmation(null);
+            }
           }}
           onConfirm={() =>
             void perform(confirmation.profile, confirmation.action)
