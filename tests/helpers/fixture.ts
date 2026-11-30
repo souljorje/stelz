@@ -1,6 +1,9 @@
 import { join, resolve } from 'node:path';
 
 import type { Observation } from './observations.ts';
+export const attachmentText = 'stelz-http-download-534';
+export const blobText = 'stelz-blob-download-728';
+
 const ROOT = resolve(import.meta.dir, '../..');
 
 /** What the page reports after each input: the values of its typing fields, every input event, and the form submissions. */
@@ -79,6 +82,15 @@ export async function fixture(port: number) {
         }
         return new Response(null, { status: 204 });
       }
+      if (url.pathname === '/attachment') {
+        return new Response(attachmentText, {
+          headers: {
+            'Content-Type': 'text/plain',
+            'Content-Disposition':
+              'attachment; filename="fixture-attachment.txt"',
+          },
+        });
+      }
       if (url.pathname === '/fixture.js') {
         return new Response(script, {
           headers: { 'Content-Type': 'text/javascript' },
@@ -92,6 +104,38 @@ export async function fixture(port: number) {
       const candidate = url.searchParams.get('profile') || '';
       const label = /^[a-z0-9-]{1,64}$/.test(candidate)
         ? ` — ${candidate}`
+        : '';
+      const files = url.searchParams.has('files')
+        ? `
+<section>
+  <h2>Task files</h2>
+  <form id="files-form">
+    <label>Unrelated file <input type="file" id="decoy" name="decoy" multiple></label>
+    <label>Disabled task file <input type="file" id="disabled-task-file" disabled></label>
+    <label>Exact files <input type="file" id="exact-files" name="direct" multiple></label>
+    <button type="button" id="choose-file">Choose task file</button>
+    <input type="file" id="chosen-file" name="chooser" hidden>
+    <button type="button" id="show-panel">Open file panel</button>
+    <dialog id="file-panel" aria-label="Task file panel">
+      <label>Panel file <input type="file" id="panel-file" name="panel"></label>
+      <button type="button" id="close-panel">Close file panel</button>
+    </dialog>
+    <button id="submit-files">Submit task files</button>
+  </form>
+  <p id="file-result" role="status">Awaiting files</p>
+  <a id="download-attachment" href="/attachment">Download attachment</a>
+  <button id="make-blob" data-content="${blobText}">Download a blob</button>
+  <form id="receipt-form">
+    <label>Attachment value <input id="attachment-value"></label>
+    <button id="submit-receipt">Submit attachment value</button>
+  </form>
+  <p id="receipt-status" role="status">Awaiting value</p>
+  <button id="context-trigger">Fixture context area</button>
+  <div role="menu" id="context-menu" hidden>
+    <button id="approve-sample" role="menuitem">Approve sample</button>
+  </div>
+  <p id="menu-status" role="status">Awaiting menu selection</p>
+</section>`
         : '';
       const pagination = url.searchParams.has('pagination')
         ? Array.from(
@@ -117,7 +161,7 @@ section{margin:30px 0}button,input,textarea{font:inherit;margin:6px;padding:8px}
 <label>Multiline <textarea id="multiline">old value</textarea></label>
 <div id="editable" contenteditable="true" role="textbox" aria-label="Editable message">old value</div>
 <label>Number <input id="number" type="number" value="1"></label>
-<label>Date <input id="date" type="date" value="2026-01-01"></label></section>${pagination}
+<label>Date <input id="date" type="date" value="2026-01-01"></label></section>${files}${pagination}
 </article></main><script type="module" src="/fixture.js"></script></html>`,
         {
           headers: {

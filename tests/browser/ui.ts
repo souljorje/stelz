@@ -1261,6 +1261,42 @@ if (process.argv.includes('--serve')) {
         'Saving typing preferences changed the controller or browser lifetime.',
       );
     }
+    const filesSetting = page.getByRole('checkbox', {
+      name: 'Allow task files',
+      exact: true,
+    });
+    const scriptsSetting = page.getByRole('checkbox', {
+      name: 'Allow scripts',
+      exact: true,
+    });
+    if (await filesSetting.isChecked()) {
+      throw Error('The task-file grant defaults to on.');
+    }
+    for (const allow of [true, false]) {
+      const response = page.waitForResponse(
+        (reply) =>
+          reply.url().endsWith('/api/profiles/profile-01/task-files') &&
+          reply.request().method() === 'PUT',
+      );
+      await filesSetting.setChecked(allow);
+      if (!(await response).ok()) {
+        throw Error('The UI could not save the task-file grant.');
+      }
+      await page
+        .getByText('Task files setting saved. Applies to the next call.', {
+          exact: true,
+        })
+        .waitFor();
+      const saved = JSON.parse(readFileSync(configFile, 'utf8')).profiles.find(
+        (profile: { id: string }) => profile.id === 'profile-01',
+      );
+      if (
+        (saved.allowTaskFiles === true) !== allow ||
+        (await scriptsSetting.isChecked())
+      ) {
+        throw Error('The UI did not save the independent task-file grant.');
+      }
+    }
     await captureScreen('browser-windows');
     const controllerBeforeShow = JSON.stringify(
         states.get('profile-01')!.controller,
