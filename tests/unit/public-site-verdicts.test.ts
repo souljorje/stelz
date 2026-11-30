@@ -421,7 +421,6 @@ describe('Pixelscan summary', () => {
     ['Location', 'Location is inconsistent', 'FAIL'],
     ['Proxy', 'Proxy detected', 'FAIL'],
     ['Proxy', 'VPN detected', 'FAIL'],
-    ['Fingerprint', 'Masking detected', 'FAIL'],
     ['Bot', 'Automated behavior detected', 'FAIL'],
     ['Bot', 'Bot detected', 'FAIL'],
     ['Browser', 'Loading...', 'INCONCLUSIVE'],
@@ -463,8 +462,19 @@ describe('Pixelscan summary', () => {
     }
   });
 
-  test('requires the consistent headline and completed loading state', () => {
-    expect(pixel(pixelscan({}, 'Scanning...'))).toBe('INCONCLUSIVE');
+  test('keeps masking advisory only after the scan completes', () => {
+    const masking = nativePixelscan({ Fingerprint: 'Masking detected' });
+    expect(pixel(masking.replace('is consistent', 'is scanning…'))).toBe(
+      'INCONCLUSIVE',
+    );
+    expect(
+      pixel(
+        masking.replace('No automated behavior detected', 'Collecting Data…'),
+      ),
+    ).toBe('INCONCLUSIVE');
+    expect(pixel(masking.replace('No proxy detected', 'Proxy detected'))).toBe(
+      'FAIL',
+    );
     expect(
       pixel(
         pixelscan().replace(

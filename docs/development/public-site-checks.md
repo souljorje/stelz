@@ -9,16 +9,25 @@ modified: 2026-11-16T10:19:11Z
 
 # Public fingerprint checks
 
-- Run `bun run test:public`.
+- Set `PUBLIC_TEST_NETWORK` to `direct` or `proxy`. Each mode requires a separate marked home.
 - Other suites: [Acceptance](acceptance.md).
 - Sites: [Fingerprint web scraping](https://demo.fingerprint.com/web-scraping), [Fingerprint Playground](https://demo.fingerprint.com/playground), [Pixelscan](https://pixelscan.net/fingerprint-check), [Rebrowser](https://bot-detector.rebrowser.net/).
 - A pass does not show that a website cannot detect automation.
-- Use a separate proxy. Do not share it with lifecycle tests, which create multiple identities.
+- Proxy mode requires a dedicated proxy. Use a different proxy for lifecycle tests.
 - It rejects `--profile`, ignores `STELZ_HOME`, and reuses one native profile.
 
-## Procedure
+## Direct mode
 
-1. Create a private env file with `PROXY_TEST_USAGE=dedicated-public` and `PROXY_TEST_URL`. Add `PROXY_TEST_EXPECTED_IP` when an exit pin is necessary.
+```sh
+PUBLIC_TEST_NETWORK=direct bun run test:public
+```
+
+The suite creates the marked home at `~/.local/share/stelz-public-test-direct-v2` and its native `public-check` profile if absent.
+Set `PUBLIC_TEST_HOME` to use a different marked home.
+
+## Proxy mode
+
+1. Create a private env file with `PROXY_TEST_USAGE=dedicated-public` and `PROXY_TEST_URL`. Set `PROXY_TEST_EXPECTED_IP` if the route needs a pin.
 2. From the repository root, create a persistent test home once. Use a directory outside the repository and `$TMPDIR`, because macOS removes old temp files. The command below uses `~/.local/share/stelz-public-test`. Save the printed absolute path:
 
    ```sh
@@ -28,23 +37,27 @@ modified: 2026-11-16T10:19:11Z
 3. Use that same path for every public check:
 
    ```sh
-   PUBLIC_TEST_HOME=/absolute/path/printed/above PROXY_TEST_ENV=/absolute/path/to/public.env bun run test:public
+   PUBLIC_TEST_NETWORK=proxy PUBLIC_TEST_HOME=/absolute/path/printed/above PROXY_TEST_ENV=/absolute/path/to/public.env bun run test:public
    ```
 
 ## Test home
 
-- Keeps cookies and device settings. Bound to the proxy protocol, host, port, and IP pin.
+- The home keeps cookies and device settings. Proxy mode binds the home to the proxy protocol, host, port, and IP pin.
 - A credential rotation keeps the profile. A route or IP pin change needs a new `PUBLIC_TEST_HOME`.
-- Concurrent runs cannot share it. After a crash, make sure the run is not active, then remove `.public-check.lock`.
+- Use one run per home. After a crash, make sure the browser and suite stopped before you remove `.public-check.lock`.
 - No direct-connection fallback. No shell proxy URL fallback.
 
 ## Run behavior
 
-- Authentication pauses the profile. Complete it in the same Camoufox window, then type `done` in the terminal. A noninteractive terminal or cancelled authentication gives an incomplete run.
+- Authentication pauses the profile. Complete it in the same Camoufox window. Type `done` in the terminal to resume. Press Enter to end the run.
 - A service deadline blocks further actions. See [Browser action or IP check timed out](../troubleshooting/lifetime-and-state.md#browser-action-or-ip-check-timed-out).
 
 ## Result
 
-- Artifacts: a new directory in the system temp directory (`$TMPDIR`). The run prints its path. It contains `report.json`, `report.md`, and for each site a PNG screenshot and a snapshot JSON file.
+- The suite prints paths to `report.json` and `report.md` in a private directory under `$TMPDIR`. Both reports identify the schema, environment, and network mode.
+- Keep the raw snapshots and PNGs private and outside Git. The suite only saves raw evidence before a handoff.
 - Site results: `PASS`, `FAIL`, `INCONCLUSIVE`, `UNSUPPORTED`, `ERROR`. Loading pages, missing signals, and unfamiliar results cannot pass.
-- Success: four passing site checks, four screenshots, successful shutdown. Advisory warnings do not fail the run.
+- Each check records an outcome of `auto`, `human-assisted`, or `incomplete`. Any nonpassing status or run error gives a nonzero exit code.
+- The two reCAPTCHA demos report visible numeric scores. Scores have no threshold. The reports record token visibility as a boolean.
+- Pixelscan reports `Masking detected` in the Fingerprint card as an advisory. Other adverse cards still fail the check.
+- The non-interactive Turnstile demo requires visible widget result text in the snapshot.

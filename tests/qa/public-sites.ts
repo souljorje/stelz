@@ -2,11 +2,12 @@
 import {
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import * as os from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 
@@ -19,13 +20,18 @@ import { parseToolText, routeProfileTools } from '../helpers/mcp-client.ts';
 import { proxyRedactor } from '../helpers/proxy-acceptance-helpers.ts';
 import {
   lockPublicProfile,
+  type NetworkMode,
+  parsePublicNetwork,
   PUBLIC_PROFILE,
 } from '../helpers/public-profile.ts';
 import {
   type Assessment,
   assessSite,
   detectHumanChallenge,
+  RECAPTCHA_RESPONSE,
   type SiteId,
+  TURNSTILE_SUCCESS,
+  TWO_CAPTCHA_SUCCESS,
   type Verdict,
 } from '../helpers/public-site-verdicts.ts';
 import { assertTestHome } from '../helpers/test-home.ts';
@@ -39,7 +45,6 @@ export const PUBLIC_SITES: ReadonlyArray<{
   screenshotHeading?: string;
   screenshotControl?: string;
 }> = [
-  // Phase 6 order: Playground first, then web scraping, Pixelscan, and Rebrowser.
   {
     id: 'fingerprint-playground',
     name: 'Fingerprint Playground',
@@ -62,6 +67,21 @@ export const PUBLIC_SITES: ReadonlyArray<{
     name: 'Rebrowser',
     url: 'https://bot-detector.rebrowser.net/',
   },
+  {
+    id: 'recaptcha-demo',
+    name: 'reCAPTCHA v3 score demo',
+    url: 'https://recaptcha-demo.appspot.com/recaptcha-v3-request-scores.php',
+  },
+  {
+    id: '2captcha-demo',
+    name: '2Captcha reCAPTCHA v3 demo',
+    url: 'https://2captcha.com/demo/recaptcha-v3',
+  },
+  {
+    id: 'turnstile-demo',
+    name: 'Turnstile non-interactive demo',
+    url: 'https://peet.ws/turnstile-test/non-interactive.html',
+  },
 ];
 
 export type ToolReply = {
@@ -74,7 +94,11 @@ export type ToolReply = {
   }>;
 };
 export type PublicConnection = {
-  call(name: string, args: Record<string, unknown>): Promise<ToolReply>;
+  call(
+    name: string,
+    args: Record<string, unknown>,
+    timeout?: number,
+  ): Promise<ToolReply>;
   close(): Promise<void>;
 };
 export type SiteResult = {
@@ -82,6 +106,7 @@ export type SiteResult = {
   name: string;
   url: string;
   status: Verdict;
+  outcome: 'auto' | 'human-assisted' | 'incomplete';
   reason: string;
   details: Record<string, string>;
   errors: string[];
@@ -96,8 +121,14 @@ export type SiteResult = {
   screenshotHeading?: string;
   screenshotControl?: string;
   screenshotFramed?: boolean;
+  evidenceWithheld?: boolean;
+  score?: number;
+  tokenIssued?: boolean;
 };
 export type PublicReport = {
+  schemaVersion: 1;
+  environment: ReturnType<typeof publicEnvironment>;
+  limitation: string;
   browser: 'Camoufox';
   profile: string;
   serviceHome: string;
@@ -117,9 +148,16 @@ export type PublicReport = {
 type RunOptions = {
   profile: string;
   home: string;
+  networkMode: NetworkMode;
+  launch?: (
+    environment: PublicReport['environment'],
+    markStart: () => void,
+  ) => Promise<string>;
+  redact?: (text: string) => string;
   outputDir?: string;
   signal?: AbortSignal;
   connect?: () => Promise<PublicConnection>;
+  status?: (profile: string, home: string) => Promise<Record<string, unknown>>;
   stop?: (profile: string, home: string) => Promise<void>;
   confirmHuman?: (
     site: SiteResult,
@@ -132,9 +170,13 @@ type RunOptions = {
   pollMs?: number;
   log?: (message: string) => void;
 };
-const message = (error: unknown) =>
+const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function summaryText(text: string) {
+  return text.replace(/([?&]token=)[^\s'"&#]+/gi, '$1[redacted]');
+}
 
 function textResult(reply: ToolReply): Record<string, unknown> {
   const text = reply.content
@@ -234,20 +276,28 @@ function persist(report: PublicReport) {
   const lines = [
     '# Camoufox public-site checks',
     '',
-    'Profile: ' + md(report.profile),
+    'Report schema: ' + report.schemaVersion,
+    '',
+    ...Object.entries(report.environment).map(
+      ([key, value]) => '- ' + key + ': ' + md(String(value ?? 'Unavailable')),
+    ),
+    '',
+    report.limitation,
     '',
     'Started: ' + report.startedAt,
     '',
     'Browser stopped: ' + (report.stopped ? 'yes' : 'no'),
     '',
-    '| Site | Result | Reason |',
-    '| --- | --- | --- |',
+    '| Site | Status | Outcome | Reason |',
+    '| --- | --- | --- | --- |',
     ...report.results.map(
       (site) =>
         '| ' +
         md(site.name) +
         ' | ' +
         site.status +
+        ' | ' +
+        site.outcome +
         ' | ' +
         md(site.reason) +
         ' |',
@@ -261,19 +311,12 @@ function persist(report: PublicReport) {
     );
   }
   for (const site of report.results) {
-    lines.push(
-      '',
-      '## ' + md(site.name),
-      '',
-      '[Requested page](' + site.url + ')',
-      '',
-      md(site.reason),
-    );
-    if (site.finalUrl) {
-      lines.push('', 'Final URL: ' + md(site.finalUrl));
+    lines.push('', '## ' + md(site.name));
+    if (site.score !== undefined) {
+      lines.push('', '- Score: ' + site.score);
     }
-    for (const [key, value] of Object.entries(site.details)) {
-      lines.push('', '- ' + md(key) + ': ' + md(value));
+    if (site.tokenIssued !== undefined) {
+      lines.push('', '- Token issued: ' + site.tokenIssued);
     }
     for (const warning of site.warnings ?? []) {
       lines.push('', '- Warning: ' + md(warning));
@@ -281,11 +324,14 @@ function persist(report: PublicReport) {
     if (site.errors.length) {
       lines.push('', ...site.errors.map((error) => '- Error: ' + md(error)));
     }
+    if (site.evidenceWithheld) {
+      lines.push('', 'Post-handoff evidence withheld.');
+    }
     if (site.snapshot) {
       lines.push('', '[Snapshot](./' + site.id + '.snapshot.json)');
     }
     if (site.screenshot) {
-      lines.push('', '![' + site.name + '](./' + site.id + '.png)');
+      lines.push('', '[PNG](./' + site.id + '.png)');
     }
   }
   writePrivate(join(report.outputDir, 'report.md'), lines.join('\n') + '\n');
@@ -302,10 +348,12 @@ export function publicRunPassed(report: PublicReport): boolean {
     report.results.every(
       (site) =>
         site.status === 'PASS' &&
-        !!site.screenshot &&
-        !!site.snapshot &&
+        site.outcome !== 'incomplete' &&
         !site.errors.length &&
-        (!site.screenshotControl || site.screenshotFramed === true),
+        (site.evidenceWithheld ||
+          (!!site.screenshot &&
+            !!site.snapshot &&
+            (!site.screenshotControl || site.screenshotFramed === true))),
     )
   );
 }
@@ -328,16 +376,16 @@ function serviceEnvironment(home: string): Record<string, string> {
   return env;
 }
 
-async function stopProfile(profile: string, home: string): Promise<void> {
-  const child = Bun.spawn(
-    [process.execPath, '--no-env-file', cli, 'stop', profile],
-    {
-      cwd: ROOT,
-      env: serviceEnvironment(home),
-      stdout: 'pipe',
-      stderr: 'pipe',
-    },
-  );
+async function profileCommand(
+  home: string,
+  ...args: string[]
+): Promise<string> {
+  const child = Bun.spawn([process.execPath, '--no-env-file', cli, ...args], {
+    cwd: ROOT,
+    env: serviceEnvironment(home),
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
   const [out, error, code] = await Promise.all([
     new Response(child.stdout).text(),
     new Response(child.stderr).text(),
@@ -345,10 +393,21 @@ async function stopProfile(profile: string, home: string): Promise<void> {
   ]);
   if (code) {
     throw Error(
-      error.trim() || out.trim() || 'The lifecycle stop command failed.',
+      error.trim() || out.trim() || 'The public test profile command failed.',
     );
   }
-  const status = JSON.parse(out) as Record<string, unknown>;
+  return out;
+}
+
+async function profileStatus(
+  profile: string,
+  home: string,
+): Promise<Record<string, unknown>> {
+  return JSON.parse(await profileCommand(home, 'status', profile));
+}
+
+async function stopProfile(profile: string, home: string): Promise<void> {
+  const status = JSON.parse(await profileCommand(home, 'stop', profile));
   if (status.profileId !== profile || status.phase !== 'stopped') {
     throw Error('The lifecycle command did not confirm a stopped profile.');
   }
@@ -376,9 +435,9 @@ async function connectMcp(
     throw error;
   }
   return {
-    call: async (name, args) =>
+    call: async (name, args, timeout = 180_000) =>
       (await client.callTool({ name, arguments: args }, undefined, {
-        timeout: 180_000,
+        timeout,
       })) as ToolReply,
     close: () => client.close(),
   };
@@ -386,12 +445,12 @@ async function connectMcp(
 
 async function sleep(ms: number, signal?: AbortSignal) {
   if (signal?.aborted) {
-    throw Error(message(signal.reason));
+    throw Error(errorMessage(signal.reason));
   }
   await new Promise<void>((resolveWait, reject) => {
     const abort = () => {
       clearTimeout(timer);
-      reject(Error(message(signal?.reason)));
+      reject(Error(errorMessage(signal?.reason)));
     };
     const timer = setTimeout(() => {
       signal?.removeEventListener('abort', abort);
@@ -438,6 +497,24 @@ async function confirmHuman(
   }
 }
 
+const publicEnvironment = (networkMode: NetworkMode) => ({
+  stelzVersion: STELZ_VERSION,
+  gitCommit:
+    Bun.spawnSync(['git', 'rev-parse', 'HEAD'], {
+      cwd: ROOT,
+      stderr: 'ignore',
+    })
+      .stdout.toString()
+      .trim() || 'unavailable',
+  browserBuild: null as string | null,
+  os: os.platform() + ' ' + os.release(),
+  architecture: os.arch(),
+  cpuModel: os.cpus()[0]?.model ?? 'Unavailable',
+  memoryBytes: os.totalmem(),
+  profileSetup: 'persistent native' as const,
+  networkMode,
+});
+
 export async function runPublicSites(
   options: RunOptions,
 ): Promise<PublicReport> {
@@ -446,17 +523,19 @@ export async function runPublicSites(
   }
   const now = options.now ?? Date.now,
     stamp = () => new Date(now()).toISOString();
-  const timeout = options.timeoutMs ?? 120_000,
-    poll = options.pollMs ?? 2_000;
+  const poll = options.pollMs ?? 2_000;
   const wait = options.sleep ?? sleep,
     signal = options.signal,
     log = options.log ?? console.log;
   const home = assertTestHome(options.home);
   const outputDir = resolve(
-    options.outputDir ?? mkdtempSync(join(tmpdir(), 'stelz-public-sites-')),
+    options.outputDir ?? mkdtempSync(join(os.tmpdir(), 'stelz-public-sites-')),
   );
   mkdirSync(outputDir, { recursive: true, mode: 0o700 });
   const report: PublicReport = {
+    schemaVersion: 1,
+    environment: publicEnvironment(options.networkMode),
+    limitation: 'A pass does not guarantee immunity from detection.',
     browser: 'Camoufox',
     profile: options.profile,
     serviceHome: home,
@@ -469,18 +548,26 @@ export async function runPublicSites(
     results: PUBLIC_SITES.map((site) => ({
       ...site,
       status: 'INCONCLUSIVE',
-      reason: 'Not visited.',
+      outcome: 'incomplete',
+      reason: 'The run ended before this check started.',
       details: {},
       errors: [],
     })),
   };
   let connection: PublicConnection | undefined,
+    startAttempted = false,
     acquired = false,
     ready = false,
-    halt = false;
+    halt = false,
+    withholdEvidence = false,
+    stage = '',
+    requestDeadline = Infinity;
+  const safeText = (value: string) =>
+    summaryText(options.redact?.(value) ?? value);
+  const message = (error: unknown) => safeText(errorMessage(error));
   const checkAbort = () => {
     if (signal?.aborted) {
-      throw Error(message(signal.reason));
+      throw Error(errorMessage(signal.reason));
     }
   };
   const call = async (name: string, args: Record<string, unknown> = {}) => {
@@ -495,7 +582,6 @@ export async function runPublicSites(
       status.phase !== 'ready' ||
       status.controlError
     ) {
-      ready = false;
       throw Error(
         'Profile is ' +
           String(status.phase) +
@@ -507,19 +593,24 @@ export async function runPublicSites(
       (report.initialInstanceId &&
         status.instanceId !== report.initialInstanceId)
     ) {
-      ready = false;
       throw Error('The selected Camoufox browser lifetime changed.');
+    }
+    if (
+      status.verificationRequired !== (options.networkMode === 'proxy') ||
+      (options.networkMode === 'proxy' &&
+        status.verificationStatus !== 'verified')
+    ) {
+      throw Error(
+        'Profile network verification does not match the public test mode.',
+      );
     }
     ready = true;
     return status;
   };
   persist(report);
-  log(
-    'Camoufox profile: ' +
-      options.profile +
-      '. Report: ' +
-      join(outputDir, 'report.md'),
-  );
+  for (const file of ['report.json', 'report.md']) {
+    log('Report: ' + join(outputDir, file));
+  }
   /** Save the report, stop the browser of the check, release control, and disconnect. Each failure goes in the report. */
   async function finish() {
     if (signal?.aborted) {
@@ -532,43 +623,46 @@ export async function runPublicSites(
     } catch (error) {
       report.errors.push('Report: ' + message(error));
     }
-    if (connection) {
-      if (acquired) {
+    if (connection || startAttempted) {
+      if (acquired || startAttempted) {
+        const shutdownStatus = async () =>
+          acquired
+            ? textResult(await connection!.call('profile_status', {}))
+            : (options.status ?? profileStatus)(options.profile, home);
         try {
-          const current = textResult(
-            await connection.call('profile_status', {}),
-          );
+          const current = await shutdownStatus();
           report.finalInstanceId =
             typeof current.instanceId === 'string'
               ? current.instanceId
               : undefined;
           if (
             current.profileId !== options.profile ||
-            report.finalInstanceId !== report.initialInstanceId ||
-            current.controlError ||
-            ![
-              'ready',
-              'paused',
-              'blocked',
-              'verification_failed',
-              'stopping',
-              'stopped',
-            ].includes(String(current.phase))
+            (report.initialInstanceId &&
+              (report.finalInstanceId !== report.initialInstanceId ||
+                current.controlError ||
+                ![
+                  'ready',
+                  'paused',
+                  'blocked',
+                  'verification_failed',
+                  'stopping',
+                  'stopped',
+                ].includes(String(current.phase))))
           ) {
             throw Error(
               'The original Camoufox browser lifetime cannot be verified. No stop was requested.',
             );
           }
           // Retain the controller until shutdown so another client cannot acquire it between release and stop.
+          // After a failed start, the CLI verifies process ownership before stopping.
           if (current.phase !== 'stopped') {
             await (options.stop ?? stopProfile)(options.profile, home);
           }
-          const stopped = textResult(
-            await connection.call('profile_status', {}),
-          );
+          const stopped = await shutdownStatus();
           if (
             stopped.profileId !== options.profile ||
-            stopped.instanceId !== report.initialInstanceId ||
+            (report.initialInstanceId &&
+              stopped.instanceId !== report.initialInstanceId) ||
             stopped.phase !== 'stopped' ||
             stopped.controlError
           ) {
@@ -578,15 +672,15 @@ export async function runPublicSites(
           }
           report.stopped = true;
           // Shutdown ends the service's controller lease. A release RPC would target a stopped service.
-          report.released = true;
+          report.released = acquired;
           log('Stopped Camoufox profile: ' + options.profile + '.');
         } catch (error) {
           report.errors.push('Stop: ' + message(error));
         }
-        if (!report.stopped) {
+        if (acquired && !report.stopped) {
           try {
             const release = textResult(
-              await connection.call('profile_release', {}),
+              await connection!.call('profile_release', {}),
             );
             if (release.released !== true) {
               throw Error(
@@ -598,7 +692,7 @@ export async function runPublicSites(
             report.errors.push('Release: ' + message(error));
           }
         }
-      } else if (report.initialInstanceId) {
+      } else if (connection && report.initialInstanceId) {
         try {
           const status = textResult(
             await connection.call('profile_status', {}),
@@ -623,7 +717,7 @@ export async function runPublicSites(
         }
       }
       try {
-        await connection.close();
+        await connection?.close();
       } catch (error) {
         report.errors.push('Disconnect: ' + message(error));
       }
@@ -640,9 +734,33 @@ export async function runPublicSites(
   }
   try {
     checkAbort();
-    connection = await (
+    if (options.launch) {
+      stage = 'Launch: ';
+      report.initialInstanceId = await options.launch(
+        report.environment,
+        () => {
+          startAttempted = true;
+        },
+      );
+    }
+    stage = '';
+    const client = await (
       options.connect ?? (() => connectMcp(options.profile, home))
     )();
+    connection = {
+      close: () => client.close(),
+      call(name, args) {
+        const remaining = requestDeadline - now();
+        if (remaining <= 0) {
+          throw Error('The site deadline expired before ' + name + '.');
+        }
+        return client.call(
+          name,
+          args,
+          Number.isFinite(remaining) ? remaining : undefined,
+        );
+      },
+    };
     report.initialInstanceId = String((await checkReady()).instanceId);
     const lease = await call('profile_acquire');
     if (typeof lease.controlHandle !== 'string' || !lease.controlHandle) {
@@ -654,16 +772,52 @@ export async function runPublicSites(
     for (const site of report.results) {
       checkAbort();
       site.startedAt = stamp();
+      site.reason = 'The check ended before a verdict was available.';
       log('Checking ' + site.name + ' in Camoufox...');
-      let lastImageError: string | undefined;
+      let lastImageError: string | undefined,
+        previousScreenshot: string | undefined;
+      const nativeWait =
+        site.id === 'pixelscan'
+          ? { target: { role: 'button', name: 'Restart' } }
+          : site.id === 'turnstile-demo'
+            ? { contains: TURNSTILE_SUCCESS }
+            : undefined;
+      const timeout = nativeWait
+        ? Math.min(150_000, options.timeoutMs ?? Infinity)
+        : (options.timeoutMs ?? 120_000);
       let deadline = now() + timeout;
+      requestDeadline = nativeWait ? deadline : Infinity;
+      const toolFailure = nativeWait ? 'INCONCLUSIVE' : 'ERROR';
       let controlObserved = false,
-        framePending = false;
+        framePending = false,
+        humanAssisted = false,
+        demoClicked = false;
+      let actionView: Record<string, unknown> | undefined;
+      site.evidenceWithheld = withholdEvidence || undefined;
+      const resultMarker =
+        site.id === 'recaptcha-demo'
+          ? RECAPTCHA_RESPONSE
+          : site.id === '2captcha-demo'
+            ? TWO_CAPTCHA_SUCCESS
+            : undefined;
       const capture = (reply: ToolReply) => {
         const bytes = screenshotBytes(reply);
         site.screenshot = join(outputDir, site.id + '.png');
         writePrivate(site.screenshot, bytes);
         lastImageError = undefined;
+      };
+      const waitForPage = async (condition: Record<string, unknown>) => {
+        const result = await call('tab_wait', {
+          tabId: site.tabId,
+          ...condition,
+          timeout: Math.min(poll, 60_000, Math.max(0, deadline - now())),
+        });
+        if (result.reason === 'paused' || result.reason === 'releasing') {
+          throw Error(
+            'The page wait ended while the profile was ' + result.reason + '.',
+          );
+        }
+        return result.found === true;
       };
       try {
         await checkReady();
@@ -674,7 +828,7 @@ export async function runPublicSites(
         site.tabId = tab.tabId;
         while (true) {
           checkAbort();
-          if (now() >= deadline && !framePending) {
+          if (now() >= deadline && !framePending && !actionView) {
             site.status = 'INCONCLUSIVE';
             site.reason =
               'No completed verdict within ' +
@@ -685,10 +839,15 @@ export async function runPublicSites(
           }
           const pages: Record<string, unknown>[] = [];
           const parts: string[] = [];
+          const fromAction = actionView !== undefined;
+          const diff = fromAction && actionView?.baseline !== true;
           let offset = 0,
             previousUrl: string | undefined,
             viewId: string | undefined;
-          site.screenshot = undefined;
+          if (!withholdEvidence) {
+            previousScreenshot = site.screenshot ?? previousScreenshot;
+            site.screenshot = undefined;
+          }
           while (true) {
             checkAbort();
             if (pages.length && now() >= deadline) {
@@ -697,14 +856,18 @@ export async function runPublicSites(
               );
             }
             // The first call takes the snapshot and the screenshot. Each later call pages that view.
-            const reply = await connection.call('tab_snapshot', {
+            const args = {
               tabId: site.tabId,
               maxChars: 80_000,
               ...(offset
                 ? { offset, viewId }
-                : { collapse: false, includeScreenshot: true }),
-            });
-            const value = textResult(reply);
+                : { collapse: false, includeScreenshot: !withholdEvidence }),
+            };
+            const reply = actionView
+              ? undefined
+              : await connection.call('tab_snapshot', args);
+            const value = actionView ?? textResult(reply!);
+            actionView = undefined;
             if (
               typeof value.snapshot !== 'string' ||
               typeof value.url !== 'string'
@@ -727,19 +890,21 @@ export async function runPublicSites(
               hasMore,
               nextOffset: value.nextOffset,
             });
-            if (!offset) {
+            if (reply && !offset && !withholdEvidence) {
               try {
                 capture(reply);
               } catch (error) {
                 lastImageError = message(error);
               }
             }
-            site.finalUrl = value.url;
-            site.snapshot = join(outputDir, site.id + '.snapshot.json');
-            writePrivate(
-              site.snapshot,
-              JSON.stringify({ capturedAt: stamp(), pages }, null, 2) + '\n',
-            );
+            if (!withholdEvidence) {
+              site.finalUrl = summaryText(value.url);
+              site.snapshot = join(outputDir, site.id + '.snapshot.json');
+              writePrivate(
+                site.snapshot,
+                JSON.stringify({ capturedAt: stamp(), pages }, null, 2) + '\n',
+              );
+            }
             parts.push(value.snapshot);
             if (!hasMore) {
               break;
@@ -756,16 +921,21 @@ export async function runPublicSites(
             }
             offset = value.nextOffset;
           }
-          const snapshot = parts.join('\n');
+          const body = parts.join('\n');
+          // Assess the diff context and additions. The evidence above keeps the raw body.
+          const snapshot = diff
+            ? body.replace(/^[-#].*(?:\n|$)|^[+ ]/gm, '')
+            : body;
           if (framePending) {
-            site.screenshotFramed = true;
+            site.screenshotFramed = withholdEvidence ? undefined : true;
             framePending = false;
           }
           const challenge = detectHumanChallenge(snapshot);
           if (challenge) {
             site.status = 'INCONCLUSIVE';
-            site.reason = 'Human authentication is required: ' + challenge;
-            if (!site.screenshot) {
+            site.reason =
+              'Human authentication is required: ' + safeText(challenge);
+            if (!withholdEvidence && !site.screenshot) {
               try {
                 capture(
                   await connection.call('tab_screenshot', {
@@ -773,11 +943,16 @@ export async function runPublicSites(
                   }),
                 );
               } catch (error) {
+                if (nativeWait) {
+                  throw error;
+                }
                 lastImageError = message(error);
               }
             }
             await call('profile_pause');
             ready = false;
+            withholdEvidence = true;
+            site.evidenceWithheld = true;
             persist(report);
             const confirmed = await (options.confirmHuman ?? confirmHuman)(
               site,
@@ -790,24 +965,26 @@ export async function runPublicSites(
               halt = true;
               break;
             }
+            humanAssisted = true;
             await call('profile_resume');
             await checkReady();
             controlObserved = false;
             site.screenshotFramed = undefined;
-            deadline = now() + timeout;
+            if (!nativeWait) {
+              deadline = now() + timeout;
+            }
             continue;
           }
           if (
             site.screenshotControl &&
             !controlObserved &&
-            samePage(site.url, site.finalUrl!) &&
+            samePage(site.url, previousUrl!) &&
             now() < deadline &&
             snapshot.replace(/[‘’]/g, "'").includes(site.screenshotHeading!)
           ) {
             checkAbort();
             const ref = observedButton(snapshot, site.screenshotControl);
             if (ref) {
-              site.screenshot = undefined;
               // Native locator clicks scroll the observed control into view before activating it.
               await call('tab_click', { tabId: site.tabId, ref });
               controlObserved = true;
@@ -815,23 +992,45 @@ export async function runPublicSites(
               continue;
             }
           }
-          const assessment: Assessment = samePage(site.url, site.finalUrl!)
+          const expectedPage = samePage(site.url, previousUrl!);
+          if (site.id === '2captcha-demo' && expectedPage && !demoClicked) {
+            const target = { role: 'button', name: 'Check' };
+            if (observedButton(snapshot, target.name)) {
+              const action = await call('tab_click', {
+                tabId: site.tabId,
+                target,
+              });
+              demoClicked = true;
+              if (typeof action.snapshot !== 'string') {
+                throw Error('MCP returned no action observation.');
+              }
+              if (
+                action.snapshot !==
+                '# The action completed. Read tab_snapshot to see the page.'
+              ) {
+                actionView = parseToolText(action.snapshot);
+              }
+            } else {
+              site.reason = 'The demo did not show its Check button.';
+              await waitForPage({ target });
+            }
+            continue;
+          }
+          const assessment: Assessment = expectedPage
             ? assessSite(site.id, snapshot)
             : {
                 verdict: 'INCONCLUSIVE' as const,
-                reason: 'Unexpected final URL: ' + site.finalUrl,
+                reason: 'Unexpected final URL.',
                 details: {},
               };
           site.status = assessment.verdict;
           site.reason = assessment.reason;
           site.details = assessment.details;
           site.warnings = assessment.warnings;
+          site.score = assessment.score;
+          site.tokenIssued = assessment.tokenIssued;
           site.observedVerdict = assessment.verdict;
-          if (
-            site.screenshotControl &&
-            !controlObserved &&
-            samePage(site.url, site.finalUrl!)
-          ) {
+          if (site.screenshotControl && !controlObserved && expectedPage) {
             site.status = 'INCONCLUSIVE';
             site.reason =
               'Waiting for an observed test-area control before capturing the result.';
@@ -847,6 +1046,11 @@ export async function runPublicSites(
           }
           persist(report);
           if (site.status !== 'INCONCLUSIVE') {
+            if (site.status === 'ERROR') {
+              site.errors.push(site.reason);
+            } else {
+              site.outcome = humanAssisted ? 'human-assisted' : 'auto';
+            }
             break;
           }
           if (now() >= deadline) {
@@ -857,14 +1061,30 @@ export async function runPublicSites(
               site.reason;
             break;
           }
-          await wait(Math.min(poll, Math.max(0, deadline - now())), signal);
+          if (expectedPage && nativeWait && (await waitForPage(nativeWait))) {
+            continue;
+          }
+          if (
+            expectedPage &&
+            resultMarker &&
+            (fromAction || !snapshot.includes(resultMarker))
+          ) {
+            await waitForPage({ contains: resultMarker });
+          } else {
+            await wait(Math.min(poll, Math.max(0, deadline - now())), signal);
+          }
         }
       } catch (error) {
-        site.status = 'ERROR';
+        site.status = toolFailure;
         site.reason = message(error);
+        if (nativeWait && !site.tabId) {
+          site.reason += ' No tab was returned for page evidence.';
+        }
         site.errors.push(site.reason);
         try {
-          await checkReady();
+          if (now() < requestDeadline) {
+            await checkReady();
+          }
         } catch (error) {
           halt = true;
           report.errors.push(message(error));
@@ -872,11 +1092,13 @@ export async function runPublicSites(
       }
       // The snapshot's native image is preferred: it shows the same observation as the verdict.
       if (
+        !withholdEvidence &&
         !site.screenshot &&
         site.tabId &&
         ready &&
         !halt &&
-        !signal?.aborted
+        !signal?.aborted &&
+        now() < requestDeadline
       ) {
         try {
           capture(
@@ -886,12 +1108,20 @@ export async function runPublicSites(
           lastImageError = message(error);
         }
       }
-      if (!site.screenshot && site.tabId) {
-        site.errors.push(
-          'Screenshot: ' + (lastImageError ?? 'No screenshot was captured.'),
-        );
-        site.status = 'ERROR';
+      if (!withholdEvidence && !site.screenshot && site.tabId) {
+        const error =
+          'Screenshot: ' + (lastImageError ?? 'No screenshot was captured.');
+        site.errors.push(error);
+        if (site.status !== 'ERROR') {
+          site.reason = nativeWait ? site.reason + ' ' + error : error;
+        }
+        site.status = toolFailure;
+        site.outcome = 'incomplete';
       }
+      if (nativeWait) {
+        site.screenshot ??= previousScreenshot;
+      }
+      requestDeadline = Infinity;
       site.finishedAt = stamp();
       persist(report);
       log(site.status + ': ' + site.name + '. ' + site.reason);
@@ -913,8 +1143,9 @@ export async function runPublicSites(
       }
     }
   } catch (error) {
-    report.errors.push(message(error));
+    report.errors.push(stage + message(error));
   } finally {
+    requestDeadline = Infinity;
     await finish();
   }
   return report;
@@ -936,91 +1167,100 @@ if (import.meta.main) {
     const args = parsePublicArgs(process.argv.slice(2));
     if (args.help) {
       console.log(
-        'Use: bun run test:public\nRequires PROXY_TEST_ENV with PROXY_TEST_USAGE=dedicated-public and a persistent PUBLIC_TEST_HOME. See docs/development/acceptance.md.',
+        'Use: PUBLIC_TEST_NETWORK=direct|proxy bun run test:public\nSee docs/development/public-site-checks.md.',
       );
     } else {
-      const input = dedicatedProxyInputs(process.env.PROXY_TEST_ENV, 'public');
-      const proxy = input.PROXY_TEST_URL!,
-        expected = input.PROXY_TEST_EXPECTED_IP || undefined;
-      const { home, release } = lockPublicProfile(
+      const networkMode = parsePublicNetwork(process.env.PUBLIC_TEST_NETWORK);
+      const route =
+        networkMode === 'proxy'
+          ? dedicatedProxyInputs(process.env.PROXY_TEST_ENV, 'public')
+          : undefined;
+      const proxy = route?.PROXY_TEST_URL;
+      const expected = route?.PROXY_TEST_EXPECTED_IP;
+      const { home, release, needsProfile } = lockPublicProfile(
           process.env.PUBLIC_TEST_HOME,
-          proxy,
-          expected,
+          networkMode === 'proxy'
+            ? { networkMode, proxy: proxy!, expected }
+            : { networkMode },
         ),
         profile = PUBLIC_PROFILE;
-      let started = false;
-      const redact = proxyRedactor([proxy]),
-        env = serviceEnvironment(home);
-      async function command(...args: string[]) {
-        assertTestHome(home);
-        const child = Bun.spawn(
-          [process.execPath, '--no-env-file', cli, ...args],
-          {
-            cwd: ROOT,
-            env,
-            stdout: 'pipe',
-            stderr: 'pipe',
-          },
-        );
-        const [out, err, code] = await Promise.all([
-          new Response(child.stdout).text(),
-          new Response(child.stderr).text(),
-          child.exited,
-        ]);
-        if (code) {
-          throw Error(
-            redact(err || out || 'The disposable profile command failed.'),
-          );
-        }
-      }
+      let mayBeRunning = false;
+      const redact = proxy ? proxyRedactor([proxy]) : undefined;
+      const secrets = join(home, 'secrets.env');
+      const command = profileCommand.bind(null, home);
       const abort = new AbortController(),
         onInt = () => abort.abort('SIGINT'),
         onTerm = () => abort.abort('SIGTERM');
       process.once('SIGINT', onInt);
       process.once('SIGTERM', onTerm);
+      const status = () => profileStatus(profile, home);
       try {
-        writeFileSync(
-          join(home, 'secrets.env'),
-          `PUBLIC_TEST_PROXY_URL=${JSON.stringify(proxy)}\n` +
-            (expected
-              ? `PUBLIC_TEST_EXPECTED_IP=${JSON.stringify(expected)}\n`
-              : ''),
-          { mode: 0o600 },
-        );
-        await command('setup', '--yes');
-        started = true;
-        await command('start', profile);
         const report = await runPublicSites({
           profile,
           home,
+          networkMode,
+          redact,
           signal: abort.signal,
+          launch: async (environment, markStart) => {
+            if (proxy) {
+              writePrivate(
+                secrets,
+                `PUBLIC_TEST_PROXY_URL=${JSON.stringify(proxy)}\n` +
+                  (expected
+                    ? `PUBLIC_TEST_EXPECTED_IP=${JSON.stringify(expected)}\n`
+                    : ''),
+              );
+            }
+            await command('setup', '--yes');
+            if (needsProfile) {
+              await command('profile', 'create', profile, '--direct');
+            }
+            const manifest = JSON.parse(
+              readFileSync(join(home, 'runtime', 'versions.json'), 'utf8'),
+            );
+            const build = manifest.browserVersion;
+            environment.stelzVersion = manifest.stelz;
+            environment.browserBuild =
+              build?.release ??
+              ([build?.version, build?.build].filter(Boolean).join('-') ||
+                'sha256:' + manifest.executableSha256);
+            mayBeRunning = (await status()).phase !== 'stopped';
+            if (mayBeRunning) {
+              throw Error(
+                'The public test profile must be stopped before launch.',
+              );
+            }
+            markStart();
+            mayBeRunning = true;
+            const started = JSON.parse(await command('start', profile));
+            if (typeof started.instanceId !== 'string' || !started.instanceId) {
+              throw Error('Start did not return a browser lifetime ID.');
+            }
+            return started.instanceId;
+          },
         });
-        started = !report.stopped;
+        if (report.stopped) {
+          mayBeRunning = false;
+        }
         for (const error of report.errors) {
           console.error(error);
         }
-        console.log('Report: ' + join(report.outputDir, 'report.md'));
         process.exitCode = report.interrupted
           ? 130
           : publicRunPassed(report)
             ? 0
             : 1;
       } finally {
-        if (started) {
-          try {
-            await command('stop', profile);
-            started = false;
-          } catch (error) {
-            console.error(message(error));
-            process.exitCode = 1;
-          }
+        if (mayBeRunning) {
+          mayBeRunning =
+            (await status().catch(() => undefined))?.phase !== 'stopped';
         }
         try {
-          if (!started) {
-            rmSync(join(home, 'secrets.env'), { force: true });
+          if (!mayBeRunning && proxy) {
+            rmSync(secrets, { force: true });
           }
         } finally {
-          if (!started) {
+          if (!mayBeRunning) {
             release();
           }
         }
@@ -1029,7 +1269,7 @@ if (import.meta.main) {
       }
     }
   } catch (error) {
-    console.error(message(error));
+    console.error(errorMessage(error));
     process.exitCode = 1;
   }
 }

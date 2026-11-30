@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 const markerName = '.stelz-test-home.json';
 
@@ -35,6 +35,14 @@ export function createTestHome(prefix: string, parent = tmpdir()): string {
     seedRuntime(home, process.env.STELZ_TEST_SEED_HOME);
   }
   return home;
+}
+
+/** Create the named home of a persistent test. Refuse an existing directory. */
+export function createNamedTestHome(directory: string): string {
+  mkdirSync(dirname(directory), { recursive: true, mode: 0o700 });
+  mkdirSync(directory, { mode: 0o700 });
+  mark(directory);
+  return assertTestHome(directory);
 }
 
 // A package run prepares one runtime. A seeded home reuses its location data and model, so setup downloads nothing.
