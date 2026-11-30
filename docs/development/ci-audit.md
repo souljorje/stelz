@@ -73,8 +73,8 @@ The observed rate-limit failure makes verified prerequisite reuse worth a separa
 
 ## Vite build follow-up
 
-`vite build` reads `vite.config.ts` and builds the Node plugin, UI, and theme bootstrap concurrently after `dist/` is cleared once.
-It replaces both build scripts. The plugin keeps its single ESM file, runtime dependencies, and exports. The theme script stays blocking and external.
+`vite build` reads `vite.config.ts` and builds the Node plugin and UI concurrently after `dist/` is cleared once.
+It replaces both build scripts. The plugin keeps its single ESM file, runtime dependencies, and exports. The stylesheet applies the system theme, so the UI has no separate theme script.
 Dependency validation, archive packaging, and Changesets remain unchanged. No dependency is added.
 The configuration uses Vite's experimental multi-environment builder API. Vite remains pinned to 8.3.6.
 Vite's built-in license report replaces manual copying. Archive checks require the report and license text for React, React DOM, Scheduler, and both font packages.

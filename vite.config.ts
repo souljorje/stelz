@@ -43,14 +43,6 @@ const stelzUi: Plugin = {
       next();
     });
   },
-  transformIndexHtml: {
-    order: 'pre',
-    handler: (html) =>
-      html.replace(
-        '<script vite-ignore src="./theme.js"></script>',
-        '<script type="module" src="/src/theme-init.ts"></script>',
-      ),
-  },
 };
 
 export default defineConfig({
@@ -88,17 +80,6 @@ export default defineConfig({
             entryFileNames: 'plugin.js',
             codeSplitting: false,
           },
-        },
-      },
-    },
-    theme: {
-      consumer: 'client',
-      build: {
-        lib: {
-          entry: join(root, 'ui/src/theme-init.ts'),
-          formats: ['iife'],
-          name: 'StelzTheme',
-          fileName: () => 'theme.js',
         },
       },
     },

@@ -346,19 +346,31 @@ if (process.argv.includes('--serve')) {
     viewport: { width: 1440, height: 900 },
     colorScheme: 'dark',
   });
-  type ThemeWindow = Window & { firstUiTheme?: Promise<string | undefined> };
+  // The --ground color of each theme in ui/src/styles.css.
+  const ground = { light: 'rgb(246, 246, 246)', dark: 'rgb(17, 17, 18)' };
+  type FirstFrame = { ground: string; shown: boolean };
+  type ThemeWindow = Window & { firstUiFrame?: Promise<FirstFrame> };
   await browserContext.addInitScript(() => {
-    (window as ThemeWindow).firstUiTheme = new Promise((resolve) => {
+    (window as ThemeWindow).firstUiFrame = new Promise((resolve) => {
       const record = () => {
-        if (document.body) resolve(document.documentElement.dataset.theme);
+        const app = document.getElementById('root');
+        const color = getComputedStyle(
+          document.documentElement,
+        ).backgroundColor;
+        // The stylesheet blocks rendering, so wait until it applies.
+        if (app && color !== 'rgba(0, 0, 0, 0)')
+          resolve({
+            ground: color,
+            shown: getComputedStyle(app).visibility === 'visible',
+          });
         else requestAnimationFrame(record);
       };
       requestAnimationFrame(record);
     });
   });
   const page = await browserContext.newPage();
-  const firstUiTheme = () =>
-    page.evaluate(() => (window as ThemeWindow).firstUiTheme);
+  const firstUiFrame = () =>
+    page.evaluate(() => (window as ThemeWindow).firstUiFrame!);
   const errors: string[] = [],
     external: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -371,12 +383,11 @@ if (process.argv.includes('--serve')) {
     external.push(route.request().url());
     return route.abort();
   });
-  const expectTheme = async (theme: 'light' | 'dark') => {
-    await page.waitForFunction(
-      (value) =>
-        document.documentElement.dataset.theme === value &&
-        getComputedStyle(document.documentElement).colorScheme === value,
-      theme,
+  const expectTheme = async (theme: 'light' | 'dark', target = page) => {
+    await target.waitForFunction(
+      (color) =>
+        getComputedStyle(document.documentElement).backgroundColor === color,
+      ground[theme],
     );
   };
   const systemScheme = async (theme: 'light' | 'dark') => {
@@ -417,7 +428,7 @@ if (process.argv.includes('--serve')) {
       .waitFor();
     await page.getByText('profile-02', { exact: true }).first().waitFor();
     await expectTheme('dark');
-    if ((await firstUiTheme()) !== 'dark')
+    if ((await firstUiFrame()).ground !== ground.dark)
       throw Error(
         'The system theme was not applied before the first page frame.',
       );
@@ -1033,8 +1044,9 @@ if (process.argv.includes('--serve')) {
       .getByRole('heading', { name: 'Profiles', exact: true })
       .waitFor();
     await expectTheme('dark');
-    if ((await firstUiTheme()) !== 'dark')
-      throw Error('The stored override flashed the system theme on reload.');
+    const reloaded = await firstUiFrame();
+    if (reloaded.shown && reloaded.ground !== ground.dark)
+      throw Error('The app appeared in the system theme before its override.');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     if (
       (await page.getByLabel('Theme', { exact: true }).inputValue()) !== 'dark'
@@ -1046,14 +1058,10 @@ if (process.argv.includes('--serve')) {
       .getByRole('heading', { name: 'Profiles', exact: true })
       .waitFor();
     await page.getByLabel('Theme', { exact: true }).selectOption('light');
-    await otherTab.waitForFunction(
-      () => document.documentElement.dataset.theme === 'light',
-    );
+    await expectTheme('light', otherTab);
     await page.getByLabel('Theme', { exact: true }).selectOption('system');
     await expectTheme('light');
-    await otherTab.waitForFunction(
-      () => document.documentElement.dataset.theme === 'dark',
-    );
+    await expectTheme('dark', otherTab);
     await otherTab.close();
     await captureScreen('settings');
     await page
