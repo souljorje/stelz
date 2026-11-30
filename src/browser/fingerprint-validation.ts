@@ -134,33 +134,66 @@ export function normalizeFingerprintDiagnostics(
 }
 
 function detectUserAgentOs(userAgent: string): OsFamily | undefined {
-  if (/\bWindows\b/i.test(userAgent)) return 'windows';
-  if (/\bAndroid\b/i.test(userAgent)) return 'android';
-  if (/\b(?:iPhone|iPad|iPod)\b/i.test(userAgent)) return 'ios';
-  if (/\bCrOS\b/i.test(userAgent)) return 'chromeos';
-  if (/\bMacintosh\b|\bMac OS X\b/i.test(userAgent)) return 'macos';
-  if (/\bLinux\b|\bX11\b/i.test(userAgent)) return 'linux';
+  if (/\bWindows\b/i.test(userAgent)) {
+    return 'windows';
+  }
+  if (/\bAndroid\b/i.test(userAgent)) {
+    return 'android';
+  }
+  if (/\b(?:iPhone|iPad|iPod)\b/i.test(userAgent)) {
+    return 'ios';
+  }
+  if (/\bCrOS\b/i.test(userAgent)) {
+    return 'chromeos';
+  }
+  if (/\bMacintosh\b|\bMac OS X\b/i.test(userAgent)) {
+    return 'macos';
+  }
+  if (/\bLinux\b|\bX11\b/i.test(userAgent)) {
+    return 'linux';
+  }
   return undefined;
 }
 
 function detectPlatformOs(platform: string): OsFamily | undefined {
-  if (/^mac/i.test(platform)) return 'macos';
-  if (/^win/i.test(platform)) return 'windows';
-  if (/^linux|^x11/i.test(platform)) return 'linux';
-  if (/^cros/i.test(platform)) return 'chromeos';
-  if (/^iphone|^ipad|^ipod/i.test(platform)) return 'ios';
+  if (/^mac/i.test(platform)) {
+    return 'macos';
+  }
+  if (/^win/i.test(platform)) {
+    return 'windows';
+  }
+  if (/^linux|^x11/i.test(platform)) {
+    return 'linux';
+  }
+  if (/^cros/i.test(platform)) {
+    return 'chromeos';
+  }
+  if (/^iphone|^ipad|^ipod/i.test(platform)) {
+    return 'ios';
+  }
   return undefined;
 }
 
 function detectOscpuOs(oscpu: string): OsFamily | undefined {
   const value = oscpu.trim();
-  if (/^(?:Windows NT|Windows)\b/i.test(value)) return 'windows';
-  if (/^(?:Intel Mac OS X|PPC Mac OS X|Mac OS X|Macintosh)\b/i.test(value))
+  if (/^(?:Windows NT|Windows)\b/i.test(value)) {
+    return 'windows';
+  }
+  if (/^(?:Intel Mac OS X|PPC Mac OS X|Mac OS X|Macintosh)\b/i.test(value)) {
     return 'macos';
-  if (/^(?:Linux|X11)\b/i.test(value)) return 'linux';
-  if (/^(?:CrOS)\b/i.test(value)) return 'chromeos';
-  if (/^(?:Android)\b/i.test(value)) return 'android';
-  if (/^(?:iPhone|iPad|iPod)\b/i.test(value)) return 'ios';
+  }
+  if (/^(?:Linux|X11)\b/i.test(value)) {
+    return 'linux';
+  }
+  if (/^(?:CrOS)\b/i.test(value)) {
+    return 'chromeos';
+  }
+  if (/^(?:Android)\b/i.test(value)) {
+    return 'android';
+  }
+  if (/^(?:iPhone|iPad|iPod)\b/i.test(value)) {
+    return 'ios';
+  }
   return undefined;
 }
 
@@ -184,22 +217,27 @@ function detectUserAgentDataOs(platform: string): OsFamily | undefined {
 }
 
 function compatibleOs(left: OsFamily, right: OsFamily): boolean {
-  if (left === right) return true;
+  if (left === right) {
+    return true;
+  }
   if (
     (left === 'android' && right === 'linux') ||
     (left === 'linux' && right === 'android')
-  )
+  ) {
     return true;
+  }
   if (
     (left === 'chromeos' && right === 'linux') ||
     (left === 'linux' && right === 'chromeos')
-  )
+  ) {
     return true;
+  }
   if (
     (left === 'ios' && right === 'macos') ||
     (left === 'macos' && right === 'ios')
-  )
+  ) {
     return true;
+  }
   return false;
 }
 
@@ -209,7 +247,9 @@ function checkString(
   prefix: string,
   diagnostics: InternalDiagnostic[],
 ): string | undefined {
-  if (!hasOwn(identity, key)) return undefined;
+  if (!hasOwn(identity, key)) {
+    return undefined;
+  }
   const value = identity[key];
   if (typeof value !== 'string' || !value) {
     add(
@@ -232,7 +272,9 @@ function checkPositiveNumber(
   diagnostics: InternalDiagnostic[],
   mode: 'finite' | 'integer' = 'integer',
 ): number | undefined {
-  if (!hasOwn(identity, key)) return undefined;
+  if (!hasOwn(identity, key)) {
+    return undefined;
+  }
   const value = identity[key];
   if (
     typeof value !== 'number' ||
@@ -395,8 +437,9 @@ function validateIdentity(
     'screen.height',
     'screen.availWidth',
     'screen.availHeight',
-  ])
+  ]) {
     checkPositiveNumber(identity, key, prefix, diagnostics);
+  }
   const colorDepth = checkPositiveNumber(
     identity,
     'screen.colorDepth',
@@ -525,8 +568,9 @@ function validateIdentity(
         violations.some(
           (existing) => existing.rule === rule && existing.detail === detail,
         )
-      )
+      ) {
         continue;
+      }
       add(
         diagnostics,
         'identity',
@@ -538,8 +582,9 @@ function validateIdentity(
     }
   }
   for (const prefixName of ['webGl:', 'webGl2:']) {
-    for (const suffix of ['vendor', 'renderer', 'version'])
+    for (const suffix of ['vendor', 'renderer', 'version']) {
       checkString(identity, `${prefixName}${suffix}`, prefix, diagnostics);
+    }
     if (
       hasOwn(identity, `${prefixName}parameters`) &&
       !isRecord(identity[`${prefixName}parameters`])
@@ -659,7 +704,9 @@ function validatePreferences(
 }
 
 function deepEqual(left: unknown, right: unknown): boolean {
-  if (Object.is(left, right)) return true;
+  if (Object.is(left, right)) {
+    return true;
+  }
   if (Array.isArray(left) || Array.isArray(right)) {
     return (
       Array.isArray(left) &&
@@ -668,7 +715,9 @@ function deepEqual(left: unknown, right: unknown): boolean {
       left.every((value, index) => deepEqual(value, right[index]))
     );
   }
-  if (!isRecord(left) || !isRecord(right)) return false;
+  if (!isRecord(left) || !isRecord(right)) {
+    return false;
+  }
   const leftKeys = Object.keys(left).sort();
   const rightKeys = Object.keys(right).sort();
   return (
@@ -882,13 +931,14 @@ export function validateFingerprint(
   const staticValid =
     !schemaFailed && !identityFailed && engineSha256 !== 'FAIL';
   const runtime = options.runtime?.status ?? 'NOT_RUN';
-  if (options.runtime)
+  if (options.runtime) {
     diagnostics.push(
       ...options.runtime.diagnostics.map((diagnostic) => ({
         ...diagnostic,
         kind: 'identity' as const,
       })),
     );
+  }
   if (runtime === 'NOT_RUN') {
     add(
       diagnostics,
@@ -973,7 +1023,9 @@ function runtimeDiagnostics(
     supported.filter((path) => typeof path === 'string' && Boolean(path)),
   );
   for (const path of RUNTIME_PATHS) {
-    if (hasOwn(expected, path)) required.add(path);
+    if (hasOwn(expected, path)) {
+      required.add(path);
+    }
   }
   for (const path of [...required].sort()) {
     if (!hasOwn(expected, path)) {
@@ -1046,7 +1098,9 @@ function runtimeDiagnostics(
   }
   if (expectedPreferences) {
     for (const path of WEBGL_PREFERENCE_PATHS) {
-      if (!hasOwn(expectedPreferences, path)) continue;
+      if (!hasOwn(expectedPreferences, path)) {
+        continue;
+      }
       required.add(`preferences.${path}`);
       if (!observedPreferences || !hasOwn(observedPreferences, path)) {
         add(

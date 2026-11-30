@@ -18,12 +18,14 @@ const { values } = parseArgs({
 if (
   values.archive &&
   (values['out-dir'] || values['from-publish-plan'] || values['pack-only'])
-)
+) {
   throw Error('Use --archive FILE alone to check an existing archive.');
-if (values['pack-only'] && !values['from-publish-plan'])
+}
+if (values['pack-only'] && !values['from-publish-plan']) {
   throw Error(
     'Use --pack-only with --from-publish-plan FILE. Release installation jobs check the resulting archive.',
   );
+}
 
 let archive = values.archive && resolve(values.archive);
 if (!archive) {
@@ -41,8 +43,9 @@ if (!archive) {
         .env({ ...process.env, npm_config_ignore_scripts: 'true' });
       const packages = join(output, 'packages'),
         files = readdirSync(packages).filter((name) => name.endsWith('.tgz'));
-      if (files.length !== 1)
+      if (files.length !== 1) {
         throw Error('The release must contain exactly one stelz archive.');
+      }
       archive = join(packages, files[0]!);
     } else {
       const packed = JSON.parse(

@@ -39,25 +39,33 @@ function parseExport(args: string[]) {
   const ids: string[] = [];
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]!;
-    if (arg === '--all' && !all) all = true;
-    else if (arg === '--json' && !json) json = true;
-    else if (
+    if (arg === '--all' && !all) {
+      all = true;
+    } else if (arg === '--json' && !json) {
+      json = true;
+    } else if (
       arg === '--output' &&
       output === undefined &&
       args[index + 1] &&
       !args[index + 1]!.startsWith('--')
-    )
+    ) {
       output = args[++index];
-    else if (!arg.startsWith('-') && validId(arg)) ids.push(arg);
-    else invalid();
+    } else if (!arg.startsWith('-') && validId(arg)) {
+      ids.push(arg);
+    } else {
+      invalid();
+    }
   }
-  if (!output || all === !!ids.length || new Set(ids).size !== ids.length)
+  if (!output || all === !!ids.length || new Set(ids).size !== ids.length) {
     invalid();
+  }
   return { all, ids, output: resolve(output) };
 }
 function parseImport(args: string[]) {
   const file = args[0];
-  if (!file || file.startsWith('-')) invalid();
+  if (!file || file.startsWith('-')) {
+    invalid();
+  }
   const ids: string[] = [],
     renames = new Map<string, string>();
   let json = false;
@@ -68,15 +76,24 @@ function parseImport(args: string[]) {
       continue;
     }
     const value = args[++index];
-    if (!value || value.startsWith('--')) invalid();
-    if (arg === '--profile' && validId(value) && !ids.includes(value))
+    if (!value || value.startsWith('--')) {
+      invalid();
+    }
+    if (arg === '--profile' && validId(value) && !ids.includes(value)) {
       ids.push(value);
-    else if (arg === '--rename') {
+    } else if (arg === '--rename') {
       const parts = value.split('=');
-      if (parts.length !== 2 || !parts.every(validId) || renames.has(parts[0]!))
+      if (
+        parts.length !== 2 ||
+        !parts.every(validId) ||
+        renames.has(parts[0]!)
+      ) {
         invalid();
+      }
       renames.set(parts[0]!, parts[1]!);
-    } else invalid();
+    } else {
+      invalid();
+    }
   }
   return { file: resolve(file), ids, renames };
 }
@@ -84,7 +101,9 @@ function parseImport(args: string[]) {
 function fingerprintNotice(
   diagnostics?: readonly TransferFingerprintDiagnostic[],
 ) {
-  if (!diagnostics?.length) return;
+  if (!diagnostics?.length) {
+    return;
+  }
   const invalid: string[] = [],
     uninitialized: string[] = [],
     notVerified: string[] = [],
@@ -94,10 +113,15 @@ function fingerprintNotice(
       uninitialized.push(sourceId);
       continue;
     }
-    if (!fingerprint.validation.staticValid) invalid.push(sourceId);
-    if (fingerprint.validation.runtime === 'NOT_RUN')
+    if (!fingerprint.validation.staticValid) {
+      invalid.push(sourceId);
+    }
+    if (fingerprint.validation.runtime === 'NOT_RUN') {
       notVerified.push(sourceId);
-    if (fingerprint.validation.runtime === 'FAIL') runtimeFailed.push(sourceId);
+    }
+    if (fingerprint.validation.runtime === 'FAIL') {
+      runtimeFailed.push(sourceId);
+    }
   }
   const describe = (ids: string[]) =>
     ids.length <= 5
@@ -115,8 +139,9 @@ function fingerprintNotice(
       ? [`runtime failed: ${describe(runtimeFailed)}`]
       : []),
   ];
-  if (parts.length)
+  if (parts.length) {
     console.error(`Fingerprint diagnostics (source IDs): ${parts.join('; ')}.`);
+  }
 }
 
 export async function runProfileTransfer(args: string[]) {
@@ -138,11 +163,12 @@ export async function runProfileTransfer(args: string[]) {
         : args[0] === 'import'
           ? { kind: 'import' as const, ...parseImport(args.slice(1)) }
           : invalid();
-    if (!existsSync(CONFIG_FILE) || !existsSync(STATE))
+    if (!existsSync(CONFIG_FILE) || !existsSync(STATE)) {
       throw new ProfileTransferError(
         409,
         'Run stelz setup first, using the same STELZ_HOME.',
       );
+    }
     checkCatalogDirectory(HOME_DIR);
     checkCatalogDirectory(STATE);
     const stagingRoot = join(HOME_DIR, '.profile-transfers');
@@ -153,11 +179,12 @@ export async function runProfileTransfer(args: string[]) {
       info.isSymbolicLink() ||
       info.mode & 0o077 ||
       (process.getuid && info.uid !== process.getuid())
-    )
+    ) {
       throw new ProfileTransferError(
         409,
         'The private transfer directory is unsafe. Inspect it before continuing.',
       );
+    }
     const transferId = randomUUID();
     work = join(stagingRoot, transferId);
     await mkdir(work, { mode: 0o700 });
@@ -182,7 +209,9 @@ export async function runProfileTransfer(args: string[]) {
           'The output file already exists. Choose a new archive filename.',
         );
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+          throw error;
+        }
       }
       const manifest = await exportProfileArchive({
         profileIds: input.all ? undefined : input.ids,
@@ -240,11 +269,12 @@ export async function runProfileTransfer(args: string[]) {
           (id) => !preview.profiles.some((p) => p.sourceId === id),
         ) ||
         [...input.renames.keys()].some((id) => !selected.includes(id))
-      )
+      ) {
         throw new ProfileTransferError(
           400,
           'Select and rename only profiles present in this archive.',
         );
+      }
       const profiles = selected.map((sourceId) => {
         const p = preview.profiles.find((p) => p.sourceId === sourceId)!;
         if (p.issues.length) {
@@ -280,10 +310,11 @@ export async function runProfileTransfer(args: string[]) {
           preview.profiles.some(
             (p) => selectedIds.has(p.sourceId) && p.proxyUnavailable,
           )
-        )
+        ) {
           console.error(
             'Some imported profiles need proxy credentials before they can start.',
           );
+        }
         fingerprintNotice(result.fingerprintDiagnostics);
       }
     }
@@ -323,11 +354,15 @@ export async function runProfileTransfer(args: string[]) {
           })
         : message,
     );
-    if (!json) fingerprintNotice(rejectedDiagnostics);
+    if (!json) {
+      fingerprintNotice(rejectedDiagnostics);
+    }
     process.exitCode = 1;
   } finally {
     process.off('SIGINT', cancel);
     process.off('SIGTERM', cancel);
-    if (work) await rm(work, { recursive: true, force: true }).catch(() => {});
+    if (work) {
+      await rm(work, { recursive: true, force: true }).catch(() => {});
+    }
   }
 }

@@ -44,7 +44,9 @@ export const NO_REF_NOTE =
 
 /** The key that tells whether two requests read the same part of the page. An empty key means the whole page. */
 export function filterKey({ scope, contains }: Filter) {
-  if (!scope && contains === undefined) return '';
+  if (!scope && contains === undefined) {
+    return '';
+  }
   return JSON.stringify([
     scope
       ? [scope.role.trim().toLowerCase(), scope.name ?? null, scope.nth ?? null]
@@ -86,21 +88,24 @@ export function findNode(
 ): AriaNode {
   const hits = matchNodes(nodes, selector, helpers),
     described = describe(selector);
-  if (!hits.length)
+  if (!hits.length) {
     throw new SelectorError(
       `No element matches the ${noun}: ${described}.${noun === 'target' ? nearby(nodes, selector, helpers) : ''}`,
     );
+  }
   if (selector.nth === undefined) {
-    if (hits.length > 1)
+    if (hits.length > 1) {
       throw new SelectorError(
         `The ${noun} matches ${hits.length} elements: ${described}. Pass nth (0 to ${hits.length - 1})${noun === 'scope' ? ' or a more exact name' : ''}.`,
       );
+    }
     return hits[0]!;
   }
-  if (selector.nth >= hits.length)
+  if (selector.nth >= hits.length) {
     throw new SelectorError(
       `The ${noun} matches ${hits.length} ${hits.length === 1 ? 'element' : 'elements'}: ${described}. nth must be 0 to ${hits.length - 1}.`,
     );
+  }
   return hits[selector.nth]!;
 }
 
@@ -130,7 +135,9 @@ function nearby(
     })
     .sort((a, b) => b.score - a.score || a.order - b.order)
     .slice(0, CANDIDATES);
-  if (!close.length) return ` The page has no element with the role "${role}".`;
+  if (!close.length) {
+    return ` The page has no element with the role "${role}".`;
+  }
   return ` Elements with this role: ${close.map(({ node }) => `${node.role} ${JSON.stringify(node.name.length > 60 ? `${node.name.slice(0, 57)}...` : node.name)}`).join(', ')}.`;
 }
 
@@ -150,16 +157,21 @@ function selectLines(
     dedent = root.indent;
   }
   let chosen: number[] = [];
-  if (filter.contains === undefined)
-    for (let i = lo; i < hi; i++) chosen.push(i);
-  else {
+  if (filter.contains === undefined) {
+    for (let i = lo; i < hi; i++) {
+      chosen.push(i);
+    }
+  } else {
     const needle = filter.contains.toLowerCase(),
       keep = new Set<number>();
     for (let i = lo; i < hi; i++) {
-      if (!nodes[i]!.text.toLowerCase().includes(needle)) continue;
+      if (!nodes[i]!.text.toLowerCase().includes(needle)) {
+        continue;
+      }
       // Keep the match and its ancestors, up to the top of the scope.
-      for (let at = i; at >= lo && !keep.has(at); at = nodes[at]!.parent)
+      for (let at = i; at >= lo && !keep.has(at); at = nodes[at]!.parent) {
         keep.add(at);
+      }
     }
     chosen = [...keep].sort((a, b) => a - b);
   }
@@ -194,7 +206,9 @@ function collapseRows(lines: Line[]): Row[] {
     let found = shapes.get(i);
     if (found === undefined) {
       const kids: string[] = [];
-      for (let k = i + 1; k < i + size(i); k += size(k)) kids.push(shape(k));
+      for (let k = i + 1; k < i + size(i); k += size(k)) {
+        kids.push(shape(k));
+      }
       found = (
         lines[i]!.node.role + (kids.length ? `(${kids.join(',')})` : '')
       ).slice(0, MAX_SHAPE);
@@ -208,13 +222,15 @@ function collapseRows(lines: Line[]): Row[] {
       const span = size(i);
       let next = i + span,
         count = 1;
-      if (span > 1)
+      if (span > 1) {
         for (
           const key = shape(i);
           next < to && size(next) > 1 && shape(next) === key;
           next += size(next)
-        )
+        ) {
           count++;
+        }
+      }
       rows.push(rowOf(lines[i]!));
       walk(i + 1, i + span);
       if (count >= COLLAPSE_MIN) {
@@ -222,7 +238,9 @@ function collapseRows(lines: Line[]): Row[] {
           text: `${' '.repeat(lines[i]!.indent)}- … ${count - 1} more like this`,
         });
         i = next;
-      } else i += span;
+      } else {
+        i += span;
+      }
     }
   };
   walk(0, lines.length);
@@ -242,7 +260,9 @@ export function edits(
   limit = MAX_EDITS,
 ): Edit[] | undefined {
   let start = 0;
-  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  while (start < a.length && start < b.length && a[start] === b[start]) {
+    start++;
+  }
   let endA = a.length,
     endB = b.length;
   while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
@@ -277,7 +297,9 @@ export function edits(
       }
     }
   }
-  if (found < 0) return undefined;
+  if (found < 0) {
+    return undefined;
+  }
   const result: Edit[] = [];
   let px = n,
     py = m;
@@ -320,26 +342,42 @@ function diffRows(previous: Line[], current: Line[]): Row[] | undefined {
     previous.map((line) => line.text),
     current.map((line) => line.text),
   );
-  if (!script) return undefined;
-  if (!script.length) return [{ text: NO_CHANGE_NOTE }];
+  if (!script) {
+    return undefined;
+  }
+  if (!script.length) {
+    return [{ text: NO_CHANGE_NOTE }];
+  }
   const rows: Row[] = [{ text: DIFF_NOTE }];
   // The line of the current page that equals each unchanged line of the previous page.
   const equal: number[] = [];
   let ai = 0,
     bi = 0;
   for (const edit of script) {
-    if (edit.kind === '-') for (; ai < edit.a; ai++, bi++) equal[ai] = bi;
-    else for (; bi < edit.b; ai++, bi++) equal[ai] = bi;
-    if (edit.kind === '-') ai++;
-    else bi++;
+    if (edit.kind === '-') {
+      for (; ai < edit.a; ai++, bi++) {
+        equal[ai] = bi;
+      }
+    } else {
+      for (; bi < edit.b; ai++, bi++) {
+        equal[ai] = bi;
+      }
+    }
+    if (edit.kind === '-') {
+      ai++;
+    } else {
+      bi++;
+    }
   }
-  for (; ai < previous.length && bi < current.length; ai++, bi++)
+  for (; ai < previous.length && bi < current.length; ai++, bi++) {
     equal[ai] = bi;
+  }
   let shown = '';
   for (let i = 0; i < script.length;) {
     let end = i + 1;
-    while (end < script.length && touches(script[end - 1]!, script[end]!))
+    while (end < script.length && touches(script[end - 1]!, script[end]!)) {
       end++;
+    }
     const hunk = script.slice(i, end),
       first = hunk[0]!;
     const removed = first.kind === '-',
@@ -355,14 +393,19 @@ function diffRows(previous: Line[], current: Line[]): Row[] | undefined {
       rows.push({ text: ` ${side[parent]!.text}` });
       shown = key;
     }
-    for (const edit of hunk)
-      if (edit.kind === '-') rows.push({ text: `-${previous[edit.a]!.text}` });
-    for (const edit of hunk)
-      if (edit.kind === '+')
+    for (const edit of hunk) {
+      if (edit.kind === '-') {
+        rows.push({ text: `-${previous[edit.a]!.text}` });
+      }
+    }
+    for (const edit of hunk) {
+      if (edit.kind === '+') {
         rows.push({
           ...rowOf(current[edit.b]!),
           text: `+${current[edit.b]!.raw}`,
         });
+      }
+    }
     i = end;
   }
   return rows;
@@ -395,8 +438,9 @@ export function buildView(
       before = undefined;
     }
     const changes = before && diffRows(before, lines);
-    if (changes && length(changes) < length(all))
+    if (changes && length(changes) < length(all)) {
       return { rows: changes, baseline: false };
+    }
   }
   // A collapsed run would hide lines that the caller asked for with contains.
   return {
@@ -431,14 +475,16 @@ export function windowRows(
   }
   const total = Math.max(0, at - 1),
     text = rows.map((row) => row.text).join('\n');
-  if (offset > 0 && offset >= total)
+  if (offset > 0 && offset >= total) {
     throw Error('offset is past the end of the view. Read a new tab_snapshot.');
+  }
   let end = Math.min(total, offset + maxChars),
     next = end;
   if (end < total) {
     // Cut at the last line break in the window. Keep the cut inside a line that is longer than the window.
-    if (text[end] === '\n') next = end + 1;
-    else {
+    if (text[end] === '\n') {
+      next = end + 1;
+    } else {
       const cut = text.lastIndexOf('\n', end - 1);
       if (cut >= offset) {
         end = cut;
@@ -474,7 +520,9 @@ export function windowView(
   helpers: AriaHelpers,
 ): Page {
   const page = windowRows(rows, offset, maxChars);
-  if (!hasLostRefs(page, refsCount, helpers)) return page;
+  if (!hasLostRefs(page, refsCount, helpers)) {
+    return page;
+  }
   const narrow = windowRows(rows, offset, maxChars - NO_REF_NOTE.length - 1);
   return hasLostRefs(narrow, refsCount, helpers)
     ? { ...narrow, text: `${NO_REF_NOTE}\n${narrow.text}` }

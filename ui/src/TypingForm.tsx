@@ -35,7 +35,9 @@ export function TypingForm({
   const pending = busy || !!profile.pendingAction;
   const id = `typing-${profile.id}`;
   const change = async (next: TypingMode) => {
-    if (next === preference || !connected || pending || selection) return;
+    if (next === preference || !connected || pending || selection) {
+      return;
+    }
     setSelection(next);
     setError('');
     setSaved(false);

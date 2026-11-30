@@ -10,9 +10,11 @@ const originalFetch = globalThis.fetch;
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
 afterEach(() => {
   globalThis.fetch = originalFetch;
-  if (originalWindow)
+  if (originalWindow) {
     Object.defineProperty(globalThis, 'window', originalWindow);
-  else Reflect.deleteProperty(globalThis, 'window');
+  } else {
+    Reflect.deleteProperty(globalThis, 'window');
+  }
 });
 
 function browser(hash: string, events: string[]) {

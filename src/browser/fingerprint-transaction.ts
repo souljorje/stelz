@@ -47,8 +47,9 @@ function inspectFile(
   let fd: number | undefined;
   try {
     const info = lstatSync(path);
-    if (!info.isFile() || info.isSymbolicLink())
+    if (!info.isFile() || info.isSymbolicLink()) {
       throw Error('Unsafe fingerprint transaction file.');
+    }
     fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
     const opened = fstatSync(fd);
     if (
@@ -59,18 +60,24 @@ function inspectFile(
       info.ino !== opened.ino ||
       (process.getuid && opened.uid !== process.getuid()) ||
       (requirePrivate && (opened.mode & 0o7777) !== 0o600)
-    )
+    ) {
       throw Error('Unsafe fingerprint transaction file.');
+    }
     const bytes = readFileSync(fd),
       text = bytes.toString('utf8');
-    if (!Buffer.from(text).equals(bytes))
+    if (!Buffer.from(text).equals(bytes)) {
       throw Error('Invalid fingerprint transaction encoding.');
+    }
     return { text, dev: opened.dev, ino: opened.ino, nlink: opened.nlink };
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return null;
+    }
     throw error;
   } finally {
-    if (fd !== undefined) closeSync(fd);
+    if (fd !== undefined) {
+      closeSync(fd);
+    }
   }
 }
 function readPrivate(path: string, requirePrivate = false): string | null {
@@ -86,8 +93,9 @@ function syncDirectory(directory: string) {
         !['EINVAL', 'ENOTSUP'].includes(
           (error as NodeJS.ErrnoException).code || '',
         )
-      )
+      ) {
         throw error;
+      }
     }
   } finally {
     closeSync(fd);
@@ -115,7 +123,9 @@ function removeTemporary(file: string) {
   try {
     unlinkSync(file);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw error;
+    }
   }
 }
 function sameOwner(left: FingerprintOwner, right: FingerprintOwner) {
@@ -139,14 +149,17 @@ function assertReservation(directory: string, owner: FingerprintOwner) {
     running.instanceId !== owner.attemptId ||
     running.serverPid !== owner.serverPid ||
     running.configurationHash !== owner.configurationHash
-  )
+  ) {
     throw Error('The fingerprint startup reservation changed.');
+  }
 }
 export function readFingerprintJournal(
   directory: string,
 ): FingerprintJournal | undefined {
   const text = readPrivate(journalPath(directory), true);
-  if (text === null) return;
+  if (text === null) {
+    return;
+  }
   const value = JSON.parse(text) as FingerprintJournal;
   if (
     value?.version !== 1 ||
@@ -166,16 +179,21 @@ export function readFingerprintJournal(
       (value.publication.name !== `.fingerprint-${value.id}.candidate` ||
         !Number.isSafeInteger(value.publication.dev) ||
         !Number.isSafeInteger(value.publication.ino)))
-  )
+  ) {
     throw Error('Fingerprint transaction requires inspection.');
+  }
   return value;
 }
 
 function reconcilePublication(directory: string, journal: FingerprintJournal) {
   const pin = inspectFile(pinPath(directory), 2);
-  if (!pin || pin.nlink === 1) return;
+  if (!pin || pin.nlink === 1) {
+    return;
+  }
   const owned = journal.publication;
-  if (!owned) throw Error('Fingerprint publication has an unknown hard link.');
+  if (!owned) {
+    throw Error('Fingerprint publication has an unknown hard link.');
+  }
   const file = join(directory, owned.name),
     staged = inspectFile(file, 2, true);
   if (
@@ -188,8 +206,9 @@ function reconcilePublication(directory: string, journal: FingerprintJournal) {
     staged.ino !== owned.ino ||
     pin.text !== journal.candidate ||
     staged.text !== journal.candidate
-  )
+  ) {
     throw Error('Fingerprint publication ownership cannot be verified.');
+  }
   unlinkSync(file);
   syncDirectory(directory);
 }
@@ -215,20 +234,28 @@ export function stageFingerprint(
     const validation = validateSavedFingerprint(saved, {
       expectedEngineSha256: engineSha256,
     });
-    if (!validation.staticValid)
+    if (!validation.staticValid) {
       throw Error(
         `Fingerprint pin is invalid: ${validation.diagnostics
           .filter((d) => d.severity === 'error')
           .map((d) => d.code)
           .join(', ')}`,
       );
+    }
   }
-  if (previous) reconcilePublication(directory, previous);
+  if (previous) {
+    reconcilePublication(directory, previous);
+  }
   const current = readPrivate(pinPath(directory));
-  if (previous && current !== previous.before && current !== previous.candidate)
+  if (
+    previous &&
+    current !== previous.before &&
+    current !== previous.candidate
+  ) {
     throw Error(
       'Fingerprint changed during an unfinished transaction; inspection is required.',
     );
+  }
   const candidate =
     previous?.candidate ??
     current ??
@@ -246,13 +273,14 @@ export function stageFingerprint(
   const validation = validateSavedFingerprint(parsed, {
     expectedEngineSha256: engineSha256,
   });
-  if (!validation.staticValid)
+  if (!validation.staticValid) {
     throw Error(
       `Fingerprint pin is invalid: ${validation.diagnostics
         .filter((d) => d.severity === 'error')
         .map((d) => d.code)
         .join(', ')}`,
     );
+  }
   const id = previous?.id ?? randomUUID();
   let publication = previous?.publication;
   if (!previous && current === null) {
@@ -292,8 +320,9 @@ export function stageFingerprint(
     if (
       readPrivate(pinPath(directory)) !== current ||
       readPrivate(journalPath(directory), true) !== oldJournal
-    )
+    ) {
       throw Error('Fingerprint transaction changed while staging.');
+    }
     // Durable journal publication selects the identity; pre-journal scratch never launches.
     renameSync(temp, journalPath(directory));
     syncDirectory(directory);
@@ -315,16 +344,19 @@ export function commitFingerprint(
     !journal ||
     !sameOwner(journal.owner, owner) ||
     journal.sha256 !== expectedSha256
-  )
+  ) {
     throw Error('Fingerprint transaction owner changed before commit.');
+  }
   reconcilePublication(directory, journal);
   const current = readPrivate(pinPath(directory));
-  if (current !== journal.before && current !== journal.candidate)
+  if (current !== journal.before && current !== journal.candidate) {
     throw Error('Fingerprint changed before commit.');
+  }
   if (current === null) {
     const publication = journal.publication;
-    if (!publication)
+    if (!publication) {
       throw Error('The staged fingerprint publication is missing.');
+    }
     const file = join(directory, publication.name),
       staged = inspectFile(file, 1, true);
     if (
@@ -332,8 +364,9 @@ export function commitFingerprint(
       staged.dev !== publication.dev ||
       staged.ino !== publication.ino ||
       staged.text !== journal.candidate
-    )
+    ) {
       throw Error('The staged fingerprint publication changed.');
+    }
     assertReservation(directory, owner);
     // link is an atomic, exclusive publication; the journal identifies both links.
     linkSync(file, pinPath(directory));
@@ -351,8 +384,9 @@ export function commitFingerprint(
     }
     syncDirectory(directory);
   }
-  if (readPrivate(pinPath(directory)) !== journal.candidate)
+  if (readPrivate(pinPath(directory)) !== journal.candidate) {
     throw Error('Fingerprint commit could not be verified.');
+  }
   return journal;
 }
 

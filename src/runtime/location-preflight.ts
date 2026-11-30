@@ -42,13 +42,17 @@ let checkedIntegration: string | undefined;
 function digest(file: string) {
   const stamp = fileIdentity(file),
     old = digests.get(file);
-  if (old?.stamp === stamp) return old.value;
+  if (old?.stamp === stamp) {
+    return old.value;
+  }
   const value = hash(readLocationFile(file));
   digests.set(file, { stamp, value });
   return value;
 }
 export async function locationInputs(p: Profile) {
-  if (!p.proxyEnv) return;
+  if (!p.proxyEnv) {
+    return;
+  }
   const policy = parseLocationPolicy(secret('STELZ_LOCATION_POLICY'));
   let proxy: string, configuration: string;
   try {
@@ -79,10 +83,13 @@ export async function locationInputs(p: Profile) {
   try {
     directory = lstatSync(dir(p.id));
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw error;
+    }
   }
-  if (directory && !directory.isDirectory())
+  if (directory && !directory.isDirectory()) {
     throw locationFailure('LOCATION_INPUT_CHANGED');
+  }
   const inputId = hash(
     JSON.stringify({
       configuration,
@@ -105,7 +112,9 @@ export async function locationInputs(p: Profile) {
   };
 }
 export async function profileLocation(p: Profile): Promise<LocationResult> {
-  if (!p.proxyEnv) return locationResult('not_applicable');
+  if (!p.proxyEnv) {
+    return locationResult('not_applicable');
+  }
   try {
     const input = await locationInputs(p),
       saved = readLocationRecord(dir(p.id));
@@ -113,8 +122,9 @@ export async function profileLocation(p: Profile): Promise<LocationResult> {
       if (
         saved.result.status === 'checking' &&
         Date.now() - Date.parse(saved.result.checkedAt || '') > 35_000
-      )
+      ) {
         return locationResult('not_checked');
+      }
       return saved.result;
     }
     return {
@@ -129,7 +139,9 @@ export async function profileLocation(p: Profile): Promise<LocationResult> {
 }
 export async function assertLocationCurrent(id: string, inputId: string) {
   try {
-    if ((await locationInputs(profile(id)))?.inputId !== inputId) throw Error();
+    if ((await locationInputs(profile(id)))?.inputId !== inputId) {
+      throw Error();
+    }
   } catch {
     throw locationFailure('LOCATION_INPUT_CHANGED');
   }
@@ -146,15 +158,18 @@ export async function checkProfileLocation(
   };
   const input = await prepareProfileConfiguration(async () => {
     const current = await locationInputs(profile(id));
-    if (current)
+    if (current) {
       writeLocationRecord(dir(id), {
         version: 1,
         inputId: current.inputId,
         result: checking,
       });
+    }
     return current;
   });
-  if (!input) return;
+  if (!input) {
+    return;
+  }
   const deadline = AbortSignal.timeout(30_000),
     abort = signal ? AbortSignal.any([signal, deadline]) : deadline;
   let result = checking;
@@ -163,8 +178,9 @@ export async function checkProfileLocation(
     const ip = await publicIP(input.proxy, abort);
     abort.throwIfAborted();
     result = { ...result, network: 'passed' };
-    if (input.expected && ip !== input.expected)
+    if (input.expected && ip !== input.expected) {
       throw locationFailure('EXPECTED_IP_MISMATCH', result);
+    }
     const config = resolveLocation(input.data.reader, ip),
       evidence = locationEvidence(input.data, ip, config);
     result = { ...result, geoip: 'passed', evidence };
@@ -210,15 +226,17 @@ export async function checkProfileLocation(
             );
     failure.location.network =
       result.network === 'passed' ? 'passed' : 'failed';
-    if (failure.location.code === 'GEOIP_RESOLUTION_FAILED')
+    if (failure.location.code === 'GEOIP_RESOLUTION_FAILED') {
       failure.location.geoip = 'failed';
+    }
     record = { version: 1, inputId: input.inputId, result: failure.location };
   }
   await prepareProfileConfiguration(async () => {
     await assertLocationCurrent(id, input.inputId);
     writeLocationRecord(dir(id), record);
   });
-  if (record.result.status === 'blocked')
+  if (record.result.status === 'blocked') {
     throw new LocationError(record.result);
+  }
   return record;
 }

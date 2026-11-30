@@ -40,8 +40,9 @@ function fixture() {
   return home;
 }
 afterEach(() => {
-  for (const home of homes.splice(0))
+  for (const home of homes.splice(0)) {
     rmSync(home, { recursive: true, force: true });
+  }
 });
 async function run(home: string, body: string, prelude = '', expectedCode = 0) {
   const script = `import * as fs from 'node:fs';

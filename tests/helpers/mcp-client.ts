@@ -37,15 +37,18 @@ export function routeProfileTools(
     const { name } = request;
     const args = { ...request.arguments };
     if (profileTools.has(name) || requiresControl(name)) {
-      if (!Object.hasOwn(args, 'profileId') && defaultProfileId !== undefined)
+      if (!Object.hasOwn(args, 'profileId') && defaultProfileId !== undefined) {
         args.profileId = defaultProfileId;
+      }
       if (
         requiresControl(name) &&
         !Object.hasOwn(args, 'controlHandle') &&
         typeof args.profileId === 'string'
       ) {
         const handle = handles.get(args.profileId);
-        if (handle !== undefined) args.controlHandle = handle;
+        if (handle !== undefined) {
+          args.controlHandle = handle;
+        }
       }
     }
     const result = await callTool(
@@ -90,14 +93,17 @@ export function routeProfileTools(
 
 /** Remove control handles from JSON diagnostics, including JSON inside MCP text content. */
 export function redactControlHandles(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(redactControlHandles);
-  if (value && typeof value === 'object')
+  if (Array.isArray(value)) {
+    return value.map(redactControlHandles);
+  }
+  if (value && typeof value === 'object') {
     return Object.fromEntries(
       Object.entries(value).map(([key, entry]) => [
         key,
         key === 'controlHandle' ? '[redacted]' : redactControlHandles(entry),
       ]),
     );
+  }
   if (typeof value === 'string') {
     try {
       return JSON.stringify(redactControlHandles(JSON.parse(value)));

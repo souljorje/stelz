@@ -70,17 +70,18 @@ try {
   const { runLifecycle } = await import('../runtime/operations.ts');
   const { setup, setupSummary } = await import('../browser/setup.ts');
   const { runMcp } = await import('../mcp/mcp.ts');
-  if (command === '--version' || command === 'version')
+  if (command === '--version' || command === 'version') {
     console.log(STELZ_VERSION);
-  else if (command === 'help' || command === '--help')
+  } else if (command === 'help' || command === '--help') {
     console.log(
       `stelz ${STELZ_VERSION}\n\nstelz setup [--yes] [--json]\nstelz profile create ID [--direct | --proxy-url URL | --proxy-env NAME] [--expected-ip IP | --expected-ip-env NAME] [--json]\nstelz profile config ID --allow-scripts|--no-allow-scripts [--json]\nstelz profile fingerprint check PROFILE [--json]\nstelz profile export ID...|--all --output FILE [--json]\nstelz profile import FILE [--profile SOURCE_ID]... [--rename SOURCE_ID=NEW_ID]... [--json]\nstelz ui [--port 1024-65535] [--open]\nstelz start ID|all [--json]\nstelz status [ID|all] [--json]\nstelz doctor [ID|all] [--json]\nstelz logs ID [--lines 1-500]\nstelz recover ID\nstelz stop ID|all\nstelz restart ID|all [--json]\nstelz pause ID\nstelz resume ID\nstelz recheck ID [--json]\nstelz release ID\nstelz mcp [--tools core|full|NAME,NAME]\n\nSTELZ_HOME selects the service data directory. Default: ${HOME_DIR}`,
     );
-  else if (command === 'profile')
+  } else if (command === 'profile') {
     await (await import('./profile.ts')).runProfile(args);
-  else if (command === 'setup') {
-    if (args.some((arg) => arg !== '--yes'))
+  } else if (command === 'setup') {
+    if (args.some((arg) => arg !== '--yes')) {
       throw Error('Use: stelz setup [--yes] [--json]');
+    }
     // A person reads progress on stdout. With --json, stdout carries only the report.
     const interactive =
       !jsonMode && process.stdin.isTTY && process.stdout.isTTY;
@@ -94,19 +95,23 @@ try {
         ? JSON.stringify({ ok: true, ...report }, null, 2)
         : setupSummary(report),
     );
-  } else if (command === 'ui')
+  } else if (command === 'ui') {
     (await import('../api/ui-server.ts')).runUi(args);
-  else if (command === 'doctor') {
-    if (args.length > 1) throw Error('Use: stelz doctor [ID|all]');
+  } else if (command === 'doctor') {
+    if (args.length > 1) {
+      throw Error('Use: stelz doctor [ID|all]');
+    }
     console.log(JSON.stringify(await doctor(args[0]), null, 2));
   } else if (command === 'logs') {
-    if (!args[0])
+    if (!args[0]) {
       throw Error('Select a profile: stelz logs ID [--lines 1-500]');
+    }
     if (
       args.length > 1 &&
       (args.length !== 3 || args[1] !== '--lines' || !/^\d+$/.test(args[2]!))
-    )
+    ) {
       throw Error('Use: stelz logs ID [--lines 1-500]');
+    }
     console.log(
       JSON.stringify(
         logs(args[0], args[2] === undefined ? 100 : Number(args[2])),
@@ -115,14 +120,16 @@ try {
       ),
     );
   } else if (command === 'recover') {
-    if (args.length !== 1 || args[0] === 'all')
+    if (args.length !== 1 || args[0] === 'all') {
       throw Error('Select one profile: stelz recover ID');
+    }
     console.log(JSON.stringify(await recover(args[0]!), null, 2));
   } else if (command === 'mcp') {
-    if (args.length && (args.length !== 2 || args[0] !== '--tools'))
+    if (args.length && (args.length !== 2 || args[0] !== '--tools')) {
       throw Error(
         'Use: stelz mcp [--tools core|full|NAME,NAME]. Select profiles through tool arguments.',
       );
+    }
     await runMcp({ tools: args[1] });
   } else if (
     [
@@ -137,9 +144,12 @@ try {
     ].includes(command)
   ) {
     const target = args[0] || (command === 'status' ? 'all' : '');
-    if (!target) throw Error(`Select a profile: stelz ${command} ID`);
-    if (command === 'recheck' && target === 'all')
+    if (!target) {
+      throw Error(`Select a profile: stelz ${command} ID`);
+    }
+    if (command === 'recheck' && target === 'all') {
       throw Error('Select one profile: stelz recheck ID');
+    }
     // Restart all affects only running profiles. Start remains explicit.
     const ids =
       target === 'all'
@@ -159,7 +169,9 @@ try {
         process.exitCode = 1;
       }
     }
-  } else throw Error(`Unknown command: ${command}`);
+  } else {
+    throw Error(`Unknown command: ${command}`);
+  }
 } catch (e) {
   console.error(
     command === 'profile' && args.includes('--json')

@@ -31,25 +31,32 @@ export function externalizeNativeDependencies(product: string) {
     if (
       typeof manifest.dependencies?.[name] !== 'string' ||
       !/^\d+\.\d+\.\d+$/.test(manifest.dependencies[name])
-    )
+    ) {
       throw Error('Pin the existing native dependency version: ' + name);
+    }
   }
   for (const name of preparedPackages) {
     const file = join(product, 'node_modules', name, 'package.json'),
       dependency = JSON.parse(readFileSync(file, 'utf8'));
-    for (const section of ['dependencies', 'optionalDependencies'])
+    for (const section of ['dependencies', 'optionalDependencies']) {
       for (const native of nativePackages) {
         const range = dependency[section]?.[native];
-        if (range === undefined) continue;
-        if (!Bun.semver.satisfies(manifest.dependencies[native], range))
+        if (range === undefined) {
+          continue;
+        }
+        if (!Bun.semver.satisfies(manifest.dependencies[native], range)) {
           throw Error('Incompatible native dependency: ' + native);
+        }
         delete dependency[section][native];
       }
+    }
     writeFileSync(file, JSON.stringify(dependency, null, 2) + '\n');
   }
   function visit(modules: string) {
     for (const entry of readdirSync(modules, { withFileTypes: true })) {
-      if (entry.name.startsWith('.')) continue;
+      if (entry.name.startsWith('.')) {
+        continue;
+      }
       const packages = entry.name.startsWith('@')
         ? readdirSync(join(modules, entry.name)).map(
             (name) => `${entry.name}/${name}`,
@@ -57,10 +64,11 @@ export function externalizeNativeDependencies(product: string) {
         : [entry.name];
       for (const name of packages) {
         const folder = join(modules, name);
-        if (lstatSync(folder).isSymbolicLink())
+        if (lstatSync(folder).isSymbolicLink()) {
           throw Error(
             'A release dependency must not link to the workspace: ' + name,
           );
+        }
         if (
           nativePackages.includes(name as (typeof nativePackages)[number]) ||
           /^impit-(?:darwin|linux|win32)-/.test(name)
@@ -70,9 +78,13 @@ export function externalizeNativeDependencies(product: string) {
         }
         const nested = join(folder, 'node_modules');
         try {
-          if (lstatSync(nested).isDirectory()) visit(nested);
+          if (lstatSync(nested).isDirectory()) {
+            visit(nested);
+          }
         } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+            throw error;
+          }
         }
       }
     }
@@ -86,12 +98,18 @@ export function pruneUnreachableDependencies(product: string) {
   function locate(from: string, name: string) {
     for (let directory = from; ; directory = dirname(directory)) {
       const folder = join(directory, 'node_modules', name);
-      if (existsSync(join(folder, 'package.json'))) return folder;
-      if (directory === product) return undefined;
+      if (existsSync(join(folder, 'package.json'))) {
+        return folder;
+      }
+      if (directory === product) {
+        return undefined;
+      }
     }
   }
   function reach(folder: string) {
-    if (reached.has(folder)) return;
+    if (reached.has(folder)) {
+      return;
+    }
     reached.add(folder);
     const manifest = JSON.parse(
       readFileSync(join(folder, 'package.json'), 'utf8'),
@@ -102,19 +120,28 @@ export function pruneUnreachableDependencies(product: string) {
       ...manifest.peerDependencies,
     })) {
       const target = locate(folder, name);
-      if (target) reach(target);
+      if (target) {
+        reach(target);
+      }
     }
   }
   function prune(modules: string) {
-    if (!existsSync(modules)) return;
+    if (!existsSync(modules)) {
+      return;
+    }
     for (const entry of readdirSync(modules)) {
-      if (entry.startsWith('.')) continue;
+      if (entry.startsWith('.')) {
+        continue;
+      }
       for (const name of entry.startsWith('@')
         ? readdirSync(join(modules, entry)).map((name) => `${entry}/${name}`)
         : [entry]) {
         const folder = join(modules, name);
-        if (reached.has(folder)) prune(join(folder, 'node_modules'));
-        else rmSync(folder, { recursive: true, force: true });
+        if (reached.has(folder)) {
+          prune(join(folder, 'node_modules'));
+        } else {
+          rmSync(folder, { recursive: true, force: true });
+        }
       }
     }
   }
@@ -145,8 +172,9 @@ if (import.meta.main) {
           path.split('/').includes('..') ||
           path.includes('\\'),
       )
-    )
+    ) {
       throw Error('The release archive contains a path outside its package.');
+    }
     await $`tar -xzf ${archive} --strip-components=1 -C ${stage}`.quiet();
     rmSync(archive);
     externalizeNativeDependencies(stage);

@@ -25,28 +25,32 @@ const mark = (home: string) =>
 
 /** Create a new disposable service home. Never adopt an existing service directory. */
 export function createTestHome(prefix: string, parent = tmpdir()): string {
-  if (!/^[a-z][a-z0-9-]*$/.test(prefix))
+  if (!/^[a-z][a-z0-9-]*$/.test(prefix)) {
     throw Error('Use a simple test directory prefix.');
+  }
   mkdirSync(parent, { recursive: true, mode: 0o700 });
   const home = realpathSync(mkdtempSync(join(parent, prefix + '-')));
   mark(home);
-  if (process.env.STELZ_TEST_SEED_HOME)
+  if (process.env.STELZ_TEST_SEED_HOME) {
     seedRuntime(home, process.env.STELZ_TEST_SEED_HOME);
+  }
   return home;
 }
 
 // A package run prepares one runtime. A seeded home reuses its location data and model, so setup downloads nothing.
 function seedRuntime(home: string, seed: string) {
-  if (!existsSync(seed))
+  if (!existsSync(seed)) {
     throw Error('The seed home is missing. Unset STELZ_TEST_SEED_HOME.');
+  }
   const source = assertTestHome(seed),
     link = readlinkSync(join(source, 'runtime')),
     from = join(source, link),
     to = join(home, link);
   mkdirSync(join(home, 'runtime-generations'), { mode: 0o700 });
   // APFS clones share storage. Links stay links, so dependencies resolve to the same installation.
-  if (spawnSync('/bin/cp', ['-cR', from, to]).status !== 0)
+  if (spawnSync('/bin/cp', ['-cR', from, to]).status !== 0) {
     cpSync(from, to, { recursive: true, verbatimSymlinks: true });
+  }
   symlinkSync(link, join(home, 'runtime'));
 }
 
@@ -59,14 +63,18 @@ export function assertTestHome(directory: string): string {
   try {
     const home = realpathSync(resolve(directory));
     const normal = join(homedir(), '.local/share/stelz');
-    if (home === (existsSync(normal) ? realpathSync(normal) : normal))
+    if (home === (existsSync(normal) ? realpathSync(normal) : normal)) {
       throw error();
+    }
     const file = join(home, markerName),
       stat = lstatSync(file);
-    if (!stat.isFile() || stat.size > 1024) throw error();
-    const marker = JSON.parse(readFileSync(file, 'utf8'));
-    if (marker?.kind !== 'stelz-test-home' || marker.version !== 1)
+    if (!stat.isFile() || stat.size > 1024) {
       throw error();
+    }
+    const marker = JSON.parse(readFileSync(file, 'utf8'));
+    if (marker?.kind !== 'stelz-test-home' || marker.version !== 1) {
+      throw error();
+    }
     return home;
   } catch {
     throw error();
@@ -89,6 +97,7 @@ export function initializeHome(home: string) {
       stderr: 'pipe',
     },
   );
-  if (result.exitCode)
+  if (result.exitCode) {
     throw Error(result.stderr.toString() || 'Cannot initialize the test home.');
+  }
 }

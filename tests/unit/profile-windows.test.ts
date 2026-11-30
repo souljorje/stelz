@@ -22,8 +22,9 @@ import { profileBrowserPid } from '../../src/browser/window-activation.ts';
 
 const folders: string[] = [];
 afterEach(() => {
-  for (const folder of folders.splice(0))
+  for (const folder of folders.splice(0)) {
     rmSync(folder, { recursive: true, force: true });
+  }
 });
 const noopActions = (
   record: (name: string, value: unknown) => unknown = () => {},
@@ -444,12 +445,13 @@ test('startup geometry waits for complete fresh evidence without extending its d
   });
   await expect(stale).rejects.toThrow('incomplete or stale');
   const missing = f.observeStartup(token, 10);
-  for (let attempt = 0; attempt < 3; attempt++)
+  for (let attempt = 0; attempt < 3; attempt++) {
     f.exchange({
       instanceId: 'lifetime-a',
       sampledAt: 18_001,
       windows: [{ ...window, tabs: [{ ...tab, zoom: null }] }],
     });
+  }
   await expect(missing).rejects.toThrow('unavailable');
   f.exchange({
     instanceId: 'lifetime-a',
@@ -624,7 +626,9 @@ test('startup waits when the extension observes a window resize before its zoom 
       },
     },
   );
-  for (let n = 0; n < 30 && !tick; n++) await Bun.sleep(1);
+  for (let n = 0; n < 30 && !tick; n++) {
+    await Bun.sleep(1);
+  }
   expect(tick).toBeDefined();
   expect(settled).toBe(false);
   await tick!();
@@ -655,10 +659,14 @@ test('the generated background script labels every window and restores a selecte
         value: { focused?: boolean; state?: string },
       ) => {
         updates.push([id, value]);
-        if (value.focused && acceptFocus)
-          for (const window of native) window.focused = window.id === id;
-        if (value.state)
+        if (value.focused && acceptFocus) {
+          for (const window of native) {
+            window.focused = window.id === id;
+          }
+        }
+        if (value.state) {
           native.find((window) => window.id === id)!.state = value.state;
+        }
       },
       onCreated: {
         addListener: (fn: (...args: any[]) => unknown) =>
@@ -689,7 +697,9 @@ test('the generated background script labels every window and restores a selecte
       AbortSignal,
       TextEncoder,
       setTimeout: (fn: () => Promise<void>, delay: number) => {
-        if (delay === 50) return setTimeout(fn, 0);
+        if (delay === 50) {
+          return setTimeout(fn, 0);
+        }
         tick = fn;
       },
       fetch: async (url: string, options: RequestInit) => {
@@ -705,7 +715,9 @@ test('the generated background script labels every window and restores a selecte
       },
     },
   );
-  for (let n = 0; n < 30 && !tick; n++) await Bun.sleep(1);
+  for (let n = 0; n < 30 && !tick; n++) {
+    await Bun.sleep(1);
+  }
   expect(tick).toBeDefined();
   expect(updates).toContainEqual([2, { titlePreface: '[profile-02] ' }]);
   expect(updates).toContainEqual([1, { titlePreface: '[profile-02] ' }]);
@@ -736,7 +748,9 @@ test('the generated background script labels every window and restores a selecte
   await tick!();
   expect(updates).toContainEqual([3, { titlePreface: '[profile-02] ' }]);
   acceptFocus = false;
-  for (const window of native) window.focused = false;
+  for (const window of native) {
+    window.focused = false;
+  }
   command = { id: 'os-denied', windowId: 1 };
   await tick!();
   await tick!();

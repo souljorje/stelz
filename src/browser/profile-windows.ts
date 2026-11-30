@@ -45,8 +45,9 @@ export function prepareProfileExtension(
   if (
     lstatSync(directory).isSymbolicLink() ||
     !lstatSync(directory).isDirectory()
-  )
+  ) {
     throw Error('The profile add-on directory is unsafe.');
+  }
   const { verifyNetwork, proxyAuthentication, ...windowConfig } = config;
   const files = {
     'manifest.json': JSON.stringify(
@@ -124,13 +125,16 @@ export function prepareProfileExtension(
 
 export function addProfileExtension(options: LaunchOptions, directory: string) {
   const config = readLaunchConfig(options);
-  if (!config) throw Error('Missing browser launch configuration.');
+  if (!config) {
+    throw Error('Missing browser launch configuration.');
+  }
   if (
     config.addons !== undefined &&
     (!Array.isArray(config.addons) ||
       config.addons.some((path) => typeof path !== 'string'))
-  )
+  ) {
     throw Error('Invalid browser add-on configuration.');
+  }
   config.addons = [
     ...new Set([...((config.addons as string[] | undefined) ?? []), directory]),
   ];
@@ -150,8 +154,9 @@ export function createProfileWindows(options: {
   verifyNetwork?: boolean;
 }) {
   const { id, instanceId } = options;
-  if (!/^[a-z][a-z0-9-]{0,63}$/.test(id))
+  if (!/^[a-z][a-z0-9-]{0,63}$/.test(id)) {
     throw Error('Invalid window profile.');
+  }
   const now = options.now ?? Date.now;
   const appearance = profileAppearance(id);
   const extensionPath = join(options.directory, 'window-addon');
@@ -221,8 +226,9 @@ export function createProfileWindows(options: {
       options.phase() !== 'starting' ||
       startup ||
       !/^stelz-startup:[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/.test(token)
-    )
+    ) {
       throw Error('Startup window observation is unavailable.');
+    }
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         startup = undefined;
@@ -275,8 +281,9 @@ export function createProfileWindows(options: {
       value.instanceId !== instanceId ||
       !Array.isArray(value.windows) ||
       value.windows.length > 100
-    )
+    ) {
       throw Error('Invalid window inventory.');
+    }
     let count = 0;
     const fresh = value.windows.map((window): ProfileWindow => {
       if (
@@ -287,8 +294,9 @@ export function createProfileWindows(options: {
         typeof window.state !== 'string' ||
         typeof window.title !== 'string' ||
         window.title.length > 16_384
-      )
+      ) {
         throw Error('Invalid browser window.');
+      }
       const tabs = window.tabs.map((tab) => {
         if (
           ++count > 100 ||
@@ -299,8 +307,9 @@ export function createProfileWindows(options: {
           typeof tab.url !== 'string' ||
           tab.url.length > 16_384 ||
           typeof tab.active !== 'boolean'
-        )
+        ) {
           throw Error('Invalid browser page.');
+        }
         return {
           id: tab.id,
           title:
@@ -328,8 +337,9 @@ export function createProfileWindows(options: {
       new Set(fresh.map((window) => window.id)).size !== fresh.length ||
       new Set(fresh.flatMap((window) => window.tabs.map((tab) => tab.id)))
         .size !== count
-    )
+    ) {
       throw Error('Duplicate browser window or page.');
+    }
     const receivedAt = now();
     windows = fresh;
     updatedAt = receivedAt;
@@ -339,14 +349,18 @@ export function createProfileWindows(options: {
           window: Record<string, unknown>;
           tab: Record<string, unknown>;
         }> = [];
-      for (const window of value.windows)
-        if (record(window) && Array.isArray(window.tabs))
-          for (const tab of window.tabs)
-            if (record(tab) && tab.title === pendingStartup.token)
+      for (const window of value.windows) {
+        if (record(window) && Array.isArray(window.tabs)) {
+          for (const tab of window.tabs) {
+            if (record(tab) && tab.title === pendingStartup.token) {
               matches.push({ window, tab });
-      if (matches.length > 1)
+            }
+          }
+        }
+      }
+      if (matches.length > 1) {
         pendingStartup.reject(Error('Startup page association is ambiguous.'));
-      else if (matches.length === 1) {
+      } else if (matches.length === 1) {
         const { window, tab } = matches[0]!;
         const positive = (number: unknown): number is number =>
           typeof number === 'number' && Number.isFinite(number) && number > 0;
@@ -359,10 +373,11 @@ export function createProfileWindows(options: {
           !integer(window.id) ||
           !integer(tab.id) ||
           typeof window.state !== 'string'
-        )
+        ) {
           pendingStartup.reject(
             Error('Startup window geometry evidence is incomplete or stale.'),
           );
+        }
         // The extension omits zoom when the window changes between its two reads.
         // Wait for complete evidence within the original deadline; never admit a partial or stale sample.
         else if (
@@ -377,7 +392,7 @@ export function createProfileWindows(options: {
           positive(tab.width) &&
           positive(tab.height) &&
           positive(tab.zoom)
-        )
+        ) {
           pendingStartup.resolve({
             instanceId,
             windowId: window.id,
@@ -391,6 +406,7 @@ export function createProfileWindows(options: {
             sampledAt: value.sampledAt,
             receivedAt,
           });
+        }
       }
     }
     error = typeof value.error === 'string' ? value.error.slice(0, 300) : null;
@@ -399,7 +415,7 @@ export function createProfileWindows(options: {
       pending?.delivered &&
       value.acknowledgement.id === pending.id
     ) {
-      if (value.acknowledgement.error)
+      if (value.acknowledgement.error) {
         pending.reject(
           Error(
             typeof value.acknowledgement.error === 'string'
@@ -407,11 +423,14 @@ export function createProfileWindows(options: {
               : 'The browser could not show this window. Refresh the window list.',
           ),
         );
-      else pending.resolve();
+      } else {
+        pending.resolve();
+      }
       pending = undefined;
     }
-    if (!pending || pending.delivered || !phases.has(options.phase()))
+    if (!pending || pending.delivered || !phases.has(options.phase())) {
       return {};
+    }
     pending.delivered = true;
     return {
       command: {
@@ -430,11 +449,15 @@ export function createProfileWindows(options: {
       value.instanceId !== instanceId ||
       (value.windowId !== undefined && !integer(value.windowId)) ||
       (value.tabId !== undefined && !integer(value.tabId))
-    )
+    ) {
       throw Error('Refresh the profile before selecting its window.');
-    if (!snapshot().available) throw Error(snapshot().reason!);
-    if (pending || selecting)
+    }
+    if (!snapshot().available) {
+      throw Error(snapshot().reason!);
+    }
+    if (pending || selecting) {
       throw Error('A window selection is already pending.');
+    }
     const tabId = typeof value.tabId === 'number' ? value.tabId : undefined;
     const window =
       value.windowId === undefined
@@ -444,15 +467,19 @@ export function createProfileWindows(options: {
       !window ||
       (value.tabId !== undefined &&
         !window.tabs.some((tab) => tab.id === value.tabId))
-    )
+    ) {
       throw Error(
         'This window or page is no longer available. Refresh the window list.',
       );
+    }
     selecting = true;
     try {
-      if (options.activate) await options.activate();
-      if (!snapshot().available)
+      if (options.activate) {
+        await options.activate();
+      }
+      if (!snapshot().available) {
         throw Error('The browser is no longer available. Refresh the profile.');
+      }
       await new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => {
           pending = undefined;

@@ -40,8 +40,9 @@ function fixture() {
   return home;
 }
 afterEach(() => {
-  for (const home of homes.splice(0))
+  for (const home of homes.splice(0)) {
     rmSync(home, { recursive: true, force: true });
+  }
 });
 function pin(home: string, value: unknown) {
   writeFileSync(
@@ -60,10 +61,12 @@ function snapshot(directory: string): Record<string, string> {
       if (entry.isDirectory()) {
         result[key] = `directory:${metadata}`;
         visit(join(root, entry.name), key);
-      } else if (entry.isSymbolicLink()) result[key] = `symlink:${metadata}`;
-      else
+      } else if (entry.isSymbolicLink()) {
+        result[key] = `symlink:${metadata}`;
+      } else {
         result[key] =
           `${metadata}:${readFileSync(join(root, entry.name)).toString('base64')}`;
+      }
     }
   };
   visit(directory);
@@ -226,10 +229,11 @@ test('nested syntax and catalog errors are JSON and profile links are not follow
   for (const args of [
     ['--help'],
     ['profile', 'fingerprint', 'check', '--help'],
-  ])
+  ]) {
     expect((await run(home, args)).out).toContain(
       'profile fingerprint check PROFILE',
     );
+  }
 });
 
 test('an uninitialized home reports a nested JSON error without creating files', async () => {

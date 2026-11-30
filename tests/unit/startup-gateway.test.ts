@@ -62,7 +62,9 @@ async function fixture() {
     outdir: output,
     naming: 'plugin.js',
   });
-  if (!built.success) throw Error(built.logs.join('\n'));
+  if (!built.success) {
+    throw Error(built.logs.join('\n'));
+  }
   const compiled = readFileSync(join(output, 'plugin.js'));
   writeFileSync(join(pkg.packageRoot, 'dist/plugin.js'), compiled);
   writeFileSync(join(upstream, 'plugins/local-profile/index.js'), compiled);
@@ -190,15 +192,16 @@ async function fixture() {
           (saved.serverPid &&
             processStart(saved.serverPid) === saved.serverStart) ||
           (saved.pid && processStart(saved.pid) === saved.supervisorStart)
-        )
+        ) {
           throw Error(`Owned test service remains recorded: ${directory}`);
+        }
       }
       rmSync(directory, { recursive: true, force: true });
     },
   };
 }
 
-for (const mode of ['release', 'disconnect'] as const)
+for (const mode of ['release', 'disconnect'] as const) {
   test(`the HTTP gateway permits ${mode} cleanup after a terminal block`, async () => {
     const f = await fixture();
     try {
@@ -256,7 +259,9 @@ for (const mode of ['release', 'disconnect'] as const)
         ended: () => false,
         async request(_binding, action, body) {
           const result = await f.request(action, body);
-          if (result.code !== 200) throw Error(String(result.value.error));
+          if (result.code !== 200) {
+            throw Error(String(result.value.error));
+          }
           return result.value;
         },
       });
@@ -287,11 +292,12 @@ for (const mode of ['release', 'disconnect'] as const)
       for (const identity of [
         { profileId: 'other', instanceId: status.instanceId },
         { profileId: 'test', instanceId: 'stale' },
-      ])
+      ]) {
         expect(
           (await f.request('release', { ...identity, controllerId: 'foreign' }))
             .code,
         ).toBe(409);
+      }
       expect(
         (
           await f.request('release', {
@@ -348,3 +354,4 @@ for (const mode of ['release', 'disconnect'] as const)
       await f.dispose();
     }
   }, 45000);
+}

@@ -20,7 +20,9 @@ type Content =
   | { type: 'image'; data: string; mimeType: string };
 
 function formatPayload(kind: ToolResult['kind'], payload: unknown): Content[] {
-  if (kind === 'image') return [payload as Content];
+  if (kind === 'image') {
+    return [payload as Content];
+  }
   const value = (payload ?? {}) as {
     url?: unknown;
     snapshot?: unknown;
@@ -85,7 +87,9 @@ export function formatResult({
 }: ToolResult): Content[] {
   const content = formatPayload(kind, payload),
     [action] = content;
-  if (!observation || action?.type !== 'text') return content;
+  if (!observation || action?.type !== 'text') {
+    return content;
+  }
   const [page, ...images] =
     'error' in observation
       ? [{ type: 'text' as const, text: `# ${observation.error}` }]
@@ -130,7 +134,9 @@ export async function runMcp(options: { tools?: string } = {}) {
       (async () => {
         const { name, arguments: args = {} } = request.params;
         try {
-          if (shuttingDown) throw Error('This MCP connection is closing.');
+          if (shuttingDown) {
+            throw Error('This MCP connection is closing.');
+          }
           extra.signal.throwIfAborted();
           return {
             content: formatResult(
@@ -185,7 +191,8 @@ export async function runMcp(options: { tools?: string } = {}) {
   };
   process.stdin.once('end', shutdown);
   process.stdin.once('error', shutdown);
-  for (const signal of ['SIGTERM', 'SIGINT'] as const)
+  for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     process.once(signal, shutdown);
+  }
   await server.connect(new StdioServerTransport());
 }

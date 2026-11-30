@@ -347,7 +347,9 @@ const stelzNames = new Map(entries.map((item) => [item.upstream, item.name]));
 /** The upstream time limit for one call of a Stelz tool. */
 export function deadline(name: string, args: Record<string, unknown>): number {
   const found = byName.get(name);
-  if (!found) throw Error('Unknown browser tool.');
+  if (!found) {
+    throw Error('Unknown browser tool.');
+  }
   return found.deadline(args);
 }
 
@@ -371,10 +373,11 @@ export function browserTools(defs: readonly Tool[]): Map<string, BrowserTool> {
     listed.some(
       (item) => defs.filter((def) => def.name === item.upstream).length !== 1,
     )
-  )
+  ) {
     throw Error(
       `Camofox must provide each of these tools once: ${listed.map((item) => item.upstream).join(', ')}.`,
     );
+  }
   return new Map(
     listed.map((item) => {
       const def = defs.find((def) => def.name === item.upstream)!;
@@ -421,12 +424,13 @@ function selectorArgument(value: unknown, label: 'scope' | 'target') {
     Object.keys(extra).length ||
     (name === undefined ? label === 'target' : typeof name !== 'string') ||
     (nth !== undefined && (!Number.isInteger(nth) || (nth as number) < 0))
-  )
+  ) {
     throw Error(
       label === 'scope'
         ? 'scope must be an object with a role, and optionally a name and an nth from 0.'
         : 'target must be an object with a role, a name, and optionally an nth from 0.',
     );
+  }
 }
 
 function snapshotArguments(args: Record<string, unknown>) {
@@ -436,36 +440,46 @@ function snapshotArguments(args: Record<string, unknown>) {
     'collapse',
     'includeScreenshot',
     'includeStructure',
-  ])
-    if (args[key] !== undefined && typeof args[key] !== 'boolean')
+  ]) {
+    if (args[key] !== undefined && typeof args[key] !== 'boolean') {
       throw Error(`${key} must be true or false.`);
-  if (contains !== undefined && (typeof contains !== 'string' || !contains))
+    }
+  }
+  if (contains !== undefined && (typeof contains !== 'string' || !contains)) {
     throw Error('contains must be text that is not empty.');
-  if (scope !== undefined) selectorArgument(scope, 'scope');
-  if (viewId !== undefined && (typeof viewId !== 'string' || !viewId))
+  }
+  if (scope !== undefined) {
+    selectorArgument(scope, 'scope');
+  }
+  if (viewId !== undefined && (typeof viewId !== 'string' || !viewId)) {
     throw Error('viewId must be the viewId of a reply.');
+  }
   if (
     offset !== undefined &&
     (!Number.isInteger(offset) || (offset as number) < 0)
-  )
+  ) {
     throw Error('offset must be a whole number of 0 or more.');
+  }
   // An offset pages the view that a reply made. It takes no new snapshot, so it cannot also shape one.
   if (offset === undefined || offset === 0) {
-    if (viewId !== undefined)
+    if (viewId !== undefined) {
       throw Error(
         'viewId is for paging. Pass it with the offset of the same reply.',
       );
+    }
     return;
   }
-  if (viewId === undefined)
+  if (viewId === undefined) {
     throw Error(
       'offset needs the viewId of the reply that gave it. Read a new tab_snapshot without offset.',
     );
+  }
   const shaped = shapingArguments.filter((key) => args[key] !== undefined);
-  if (shaped.length)
+  if (shaped.length) {
     throw Error(
       `offset pages the view of an earlier reply. Do not pass ${shaped.join(', ')} with it.`,
     );
+  }
 }
 
 // The tools that name one element. Upstream needs a ref or a selector, and Stelz adds the target.
@@ -475,23 +489,31 @@ function actionArguments(tool: Tool, args: Record<string, unknown>) {
     args.observe !== undefined &&
     args.observe !== 'diff' &&
     args.observe !== 'none'
-  )
+  ) {
     throw Error('observe must be "diff" or "none".');
-  if (args.target !== undefined) selectorArgument(args.target, 'target');
+  }
+  if (args.target !== undefined) {
+    selectorArgument(args.target, 'target');
+  }
   if (
     elementTools.has(tool.name) &&
     ['ref', 'selector', 'target'].filter((key) => args[key] !== undefined)
       .length !== 1
-  )
+  ) {
     throw Error('Pass exactly one of ref, selector, and target.');
-  if (tool.name !== 'tab_wait') return;
+  }
+  if (tool.name !== 'tab_wait') {
+    return;
+  }
   if (
     args.contains !== undefined &&
     (typeof args.contains !== 'string' || !args.contains)
-  )
+  ) {
     throw Error('contains must be text that is not empty.');
-  if (args.target !== undefined && args.contains !== undefined)
+  }
+  if (args.target !== undefined && args.contains !== undefined) {
     throw Error('Pass target or contains, not both.');
+  }
 }
 
 /** Check the arguments of one call against the exposed schema. The MCP server and the service both use it. */
@@ -499,19 +521,22 @@ export function toolArguments(
   tool: Tool,
   value: unknown = {},
 ): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value))
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw Error('Tool arguments must be an object.');
+  }
   const args = value as Record<string, unknown>;
-  if (routingProperties.some((name) => Object.hasOwn(args, name)))
+  if (routingProperties.some((name) => Object.hasOwn(args, name))) {
     throw Error(
       'Routing fields are not accepted. Stelz selects the profile and the tab group.',
     );
+  }
   if (
     tool.name === 'tab_type' &&
     Object.hasOwn(args, 'mode') &&
     !isTypingMode(args.mode)
-  )
+  ) {
     throw Error('Typing mode must be balanced, keyboard, or instant.');
+  }
   // Standalone Camofox generates UUIDs. Its contracts interpolate tabId into
   // URL paths, so reject route syntax before calling the canonical dispatcher.
   if (tool.inputSchema.required?.includes('tabId') || 'tabId' in args) {
@@ -525,8 +550,9 @@ export function toolArguments(
   }
   // Accept only the exposed properties. This also rejects hidden upstream properties and the internal typingMode.
   const properties = tool.inputSchema.properties ?? {};
-  if (Object.keys(args).some((key) => !Object.hasOwn(properties, key)))
+  if (Object.keys(args).some((key) => !Object.hasOwn(properties, key))) {
     throw Error('Unknown tool argument.');
+  }
   // Upstream rejects a fraction in an integer property. A number with a maximum sets a time limit, so reject a value that the deadline cannot cover.
   for (const [key, schema] of Object.entries(properties)) {
     const {
@@ -534,20 +560,27 @@ export function toolArguments(
       minimum = 0,
       maximum,
     } = schema as { type?: string; minimum?: number; maximum?: number };
-    if (!Object.hasOwn(args, key)) continue;
+    if (!Object.hasOwn(args, key)) {
+      continue;
+    }
     const number = args[key];
-    if (type === 'integer' && !Number.isInteger(number))
+    if (type === 'integer' && !Number.isInteger(number)) {
       throw Error(`${key} must be an integer.`);
+    }
     if (
       typeof maximum === 'number' &&
       (typeof number !== 'number' ||
         !Number.isFinite(number) ||
         number < minimum ||
         number > maximum)
-    )
+    ) {
       throw Error(`${key} must be a number from ${minimum} to ${maximum}.`);
+    }
   }
-  if (tool.name === 'tab_snapshot') snapshotArguments(args);
-  else actionArguments(tool, args);
+  if (tool.name === 'tab_snapshot') {
+    snapshotArguments(args);
+  } else {
+    actionArguments(tool, args);
+  }
   return args;
 }

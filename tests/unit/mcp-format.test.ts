@@ -45,8 +45,9 @@ test('a snapshot is one header line and the page text as it is, then an image bl
     'hasMore',
     'screenshot',
     'snapshot',
-  ])
+  ]) {
     expect(text.split('\n')[0]).not.toContain(dropped);
+  }
   expect(parseToolText(text)).toMatchObject({
     url: 'https://example.test/',
     refsCount: 3,
@@ -79,8 +80,9 @@ test('the snapshot header carries baseline only when it is true, after viewId', 
     'baseline',
   ]);
   expect(header({ baseline: true })).toHaveProperty('baseline', true);
-  for (const baseline of [false, undefined, 'yes', 1])
+  for (const baseline of [false, undefined, 'yes', 1]) {
     expect(header({ baseline })).not.toHaveProperty('baseline');
+  }
 });
 
 test('the structure of the page follows the page text as compact JSON, and only when the payload has it', () => {
@@ -96,7 +98,7 @@ test('the structure of the page follows the page text as compact JSON, and only 
     `{"url":"https://example.test/","refsCount":3,"truncated":false,"viewId":"v7"}\n${yaml}\n# structure\n${JSON.stringify(structure)}`,
   );
   expect(text!.text.split('\n').at(-1)).not.toContain(' ');
-  for (const none of [undefined, null])
+  for (const none of [undefined, null]) {
     expect(
       (
         formatResult({
@@ -105,6 +107,7 @@ test('the structure of the page follows the page text as compact JSON, and only 
         })[0] as { text: string }
       ).text,
     ).not.toContain('# structure');
+  }
 });
 
 test('a snapshot without a screenshot has no image block, and an empty page keeps its header', () => {

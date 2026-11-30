@@ -15,17 +15,20 @@ export function profileBrowserPid(
       ? [Number(row[1])]
       : [];
   });
-  if (matches.length !== 1 || matches[0]! <= 1)
+  if (matches.length !== 1 || matches[0]! <= 1) {
     throw Error(
       "The profile's browser process could not be verified. Refresh and try again.",
     );
+  }
   return matches[0]!;
 }
 
 // Firefox before 158 can raise a macOS window without activating its application.
 // Request activation only for this service's direct browser child.
 export async function activateProfileBrowser(executable: string) {
-  if (process.platform !== 'darwin') return;
+  if (process.platform !== 'darwin') {
+    return;
+  }
   const path = realpathSync(executable);
   const { stdout } = await execute('/bin/ps', ['-axo', 'pid=,ppid=,comm='], {
     timeout: 2_000,

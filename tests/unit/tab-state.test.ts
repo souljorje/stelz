@@ -72,11 +72,12 @@ test('a changed structure fails closed with one message', () => {
     state({ refs: new Map([['e1', { ...entry, frameName: 3 }]]) }),
     state({ refs: new Map([['e1', { ...entry, frameUrl: {} }]]) }),
   ];
-  for (const value of broken)
+  for (const value of broken) {
     expect(
       () => readTab(value, 'profile-01', tabId),
       JSON.stringify(value),
     ).toThrow(TAB_STATE_CHANGED);
+  }
   expect(TAB_STATE_CHANGED).toContain('Update Stelz');
 });
 

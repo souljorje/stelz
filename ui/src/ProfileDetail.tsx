@@ -89,7 +89,9 @@ export function ProfileDetail({
     `${profile.phase}:${profile.network.revision}:${mutationVersion}:${logsVisit}`,
   );
   const selectTab = (next: Tab) => {
-    if (next === 'Logs' && tab !== next) setLogsVisit((value) => value + 1);
+    if (next === 'Logs' && tab !== next) {
+      setLogsVisit((value) => value + 1);
+    }
     setTab(next);
   };
   const keyTab = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -103,7 +105,9 @@ export function ProfileDetail({
             : event.key === 'End'
               ? tabs.length - 1
               : null;
-    if (next === null) return;
+    if (next === null) {
+      return;
+    }
     event.preventDefault();
     selectTab(tabs[next]!);
     document.getElementById(`profile-tab-${tabs[next]}`)?.focus();

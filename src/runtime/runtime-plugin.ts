@@ -14,8 +14,9 @@ export function assertRuntimePlugin(
     if (
       ![current, installed].every((file) => lstatSync(file).isFile()) ||
       !readFileSync(current).equals(readFileSync(installed))
-    )
+    ) {
       throw Error();
+    }
   } catch {
     throw Error(
       'The installed browser plugin does not match this package. Run stelz setup before starting a new browser.',

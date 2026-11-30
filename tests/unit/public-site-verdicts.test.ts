@@ -139,8 +139,9 @@ describe('flight results', () => {
       ),
       flights(native),
       flights(native.replace('- text:', '- generic:')),
-    ])
+    ]) {
       expect(scraping(snapshot)).toBe('PASS');
+    }
   });
 
   test('fails explicit native results and reports operational errors', () => {
@@ -200,8 +201,9 @@ describe('flight results', () => {
       native.replace('- text: Departure', '- text: Example: Departure'),
       native.replace('- text:', '- code:'),
       `- status: Loading...\n${flight}`,
-    ])
+    ]) {
       expect(scraping(flights(card))).toBe('INCONCLUSIVE');
+    }
     expect(scraping(`${flights()}\n${flights('- status: Loading...')}`)).toBe(
       'INCONCLUSIVE',
     );
@@ -229,10 +231,12 @@ describe('desktop SMART SIGNALS', () => {
   });
 
   test('fails a native detection for every signal and every positive flag', () => {
-    for (const name of signalNames)
+    for (const name of signalNames) {
       expect(signals({ [name]: 'Yes' })).toBe('FAIL');
-    for (const value of ['Detected', 'You are a bot', 'Bot detected', 'true'])
+    }
+    for (const value of ['Detected', 'You are a bot', 'Bot detected', 'true']) {
       expect(signals({ Bot: value })).toBe('FAIL');
+    }
     expect(signals({ Bot: 'Detected' }, ['VPN'])).toBe('FAIL');
     expect(
       verdict(
@@ -257,8 +261,9 @@ describe('desktop SMART SIGNALS', () => {
       'You are not using a VPN',
       `${value} (example)`,
       'You are using a VPN (unknown reason)',
-    ])
+    ]) {
       expect(signals({ VPN: text })).toBe('INCONCLUSIVE');
+    }
     expect(signals({ Bot: value })).toBe('INCONCLUSIVE');
     expect(
       verdict(
@@ -312,8 +317,9 @@ describe('desktop SMART SIGNALS', () => {
       heading('SMART SIGNALS', 3),
       ...signalNames.map((name) => `- 'row "${name}: Not detected"':`),
     ].join('\n');
-    for (const snapshot of [named, cells, quotedRows])
+    for (const snapshot of [named, cells, quotedRows]) {
       expect(verdict('fingerprint-playground', snapshot)).toBe('PASS');
+    }
     // Result cells count, not aggregate row help.
     expect(
       verdict(
@@ -366,8 +372,9 @@ describe('desktop SMART SIGNALS', () => {
         'row "Bot Not detected":',
         'row "Bot Not detected" [busy]:',
       ),
-    ])
+    ]) {
       expect(verdict('fingerprint-playground', snapshot)).toBe('INCONCLUSIVE');
+    }
   });
 });
 
@@ -391,19 +398,22 @@ describe('Pixelscan summary', () => {
         '- generic: Browser\n- generic:',
         '- generic: Browser:',
       ),
-    ])
+    ]) {
       expect(pixel(snapshot)).toBe('PASS');
+    }
     for (const Location of [
       'Georgia / Okroqʼana',
       'Georgia / თბილისი · ოქროყანა',
-    ])
+    ]) {
       expect(pixel(nativePixelscan({ Location }))).toBe('PASS');
+    }
     for (const Browser of [
       'Firefox 144.0 on Linux',
       'Safari 18.1 on iOS',
       'Microsoft Edge 156.0.0.0 on Windows 11',
-    ])
+    ]) {
       expect(pixel(pixelscan({ Browser }))).toBe('PASS');
+    }
   });
 
   test.each([
@@ -437,8 +447,9 @@ describe('Pixelscan summary', () => {
       'Your Browser Fingerprint is inconsistent',
       'Your Browser Fingerprint is not consistent',
       'Your Browser Fingerprint is suspicious',
-    ])
+    ]) {
       expect(pixel(pixelscan({}, headline))).toBe('FAIL');
+    }
     expect(
       pixel(
         pixelscan().replace(
@@ -447,8 +458,9 @@ describe('Pixelscan summary', () => {
         ),
       ),
     ).toBe('FAIL');
-    for (const label of Object.keys(pixelValues))
+    for (const label of Object.keys(pixelValues)) {
       expect(pixel(pixelscan({}, undefined, [label]))).toBe('INCONCLUSIVE');
+    }
   });
 
   test('requires the consistent headline and completed loading state', () => {
@@ -504,8 +516,9 @@ describe('human challenges', () => {
       `- textbox "Verification code"\n- button "Verify"`,
     ]) {
       expect(detectHumanChallenge(snapshot)).toBeString();
-      for (const site of sites)
+      for (const site of sites) {
         expect(verdict(site, snapshot)).toBe('INCONCLUSIVE');
+      }
     }
     const result = assessSite(
       'fingerprint-playground',
@@ -525,8 +538,9 @@ describe('human challenges', () => {
       `- code:\n  - heading "Verify you are human" [level=1]`,
       `- text: |\n    - heading "Verify you are human" [level=1]\n    - checkbox "I'm not a robot"`,
       heading('Sign in'),
-    ])
+    ]) {
       expect(detectHumanChallenge(snapshot)).toBeUndefined();
+    }
   });
 });
 
@@ -634,8 +648,9 @@ describe('rebrowser native JSON', () => {
     expect(result.details.platformMismatch).toContain(
       'Chromium client hints and color checks are not verified',
     );
-    for (const name of [...chromium, ...hooks, 'dummyFn'])
+    for (const name of [...chromium, ...hooks, 'dummyFn']) {
       expect(result.details[name]).toStartWith('SKIPPED;');
+    }
     expect(Object.keys(result.details)).toHaveLength(21);
     expect(
       assess(change('popupBlocking', { rating: -1 })).warnings,
@@ -703,10 +718,11 @@ describe('rebrowser native JSON', () => {
         expect(result.verdict).toBe('PASS');
         expect(result.details[name]).toStartWith('SKIPPED;');
         expect(result.details[name]).toContain(`rating=${rating}`);
-        if (rating === 0.5)
+        if (rating === 0.5) {
           expect(
             result.warnings!.some((warning) => warning.startsWith(`${name}:`)),
           ).toBe(true);
+        }
       }
     }
     for (const name of hooks) {
@@ -737,8 +753,9 @@ describe('rebrowser native JSON', () => {
       captured.filter((result) => automatic.includes(result.type)),
     );
     expect(result.verdict).toBe('PASS');
-    for (const name of hooks)
+    for (const name of hooks) {
       expect(result.details[name]).toContain('native result missing');
+    }
     for (const detections of [
       [],
       captured.filter((result) => !automatic.includes(result.type)),
@@ -785,8 +802,9 @@ describe('rebrowser native JSON', () => {
       page({ detections: captured }),
       page([null]),
       page([{}]),
-    ])
+    ]) {
       expect(assessRebrowser(snapshot).verdict).toBe('INCONCLUSIVE');
+    }
   });
 
   test('unknown probes and duplicate results cannot silently pass', () => {

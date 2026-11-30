@@ -10,7 +10,9 @@ test('Stelz typing retains its upstream tab lock beyond the handler deadline', a
   const entered: string[] = [];
   const route = upstreamTyping(async (text) => {
     entered.push(text);
-    if (text === 'first') await gate;
+    if (text === 'first') {
+      await gate;
+    }
   });
   let replied = false;
   const first = route

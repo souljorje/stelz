@@ -61,13 +61,17 @@ export async function geoipPlan(
     roles: GeoipRole[] = [];
   for (const role of ['selection', 'comparison'] as const) {
     const previous = existing?.[role];
-    if (recent(previous, now)) continue;
+    if (recent(previous, now)) {
+      continue;
+    }
     const unchanged =
       previous &&
       (await withReleaseFallback(geoipReleases(role), async (source) =>
         sameRelease(previous, await readRelease(source, request)),
       ).catch(() => false));
-    if (!unchanged) roles.push(role);
+    if (!unchanged) {
+      roles.push(role);
+    }
   }
   return roles;
 }
@@ -110,7 +114,9 @@ export async function prepareGeoip(
         geoipReleases(role),
         async (source) => {
           const release = await readRelease(source, request);
-          if (previous && sameRelease(previous, release)) return;
+          if (previous && sameRelease(previous, release)) {
+            return;
+          }
           progress(
             `Downloading ${GEOIP_SOURCES[role].name} location data from ${release.origin}…`,
           );
@@ -132,8 +138,9 @@ export async function prepareGeoip(
           };
         },
       );
-      if (!downloaded) keep('reused');
-      else if (
+      if (!downloaded) {
+        keep('reused');
+      } else if (
         previous &&
         Date.parse(downloaded.buildEpoch) < Date.parse(previous.buildEpoch)
       ) {
@@ -147,7 +154,9 @@ export async function prepareGeoip(
       }
     } catch (error) {
       // An offline setup keeps validated older data. Preflight reports its age.
-      if (!previous) throw error;
+      if (!previous) {
+        throw error;
+      }
       progress(
         `Kept the existing ${GEOIP_SOURCES[role].name} data: ${(error as Error).message}`,
       );

@@ -434,7 +434,9 @@ test('a window ends at a line break, and the pages add up to the view', () => {
     joined.push(next.text);
     expect(next.truncated).toBe(true);
     pages++;
-    if (next.nextOffset === undefined) break;
+    if (next.nextOffset === undefined) {
+      break;
+    }
     expect(next.nextOffset).toBeGreaterThan(offset);
     offset = next.nextOffset;
   }
@@ -540,10 +542,16 @@ test('the Myers edit script turns one list into the other, and gives up past its
     const script = edits(a, b)!;
     const result = [...a];
     // Apply from the end, so earlier indexes stay valid.
-    for (const edit of [...script].reverse())
-      if (edit.kind === '-') result.splice(edit.a, 1);
-    for (const edit of script)
-      if (edit.kind === '+') result.splice(edit.b, 0, b[edit.b]!);
+    for (const edit of [...script].reverse()) {
+      if (edit.kind === '-') {
+        result.splice(edit.a, 1);
+      }
+    }
+    for (const edit of script) {
+      if (edit.kind === '+') {
+        result.splice(edit.b, 0, b[edit.b]!);
+      }
+    }
     expect(result, `${a} -> ${b}`).toEqual(b);
   }
   expect(edits(['a', 'b'], ['a', 'b'])).toEqual([]);

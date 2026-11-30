@@ -258,10 +258,13 @@ test('a changed configuration port cannot redirect control to another service', 
         phase: 'ready',
         controller: controller.status(),
       });
-      if (action === 'status') return Response.json(status());
+      if (action === 'status') {
+        return Response.json(status());
+      }
       const text = await req.text();
-      if (!text && action === 'check')
+      if (!text && action === 'check') {
         return Response.json({ ...status(), checked: true });
+      }
       const body = JSON.parse(text) as Controller & {
         profileId: string;
         instanceId: string;
@@ -272,11 +275,12 @@ test('a changed configuration port cannot redirect control to another service', 
         acquiredId = body.id;
         return Response.json({ ...status(), ...controller.acquire(body) });
       }
-      if (action === 'release')
+      if (action === 'release') {
         return Response.json({
           ...(await controller.release(body.controllerId)),
           profileId: identity.profileId,
         });
+      }
       expect(action).toBe('check');
       controller.assertOwner(body.controllerId);
       return Response.json({ ...status(), checked: true });
@@ -334,8 +338,9 @@ test('a changed configuration port cannot redirect control to another service', 
       'tab_init_script',
       'tab_activate',
       'tab_forward',
-    ])
+    ]) {
       expect(listed).not.toContain(name);
+    }
     expect(listed.filter((name) => name.startsWith('camofox_'))).toEqual([]);
     const acquired = await client.callTool({
       name: 'profile_acquire',
@@ -526,8 +531,12 @@ test('a zombie server does not block recovery', async () => {
       if (process.platform === 'linux') {
         const stat = readFileSync(`/proc/${zombie}/stat`, 'utf8');
         ready = stat.slice(stat.lastIndexOf(')') + 2).startsWith('Z ');
-      } else ready = processStart(zombie) === undefined;
-      if (ready) break;
+      } else {
+        ready = processStart(zombie) === undefined;
+      }
+      if (ready) {
+        break;
+      }
       await Bun.sleep(10);
     }
     expect(ready).toBe(true);
@@ -556,7 +565,9 @@ test('recheck maps to the check endpoint and initialized verification failures c
     port: 0,
     async fetch(req) {
       calls.push(`${req.method} ${new URL(req.url).pathname}`);
-      if (req.method === 'POST') await Bun.sleep(120);
+      if (req.method === 'POST') {
+        await Bun.sleep(120);
+      }
       return Response.json({
         profileId: 'test',
         instanceId: 'test-browser-instance',
@@ -636,8 +647,9 @@ test('stop and interventions use deadlines longer than the action deadline', asy
   const service = Bun.serve({
     port: 0,
     async fetch(req) {
-      if (new URL(req.url).pathname.endsWith('stop'))
+      if (new URL(req.url).pathname.endsWith('stop')) {
         return new Promise<Response>(() => {});
+      }
       await Bun.sleep(100);
       return Response.json({ checked: true });
     },
@@ -687,13 +699,15 @@ test('stop signals only a reverified unresponsive orphan and recovery remains ex
     expect(existsSync(join(f.idDir, 'running.json'))).toBe(true);
     expect((await run(f, 'recover', 'test')).code).toBe(0);
   } finally {
-    if (processStart(child.pid)) child.kill();
+    if (processStart(child.pid)) {
+      child.kill();
+    }
     await child.exited;
     dispose(f);
   }
 }, 20000);
 
-for (const httpStatus of [401, 500])
+for (const httpStatus of [401, 500]) {
   test(`an HTTP ${httpStatus} error cannot authorize signalling an orphan`, async () => {
     const service = Bun.serve({
       hostname: '127.0.0.1',
@@ -732,6 +746,7 @@ for (const httpStatus of [401, 500])
       dispose(f);
     }
   });
+}
 
 test('doctor and logs provide bounded operational output', async () => {
   const f = fixture();
@@ -823,8 +838,12 @@ test('startup creates one blank tab before a supervisor crash leaves its server 
     writeFileSync(hold, '');
     starting = run(f, 'start', 'test');
     const deadline = Date.now() + 10000;
-    while (!existsSync(join(f.idDir, 'startup.json')) && Date.now() < deadline)
+    while (
+      !existsSync(join(f.idDir, 'startup.json')) &&
+      Date.now() < deadline
+    ) {
       await Bun.sleep(20);
+    }
     expect(existsSync(join(f.idDir, 'startup.json'))).toBe(true);
     const denied = await fetch(`http://127.0.0.1:${port}/tabs`, {
       method: 'POST',
@@ -868,8 +887,9 @@ test('startup creates one blank tab before a supervisor crash leaves its server 
       let n = 0;
       n < 50 && processStart(started!.pid) === started!.supervisorStart;
       n++
-    )
+    ) {
       await Bun.sleep(50);
+    }
     const report = JSON.parse((await run(f, 'status', 'test')).stdout);
     expect(report.phase).toBe('orphaned');
     expect(report.serverPid).toBe(started!.serverPid);
@@ -878,11 +898,15 @@ test('startup creates one blank tab before a supervisor crash leaves its server 
     expect((await run(f, 'recover', 'test')).code).toBe(0);
   } finally {
     rmSync(hold, { force: true });
-    if (starting) await starting;
-    if (started && processStart(started.pid) === started.supervisorStart)
+    if (starting) {
+      await starting;
+    }
+    if (started && processStart(started.pid) === started.supervisorStart) {
       process.kill(started.pid, 'SIGKILL');
-    if (started && processStart(started.serverPid) === started.serverStart)
+    }
+    if (started && processStart(started.serverPid) === started.serverStart) {
       process.kill(started.serverPid, 'SIGKILL');
+    }
     dispose(f);
   }
 }, 25000);

@@ -50,8 +50,11 @@ const relays: ReturnType<typeof proxyRelay>[] = [];
 const env: Record<string, string> = {
   STELZ_IP_CHECK_INTERVAL_MS: String(CACHE_MS),
 };
-for (const key of ['PATH', 'HOME', 'LANG', 'TMPDIR', 'CAMOUFOX_EXECUTABLE'])
-  if (process.env[key]) env[key] = process.env[key]!;
+for (const key of ['PATH', 'HOME', 'LANG', 'TMPDIR', 'CAMOUFOX_EXECUTABLE']) {
+  if (process.env[key]) {
+    env[key] = process.env[key]!;
+  }
+}
 let home: string | undefined,
   site: Awaited<ReturnType<typeof fixture>> | undefined;
 let probe: ReturnType<typeof networkProbe> | undefined,
@@ -73,7 +76,9 @@ async function command(...args: string[]) {
     new Response(child.stderr).text(),
     child.exited,
   ]);
-  if (code) throw Error(redact(`${args.join(' ')}: ${err || out}`));
+  if (code) {
+    throw Error(redact(`${args.join(' ')}: ${err || out}`));
+  }
   return out;
 }
 async function tool(
@@ -95,7 +100,9 @@ async function call(
     .filter((value) => value.type === 'text')
     .map((value) => value.text)
     .join('\n');
-  if (result.isError) throw Error(redact(`MCP ${name} rejected: ${text}`));
+  if (result.isError) {
+    throw Error(redact(`MCP ${name} rejected: ${text}`));
+  }
   return parseToolText(text) as Record<string, unknown>;
 }
 async function rejected(client: Client, name: string) {
@@ -166,11 +173,12 @@ const running = () =>
     readFileSync(profileFile(id, 'running.json'), 'utf8'),
   ) as unknown as Pair<string>;
 function unchanged(instances: Pair<string>) {
-  for (const index of [0, 1])
+  for (const index of [0, 1]) {
     assert(
       running()[index] === instances[index],
       'A network check or relay fault replaced a browser service.',
     );
+  }
 }
 async function capture(
   c: Client,
@@ -208,7 +216,9 @@ async function capture(
   );
   for (let n = 0; n < 200; n++) {
     const sample = site!.observations.get(key);
-    if (sample) return sample;
+    if (sample) {
+      return sample;
+    }
     await Bun.sleep(100);
   }
   throw Error(
@@ -293,8 +303,9 @@ try {
           hostnameFixtures.some(
             (fixture) => hostname === `${fixture.nonce}.invalid`,
           )
-        )
+        ) {
           hostnameRequests.push({ profile: ids[index]!, hostname });
+        }
       },
       hostnameFixtures[index]!,
     );
@@ -331,7 +342,9 @@ try {
         !endpoints[index]!.expectedIP || endpoints[index]!.expectedIP === ip,
         'A proxy preflight exit differs from its supplied expected IP.',
       );
-      if (!sample) expected[index] = endpoints[index]!.expectedIP || ip;
+      if (!sample) {
+        expected[index] = endpoints[index]!.expectedIP || ip;
+      }
       assert(
         ip === expected[index],
         'A supplied proxy changed its exit IP during preflight.',
@@ -344,13 +357,15 @@ try {
       });
     }
   }
-  if (shared)
+  if (shared) {
     report.push({
       check: 'Two distinct exit IPs',
       result: 'unexecuted',
       reason: 'One proxy route was supplied.',
     });
-  else assertDistinctExits(expected);
+  } else {
+    assertDistinctExits(expected);
+  }
   report.push({
     check: shared
       ? 'Two relays to one HTTP proxy route'
@@ -388,7 +403,9 @@ try {
   Object.assign(env, await useRuntimeCache(home));
   await command('setup', '--yes');
   delete env.STELZ_RUNTIME;
-  if (!process.env.STELZ_TEST_SEED_HOME) saveRuntimeCache(home);
+  if (!process.env.STELZ_TEST_SEED_HOME) {
+    saveRuntimeCache(home);
+  }
   site = await fixture(fixturePort!);
   probe = networkProbe();
   await startProfiles();
@@ -413,8 +430,9 @@ try {
     report.push({ check: 'Direct baseline', profile: id, sample: before[id] });
   }
   const direct = ids.map((id) => exitIP(before[id]!.exitIp));
-  for (const index of [0, 1])
+  for (const index of [0, 1]) {
     assertProxyRoute(index, expected[index], expected, direct, shared);
+  }
   await closeClients();
   await stopProfiles();
   configure('proxy', expected);
@@ -535,7 +553,9 @@ try {
         differences.length === 0,
         `Observable device drift: ${differences.join(', ')}`,
       );
-      if (lifetime === 1) proxied[id] = sample;
+      if (lifetime === 1) {
+        proxied[id] = sample;
+      }
     }
     for (let round = 1; round <= 3; round++) {
       for (const index of [0, 1]) {
@@ -554,7 +574,9 @@ try {
           result,
         });
       }
-      if (round < 3) await Bun.sleep(1000);
+      if (round < 3) {
+        await Bun.sleep(1000);
+      }
     }
     if (lifetime === 3) {
       // Cut each relay separately. The first probes deliberately run BEFORE a
@@ -697,10 +719,11 @@ try {
 } finally {
   await closeClients();
   try {
-    if (home)
+    if (home) {
       await cleanupProxyAcceptance(home, owned, async (id) => {
         await command('stop', id);
       });
+    }
   } catch (error) {
     report.push({
       check: 'Owned profile cleanup',
@@ -731,6 +754,8 @@ try {
       typeof value === 'string' ? redact(value) : value,
     2,
   );
-  if (home) writeFileSync(join(home, 'report.json'), output, { mode: 0o600 });
+  if (home) {
+    writeFileSync(join(home, 'report.json'), output, { mode: 0o600 });
+  }
   console.log(output);
 }

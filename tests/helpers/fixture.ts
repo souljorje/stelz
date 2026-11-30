@@ -29,7 +29,9 @@ export async function fixture(port: number) {
     entrypoints: [join(ROOT, 'tests/helpers/fixture-browser.ts')],
     target: 'browser',
   });
-  if (!build.success) throw Error(build.logs.join('\n'));
+  if (!build.success) {
+    throw Error(build.logs.join('\n'));
+  }
   const script = await build.outputs[0]!.text();
   const observations = new Map<string, Observation>();
   const manualConfirmations = new Map<string, { trusted: boolean }>();
@@ -49,8 +51,9 @@ export async function fixture(port: number) {
           !/^[a-z0-9-]{1,128}$/.test(id) ||
           !value ||
           typeof value !== 'object'
-        )
+        ) {
           return new Response('Invalid sample', { status: 400 });
+        }
         observations.set(id, value);
         return new Response(null, { status: 204 });
       }
@@ -62,23 +65,30 @@ export async function fixture(port: number) {
           id: string;
           trusted: boolean;
         };
-        if (!/^[a-z0-9-]{1,128}$/.test(value.id) || value.trusted !== true)
+        if (!/^[a-z0-9-]{1,128}$/.test(value.id) || value.trusted !== true) {
           return new Response('Invalid confirmation', { status: 400 });
+        }
         manualConfirmations.set(value.id, { trusted: value.trusted });
         return new Response(null, { status: 204 });
       }
       if (url.pathname === '/sample' && request.method === 'POST') {
         const next = (await request.json()) as InputSample;
         const last = input.get(next.key);
-        if (!last || next.sequence > last.sequence) input.set(next.key, next);
+        if (!last || next.sequence > last.sequence) {
+          input.set(next.key, next);
+        }
         return new Response(null, { status: 204 });
       }
-      if (url.pathname === '/fixture.js')
+      if (url.pathname === '/fixture.js') {
         return new Response(script, {
           headers: { 'Content-Type': 'text/javascript' },
         });
-      if (url.pathname === '/slow') await Bun.sleep(1500);
-      else if (url.pathname !== '/') return new Response(null, { status: 404 });
+      }
+      if (url.pathname === '/slow') {
+        await Bun.sleep(1500);
+      } else if (url.pathname !== '/') {
+        return new Response(null, { status: 404 });
+      }
       const candidate = url.searchParams.get('profile') || '';
       const label = /^[a-z0-9-]{1,64}$/.test(candidate)
         ? ` — ${candidate}`

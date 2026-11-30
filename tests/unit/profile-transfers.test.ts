@@ -13,7 +13,9 @@ import type {
 
 const cleanups: (() => Promise<unknown>)[] = [];
 afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+  for (const cleanup of cleanups.splice(0).reverse()) {
+    await cleanup();
+  }
 });
 const manifest: ProfileArchiveManifest = {
   format: 'stelz-profiles',
@@ -78,7 +80,9 @@ const preview = {
 };
 async function waitFor(predicate: () => boolean) {
   for (let n = 0; n < 1000; n++) {
-    if (predicate()) return;
+    if (predicate()) {
+      return;
+    }
     await Bun.sleep(1);
   }
   throw Error('Transfer did not reach the expected phase.');
@@ -94,12 +98,17 @@ async function fixture(exportGate: Promise<void> = Promise.resolve()) {
       state.activeMutations += delta;
     },
     reserve: (ids) => {
-      if (ids.some((id) => state.pending.has(id)))
+      if (ids.some((id) => state.pending.has(id))) {
         throw Object.assign(Error('Busy profile'), { status: 409 });
-      for (const id of ids) state.pending.set(id, 'export');
+      }
+      for (const id of ids) {
+        state.pending.set(id, 'export');
+      }
     },
     release: (ids) => {
-      for (const id of ids) state.pending.delete(id);
+      for (const id of ids) {
+        state.pending.delete(id);
+      }
     },
     operations: {
       async export(input) {

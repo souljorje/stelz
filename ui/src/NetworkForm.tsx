@@ -73,7 +73,9 @@ export function NetworkForm({
   };
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    if (!editable || !dirty || !proxyValid || conflict || saving) return;
+    if (!editable || !dirty || !proxyValid || conflict || saving) {
+      return;
+    }
     setSaving(true);
     setError('');
     setSaved(false);
@@ -89,8 +91,9 @@ export function NetworkForm({
       setSaved(true);
     } catch (cause) {
       setError(errorMessage(cause));
-      if (cause instanceof ApiError && cause.status === 409)
+      if (cause instanceof ApiError && cause.status === 409) {
         setRejectedConflict(true);
+      }
     } finally {
       setSaving(false);
     }
@@ -113,7 +116,7 @@ export function NetworkForm({
     setSaved(false);
   };
 
-  if (!stopped && !dirty && proxyValid)
+  if (!stopped && !dirty && proxyValid) {
     return (
       <div className="network-summary">
         <KeyValues
@@ -141,6 +144,7 @@ export function NetworkForm({
         <p className="field-help">Stop the profile to edit its connection.</p>
       </div>
     );
+  }
 
   return (
     <form

@@ -19,9 +19,13 @@ export const UNCERTAIN_CLICK =
 // Match only our diagnostic, including the upstream HTTP error wrapper.
 export function isUncertainClickError(error: unknown) {
   const diagnostic = message(error);
-  if (diagnostic === UNCERTAIN_CLICK) return true;
+  if (diagnostic === UNCERTAIN_CLICK) {
+    return true;
+  }
   const body = /^409:\s*([\s\S]*)$/.exec(diagnostic)?.[1];
-  if (!body) return false;
+  if (!body) {
+    return false;
+  }
   try {
     return (
       (JSON.parse(body) as { error?: unknown } | null)?.error ===
@@ -57,13 +61,14 @@ export async function clickWithFallback({
 }) {
   const budget = () => {
     const remaining = remainingBudget();
-    if (remaining <= 0)
+    if (remaining <= 0) {
       throw Object.assign(
         new Error(
           'Click budget exhausted. Read a fresh snapshot before the next action.',
         ),
         { statusCode: 409 },
       );
+    }
     return remaining;
   };
   if (!forceFirst) {
@@ -74,11 +79,14 @@ export async function clickWithFallback({
       return;
     } catch (error) {
       // A call log can contain both an earlier obstruction and a later native dispatch.
-      if (clickReachedPage(error)) throw uncertainClickError(error);
+      if (clickReachedPage(error)) {
+        throw uncertainClickError(error);
+      }
       if (
         !/intercepts pointer events|not visible|timeout/i.test(message(error))
-      )
+      ) {
         throw error;
+      }
     }
   }
   const timeout = budget();
@@ -86,14 +94,18 @@ export async function clickWithFallback({
     await click({ timeout, delay: 1, force: true });
     return;
   } catch (error) {
-    if (clickReachedPage(error)) throw uncertainClickError(error);
+    if (clickReachedPage(error)) {
+      throw uncertainClickError(error);
+    }
   }
   budget();
   try {
     await domClick();
     return;
   } catch (error) {
-    if (!domClickRejected(error)) throw uncertainClickError(error);
+    if (!domClickRejected(error)) {
+      throw uncertainClickError(error);
+    }
   }
   budget();
   try {

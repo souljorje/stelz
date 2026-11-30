@@ -58,14 +58,17 @@ export function ProxyField({
     onChange(next);
   };
   const apply = () => {
-    if (disabled || manualResult?.kind !== 'proxy') return;
+    if (disabled || manualResult?.kind !== 'proxy') {
+      return;
+    }
     // Opening the fields must not replace hidden saved credentials with empty values.
     if (
       !unchanged ||
       parsed.kind !== 'proxy' ||
       JSON.stringify(manualResult.fields) !== JSON.stringify(parsed.fields)
-    )
+    ) {
       onChange(manualResult.url);
+    }
     setManual(null);
     input.current?.focus();
   };
@@ -96,12 +99,15 @@ export function ProxyField({
         onFocus={() => setFocused(true)}
         onBlur={() => {
           setFocused(false);
-          if (!unchanged && parsed.kind === 'invalid' && !readOnly)
+          if (!unchanged && parsed.kind === 'invalid' && !readOnly) {
             openManual();
+          }
         }}
         onChange={(event) => change(event.target.value)}
         onPaste={(event) => {
-          if (readOnly || disabled) return;
+          if (readOnly || disabled) {
+            return;
+          }
           event.preventDefault();
           change(event.clipboardData.getData('text'));
         }}
@@ -339,7 +345,9 @@ function ProxyListImport({
   }, [text]);
   const choose = () => {
     const proxy = result.proxies[Number(selection)];
-    if (!disabled && !loading && selection !== '' && proxy) onSelect(proxy);
+    if (!disabled && !loading && selection !== '' && proxy) {
+      onSelect(proxy);
+    }
   };
   const paste = (value: string) => {
     generation.current++;
@@ -401,16 +409,19 @@ function ProxyListImport({
               setLoading(true);
               try {
                 const contents = await file.text();
-                if (alive.current && current === generation.current)
+                if (alive.current && current === generation.current) {
                   setText(contents);
+                }
               } catch {
-                if (alive.current && current === generation.current)
+                if (alive.current && current === generation.current) {
                   setError(
                     'Cannot read this file. Choose a text file with one proxy per line.',
                   );
+                }
               } finally {
-                if (alive.current && current === generation.current)
+                if (alive.current && current === generation.current) {
                   setLoading(false);
+                }
               }
             }}
           />

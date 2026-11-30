@@ -30,7 +30,9 @@ import {
 } from './location.ts';
 
 export function launchLocation(): LocationRecord | undefined {
-  if (!process.env.PROXY_HOST) return;
+  if (!process.env.PROXY_HOST) {
+    return;
+  }
   try {
     const value = JSON.parse(
       process.env.STELZ_LOCATION_LAUNCH || '',
@@ -40,8 +42,9 @@ export function launchLocation(): LocationRecord | undefined {
       value.version !== 1 ||
       value.result.status !== 'ready' ||
       value.attemptId !== process.env.STELZ_START_ID
-    )
+    ) {
       throw Error();
+    }
     validateLocationConfig(value.prepared.config);
     return value;
   } catch {
@@ -67,29 +70,34 @@ export function browserVersion(executable: string): string | undefined {
       continue;
     }
     const version = /^Version=(.+)$/m.exec(text)?.[1]?.trim();
-    if (version) return version;
+    if (version) {
+      return version;
+    }
   }
 }
 /** Return the engine major version. Stelz supports only the paired build. Setup installs it. */
 export function engineVersion(executable: string) {
   const paired = pairedBrowser(),
     version = browserVersion(executable);
-  if (!version)
+  if (!version) {
     throw Error(
       `Cannot read the Camoufox version at ${executable}. Stelz requires Camoufox ${paired}. Run stelz setup.`,
     );
-  if (version !== paired)
+  }
+  if (version !== paired) {
     throw Error(
       `Camoufox ${version} at ${executable} is not supported. Stelz requires Camoufox ${paired}. Run stelz setup.`,
     );
+  }
   return version.split('.')[0]!;
 }
 /** Launch uses prepared files only. A missing prerequisite fails instead of downloading. */
 async function launcherOptions(options: Record<string, unknown>) {
   const executable = process.env.STELZ_CAMOUFOX_EXECUTABLE,
     model = process.env.CAMOUFOX_FPGEN_DATA;
-  if (!executable || !model || !isPreparedModel(model))
+  if (!executable || !model || !isPreparedModel(model)) {
     throw Error('Browser prerequisites are missing. Run stelz setup.');
+  }
   const version = engineVersion(executable);
   // Import the launcher first: its paths module sets a model directory during initialization.
   launcher();
@@ -108,10 +116,11 @@ export async function prepareProfileLaunch(
   prepare: (options: Record<string, unknown>) => Promise<unknown>,
 ) {
   // Runtime geometry admission supports macOS only. Reject before upstream can create Linux home/cache files.
-  if (process.platform !== 'darwin')
+  if (process.platform !== 'darwin') {
     throw Error(
       'Browser Start requires macOS. This platform has no supported startup geometry contract.',
     );
+  }
   // Desktop window and screen bounds. A proxied browser never leaks its real address through WebRTC.
   // The canonical placeholder mode avoids an unowned browser launch to probe the host GPU.
   options = {
@@ -125,7 +134,9 @@ export async function prepareProfileLaunch(
       ...(options.config as Fingerprint | undefined),
     },
   };
-  if (!process.env.PROXY_HOST) return prepare(await launcherOptions(options));
+  if (!process.env.PROXY_HOST) {
+    return prepare(await launcherOptions(options));
+  }
   let record: LocationRecord | undefined;
   try {
     record = launchLocation()!;
@@ -136,8 +147,9 @@ export async function prepareProfileLaunch(
       hash(readLocationFile(process.env.STELZ_CAMOUFOX_EXECUTABLE!)) !==
         prepared.engineId ||
       !options.proxy
-    )
+    ) {
       throw locationFailure('LOCATION_INPUT_CHANGED');
+    }
     // Location comes from the preflight, so the launcher must not look up the IP again.
     // The pinned browser can retain the host zone from CAMOU_CONFIG alone.
     // Playwright applies this native context option before the first page.
@@ -155,7 +167,9 @@ export async function prepareProfileLaunch(
       error instanceof LocationError
         ? error
         : locationFailure('LOCATION_PREPARATION_FAILED', record?.result);
-    if (record) saveLaunchLocation(record, failure.location);
+    if (record) {
+      saveLaunchLocation(record, failure.location);
+    }
     // Prewarm must not leave a failed server available for a replacement launch.
     setTimeout(() => process.kill(process.pid, 'SIGTERM'), 20).unref();
     throw failure;
@@ -166,8 +180,9 @@ export function checkLaunchLocation(
   record: LocationRecord,
 ) {
   const config = readLaunchConfig(options);
-  if (!config || !locationsMatch(record.prepared!.config, config))
+  if (!config || !locationsMatch(record.prepared!.config, config)) {
     throw locationFailure('BROWSER_LOCATION_MISMATCH', record.result);
+  }
 }
 export type LocationPage = {
   evaluate<T>(callback: () => T): Promise<T>;
@@ -185,8 +200,9 @@ export async function verifyLaunchLocation(
     if (
       data.sha256 !== prepared.dataId ||
       !locationsMatch(prepared.config, resolveLocation(data.reader, ip))
-    )
+    ) {
       throw locationFailure('BROWSER_LOCATION_MISMATCH');
+    }
     // A rotated exit needs its own evidence. Staleness is a setup matter, so only a conflict blocks here.
     evidence = locationEvidence(data, ip, prepared.config);
     assertCredibleLocation(

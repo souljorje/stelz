@@ -23,8 +23,9 @@ const input = packageArguments(process.argv.slice(2), [
   '--human',
   '--windows',
 ]);
-if (input.flags.has('--proxy'))
+if (input.flags.has('--proxy')) {
   dedicatedProxyInputs(process.env.PROXY_TEST_ENV, 'acceptance');
+}
 const archive = input.archive;
 const installed = await installPackage(archive, { native: true, keep: true });
 const {
@@ -59,7 +60,9 @@ async function run(
     stderr: options.inherit ? 'inherit' : 'pipe',
   });
   if (options.inherit) {
-    if (await child.exited) throw Error(args[0] + ' failed.');
+    if (await child.exited) {
+      throw Error(args[0] + ' failed.');
+    }
     return '';
   }
   const [code, out, error] = await Promise.all([
@@ -67,7 +70,9 @@ async function run(
     new Response(child.stdout as ReadableStream).text(),
     new Response(child.stderr as ReadableStream).text(),
   ]);
-  if (code) throw Error(error || out);
+  if (code) {
+    throw Error(error || out);
+  }
   return out;
 }
 await run([executable, 'setup', '--yes']);
@@ -111,7 +116,9 @@ for (const [flag, script, suite] of [
   ['--human', 'tests/qa/human.ts', 'human'],
 ] as const) {
   // Setup, proxy, and human checks need their explicit opt-in flags.
-  if (!input.flags.has(flag)) continue;
+  if (!input.flags.has(flag)) {
+    continue;
+  }
   assertArchiveUnchanged(candidate);
   await run(
     [
@@ -144,9 +151,12 @@ function checkLinks(folder: string) {
     const file = join(folder, name),
       stat = lstatSync(file);
     if (stat.isSymbolicLink()) {
-      if (!realpathSync(file).startsWith(realpathSync(prefix) + '/'))
+      if (!realpathSync(file).startsWith(realpathSync(prefix) + '/')) {
         throw Error(`Runtime dependency escaped the installed prefix: ${file}`);
-    } else if (stat.isDirectory()) checkLinks(file);
+      }
+    } else if (stat.isDirectory()) {
+      checkLinks(file);
+    }
   }
 }
 checkLinks(join(home, 'runtime'));

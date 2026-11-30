@@ -44,8 +44,9 @@ function fixture() {
   return { home, id, state, config };
 }
 afterEach(() => {
-  for (const home of homes.splice(0))
+  for (const home of homes.splice(0)) {
     rmSync(home, { recursive: true, force: true });
+  }
 });
 
 async function run(

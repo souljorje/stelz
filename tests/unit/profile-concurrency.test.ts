@@ -29,7 +29,9 @@ function fixture() {
     id: `concurrent-${index}`,
     port: socket.port!,
   }));
-  for (const socket of sockets) socket.stop(true);
+  for (const socket of sockets) {
+    socket.stop(true);
+  }
   mkdirSync(join(home, 'profiles'));
   writeFileSync(join(home, 'profiles.json'), JSON.stringify({ profiles }));
   const upstream = join(home, 'runtime', `camofox-${UPSTREAM_VERSION}`);
@@ -133,17 +135,20 @@ process.on('SIGTERM', stop);
         .map((line) => JSON.parse(line)),
     async dispose() {
       for (const p of profiles) {
-        if (!existsSync(join(home, 'profiles', p.id, 'running.json'))) continue;
+        if (!existsSync(join(home, 'profiles', p.id, 'running.json'))) {
+          continue;
+        }
         const result = await command('stop', p.id);
         const saved = record(p.id);
         if (
           (saved.serverPid &&
             processStart(saved.serverPid) === saved.serverStart) ||
           (saved.pid > 1 && processStart(saved.pid) === saved.supervisorStart)
-        )
+        ) {
           throw Error(
             `Test processes remain recorded in ${home}: ${result.error}`,
           );
+        }
       }
       rmSync(home, { recursive: true, force: true });
     },
@@ -169,8 +174,9 @@ test('three profiles start concurrently with an unrelated orphan', async () => {
     const results = await Promise.all(
       f.profiles.map((p) => f.command('start', p.id)),
     );
-    for (const result of results)
+    for (const result of results) {
       expect(result, result.error).toMatchObject({ code: 0 });
+    }
     const records = f.profiles.map((p) => f.record(p.id));
     expect(new Set(records.map((r) => r.instanceId)).size).toBe(3);
     expect(new Set(records.map((r) => r.serverPid)).size).toBe(3);
@@ -192,8 +198,9 @@ test('racing starts reserve one supervisor, server, and lifetime for a profile',
     const results = await Promise.all(
       Array.from({ length: 8 }, () => f.command('start', id)),
     );
-    for (const result of results)
+    for (const result of results) {
       expect(result, result.error).toMatchObject({ code: 0 });
+    }
     const record = f.record(id);
     expect(f.launches()).toEqual([
       {
@@ -235,7 +242,9 @@ test('a stalled profile startup does not hold admission for another profile', as
   try {
     slowStart = f.command('start', slow.id);
     const deadline = Date.now() + 10000;
-    while (!existsSync(waiting) && Date.now() < deadline) await Bun.sleep(20);
+    while (!existsSync(waiting) && Date.now() < deadline) {
+      await Bun.sleep(20);
+    }
     expect(existsSync(waiting)).toBe(true);
     const result = await f.command('start', fast.id);
     expect(result, result.error).toMatchObject({ code: 0 });
@@ -248,7 +257,9 @@ test('a stalled profile startup does not hold admission for another profile', as
     expect(completed, completed.error).toMatchObject({ code: 0 });
   } finally {
     rmSync(hold, { force: true });
-    if (slowStart) await slowStart;
+    if (slowStart) {
+      await slowStart;
+    }
     await f.dispose();
   }
 }, 45000);
@@ -265,7 +276,9 @@ test('stopping a stalled startup leaves admission available to another profile',
   try {
     start = f.command('start', slow.id);
     const deadline = Date.now() + 10000;
-    while (!existsSync(waiting) && Date.now() < deadline) await Bun.sleep(20);
+    while (!existsSync(waiting) && Date.now() < deadline) {
+      await Bun.sleep(20);
+    }
     expect(existsSync(waiting)).toBe(true);
     stop = f.command('stop', slow.id);
     const stopped = join(f.home, 'profiles', slow.id, 'status.json');
@@ -274,8 +287,9 @@ test('stopping a stalled startup leaves admission available to another profile',
       (!existsSync(stopped) ||
         JSON.parse(readFileSync(stopped, 'utf8')).phase !== 'stopped') &&
       Date.now() < stopDeadline
-    )
+    ) {
       await Bun.sleep(20);
+    }
     expect(JSON.parse(readFileSync(stopped, 'utf8')).phase).toBe('stopped');
     const other = await f.command('start', fast.id);
     expect(other, other.error).toMatchObject({ code: 0 });
@@ -348,11 +362,12 @@ test('supervisors discard ambient proxy variables and forward only validated pro
           'utf8',
         ),
       );
-    for (const p of [direct!, proxy!])
+    for (const p of [direct!, proxy!]) {
       expect(upstream(p.id)).toEqual({
         STELZ_CAMOUFOX_EXECUTABLE: join(f.home, 'browser'),
         ...NO_MEMORY_RESTART,
       });
+    }
     expect(environment(direct!.id)).toEqual({});
     expect(environment(proxy!.id)).toEqual({
       PROXY_HOST: 'configured.test',

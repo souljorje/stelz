@@ -32,7 +32,9 @@ export async function assertSingleStartupWindow(
     );
     assert.equal(response.status, 200);
     value = (await response.json()) as ProfileWindows;
-    if (value.available) break;
+    if (value.available) {
+      break;
+    }
     await Bun.sleep(100);
   } while (Date.now() < deadline);
   assert(value?.available, 'The startup window inventory is unavailable.');

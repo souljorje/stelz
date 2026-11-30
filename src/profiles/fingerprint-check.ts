@@ -36,14 +36,17 @@ export async function engineFileSha256(
   const handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
     const before = await handle.stat();
-    if (!before.isFile()) throw Error('The executable is not a regular file.');
+    if (!before.isFile()) {
+      throw Error('The executable is not a regular file.');
+    }
     const hash = createHash('sha256');
     for await (const chunk of handle.createReadStream({
       autoClose: false,
       emitClose: false,
       signal,
-    }))
+    })) {
       hash.update(chunk);
+    }
     signal?.throwIfAborted();
     const after = await handle.stat(),
       current = await stat(path);
@@ -58,8 +61,9 @@ export async function engineFileSha256(
       current.size !== after.size ||
       current.mtimeMs !== after.mtimeMs ||
       current.ctimeMs !== after.ctimeMs
-    )
+    ) {
       throw Error('The executable changed while it was read.');
+    }
     return hash.digest('hex');
   } finally {
     await handle.close();
@@ -74,8 +78,9 @@ export async function readSavedFingerprint(
   try {
     initial = await lstat(path);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT')
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       return { status: 'missing' };
+    }
     return {
       status: 'unreadable',
       message: 'The fingerprint pin cannot be read.',
@@ -87,11 +92,12 @@ export async function readSavedFingerprint(
     initial.nlink !== 1 ||
     initial.size > MAX_PIN_BYTES ||
     (process.getuid && initial.uid !== process.getuid())
-  )
+  ) {
     return {
       status: 'unsafe',
       message: 'The fingerprint pin is unsafe or exceeds 16 MiB.',
     };
+  }
 
   let handle: Awaited<ReturnType<typeof open>> | undefined;
   try {
@@ -107,11 +113,12 @@ export async function readSavedFingerprint(
       opened.dev !== initial.dev ||
       opened.ino !== initial.ino ||
       (process.getuid && opened.uid !== process.getuid())
-    )
+    ) {
       return {
         status: 'unsafe',
         message: 'The fingerprint pin changed before it could be read.',
       };
+    }
     const buffer = Buffer.alloc(opened.size + 1);
     let length = 0;
     while (length < buffer.length) {
@@ -121,7 +128,9 @@ export async function readSavedFingerprint(
         buffer.length - length,
         null,
       );
-      if (!bytesRead) break;
+      if (!bytesRead) {
+        break;
+      }
       length += bytesRead;
     }
     const bytes = buffer.subarray(0, length);
@@ -140,17 +149,19 @@ export async function readSavedFingerprint(
       current.size !== after.size ||
       current.mtimeMs !== after.mtimeMs ||
       current.ctimeMs !== after.ctimeMs
-    )
+    ) {
       return {
         status: 'unsafe',
         message: 'The fingerprint pin changed while it was read.',
       };
+    }
     const text = bytes.toString('utf8');
-    if (!Buffer.from(text).equals(bytes))
+    if (!Buffer.from(text).equals(bytes)) {
       return {
         status: 'invalid_json',
         message: 'The fingerprint pin is not valid UTF-8 JSON.',
       };
+    }
     try {
       return {
         status: 'present',
@@ -164,11 +175,12 @@ export async function readSavedFingerprint(
       };
     }
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT')
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       return {
         status: 'unsafe',
         message: 'The fingerprint pin changed while it was read.',
       };
+    }
     return {
       status: 'unreadable',
       message: 'The fingerprint pin cannot be read.',
@@ -181,7 +193,9 @@ export async function readSavedFingerprint(
 export function fingerprintReadDiagnostic(
   read: SavedFingerprintRead,
 ): FingerprintDiagnostic | undefined {
-  if (read.status === 'present' || read.status === 'missing') return undefined;
+  if (read.status === 'present' || read.status === 'missing') {
+    return undefined;
+  }
   const code =
     read.status === 'invalid_json'
       ? 'pin.json.parse'
@@ -201,7 +215,9 @@ export function checkSavedFingerprint(
     options,
   );
   const diagnostic = fingerprintReadDiagnostic(read);
-  if (!diagnostic) return result;
+  if (!diagnostic) {
+    return result;
+  }
   const diagnostics = normalizeFingerprintDiagnostics([
     ...result.diagnostics,
     diagnostic,

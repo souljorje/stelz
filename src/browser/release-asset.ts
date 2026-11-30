@@ -36,7 +36,9 @@ export function githubReleaseUrl(repository: string, tag: string) {
 }
 
 function httpsUrl(value: unknown): value is string {
-  if (typeof value !== 'string') return false;
+  if (typeof value !== 'string') {
+    return false;
+  }
   const url = URL.parse(value);
   return !!url && url.protocol === 'https:' && !url.username && !url.password;
 }
@@ -51,8 +53,9 @@ export async function withReleaseFallback<T>(
     try {
       return await use(source);
     } catch (error) {
-      if (!(error instanceof ReleaseUnavailableError) || sources.length === 1)
+      if (!(error instanceof ReleaseUnavailableError) || sources.length === 1) {
         throw error;
+      }
       failures.push(`${source.url}: ${error.message}`);
     }
   }
@@ -66,8 +69,9 @@ export async function readRelease(
 ): Promise<Release> {
   const { label, url } = request,
     unavailable = `Check the connection and run stelz setup again.`;
-  if (!httpsUrl(url))
+  if (!httpsUrl(url)) {
     throw Error('A release source needs an HTTPS URL without credentials.');
+  }
   const github =
     /^https:\/\/github\.com\/(?<repository>[\w.-]+\/[\w.-]+)\/releases\/(?:tag\/(?<tag>[\w.-]+)|latest)$/.exec(
       url,
@@ -99,10 +103,11 @@ export async function readRelease(
       github &&
       [403, 429].includes(response.status) &&
       response.headers.get('x-ratelimit-remaining') === '0'
-    )
+    ) {
       throw new ReleaseUnavailableError(
         `GitHub limits release requests from this network. Run stelz setup again after ${reset > 0 ? new Date(reset * 1000).toLocaleTimeString() : 'an hour'}.`,
       );
+    }
     throw new ReleaseUnavailableError(
       `Cannot read the ${label} release (HTTP ${response.status}). ${unavailable}`,
     );
@@ -121,37 +126,43 @@ export async function readRelease(
     typeof tag !== 'string' ||
     !/^[\w.-]+$/.test(tag) ||
     (github?.tag && tag !== github.tag)
-  )
+  ) {
     throw invalid(
       github?.tag
         ? `does not match the expected tag ${github.tag}`
         : 'has an invalid tag',
     );
+  }
   if (
     !Array.isArray(value.assets) ||
     value.assets.some((asset) => typeof asset?.name !== 'string')
-  )
+  ) {
     throw invalid('has an invalid asset list');
+  }
   const assets = value.assets.filter((asset) => request.match(asset.name)),
     asset = assets[0];
-  if (!asset)
+  if (!asset) {
     throw new ReleaseUnavailableError(
       invalid('has no matching asset for this platform').message,
     );
-  if (assets.length > 1)
+  }
+  if (assets.length > 1) {
     throw invalid(
       `has ${assets.length} matching assets for this platform instead of one`,
     );
+  }
   const { name, size } = asset;
   const sha256 = github
     ? /^sha256:([a-f0-9]{64})$/.exec(
         typeof asset.digest === 'string' ? asset.digest : '',
       )?.[1]
     : asset.sha256;
-  if (typeof sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(sha256))
+  if (typeof sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(sha256)) {
     throw invalid(`has no published SHA-256 digest for ${name}`);
-  if (request.sha256 && sha256 !== request.sha256[name])
+  }
+  if (request.sha256 && sha256 !== request.sha256[name]) {
     throw invalid(`has an unexpected SHA-256 digest for ${name}`);
+  }
   const assetUrl = github ? asset.browser_download_url : asset.url;
   if (
     !httpsUrl(assetUrl) ||
@@ -161,8 +172,9 @@ export async function readRelease(
     (github &&
       assetUrl !==
         `https://github.com/${github.repository}/releases/download/${tag}/${encodeURIComponent(name)}`)
-  )
+  ) {
     throw invalid(`has unexpected metadata for ${name}`);
+  }
   return {
     origin: github?.repository ?? url,
     tag,
@@ -192,7 +204,9 @@ export async function downloadReleaseAsset(
       throw unavailable(error);
     },
   );
-  if (!response.ok || !response.body) throw unavailable();
+  if (!response.ok || !response.body) {
+    throw unavailable();
+  }
   const reader = response.body.getReader();
   const digest = createHash('sha256'),
     fd = openSync(
@@ -210,22 +224,28 @@ export async function downloadReleaseAsset(
         .catch((error: Error) => {
           throw unavailable(error);
         });
-      if (done) break;
+      if (done) {
+        break;
+      }
       length += chunk.length;
-      if (length > asset.size)
+      if (length > asset.size) {
         throw Error(`The ${label} download exceeds its release size.`);
+      }
       digest.update(chunk);
       writeSync(fd, chunk);
     }
-    if (length !== asset.size || digest.digest('hex') !== asset.sha256)
+    if (length !== asset.size || digest.digest('hex') !== asset.sha256) {
       throw Error(
         `The ${label} integrity check failed. Run stelz setup again.`,
       );
+    }
     fsyncSync(fd);
     complete = true;
   } finally {
     closeSync(fd);
-    if (!complete) rmSync(file, { force: true });
+    if (!complete) {
+      rmSync(file, { force: true });
+    }
   }
   return {
     origin,

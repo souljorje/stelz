@@ -78,12 +78,16 @@ export function saveRuntimeCache(home: string) {
       to = join(cache, name),
       stage = `${to}.tmp`,
       retired = `${to}.old`;
-    for (const path of [stage, retired])
+    for (const path of [stage, retired]) {
       rmSync(path, { recursive: true, force: true });
+    }
     // APFS clones share storage and copy instantly. Other filesystems fall back to a plain copy.
-    if (spawnSync('/bin/cp', ['-cR', from, stage]).status !== 0)
+    if (spawnSync('/bin/cp', ['-cR', from, stage]).status !== 0) {
       cpSync(from, stage, { recursive: true, verbatimSymlinks: true });
-    if (existsSync(to)) renameSync(to, retired);
+    }
+    if (existsSync(to)) {
+      renameSync(to, retired);
+    }
     renameSync(stage, to);
     rmSync(retired, { recursive: true, force: true });
   }

@@ -15,8 +15,11 @@ const home = createTestHome('human-acceptance'),
   cli = process.env.STELZ_TEST_CLI || join(root, 'src/cli/cli.ts'),
   id = 'human-01';
 const env: Record<string, string> = { STELZ_HOME: home };
-for (const key of ['PATH', 'HOME', 'LANG', 'TMPDIR', 'CAMOUFOX_EXECUTABLE'])
-  if (process.env[key]) env[key] = process.env[key]!;
+for (const key of ['PATH', 'HOME', 'LANG', 'TMPDIR', 'CAMOUFOX_EXECUTABLE']) {
+  if (process.env[key]) {
+    env[key] = process.env[key]!;
+  }
+}
 const report: unknown[] = [],
   client = routeProfileTools(
     new Client({ name: 'human-acceptance', version: '1.0.0' }),
@@ -26,7 +29,9 @@ let site: Awaited<ReturnType<typeof fixture>> | undefined;
 const profileFile = (name: string) =>
   readFileSync(join(home, 'profiles', id, name), 'utf8');
 function assert(value: unknown, message: string): asserts value {
-  if (!value) throw Error(message);
+  if (!value) {
+    throw Error(message);
+  }
 }
 async function command(...args: string[]) {
   const p = Bun.spawn([Bun.which('bun')!, '--no-env-file', cli, ...args], {
@@ -39,14 +44,18 @@ async function command(...args: string[]) {
     new Response(p.stderr).text(),
     p.exited,
   ]);
-  if (code) throw Error(`${args.join(' ')}: ${err || out}`);
+  if (code) {
+    throw Error(`${args.join(' ')}: ${err || out}`);
+  }
   return out;
 }
 async function call(name: string, args: Record<string, unknown> = {}) {
   const result = await client.callTool({ name, arguments: args }, undefined, {
     timeout: 180000,
   });
-  if (result.isError) throw Error(`MCP ${name} rejected`);
+  if (result.isError) {
+    throw Error(`MCP ${name} rejected`);
+  }
   return parseToolText(
     (result.content as Array<{ type: string; text?: string }>)
       .filter((v) => v.type === 'text')
@@ -66,7 +75,9 @@ try {
   Object.assign(env, await useRuntimeCache(home));
   await command('setup', '--yes');
   delete env.STELZ_RUNTIME;
-  if (!seeded) saveRuntimeCache(home);
+  if (!seeded) {
+    saveRuntimeCache(home);
+  }
   site = await fixture(ports[1]!);
   await command('start', id);
   await client.connect(
@@ -100,8 +111,9 @@ try {
   for (
     const deadline = Date.now() + 15 * 60 * 1000;
     !site.manualConfirmations.has('takeover') && Date.now() < deadline;
-  )
+  ) {
     await Bun.sleep(250);
+  }
   assert(
     site.manualConfirmations.get('takeover')?.trusted,
     'No human confirmation arrived before the deadline',
@@ -141,7 +153,9 @@ try {
       phase !== 'unclean',
       'Closing the browser left an unclean lifetime.',
     );
-    if (phase === 'stopped') break;
+    if (phase === 'stopped') {
+      break;
+    }
     assert(
       Date.now() < deadline,
       'Window closure did not stop the profile within the deadline.',

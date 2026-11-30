@@ -36,11 +36,17 @@ export const isRuntimeId = (value: unknown): value is string =>
   typeof value === 'string' && /^[a-f0-9]{16}$/.test(value);
 /** The runtime of this process. A service keeps the generation it started with; other callers resolve the current one per call. */
 export function runtimeDir(): string {
-  if (process.env.STELZ_RUNTIME) return process.env.STELZ_RUNTIME;
+  if (process.env.STELZ_RUNTIME) {
+    return process.env.STELZ_RUNTIME;
+  }
   try {
-    if (!lstatSync(RUNTIME).isSymbolicLink()) return RUNTIME;
+    if (!lstatSync(RUNTIME).isSymbolicLink()) {
+      return RUNTIME;
+    }
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return RUNTIME;
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
+      return RUNTIME;
+    }
     throw e;
   }
   // Never follow a link outside the generations. Start then asks for setup.
@@ -51,7 +57,9 @@ export function runtimeDir(): string {
 /** The current generation ID, or undefined for a missing runtime or an earlier plain directory. */
 export function currentRuntimeId(): string | undefined {
   try {
-    if (!lstatSync(RUNTIME).isSymbolicLink()) return;
+    if (!lstatSync(RUNTIME).isSymbolicLink()) {
+      return;
+    }
     const target = realpathSync(RUNTIME),
       id = basename(target);
     return dirname(target) === realpathSync(RUNTIME_GENERATIONS) &&
@@ -78,37 +86,47 @@ export function parseProfileName(value: unknown): string {
   if (
     typeof value !== 'string' ||
     /[\p{Cc}\p{Bidi_Control}\u2028\u2029\u206a-\u206f]/u.test(value)
-  )
+  ) {
     throw Error(
       'Use a display name with 1–80 characters and no control or directional format characters.',
     );
+  }
   const name = value.trim();
-  if (!name || name.length > 80)
+  if (!name || name.length > 80) {
     throw Error(
       'Use a display name with 1–80 characters and no control or directional format characters.',
     );
+  }
   return name;
 }
 export function initialize() {
   mkdirSync(STATE, { recursive: true, mode: 0o700 });
-  if (!existsSync(CONFIG_FILE)) save(CONFIG_FILE, { profiles: [] });
+  if (!existsSync(CONFIG_FILE)) {
+    save(CONFIG_FILE, { profiles: [] });
+  }
   const secrets = join(HOME_DIR, 'secrets.env');
-  if (!existsSync(secrets))
+  if (!existsSync(secrets)) {
     writeFileSync(secrets, '', { mode: 0o600, flag: 'wx' });
+  }
 }
 export function settings(): Settings {
   const value = json<unknown>(CONFIG_FILE);
-  if (!value) throw Error('Run stelz setup first.');
+  if (!value) {
+    throw Error('Run stelz setup first.');
+  }
   return validateSettings(value);
 }
 export function validateSettings(input: unknown): Settings {
-  if (!input || typeof input !== 'object' || Array.isArray(input))
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw Error('Configure a profile catalog.');
-  if (Object.keys(input).some((key) => key !== 'profiles'))
+  }
+  if (Object.keys(input).some((key) => key !== 'profiles')) {
     throw Error('The profile catalog accepts only profiles.');
+  }
   const value = input as Settings;
-  if (!Array.isArray(value.profiles))
+  if (!Array.isArray(value.profiles)) {
     throw Error('Configure a profiles array.');
+  }
   const ids = new Set<string>(),
     ports = new Set<number>();
   for (const p of value.profiles) {
@@ -122,8 +140,9 @@ export function validateSettings(input: unknown): Settings {
       p.port > 65535 ||
       ids.has(p.id) ||
       ports.has(p.port)
-    )
+    ) {
       throw Error('Profile IDs and ports must be valid and unique.');
+    }
     if (
       Object.keys(p).some(
         (key) =>
@@ -138,25 +157,31 @@ export function validateSettings(input: unknown): Settings {
             'allowScripts',
           ].includes(key),
       )
-    )
+    ) {
       throw Error('Profile configuration contains an unknown field.');
-    if (p.storage !== undefined && p.storage !== 'native')
+    }
+    if (p.storage !== undefined && p.storage !== 'native') {
       throw Error('Storage must be native.');
-    if (p.name !== undefined && parseProfileName(p.name) !== p.name)
+    }
+    if (p.name !== undefined && parseProfileName(p.name) !== p.name) {
       throw Error(
         'Profile display names must have no leading or trailing whitespace.',
       );
-    if (p.typingMode !== undefined && !isTypingMode(p.typingMode))
+    }
+    if (p.typingMode !== undefined && !isTypingMode(p.typingMode)) {
       throw Error('Typing mode must be balanced, keyboard, or instant.');
-    if (p.allowScripts !== undefined && typeof p.allowScripts !== 'boolean')
+    }
+    if (p.allowScripts !== undefined && typeof p.allowScripts !== 'boolean') {
       throw Error('allowScripts must be true or false.');
+    }
     for (const name of [p.proxyEnv, p.expectedIPEnv]) {
       if (
         name !== undefined &&
         (typeof name !== 'string' ||
           !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(name))
-      )
+      ) {
         throw Error('Environment variable names must be valid.');
+      }
     }
     ids.add(p.id);
     ports.add(p.port);
@@ -169,7 +194,9 @@ export function serializeSettings(value: Settings): string {
 }
 export function profile(id: string): Profile {
   const p = settings().profiles.find((p) => p.id === id);
-  if (!p) throw Error(`Unknown profile: ${id}`);
+  if (!p) {
+    throw Error(`Unknown profile: ${id}`);
+  }
   return p;
 }
 export const dir = (id: string) => join(STATE, id);
@@ -200,7 +227,9 @@ export function json<T>(file: string): T | undefined {
   try {
     return JSON.parse(readFileSync(file, 'utf8'));
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return;
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
+      return;
+    }
     throw Error(`Cannot read state: ${file}`);
   }
 }
@@ -221,12 +250,15 @@ export function alive(pid: number) {
   }
 }
 export function proxyEnvironment(p: Profile): Record<string, string> {
-  if (p.proxyEnv === undefined) return {};
+  if (p.proxyEnv === undefined) {
+    return {};
+  }
   const raw = p.proxyEnv && secret(p.proxyEnv);
-  if (!raw)
+  if (!raw) {
     throw Error(
       `${p.id}: set ${p.proxyEnv || 'proxyEnv'} in ${join(HOME_DIR, 'secrets.env')}. Direct fallback is disabled.`,
     );
+  }
   const u = validateProxy(raw, p.id);
   return {
     PROXY_STRATEGY: 'round_robin',
@@ -282,9 +314,10 @@ export async function control(
     signal: AbortSignal.timeout(120000),
   });
   const payload = (await r.json()) as Record<string, unknown>;
-  if (!r.ok)
+  if (!r.ok) {
     throw Error(
       String(payload.error || `Profile control returned ${r.status}.`),
     );
+  }
   return payload;
 }

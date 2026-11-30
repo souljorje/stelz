@@ -69,10 +69,11 @@ test('held tools are not built, scripts tools are marked, and core tools need no
     entries.filter((item) => item.policy !== 'held').map((item) => item.name),
   );
   // core is a subset of full: every core tool is listed, and none needs the scripts switch.
-  for (const name of core)
+  for (const name of core) {
     expect(entries.find((item) => item.name === name)!.policy, name).toBe(
       'default',
     );
+  }
   expect(core).toEqual([
     'tab_list',
     'tab_create',
@@ -101,11 +102,12 @@ test('no exposed schema has a routing field or an excluded property, and the ups
       'coordinates',
       'annotateScreenshot',
       'dismissConsent',
-    ])
+    ]) {
       expect(
         Object.hasOwn(tool.inputSchema.properties ?? {}, name),
         `${tool.name}.${name}`,
       ).toBe(false);
+    }
   }
   expect(Object.keys(tool('tab_click').inputSchema.properties!)).toEqual([
     'tabId',
@@ -175,8 +177,15 @@ test('no description names a field that the snapshot text drops, and tab_snapsho
     );
   }
   const { description } = tool('tab_snapshot');
-  for (const field of ['url', 'refsCount', 'truncated', 'nextOffset', 'offset'])
+  for (const field of [
+    'url',
+    'refsCount',
+    'truncated',
+    'nextOffset',
+    'offset',
+  ]) {
     expect(description).toContain(field);
+  }
   expect(description).toContain('e1, e2');
   expect(description).not.toContain('hasMore');
 });
@@ -213,8 +222,9 @@ test('tab_snapshot exposes the shaping arguments and no annotated screenshot, an
     'contains',
     'diff',
     'may have shifted',
-  ])
+  ]) {
     expect(description).toContain(word);
+  }
   expect(tool('tab_table_rows').description).toContain('includeStructure');
   expect(tool('tab_table_rows').description).not.toContain('camofox_');
 });
@@ -252,10 +262,11 @@ test('snapshot arguments are checked before any call', () => {
     { role: 'list', nth: 1.5 },
     { role: 'list', nth: '1' },
     { role: 'list', extra: true },
-  ])
+  ]) {
     expect(() => snapshot({ scope }), JSON.stringify(scope)).toThrow(
       'scope must be an object with a role',
     );
+  }
   expect(() => snapshot({ contains: '' })).toThrow('contains must be text');
   expect(() => snapshot({ contains: 5 })).toThrow('contains must be text');
   for (const key of [
@@ -263,11 +274,13 @@ test('snapshot arguments are checked before any call', () => {
     'collapse',
     'includeScreenshot',
     'includeStructure',
-  ])
-    for (const value of ['true', 1, null])
+  ]) {
+    for (const value of ['true', 1, null]) {
       expect(() => snapshot({ [key]: value }), key).toThrow(
         `${key} must be true or false`,
       );
+    }
+  }
   for (const maxChars of [
     MIN_MAX_CHARS - 1,
     MAX_MAX_CHARS + 1,
@@ -275,18 +288,20 @@ test('snapshot arguments are checked before any call', () => {
     Infinity,
     '5000',
     5000.5,
-  ])
+  ]) {
     expect(() => snapshot({ maxChars }), String(maxChars)).toThrow(
       'maxChars must be',
     );
+  }
   expect(snapshot({ maxChars: MAX_MAX_CHARS })).toMatchObject({
     maxChars: MAX_MAX_CHARS,
   });
   expect(() => snapshot({ viewId: '' })).toThrow('viewId must be');
-  for (const offset of [-1, 1.5, '10', null, Number.NaN])
+  for (const offset of [-1, 1.5, '10', null, Number.NaN]) {
     expect(() => snapshot({ offset, viewId: 'v1' }), String(offset)).toThrow(
       'offset must be',
     );
+  }
 });
 
 test('an offset needs the viewId of its reply, and paging cannot shape a new view', () => {
@@ -313,15 +328,16 @@ test('an offset needs the viewId of its reply, and paging cannot shape a new vie
     { collapse: false },
     { includeScreenshot: false },
     { includeStructure: true },
-  ])
+  ]) {
     expect(
       () => snapshot({ offset: 10, viewId: 'v1', ...extra }),
       Object.keys(extra)[0],
     ).toThrow(`Do not pass ${Object.keys(extra)[0]}`);
+  }
 });
 
 test('a missing upstream tool stops startup', () => {
-  for (const item of entries.filter((item) => item.policy !== 'held'))
+  for (const item of entries.filter((item) => item.policy !== 'held')) {
     expect(
       () =>
         browserTools(
@@ -329,6 +345,7 @@ test('a missing upstream tool stops startup', () => {
         ),
       item.name,
     ).toThrow('Camofox must provide');
+  }
   expect(() =>
     browserTools([...upstream.TOOL_DEFS, upstream.TOOL_DEFS[0]!]),
   ).toThrow('Camofox must provide');
@@ -371,18 +388,21 @@ test('the service accepts only exposed properties, and only Stelz sets the inter
     ['tab_click', { tabId, coordinates: { x: 1, y: 1 } }],
     ['tab_snapshot', { tabId, annotateScreenshot: true }],
     ['tab_wait', { tabId, dismissConsent: true }],
-  ] as const)
+  ] as const) {
     expect(() => toolArguments(tool(name), args), name).toThrow(
       'Unknown tool argument',
     );
-  for (const name of ['userId', 'sessionKey'])
+  }
+  for (const name of ['userId', 'sessionKey']) {
     expect(() =>
       toolArguments(tool('tab_snapshot'), { tabId, [name]: 'other' }),
     ).toThrow('Routing fields');
-  for (const mode of ['auto', 'paced', 'fill', null, false, 1])
+  }
+  for (const mode of ['auto', 'paced', 'fill', null, false, 1]) {
     expect(() =>
       toolArguments(tool('tab_type'), { tabId, text: 'x', mode }),
     ).toThrow('Typing mode');
+  }
   for (const invalid of [
     '../x',
     `${tabId}/evaluate`,
@@ -402,14 +422,16 @@ test('the service accepts only exposed properties, and only Stelz sets the inter
     1,
     [tabId],
     { tabId },
-  ])
+  ]) {
     expect(() => toolArguments(tool('tab_click'), { tabId: invalid })).toThrow(
       'tabId',
     );
-  for (const args of [null, false, 1, [], 'invalid'])
+  }
+  for (const args of [null, false, 1, [], 'invalid']) {
     expect(() => toolArguments(tool('tab_click'), args)).toThrow(
       'must be an object',
     );
+  }
 });
 
 test('an action that reads the page afterward has time for the read, and observe none takes it away', () => {
@@ -443,8 +465,9 @@ test('an action that reads the page afterward has time for the read, and observe
     'tab_scroll',
     'tab_snapshot',
     'tab_screenshot',
-  ])
+  ]) {
     expect(deadline(name, { observe: 'diff' }), name).toBe(ACTION_LIMIT_MS);
+  }
 });
 
 test('the service deadline covers the action alone, and the read after it fits inside what the caller waits', () => {
@@ -453,7 +476,7 @@ test('the service deadline covers the action alone, and the read after it fits i
     ['tab_select', ACTION_LIMIT_MS],
     ['tab_press', ACTION_LIMIT_MS],
     ['tab_type', TYPING_LIMIT_MS],
-  ] as const)
+  ] as const) {
     for (const observe of [undefined, 'diff', 'none']) {
       const args = observe === undefined ? {} : { observe };
       expect(actionDeadline(name, args), `${name} ${observe}`).toBe(base);
@@ -466,6 +489,7 @@ test('the service deadline covers the action alone, and the read after it fits i
         `${name} ${observe}`,
       ).toBeGreaterThan(worst);
     }
+  }
   // A wait with a target polls inside the action, so its last poll stays inside the service deadline.
   expect(
     actionDeadline('tab_wait', {
@@ -517,8 +541,9 @@ test('click, type, select, and press expose observe, and click, type, select, an
     'timeout',
     'paused',
     'releasing',
-  ])
+  ]) {
     expect(tool('tab_wait').description).toContain(word);
+  }
   expect(tool('tab_wait').inputSchema.properties).toHaveProperty(
     'contains.type',
     'string',
@@ -548,11 +573,12 @@ test('a target names one element, and an element is named by exactly one of ref,
       { ref: 'e1', target },
       { selector: '#x', target },
       { ref: 'e1', selector: '#x', target },
-    ])
+    ]) {
       expect(
         () => toolArguments(tool(name), { tabId, ...named, ...extra }),
         `${name} ${Object.keys(named)}`,
       ).toThrow('Pass exactly one of ref, selector, and target.');
+    }
   }
   expect(
     toolArguments(tool('tab_type'), {
@@ -582,13 +608,14 @@ test('a target names one element, and an element is named by exactly one of ref,
     { role: 'button', name: 'Save', nth: 1.5 },
     { role: 'button', name: 'Save', nth: '1' },
     { role: 'button', name: 'Save', extra: true },
-  ])
+  ]) {
     expect(
       () => toolArguments(tool('tab_click'), { tabId, target: bad }),
       JSON.stringify(bad),
     ).toThrow(
       'target must be an object with a role, a name, and optionally an nth from 0',
     );
+  }
   // A scope can omit its name. A target cannot.
   expect(
     toolArguments(tool('tab_snapshot'), { tabId, scope: { role: 'list' } }),
@@ -599,16 +626,18 @@ test('observe is diff or none', () => {
   for (const name of ['tab_click', 'tab_press']) {
     const base =
       name === 'tab_press' ? { tabId, key: 'Enter' } : { tabId, ref: 'e1' };
-    for (const observe of ['diff', 'none'])
+    for (const observe of ['diff', 'none']) {
       expect(toolArguments(tool(name), { ...base, observe })).toEqual({
         ...base,
         observe,
       });
-    for (const observe of ['full', '', true, null, 1, 'DIFF'])
+    }
+    for (const observe of ['full', '', true, null, 1, 'DIFF']) {
       expect(
         () => toolArguments(tool(name), { ...base, observe }),
         String(observe),
       ).toThrow('observe must be "diff" or "none"');
+    }
   }
   expect(() =>
     toolArguments(tool('tab_navigate'), {
@@ -643,10 +672,11 @@ test('tab_wait takes a target or a text, not both', () => {
   expect(() =>
     wait({ target: { role: 'button', name: 'Done' }, contains: 'Done' }),
   ).toThrow('Pass target or contains, not both.');
-  for (const contains of ['', 5, null, ['x']])
+  for (const contains of ['', 5, null, ['x']]) {
     expect(() => wait({ contains }), String(contains)).toThrow(
       'contains must be text that is not empty',
     );
+  }
   expect(() => wait({ target: { role: 'button' } })).toThrow(
     'target must be an object',
   );
@@ -685,26 +715,29 @@ test('a time limit above its maximum, below its minimum, or not a number is refu
     '5000',
     null,
     1e12,
-  ])
+  ]) {
     expect(
       () => toolArguments(wait, { tabId, timeout }),
       String(timeout),
     ).toThrow('timeout must be');
-  for (const timeoutMs of [EVALUATE_MAX_MS + 1, 999, '30000', Infinity])
+  }
+  for (const timeoutMs of [EVALUATE_MAX_MS + 1, 999, '30000', Infinity]) {
     expect(
       () => toolArguments(evaluate, { tabId, expression: '1', timeoutMs }),
       String(timeoutMs),
     ).toThrow('timeoutMs must be');
+  }
   // Upstream rejects a fraction, so the schema says integer and the check agrees.
   expect(evaluate.inputSchema.properties).toHaveProperty(
     'timeoutMs.type',
     'integer',
   );
-  for (const timeoutMs of [1500.5, 2000.1, Number.NaN])
+  for (const timeoutMs of [1500.5, 2000.1, Number.NaN]) {
     expect(
       () => toolArguments(evaluate, { tabId, expression: '1', timeoutMs }),
       String(timeoutMs),
     ).toThrow('timeoutMs must be an integer');
+  }
   expect(
     toolArguments(evaluate, { tabId, expression: '1', timeoutMs: 2000 }),
   ).toMatchObject({ timeoutMs: 2000 });

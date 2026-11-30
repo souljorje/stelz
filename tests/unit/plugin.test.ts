@@ -149,8 +149,9 @@ test('device replay preserves hardware, refreshes runtime settings, and leaves n
     'window.innerHeight',
     'window.outerWidth',
     'window.outerHeight',
-  ])
+  ]) {
     assert.equal(key in result, false);
+  }
   assert.equal(saved['window.outerHeight'], 800);
   assert.equal(fresh['window.outerHeight'], 790);
 });
@@ -238,8 +239,11 @@ test('proxy host controls verification and security policy independently of ambi
       await missing.close();
     }
   } finally {
-    if (previous === undefined) delete process.env.STELZ_MODE;
-    else process.env.STELZ_MODE = previous;
+    if (previous === undefined) {
+      delete process.env.STELZ_MODE;
+    } else {
+      process.env.STELZ_MODE = previous;
+    }
   }
 });
 
@@ -282,8 +286,9 @@ test('proxy language follows a new country while explicit lists and direct polic
   for (const config of [
     { 'locale:language': 'fr' },
     { 'locale:region': 'ZZ', 'locale:language': 'fr' },
-  ])
+  ]) {
     assert.deepEqual(applyProxyLocale(config, true), config);
+  }
 });
 
 type App = Parameters<typeof register>[0];
@@ -351,8 +356,9 @@ async function harness(
       engineId: 'fixture',
     },
   };
-  if (mode === 'proxy')
+  if (mode === 'proxy') {
     writeFileSync(join(stateDir, 'location.json'), JSON.stringify(location));
+  }
   const settings = {
     STELZ_LOCATION_LAUNCH: JSON.stringify(location),
     STELZ_START_ID: 'test-start',
@@ -433,7 +439,9 @@ async function harness(
       ipCheckIntervalMs: fixture.interval ?? 0,
       now: fixture.now,
       verifyFingerprint: async () => {
-        if (fixture.fingerprintError) throw Error(fixture.fingerprintError);
+        if (fixture.fingerprintError) {
+          throw Error(fixture.fingerprintError);
+        }
       },
       shutdown: () => {
         shutdowns++;
@@ -475,7 +483,9 @@ async function harness(
   const create = async (admit = true) => {
     await emit('session:creating', { userId: id, contextOptions: {} });
     await emit('session:created', { userId: id, context });
-    if (admit) await commit();
+    if (admit) {
+      await commit();
+    }
   };
   const rawRequest = async (
     action: string,
@@ -533,7 +543,9 @@ async function harness(
         ? { id: pending.id, failed: true }
         : { id: pending.id, body: JSON.stringify({ ip }) };
     }
-    if (!bridgeStopped) bridgeTimer = setTimeout(networkTick, 0);
+    if (!bridgeStopped) {
+      bridgeTimer = setTimeout(networkTick, 0);
+    }
   }
   bridgeTimer = setTimeout(networkTick, 0);
   const request = (action: string, body: Record<string, unknown> = {}) =>
@@ -573,8 +585,9 @@ async function harness(
     },
     async waitForChecks(count: number) {
       const deadline = Date.now() + 1000;
-      while (checks < count && Date.now() < deadline)
+      while (checks < count && Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 1));
+      }
       assert.equal(
         checks,
         count,
@@ -603,8 +616,11 @@ async function harness(
       await emit('server:shutdown');
       globals.__stelzTool = previousTool;
       for (const [key, value] of Object.entries(previous)) {
-        if (value === undefined) delete process.env[key];
-        else process.env[key] = value;
+        if (value === undefined) {
+          delete process.env[key];
+        } else {
+          process.env[key] = value;
+        }
       }
       rmSync(root, { recursive: true, force: true });
     },
@@ -858,8 +874,9 @@ for (const savedApple of [true, false]) {
           '+CanvasImageExtractionPrompt',
         unrelated: true,
       });
-      if (!savedApple)
+      if (!savedApple) {
         options.firefoxUserPrefs['layout.css.devPixelsPerPx'] = '2';
+      }
       options.env.CAMOU_PREFS_1 = JSON.stringify(options.firefoxUserPrefs);
       await h.emit('browser:launching', { options });
       const effective = readChunks(options.env, 'CAMOU_CONFIG') as Record<
@@ -1094,8 +1111,9 @@ test('bootstrap preparation cannot admit control before the commit and matching 
       ['resume', {}],
       ['window-show', {}],
       ['tool', listTabs],
-    ] as const)
+    ] as const) {
       assert.equal((await h.request(action, body)).code, 409, action);
+    }
     const journal = readFingerprintJournal(h.stateDir)!;
     const body = {
       instanceId: journal.owner.attemptId,
@@ -1333,8 +1351,9 @@ test('foreign and incomplete service envelopes fail before lease checks or effec
         );
       }
     }
-    for (const action of ['acquire', 'tool', 'release'])
+    for (const action of ['acquire', 'tool', 'release']) {
       assert.equal((await h.rawRequest(action)).code, 409);
+    }
     for (const action of ['tool', 'release', 'pause', 'resume', 'check']) {
       for (const controllerId of [undefined, null, '', 123, [], {}]) {
         assert.equal(
@@ -1472,7 +1491,7 @@ test('operator handoff fences every old-owner action and stale cleanup preserves
   }
 });
 
-for (const operation of ['check', 'resume'])
+for (const operation of ['check', 'resume']) {
   test(`release drains an admitted ${operation} and rejects further owned controls`, async () => {
     const h = await harness('proxy');
     const gate = Promise.withResolvers<void>();
@@ -1482,7 +1501,9 @@ for (const operation of ['check', 'resume'])
       await h.launch();
       await h.create();
       await h.request('acquire', controller);
-      if (operation === 'resume') await h.request('pause');
+      if (operation === 'resume') {
+        await h.request('pause');
+      }
       const phase = h.state().phase,
         checks = h.checks();
       h.setIPGate(gate.promise);
@@ -1535,6 +1556,7 @@ for (const operation of ['check', 'resume'])
       await h.close();
     }
   });
+}
 
 test('owned pause changes phase immediately and release waits for its admitted work', async () => {
   const h = await harness('direct', undefined, { expected: '' });
@@ -1614,7 +1636,7 @@ test('owned pause changes phase immediately and release waits for its admitted w
   }
 });
 
-for (const queued of [false, true])
+for (const queued of [false, true]) {
   test(`a newer pause supersedes a ${queued ? 'queued' : 'running'} resume`, async () => {
     const h = await harness('proxy');
     const gate = Promise.withResolvers<void>();
@@ -1642,7 +1664,9 @@ for (const queued of [false, true])
       await new Promise((resolve) => setImmediate(resolve));
       assert.equal(pauseFinished, false);
       gate.resolve();
-      if (check) assert.equal((await check).code, 200);
+      if (check) {
+        assert.equal((await check).code, 200);
+      }
       const stale = await resume;
       assert.equal(stale.code, 409);
       assert.match((stale.payload as { error: string }).error, /newer pause/);
@@ -1659,6 +1683,7 @@ for (const queued of [false, true])
       await h.close();
     }
   });
+}
 
 test('operator handoff waits for admitted browser work before another owner can acquire', async () => {
   const h = await harness('direct', undefined, { expected: '' });
@@ -1729,7 +1754,9 @@ async function canonicalHarness(
   }> = [];
   const server = createServer(async (req, res) => {
     let body = '';
-    for await (const chunk of req) body += chunk;
+    for await (const chunk of req) {
+      body += chunk;
+    }
     requests.push({
       method: req.method!,
       url: req.url!,
@@ -1749,10 +1776,11 @@ async function canonicalHarness(
         .end(JSON.stringify(response.payload));
     } else if (path.endsWith('/screenshot')) {
       res.writeHead(200, { 'Content-Type': 'image/png' }).end('fixture-image');
-    } else
+    } else {
       res
         .writeHead(200, { 'Content-Type': 'application/json' })
         .end(JSON.stringify({ ok: true }));
+    }
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -1870,7 +1898,9 @@ test('canonical dispatch preserves valid tool routes, arguments, and authenticat
           ...(name === 'tab_create' ? { sessionKey: 'default' } : {}),
           ...(name === 'tab_type' ? { typingMode: 'balanced' } : {}),
         });
-      } else assert.equal(url.searchParams.get('userId'), h.id);
+      } else {
+        assert.equal(url.searchParams.get('userId'), h.id);
+      }
     }
     assert.equal(requests.length, cases.length);
   } finally {
@@ -1905,7 +1935,9 @@ test('typing overrides reach Camofox per call and profile defaults update in the
       });
     const lastBody = () => {
       const body = requests.at(-1)?.body;
-      if (!body) throw Error('Missing request body');
+      if (!body) {
+        throw Error('Missing request body');
+      }
       return body;
     };
     configure('instant');
@@ -2070,11 +2102,12 @@ test('other upstream timeouts still block the browser lifetime', async () => {
         ...call,
       });
       assert.equal(result.code, 409, JSON.stringify(response));
-      if (suffix === '/click')
+      if (suffix === '/click') {
         assert.doesNotMatch(
           String((result.payload as { error: string }).error),
           /Do not run the script again/,
         );
+      }
       assert.equal(h.state().phase, 'blocked', JSON.stringify(response));
       assert.equal((await h.request('tool', listTabs)).code, 409);
     } finally {
@@ -2166,14 +2199,17 @@ for (const [serviceMode, profileMode, expected, fallback] of [
   ['instant', undefined, 'instant', 'instant'],
   ['keyboard', undefined, 'keyboard', 'keyboard'],
   ['instant', 'balanced', 'balanced', 'instant'],
-] as const)
+] as const) {
   test(`typing dispatch uses ${expected} with service ${serviceMode ?? 'unset'} and profile ${profileMode ?? 'unset'}`, async () => {
     const fixture = await canonicalHarness(),
       { h, requests } = fixture;
     const previous = process.env.STELZ_TYPING_MODE;
     try {
-      if (serviceMode === undefined) delete process.env.STELZ_TYPING_MODE;
-      else process.env.STELZ_TYPING_MODE = serviceMode;
+      if (serviceMode === undefined) {
+        delete process.env.STELZ_TYPING_MODE;
+      } else {
+        process.env.STELZ_TYPING_MODE = serviceMode;
+      }
       writeFileSync(
         join(dirname(h.stateDir), 'profiles.json'),
         JSON.stringify({
@@ -2207,13 +2243,17 @@ for (const [serviceMode, profileMode, expected, fallback] of [
         fallback,
       );
     } finally {
-      if (previous === undefined) delete process.env.STELZ_TYPING_MODE;
-      else process.env.STELZ_TYPING_MODE = previous;
+      if (previous === undefined) {
+        delete process.env.STELZ_TYPING_MODE;
+      } else {
+        process.env.STELZ_TYPING_MODE = previous;
+      }
       await fixture.close();
     }
   });
+}
 
-for (const interval of [0, 120_000])
+for (const interval of [0, 120_000]) {
   test(`IP interval ${interval} bounds checks for 100 queued browser actions`, async () => {
     const h = await harness('proxy', undefined, { interval, now: () => 100 });
     try {
@@ -2237,6 +2277,7 @@ for (const interval of [0, 120_000])
       await h.close();
     }
   });
+}
 
 test('expiry refreshes once for queued actions and a clock rollback forces a fresh check', async () => {
   let clock = 100;
@@ -2323,8 +2364,9 @@ test('a mismatched exit after 100 cached actions blocks every subsequent action'
       return { spec: {}, payload: 'ok' };
     });
     h.setIP('203.0.113.7');
-    for (let action = 0; action < 100; action++)
+    for (let action = 0; action < 100; action++) {
       assert.equal((await h.request('tool', listTabs)).code, 200);
+    }
     assert.equal(h.checks(), 1);
     assert.equal(dispatched, 100);
     clock = 120_000;
@@ -2394,7 +2436,7 @@ test('a fresh cache cannot permit actions after the original browser is lost', a
 for (const diagnostic of [
   'page.goto: NS_ERROR_PROXY_CONNECTION_REFUSED at https://example.invalid/',
   'page.goto: net::ERR_TUNNEL_CONNECTION_FAILED at https://example.invalid/',
-])
+]) {
   test(`a browser network failure bypasses a fresh cache and blocks a mismatched exit: ${diagnostic}`, async () => {
     const h = await harness('proxy', undefined, {
       interval: 120_000,
@@ -2423,6 +2465,7 @@ for (const diagnostic of [
       await h.close();
     }
   });
+}
 
 test('network recovery shares the action queue, exposes unverified status, and never replays an action', async () => {
   const h = await harness('proxy', undefined, {
@@ -2444,8 +2487,9 @@ test('network recovery shares the action queue, exposes unverified status, and n
       throw Error('page.goto: NS_ERROR_NET_RESET at https://example.invalid/');
     });
     const failed = h.request('tool', listTabs);
-    for (let attempt = 0; h.checks() < 2 && attempt < 100; attempt++)
+    for (let attempt = 0; h.checks() < 2 && attempt < 100; attempt++) {
       await new Promise((resolve) => setTimeout(resolve, 1));
+    }
     assert.equal(h.checks(), 2);
     const during = (await h.request('status')).payload as Record<
       string,
@@ -2751,13 +2795,14 @@ test('a scripts tool needs the profile switch, and the service reads it on each 
     assert.equal(calls.length, 0);
     assert.equal(h.state().phase, 'ready');
     configure(true);
-    for (const [name, args] of Object.entries(scripts))
+    for (const [name, args] of Object.entries(scripts)) {
       assert.equal(
         (await h.request('tool', { controllerId: controller.id, name, args }))
           .code,
         200,
         name,
       );
+    }
     assert.deepEqual(
       calls.map((call) => call.name),
       ['camofox_evaluate', 'camofox_init_script'],
@@ -3046,11 +3091,14 @@ async function snapshotFixture(
   };
   const fixture = await canonicalHarness({
     reply: (path) => {
-      if (!path.endsWith('/snapshot'))
+      if (!path.endsWith('/snapshot')) {
         return state.act?.(path, fixture.requests.at(-1)!.body);
+      }
       state.route++;
       const custom = state.snapshot?.(state.route);
-      if (custom) return custom;
+      if (custom) {
+        return custom;
+      }
       tab.refs = new Map(state.page.refs);
       tab.lastSnapshot = state.page.yaml;
       const asked =
@@ -3285,7 +3333,7 @@ test('the guard refuses a ref before any request, accepts a ref that a reply sho
       'tab_mouse_wheel',
     ]) {
       // e9 is a collapsed item. The controller never saw it. e999 does not exist.
-      for (const ref of ['e9', 'e999'])
+      for (const ref of ['e9', 'e999']) {
         assert.equal(
           errorOf(
             await f.read(name, {
@@ -3296,6 +3344,7 @@ test('the guard refuses a ref before any request, accepts a ref that a reply sho
           refusal(ref),
           `${name} ${ref}`,
         );
+      }
     }
     // No request reached Camofox, and the profile stays usable.
     assert.equal(f.requests.length, requests);
@@ -3543,8 +3592,10 @@ test('the reply of a click that failed its role check has no embedded snapshot, 
   let route: 'click' | 'refs' | 'extract' = 'click';
   const f = await canonicalHarness({
     reply: (path) => {
-      if (path.endsWith('/click')) return { code: 200, payload: mismatch };
-      if (path.endsWith('/extract'))
+      if (path.endsWith('/click')) {
+        return { code: 200, payload: mismatch };
+      }
+      if (path.endsWith('/extract')) {
         return route === 'refs'
           ? {
               code: 409,
@@ -3562,6 +3613,7 @@ test('the reply of a click that failed its role check has no embedded snapshot, 
                 snapshot: full,
               },
             };
+      }
       return undefined;
     },
   });
@@ -3857,7 +3909,9 @@ test('observe diff returns the diff from the same queued action, and it is a vie
     const old = refOf(f.state.page, 'searchbox', 'Search');
     // The click changes the page, and Camofox rebuilds the refs of the tab when its snapshot route runs.
     f.state.act = (path) => {
-      if (path.endsWith('/click')) f.state.page = annotate(shop(menu));
+      if (path.endsWith('/click')) {
+        f.state.page = annotate(shop(menu));
+      }
       return undefined;
     };
     const before = f.requests.length;
@@ -4074,8 +4128,9 @@ test('an observation that hangs after a successful action ends at its own time l
     // The read ends later, and the controller holds no work then.
     release({ code: 200, payload: { ok: true } });
     const deadline = Date.now() + 2000;
-    while ((await activeActions()) > 0 && Date.now() < deadline)
+    while ((await activeActions()) > 0 && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 10));
+    }
     assert.equal(await activeActions(), 0);
   } finally {
     release({ code: 200, payload: { ok: true } });
@@ -4142,11 +4197,12 @@ test('an uncertain click blocks the lifetime, further actions, and release/reacq
       (await f.h.request('release', { controllerId: controller.id })).code,
       200,
     );
-    for (const id of [controller.id, 'controller-after-uncertainty'])
+    for (const id of [controller.id, 'controller-after-uncertainty']) {
       assert.equal(
         (await f.h.request('acquire', { ...controller, id })).code,
         409,
       );
+    }
     assert.equal(f.h.state().phase, 'blocked');
     assert.deepEqual(f.requests.slice(before).map(route), [
       'POST /tabs/TAB/click',
@@ -4240,8 +4296,9 @@ test('tab_wait with a target polls fresh snapshots until the element is on the p
     // The button appears at the fourth snapshot of the wait. The polls rebuild the refs of the tab, as any snapshot does.
     const routes = f.state.route;
     f.state.snapshot = (n) => {
-      if (n >= routes + 3)
+      if (n >= routes + 3) {
         f.state.page = annotate(shop({ top: ['  - button "Done"'] }));
+      }
       return undefined;
     };
     const before = f.requests.length;
@@ -4301,8 +4358,9 @@ test('tab_wait with a text, or with a target that is already there, returns at o
     // A text that appears later.
     const routes = f.state.route;
     f.state.snapshot = (n) => {
-      if (n > routes)
+      if (n > routes) {
         f.state.page = annotate(shop().replace('© Shop', 'Order placed'));
+      }
       return undefined;
     };
     const later = raw(
@@ -4372,8 +4430,9 @@ test('a pause or a release during tab_wait ends it at once with a clean reason',
       call: () => Promise<{ code: number; payload: unknown }>,
     ) => {
       const deadline = Date.now() + 2000;
-      while (f.state.route < 1 && Date.now() < deadline)
+      while (f.state.route < 1 && Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 5));
+      }
       assert.ok(f.state.route >= 1, 'The wait did not start.');
       return call();
     };

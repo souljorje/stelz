@@ -30,7 +30,9 @@ export async function installPackage(
     cwd = join(temp, 'empty'),
     home = createTestHome('data', temp),
     bin = join(temp, 'bin');
-  for (const path of [cwd, bin]) mkdirSync(path, { recursive: true });
+  for (const path of [cwd, bin]) {
+    mkdirSync(path, { recursive: true });
+  }
   const npm = Bun.which('npm')!,
     node = Bun.which('node')!,
     bun = Bun.which('bun')!;
@@ -40,7 +42,9 @@ export async function installPackage(
     PATH: process.env.PATH!,
     HOME: process.env.HOME!,
   };
-  if (process.env.TMPDIR) env.TMPDIR = process.env.TMPDIR;
+  if (process.env.TMPDIR) {
+    env.TMPDIR = process.env.TMPDIR;
+  }
   async function run(
     args: string[],
     options: { cwd?: string; env?: Record<string, string> } = {},
@@ -56,7 +60,9 @@ export async function installPackage(
       new Response(p.stderr).text(),
       p.exited,
     ]);
-    if (code) throw Error(err || out);
+    if (code) {
+      throw Error(err || out);
+    }
     return out;
   }
   console.log(
@@ -82,13 +88,16 @@ export async function installPackage(
       HOME: env.HOME!,
       STELZ_HOME: home,
     };
-    if (env.TMPDIR) cleanEnv.TMPDIR = env.TMPDIR;
+    if (env.TMPDIR) {
+      cleanEnv.TMPDIR = env.TMPDIR;
+    }
     const executable = join(prefix, 'bin/stelz');
     const version = (
       await run([executable, '--version'], { cwd, env: cleanEnv })
     ).trim();
-    if (version !== STELZ_VERSION)
+    if (version !== STELZ_VERSION) {
       throw Error('Global command version does not match.');
+    }
     // Use a separate home so acceptance can later prepare a real browser in the returned home.
     const runtime = join(temp, 'runtime'),
       browser = join(temp, 'browser');
@@ -119,10 +128,11 @@ export async function installPackage(
       ['selection', 'comparison'].some(
         (role) => setup.locationData?.[role]?.status !== 'reused',
       )
-    )
+    ) {
       throw Error(
         'Installed setup must stage its runtime and reuse the offline fixtures.',
       );
+    }
     // The installed UI must serve without source files, dev dependencies, or a build server.
     const reservation = Bun.serve({
       hostname: '127.0.0.1',
@@ -144,21 +154,25 @@ export async function installPackage(
       let output = '';
       while (!output.includes('\n')) {
         const part = await reader.read();
-        if (part.done)
+        if (part.done) {
           throw Error(
             'The installed UI exited before it printed a launch URL.',
           );
+        }
         output += decoder.decode(part.value, { stream: true });
       }
       reader.releaseLock();
       const launchUrl = output.match(
         /http:\/\/127\.0\.0\.1:\d+\/#token=[a-f0-9]+/,
       )?.[0];
-      if (!launchUrl)
+      if (!launchUrl) {
         throw Error('The installed UI did not print its launch URL.');
+      }
       const origin = new URL(launchUrl).origin;
       const response = await fetch(origin);
-      if (!response.ok) throw Error('The installed UI is unavailable.');
+      if (!response.ok) {
+        throw Error('The installed UI is unavailable.');
+      }
       const html = await response.text();
       const assets = [
         ...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css|svg))"/g),
@@ -166,19 +180,23 @@ export async function installPackage(
       if (
         !assets.some((path) => path.endsWith('.js')) ||
         !assets.some((path) => path.endsWith('.css'))
-      )
+      ) {
         throw Error('The installed UI HTML is missing its bundled assets.');
+      }
       for (const path of assets) {
         const url = new URL(path, origin),
           asset = await fetch(url);
-        if (!asset.ok) throw Error('An installed UI asset is unavailable.');
+        if (!asset.ok) {
+          throw Error('An installed UI asset is unavailable.');
+        }
         if (path.endsWith('.css')) {
           for (const match of (await asset.text()).matchAll(
             /url\(["']?([^\s)"']+)["']?\)/g,
           )) {
             const resource = new URL(match[1]!, url);
-            if (resource.origin !== origin || !(await fetch(resource)).ok)
+            if (resource.origin !== origin || !(await fetch(resource)).ok) {
               throw Error('An installed UI resource is unavailable or remote.');
+            }
           }
         }
       }
@@ -231,7 +249,9 @@ if ([acquire, start, LocationError].some(value => typeof value !== "function")) 
       uiChecked: true,
     };
   } finally {
-    if (!options.keep) rmSync(temp, { recursive: true, force: true });
+    if (!options.keep) {
+      rmSync(temp, { recursive: true, force: true });
+    }
   }
 }
 
@@ -239,17 +259,21 @@ if (import.meta.main) {
   const input = packageArguments(process.argv.slice(2), ['--native', '--both']);
   const archive = input.archive;
   if (input.flags.has('--both')) {
-    if (input.flags.has('--native'))
+    if (input.flags.has('--native')) {
       throw Error('Use --both or --native, not both flags.');
+    }
     // Each mode creates its own prefix and service home. Wait for both before failing.
     const results = await Promise.allSettled(
       [false, true].map((native) => installPackage(archive, { native })),
     );
     const failures = results.filter((result) => result.status === 'rejected');
-    if (failures.length)
+    if (failures.length) {
       throw new AggregateError(
         failures.map((result) => result.reason),
         'Package installation checks failed.',
       );
-  } else await installPackage(archive, { native: input.flags.has('--native') });
+    }
+  } else {
+    await installPackage(archive, { native: input.flags.has('--native') });
+  }
 }

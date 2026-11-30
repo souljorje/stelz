@@ -25,8 +25,9 @@ export function upstreamTyping(fill: (text: string) => Promise<void>) {
   const lockEnd = source.indexOf('function requestTimeoutMs(', lockStart);
   const routeStart = source.indexOf("app.post('/tabs/:tabId/type',");
   const routeEnd = source.indexOf('\n/**', routeStart);
-  if ([lockStart, lockEnd, routeStart, routeEnd].some((index) => index < 0))
+  if ([lockStart, lockEnd, routeStart, routeEnd].some((index) => index < 0)) {
     throw Error('The upstream typing fixture no longer matches.');
+  }
   const timers = new Map<number, { at: number; run: () => void }>();
   const events: string[] = [];
   let now = 0,
@@ -98,18 +99,21 @@ export function upstreamTyping(fill: (text: string) => Promise<void>) {
     return handler;`,
   )(scope) as Handler;
   const flush = async () => {
-    for (let i = 0; i < 12; i++) await Promise.resolve();
+    for (let i = 0; i < 12; i++) {
+      await Promise.resolve();
+    }
   };
   return {
     events,
     refreshes: () => refreshes,
     async advance(ms: number) {
       now += ms;
-      for (const [id, timer] of timers)
+      for (const [id, timer] of timers) {
         if (timer.at <= now) {
           timers.delete(id);
           timer.run();
         }
+      }
       await flush();
     },
     async call(body: Record<string, unknown> = {}): Promise<Response> {
@@ -136,7 +140,9 @@ export function upstreamTyping(fill: (text: string) => Promise<void>) {
         },
         response,
       );
-      if (!payload) throw Error('The upstream typing handler did not respond.');
+      if (!payload) {
+        throw Error('The upstream typing handler did not respond.');
+      }
       return { code, payload };
     },
   };

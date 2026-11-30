@@ -39,7 +39,9 @@ export async function runLifecycle(
 /** Stop and then start a running profile, so that it uses the current runtime. */
 async function restart(id: string, signal?: AbortSignal) {
   profile(id);
-  if (!running(id)) throw Error(`Profile is stopped. Run stelz start ${id}.`);
+  if (!running(id)) {
+    throw Error(`Profile is stopped. Run stelz start ${id}.`);
+  }
   await stop(id);
   return start(id, signal);
 }

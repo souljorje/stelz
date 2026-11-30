@@ -12,7 +12,9 @@ export function useTheme() {
   const [preference, setPreference] = useState(readThemePreference);
   useEffect(() => {
     const followStorage = (event: StorageEvent) => {
-      if (event.key !== THEME_STORAGE_KEY && event.key !== null) return;
+      if (event.key !== THEME_STORAGE_KEY && event.key !== null) {
+        return;
+      }
       const next = readThemePreference();
       applyTheme(next);
       setPreference(next);

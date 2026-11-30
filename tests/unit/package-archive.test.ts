@@ -30,8 +30,9 @@ test('package installation accepts an explicit archive and rejects ambiguous arg
     ['--native', '--native'],
     ['--other'],
     ['--archive', 'a', '--archive', 'b'],
-  ])
+  ]) {
     expect(() => packageArguments(args, ['--native'])).toThrow();
+  }
 });
 
 test('package inspection records exact bytes and detects replacement after acceptance', () => {
@@ -49,8 +50,9 @@ test('package inspection records exact bytes and detects replacement after accep
     }
     for (const [path, source] of Object.entries(
       inspectBundledDependencies(resolve(import.meta.dir, '../..')),
-    ))
+    )) {
       writeFileSync(join(home, 'package/node_modules', path), source);
+    }
     const archive = join(home, 'candidate.tgz'),
       packed = Bun.spawnSync(['tar', '-czf', archive, '-C', home, 'package']);
     expect(packed.exitCode).toBe(0);

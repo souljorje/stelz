@@ -88,8 +88,9 @@ function scalar(source: string): string | undefined {
       return;
     }
   }
-  if (source.startsWith("'") && source.endsWith("'"))
+  if (source.startsWith("'") && source.endsWith("'")) {
     return source.slice(1, -1).replace(/''/g, "'");
+  }
   return source;
 }
 
@@ -102,14 +103,20 @@ function nativeJSON(snapshot: string): unknown {
   let json = false;
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index]!;
-    if (!line.trim()) continue;
+    if (!line.trim()) {
+      continue;
+    }
     const indent = /^\s*/.exec(line)![0].length;
     if (excludedIndent !== undefined) {
-      if (indent > excludedIndent) continue;
+      if (indent > excludedIndent) {
+        continue;
+      }
       excludedIndent = undefined;
     }
     const entry = /^\s*- ([a-z][\w-]*)(.*)$/.exec(line);
-    if (!entry) continue;
+    if (!entry) {
+      continue;
+    }
     const [, role, rest = ''] = entry;
     const name = /^\s*("(?:\\.|[^"\\])*")/.exec(rest)?.[1];
     const label = name ? (scalar(name) ?? '') : '';
@@ -121,12 +128,16 @@ function nativeJSON(snapshot: string): unknown {
       /\[hidden(?:=true)?\]/.test(rest)
     ) {
       excludedIndent = indent;
-      if (role === 'heading' || role === 'contentinfo') json = false;
+      if (role === 'heading' || role === 'contentinfo') {
+        json = false;
+      }
       continue;
     }
     if (role === 'heading') {
       const level = Number(/\[level=(\d+)\]/.exec(rest)?.[1] ?? 1);
-      while (headings.length && headings.at(-1)!.level >= level) headings.pop();
+      while (headings.length && headings.at(-1)!.level >= level) {
+        headings.pop();
+      }
       headings.push({ level, name: label });
       json =
         label === 'JSON' &&
@@ -143,10 +154,13 @@ function nativeJSON(snapshot: string): unknown {
       /^\s*(?:"(?:\\.|[^"\\])*"\s*)?(?:\[[^\]]*\]\s*)*:\s*(.*)$/.exec(
         rest,
       )?.[1];
-    if (value === undefined) continue;
+    if (value === undefined) {
+      continue;
+    }
     const textarea = json && role === 'textbox' && (!label || label === 'JSON');
-    if (textarea && /\[busy(?:=true)?\]/.test(rest))
+    if (textarea && /\[busy(?:=true)?\]/.test(rest)) {
       throw new Error('The native JSON result area is busy.');
+    }
     if (/^[|>][+-]?$/.test(value)) {
       const block: string[] = [];
       while (
@@ -156,17 +170,20 @@ function nativeJSON(snapshot: string): unknown {
       ) {
         block.push(lines[++index]!);
       }
-      if (textarea)
+      if (textarea) {
         candidates.push(block.map((part) => part.trim()).join('\n'));
+      }
     } else if (textarea) {
       const decoded = scalar(value);
-      if (decoded === undefined)
+      if (decoded === undefined) {
         throw new Error('The native JSON result area has an invalid scalar.');
+      }
       candidates.push(decoded);
     }
   }
-  if (candidates.length !== 1)
+  if (candidates.length !== 1) {
     throw new Error('One native Rebrowser JSON result area is required.');
+  }
   return JSON.parse(candidates[0]!);
 }
 
@@ -248,10 +265,11 @@ export function assessRebrowser(snapshot: string): Assessment {
           ? 'The hook-dependent probe was not triggered. Its result is unverified.'
           : undefined);
     for (const result of results) {
-      if (result.rating === 0.5)
+      if (result.rating === 0.5) {
         warnings.push(
           `${name}: ${plain(result.note) || 'Native advisory warning.'}${skip ? ` Skipped: ${skip}` : ''}`,
         );
+      }
     }
     if (skip) {
       skipped++;
@@ -275,13 +293,19 @@ export function assessRebrowser(snapshot: string): Assessment {
               : 'The applicable check is pending, incomplete, or has an unknown rating.'
       }`;
       // A duplicate clear result must not hide an applicable native detection.
-      if (policy && results.some((result) => result.rating === 1)) failed++;
+      if (policy && results.some((result) => result.rating === 1)) {
+        failed++;
+      }
       continue;
     }
     const rating = results[0]!.rating;
-    if (rating === 1) failed++;
-    else if (rating === 0.5) advisory++;
-    else clear++;
+    if (rating === 1) {
+      failed++;
+    } else if (rating === 0.5) {
+      advisory++;
+    } else {
+      clear++;
+    }
     details[name] =
       `${rating === 1 ? 'FAIL' : rating === 0.5 ? 'WARNING' : 'PASS'}; ${statuses}` +
       (name === 'platformMismatch'

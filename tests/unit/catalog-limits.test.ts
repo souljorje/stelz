@@ -41,8 +41,9 @@ function fixture() {
   return { home, key, config, state, profiles, value, encode };
 }
 afterEach(() => {
-  for (const home of homes.splice(0))
+  for (const home of homes.splice(0)) {
     rmSync(home, { recursive: true, force: true });
+  }
 });
 async function run(home: string, body: string, prelude = '') {
   const script = `import * as fs from 'node:fs'; import { join } from 'node:path'; import { parseEnv } from 'node:util';
@@ -182,14 +183,15 @@ test('removing catalog byte ceilings preserves secret-file bounds for both mutat
   for (const action of [
     "await domain.createProfile({ id: 'rejected', revision: domain.catalogRevision(config.settings()) });",
     "await domain.updateNetwork('large-0', { revision: revision() });",
-  ])
+  ]) {
     expect(await run(f.home, action)).toMatchObject({ ok: false, status: 409 });
+  }
   expect(readFileSync(f.config, 'utf8')).toBe(before);
   expect(existsSync(join(f.home, '.profile-transaction.json'))).toBe(false);
   expect(existsSync(join(f.home, '.network-transaction.json'))).toBe(false);
 });
 
-for (const kind of ['catalog', 'network'])
+for (const kind of ['catalog', 'network']) {
   test(`${kind} recovery rejects oversized embedded secrets without replacing service files`, async () => {
     const f = fixture(),
       before = {
@@ -237,3 +239,4 @@ for (const kind of ['catalog', 'network'])
     );
     expect(readFileSync(journal, 'utf8')).toBe(pending);
   });
+}

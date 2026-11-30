@@ -24,11 +24,14 @@ export function resolveTarget(
 ): string {
   const node = findNode(nodes, target, helpers, 'target');
   const named = `${node.role} ${JSON.stringify(node.name)}`;
-  if (node.attributes.includes('disabled'))
+  if (node.attributes.includes('disabled')) {
     throw new SelectorError(
       `The element is disabled: ${named}. Wait until the page enables it, or choose another element.`,
     );
-  if (node.ref) return node.ref;
+  }
+  if (node.ref) {
+    return node.ref;
+  }
   throw new SelectorError(
     helpers.interactive(node)
       ? `The element has no ref, because it is past the ${REF_LIMIT}-ref limit of this page: ${named}. Read it with tab_snapshot and scope or contains, or use a selector.`
@@ -50,11 +53,11 @@ export function findCondition(
   helpers: AriaHelpers,
 ): string | undefined {
   let node: AriaNode | undefined;
-  if ('target' in condition)
+  if ('target' in condition) {
     node = matchNodes(nodes, condition.target, helpers)[
       condition.target.nth ?? 0
     ];
-  else {
+  } else {
     const needle = condition.contains.toLowerCase();
     node = nodes.find((item) => item.text.toLowerCase().includes(needle));
   }

@@ -26,12 +26,15 @@ function configOptions(args: string[]) {
     args.length - 2 - flags.length > 1 ||
     flags.length !== 1 ||
     !['--allow-scripts', '--no-allow-scripts'].includes(flags[0]!)
-  )
+  ) {
     invalid(configUsage);
+  }
   return { id: args[1], allow: flags[0] === '--allow-scripts' };
 }
 function options(args: string[]) {
-  if (args[0] !== 'create' || !args[1] || args[1].startsWith('-')) invalid();
+  if (args[0] !== 'create' || !args[1] || args[1].startsWith('-')) {
+    invalid();
+  }
   const input: Parameters<typeof ensureProfile>[0] = { id: args[1] };
   const seen = new Set<string>();
   for (let index = 2; index < args.length; index++) {
@@ -46,23 +49,32 @@ function options(args: string[]) {
         '--expected-ip-env': 'expectedIp',
       } as Record<string, string>
     )[flag];
-    if (!key || seen.has(key)) invalid();
+    if (!key || seen.has(key)) {
+      invalid();
+    }
     seen.add(key);
-    if (key === 'json') continue;
+    if (key === 'json') {
+      continue;
+    }
     if (key === 'direct') {
       input.direct = true;
       continue;
     }
     let value = args[++index];
-    if (value === undefined || value.startsWith('--')) invalid();
+    if (value === undefined || value.startsWith('--')) {
+      invalid();
+    }
     if (flag.endsWith('-env')) {
-      if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(value)) invalid();
+      if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(value)) {
+        invalid();
+      }
       const referenced = process.env[value];
-      if (!referenced)
+      if (!referenced) {
         throw new ProfileCatalogError(
           400,
           'The requested environment variable is missing or empty. Supply it before creating this profile.',
         );
+      }
       value = referenced;
     }
     input[key as 'proxyUrl' | 'expectedIp'] = value;
@@ -71,12 +83,14 @@ function options(args: string[]) {
 }
 
 export async function runProfile(args: string[]) {
-  if (args[0] === 'import' || args[0] === 'export')
+  if (args[0] === 'import' || args[0] === 'export') {
     return runProfileTransfer(args);
-  if (args[0] === 'fingerprint')
+  }
+  if (args[0] === 'fingerprint') {
     return (await import('./profile-fingerprint.ts')).runProfileFingerprint(
       args.slice(1),
     );
+  }
   const json = args.includes('--json'),
     configure = args[0] === 'config';
   try {

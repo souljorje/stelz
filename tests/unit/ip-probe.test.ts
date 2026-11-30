@@ -56,7 +56,9 @@ async function harness(
       },
       {
         get(target, key) {
-          if (key in target) return target[key as keyof typeof target];
+          if (key in target) {
+            return target[key as keyof typeof target];
+          }
           throw Error('IP verification must not use visible windows or tabs.');
         },
       },
@@ -73,7 +75,9 @@ async function harness(
           (options.headers as Record<string, string>).Authorization,
           'Bearer private-service-key',
         );
-        if (bridgeError) throw Error('private bridge error');
+        if (bridgeError) {
+          throw Error('private bridge error');
+        }
         return {
           ok: true,
           json: async () => ({
@@ -87,7 +91,9 @@ async function harness(
       network.push({ url: new URL(url), options });
       // Authentication occurs while the background fetch is still active.
       probeOptions.challenge?.(auth!, new URL(url));
-      if (providerError) throw Error('private network error');
+      if (providerError) {
+        throw Error('private network error');
+      }
       return { ok: status === 200, text: async () => body };
     },
   });

@@ -79,8 +79,9 @@ const defined = (value: Json): Json =>
     Object.entries(value).filter(([, entry]) => entry !== undefined),
   );
 function object(value: unknown, what: string): Json {
-  if (!value || typeof value !== 'object' || Array.isArray(value))
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw Error(`Stelz returned an invalid ${what}.`);
+  }
   return value as Json;
 }
 const payload = (result: ToolResult, what: string) =>
@@ -98,16 +99,21 @@ class Session {
   ) {}
   /** Hide the control handle and every typed text. */
   clean(text: string) {
-    for (const value of [this.handle, ...this.redactions])
-      if (value) text = text.replaceAll(value, '[redacted]');
+    for (const value of [this.handle, ...this.redactions]) {
+      if (value) {
+        text = text.replaceAll(value, '[redacted]');
+      }
+    }
     return text;
   }
   async call(name: string, args: Json = {}): Promise<ToolResult> {
     const owned = name.startsWith('tab_') || OWNED_PROFILE_TOOLS.has(name);
-    if (owned && !this.handle)
+    if (owned && !this.handle) {
       throw Error('This session has no profile control.');
-    if (name === 'tab_type' && typeof args.text === 'string')
+    }
+    if (name === 'tab_type' && typeof args.text === 'string') {
       this.redactions.add(args.text);
+    }
     try {
       return await this.link.call(name, {
         ...args,
@@ -128,9 +134,13 @@ class Session {
       Error(
         'This profile session is closed. Use the browser only inside the work function of acquire().',
       );
-    if (this.closed) return Promise.reject(closed());
+    if (this.closed) {
+      return Promise.reject(closed());
+    }
     const next = this.tail.then(() => {
-      if (this.closed) throw closed();
+      if (this.closed) {
+        throw closed();
+      }
       return work();
     });
     this.tail = next;
@@ -165,20 +175,24 @@ async function readPage(
   });
   for (;;) {
     const page = payload(await session.call('tab_snapshot', args), 'snapshot');
-    if (typeof page.snapshot !== 'string')
+    if (typeof page.snapshot !== 'string') {
       throw Error('The snapshot has no text.');
+    }
     const hasNote = page.snapshot.startsWith(NOTE_LINE),
       slice = hasNote ? page.snapshot.slice(NOTE_LINE.length) : page.snapshot;
     noted ||= hasNote;
     const skipped = offset - end;
-    if (skipped !== 0 && skipped !== 1)
+    if (skipped !== 0 && skipped !== 1) {
       throw Error('The windows of the snapshot do not join.');
+    }
     text += (skipped ? '\n' : '') + slice;
     end = offset + slice.length;
-    if (page.truncated !== true || typeof page.nextOffset !== 'number')
+    if (page.truncated !== true || typeof page.nextOffset !== 'number') {
       return noted ? NOTE_LINE + text : text;
-    if (typeof page.viewId !== 'string' || page.nextOffset <= offset)
+    }
+    if (typeof page.viewId !== 'string' || page.nextOffset <= offset) {
       throw Error('The snapshot has no valid next window.');
+    }
     offset = page.nextOffset;
     args = { tabId, offset, viewId: page.viewId };
   }
@@ -272,7 +286,9 @@ export class Page {
         ),
         'wait result',
       );
-      if (result.found === true) return;
+      if (result.found === true) {
+        return;
+      }
       const reason =
         result.reason === 'paused'
           ? 'A person paused the profile.'
@@ -312,12 +328,14 @@ export class Browser {
   }
   private async list(): Promise<Tab[]> {
     const { tabs } = payload(await this.session.call('tab_list'), 'tab list');
-    if (!Array.isArray(tabs))
+    if (!Array.isArray(tabs)) {
       throw Error('Stelz returned an invalid tab list.');
+    }
     return tabs.map((value) => {
       const tab = object(value, 'tab');
-      if (typeof tab.tabId !== 'string' || typeof tab.url !== 'string')
+      if (typeof tab.tabId !== 'string' || typeof tab.url !== 'string') {
         throw Error('Stelz returned an invalid tab.');
+      }
       return {
         tabId: tab.tabId,
         url: tab.url,
@@ -336,19 +354,21 @@ export class Browser {
         tabs.find((tab) => tab.url === url) ??
         tabs.find((tab) => tab.url === 'about:blank');
       if (existing) {
-        if (existing.url !== url)
+        if (existing.url !== url) {
           await this.session.call('tab_navigate', {
             tabId: existing.tabId,
             url,
           });
+        }
         return this.page(existing.tabId);
       }
       const created = payload(
         await this.session.call('tab_create', { url }),
         'tab',
       );
-      if (typeof created.tabId !== 'string')
+      if (typeof created.tabId !== 'string') {
         throw Error('tab_create returned no tab ID.');
+      }
       return this.page(created.tabId);
     });
   }
@@ -366,7 +386,9 @@ export class Browser {
   }
   /** Saves a snapshot and a screenshot of the last page that the script used. Both can contain private page content. */
   async captureFailure(directory: string) {
-    if (!this.lastPage) return;
+    if (!this.lastPage) {
+      return;
+    }
     const { tabId } = this.lastPage,
       path = join(directory, `${Date.now()}-${crypto.randomUUID()}`);
     mkdirSync(path, { recursive: true, mode: 0o700 });
@@ -389,12 +411,13 @@ export class Browser {
         image.type === 'image' &&
         image.mimeType === 'image/png' &&
         typeof image.data === 'string'
-      )
+      ) {
         writeFileSync(
           join(path, 'page.png'),
           Buffer.from(image.data, 'base64'),
           { mode: 0o600 },
         );
+      }
     } catch {
       /* A diagnostic is optional. */
     }
@@ -402,18 +425,21 @@ export class Browser {
 }
 
 function assertReady(profileId: string, status: Json) {
-  if (status.phase === 'stopped')
+  if (status.phase === 'stopped') {
     throw Error(
       `Profile ${profileId} is stopped. Call start("${profileId}") first. acquire() does not start a browser.`,
     );
-  if (status.phase !== 'ready')
+  }
+  if (status.phase !== 'ready') {
     throw Error(
       `Profile ${profileId} is not ready. Its phase is ${status.phase}. Run "stelz status ${profileId}".`,
     );
-  if (status.verificationRequired && status.verificationStatus !== 'verified')
+  }
+  if (status.verificationRequired && status.verificationStatus !== 'verified') {
     throw Error(
       `Profile ${profileId} is not verified. Its verification status is ${status.verificationStatus}. Run "stelz recheck ${profileId}".`,
     );
+  }
 }
 
 export function createSdk(connect: Connect) {
@@ -451,25 +477,31 @@ export function createSdk(connect: Connect) {
       const status = payload(await session.call('profile_status'), 'status');
       assertReady(profileId, status);
       const notice = options.onNotice ?? console.warn;
-      if (status.restartToUpdate)
+      if (status.restartToUpdate) {
         notice(
           `Profile ${profileId} runs an older runtime. Restart it with "stelz restart ${profileId}" when it is safe.`,
         );
+      }
       const evidence = (
         status.location as
           | { evidence?: { stale?: boolean; comparison?: { result?: string } } }
           | undefined
       )?.evidence;
-      if (evidence?.stale || evidence?.comparison?.result === 'conflicting')
+      if (evidence?.stale || evidence?.comparison?.result === 'conflicting') {
         notice(
           `Stelz reports stale or conflicting location data for profile ${profileId}. Run "stelz status ${profileId}" to see the evidence.`,
         );
+      }
       const acquired = payload(
         await session.call('profile_acquire'),
         'acquisition',
       );
-      if (typeof acquired.controlHandle !== 'string' || !acquired.controlHandle)
+      if (
+        typeof acquired.controlHandle !== 'string' ||
+        !acquired.controlHandle
+      ) {
         throw Error('Acquisition returned no control handle.');
+      }
       session.handle = acquired.controlHandle;
       value = await work(browser);
       await session.tail;
@@ -480,7 +512,9 @@ export function createSdk(connect: Connect) {
       try {
         await session.tail;
       } catch (error) {
-        if (!errors.includes(error)) errors.push(error);
+        if (!errors.includes(error)) {
+          errors.push(error);
+        }
       }
       if (session.handle) {
         if (errors.length && options.artifactsDir) {
@@ -504,9 +538,12 @@ export function createSdk(connect: Connect) {
         /* The release error is already in errors. */
       }
     }
-    if (errors.length === 1) throw errors[0];
-    if (errors.length)
+    if (errors.length === 1) {
+      throw errors[0];
+    }
+    if (errors.length) {
       throw new AggregateError(errors, 'The job or its cleanup failed.');
+    }
     return value;
   }
   return { start, acquire };

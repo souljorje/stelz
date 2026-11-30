@@ -76,8 +76,9 @@ export async function lock<T>(
   let held = false;
   try {
     const opened = fstatSync(fd);
-    if (!opened.isFile() || opened.nlink !== 1)
+    if (!opened.isFile() || opened.nlink !== 1) {
       throw Error(`Invalid lock file: ${path}`);
+    }
     for (;;) {
       if (system.symbols.flock(fd, 2 | 4) === 0) {
         held = true;
@@ -94,17 +95,23 @@ export async function lock<T>(
             a.dev === b.dev &&
             a.ino === b.ino;
         } catch {}
-        if (!same) throw Error(`Lock file changed during acquisition: ${path}`);
+        if (!same) {
+          throw Error(`Lock file changed during acquisition: ${path}`);
+        }
         ftruncateSync(fd, 0);
         writeSync(fd, JSON.stringify({ version: 2, pid: process.pid, token }));
         break;
       }
-      if (Date.now() >= end) throw Error(busy);
+      if (Date.now() >= end) {
+        throw Error(busy);
+      }
       await Bun.sleep(50);
     }
     return await action();
   } finally {
-    if (held) system.symbols.flock(fd, 8);
+    if (held) {
+      system.symbols.flock(fd, 8);
+    }
     closeSync(fd);
   }
 }
@@ -112,7 +119,9 @@ export async function lock<T>(
 // A PID alone is not ownership: it may already belong to a different process.
 // Darwin reports an absolute start time; Linux reports boot ID and start ticks.
 function isMacZombie(pid: number): boolean {
-  if (!macSysctl) return false;
+  if (!macSysctl) {
+    return false;
+  }
   // CTL_KERN/KERN_PROC/KERN_PROC_PID returns kinfo_proc, including zombies.
   const mib = Buffer.alloc(16);
   [1, 14, 1, pid].forEach((value, index) => mib.writeInt32LE(value, index * 4));
@@ -131,7 +140,9 @@ function isMacZombie(pid: number): boolean {
 function processInfo(
   pid: number,
 ): { start?: string; zombie?: boolean } | undefined {
-  if (!Number.isInteger(pid) || pid <= 1) return;
+  if (!Number.isInteger(pid) || pid <= 1) {
+    return;
+  }
   try {
     if (proc) {
       const data = Buffer.alloc(136);
@@ -139,10 +150,15 @@ function processInfo(
         proc.symbols.proc_pidinfo(pid, 3, 0, ptr(data), data.length) !==
           data.length ||
         data.readUInt32LE(12) !== pid
-      )
+      ) {
         return isMacZombie(pid) ? { zombie: true } : undefined;
-      if (data.readUInt32LE(4) === 5) return { zombie: true };
-      if (process.getuid && data.readUInt32LE(20) !== process.getuid()) return;
+      }
+      if (data.readUInt32LE(4) === 5) {
+        return { zombie: true };
+      }
+      if (process.getuid && data.readUInt32LE(20) !== process.getuid()) {
+        return;
+      }
       return {
         start: `darwin:${data.readBigUInt64LE(120)}:${data.readBigUInt64LE(128)}`,
       };
@@ -150,8 +166,12 @@ function processInfo(
     if (process.platform === 'linux') {
       const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
       const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
-      if (fields[0] === 'Z') return { zombie: true };
-      if (!fields[19]) return;
+      if (fields[0] === 'Z') {
+        return { zombie: true };
+      }
+      if (!fields[19]) {
+        return;
+      }
       return {
         start: `linux:${readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim()}:${fields[19]}`,
       };
@@ -181,11 +201,17 @@ export function ownership(
   pid: number | undefined,
   expected: string | undefined,
 ): Ownership {
-  if (!Number.isInteger(pid) || !pid || pid <= 1) return 'missing';
+  if (!Number.isInteger(pid) || !pid || pid <= 1) {
+    return 'missing';
+  }
   const info = processInfo(pid);
-  if (info?.zombie) return 'missing';
+  if (info?.zombie) {
+    return 'missing';
+  }
   const actual = info?.start;
-  if (!actual) return alive(pid) ? 'unverified' : 'missing';
+  if (!actual) {
+    return alive(pid) ? 'unverified' : 'missing';
+  }
   return !expected ? 'unverified' : actual === expected ? 'owned' : 'different';
 }
 export function observe(id: string, directory = dir(id)) {
@@ -215,8 +241,9 @@ export function observe(id: string, directory = dir(id)) {
       (record.runtime !== undefined && !isRuntimeId(record.runtime)) ||
       (record.serverState === 'started' && !record.serverPid) ||
       (record.serverState === 'not-started' && !!record.serverPid))
-  )
+  ) {
     throw Error(`${id}: invalid process record; inspect it before recovery.`);
+  }
   const supervisor = ownership(record?.pid, record?.supervisorStart);
   const server = ownership(record?.serverPid, record?.serverStart);
   const clean =
@@ -233,10 +260,11 @@ export function assertStoppedProfile(id: string, directory = dir(id)) {
       [o.supervisor, o.server].some(
         (value) => value === 'owned' || value === 'unverified',
       ))
-  )
+  ) {
     throw Error(
       'Stop the profile cleanly before deleting it or changing its configuration.',
     );
+  }
 }
 export function running(id: string): Running | undefined {
   const o = observe(id);
@@ -247,8 +275,9 @@ export function running(id: string): Running | undefined {
       (s) => s === 'owned' || s === 'unverified',
     ) ||
       (o.record.pid === 0 && !o.clean))
-  )
+  ) {
     return o.record;
+  }
 }
 
 const runtimePhases = [
@@ -281,17 +310,23 @@ export function observeStatus(p: Profile) {
       : isRuntimePhase(stored.phase)
         ? stored.phase
         : 'unclean';
-  if (!o.record) phase = 'stopped';
-  else if (o.supervisor === 'unverified' || o.server === 'unverified')
+  if (!o.record) {
+    phase = 'stopped';
+  } else if (o.supervisor === 'unverified' || o.server === 'unverified') {
     phase = 'ownership_unknown';
-  else if (o.supervisor !== 'owned' && o.server === 'owned') phase = 'orphaned';
-  else if (o.supervisor === 'owned' && o.record.serverState === 'not-started')
+  } else if (o.supervisor !== 'owned' && o.server === 'owned') {
+    phase = 'orphaned';
+  } else if (
+    o.supervisor === 'owned' &&
+    o.record.serverState === 'not-started'
+  ) {
     phase = 'starting';
-  else if (o.supervisor !== 'owned' || o.server !== 'owned')
+  } else if (o.supervisor !== 'owned' || o.server !== 'owned') {
     phase =
       o.clean && o.server !== 'owned' && o.supervisor !== 'owned'
         ? 'stopped'
         : 'unclean';
+  }
   return {
     profileId: id,
     ...stored,

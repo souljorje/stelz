@@ -74,12 +74,13 @@ for (const path of [
   'node_modules/@askjo/camofox-browser/.cache/browser/file',
   'node_modules/@askjo/camofox-browser/secrets.env',
   '../../node_modules/escape/LICENSE',
-])
+]) {
   test(`archive rejects ${path}`, () => {
     expect(() => checkBundledArchive([...required, { path }])).toThrow(
       'Unsafe',
     );
   });
+}
 
 test('native packages install separately while prepared JavaScript and pure dependencies remain bundled', () => {
   const product = mkdtempSync(join(tmpdir(), 'stelz-native-release-'));
@@ -119,11 +120,14 @@ test('native packages install separately while prepared JavaScript and pure depe
       'impit',
       'impit-darwin-arm64',
     ];
-    for (const name of native) file(`node_modules/${name}/package.json`, '{}');
+    for (const name of native) {
+      file(`node_modules/${name}/package.json`, '{}');
+    }
     externalizeNativeDependencies(product);
-    for (const name of native)
+    for (const name of native) {
       expect(existsSync(join(product, 'node_modules', name))).toBe(false);
-    for (const name of ['@askjo/camofox-browser', 'camoufox'])
+    }
+    for (const name of ['@askjo/camofox-browser', 'camoufox']) {
       expect(
         JSON.parse(
           readFileSync(
@@ -132,6 +136,7 @@ test('native packages install separately while prepared JavaScript and pure depe
           ),
         ).dependencies,
       ).toEqual({ retained: '1.0.0' });
+    }
     expect(
       JSON.parse(readFileSync(join(product, 'package.json'), 'utf8'))
         .dependencies,
@@ -176,10 +181,12 @@ test('the release keeps only packages that a manifest reaches', () => {
       '@askjo/camofox-browser',
       'express',
       'express/node_modules/nested',
-    ])
+    ]) {
       expect(existsSync(join(product, 'node_modules', name))).toBe(true);
-    for (const name of ['camoufox-js', 'orphan'])
+    }
+    for (const name of ['camoufox-js', 'orphan']) {
       expect(existsSync(join(product, 'node_modules', name))).toBe(false);
+    }
   } finally {
     rmSync(product, { recursive: true, force: true });
   }

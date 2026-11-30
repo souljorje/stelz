@@ -25,8 +25,11 @@ const home = lent
 const cli = process.env.STELZ_TEST_CLI || join(root, 'src/cli/cli.ts');
 // Child processes receive runtime paths and browser configuration, not model credentials.
 const env: Record<string, string> = { STELZ_HOME: home };
-for (const key of ['PATH', 'HOME', 'LANG', 'TMPDIR', 'CAMOUFOX_EXECUTABLE'])
-  if (process.env[key]) env[key] = process.env[key]!;
+for (const key of ['PATH', 'HOME', 'LANG', 'TMPDIR', 'CAMOUFOX_EXECUTABLE']) {
+  if (process.env[key]) {
+    env[key] = process.env[key]!;
+  }
+}
 const report: Record<string, unknown>[] = [],
   clients: Client[] = [];
 // Each report entry has the seconds from the start of the run, to show where the time goes.
@@ -35,7 +38,9 @@ const began = performance.now(),
 report.push = (entry) =>
   push({ ...entry, atSeconds: Math.round((performance.now() - began) / 1000) });
 function assert(value: unknown, message: string): asserts value {
-  if (!value) throw Error(message);
+  if (!value) {
+    throw Error(message);
+  }
 }
 async function runBun(file: string, ...args: string[]) {
   assertTestHome(home);
@@ -48,7 +53,9 @@ async function runBun(file: string, ...args: string[]) {
     new Response(process.stderr).text(),
     process.exited,
   ]);
-  if (code) throw Error(`${args.join(' ')}: ${err || out}`);
+  if (code) {
+    throw Error(`${args.join(' ')}: ${err || out}`);
+  }
   return out;
 }
 const command = (...args: string[]) => runBun(cli, ...args);
@@ -84,14 +91,17 @@ async function call(
     .filter((x) => x.type === 'text')
     .map((x) => x.text)
     .join('\n');
-  if (result.isError) throw Error(text);
+  if (result.isError) {
+    throw Error(text);
+  }
   const shot = blocks.find((x) => x.type === 'image');
-  if (shot?.data)
+  if (shot?.data) {
     writeFileSync(
       join(home, `snapshot-${Date.now()}.png`),
       Buffer.from(shot.data, 'base64'),
       { mode: 0o600 },
     );
+  }
   return parseToolText(text) as Record<string, unknown>;
 }
 async function rejection(
@@ -116,7 +126,9 @@ async function snapshot(client: Client, args: Record<string, unknown>) {
     .filter((x) => x.type === 'text')
     .map((x) => x.text)
     .join('\n');
-  if (result.isError) throw Error(text);
+  if (result.isError) {
+    throw Error(text);
+  }
   const { snapshot: page, ...header } = parseToolText(text) as {
     snapshot: string;
   } & Record<string, unknown>;
@@ -157,7 +169,9 @@ async function acted(
     .filter((x) => x.type === 'text')
     .map((x) => x.text)
     .join('\n');
-  if (result.isError) throw Error(text);
+  if (result.isError) {
+    throw Error(text);
+  }
   const [action, header, ...page] = text.split('\n');
   return {
     text,
@@ -196,16 +210,22 @@ function processTree(root: number) {
     .split('\n')
     .map((line) => line.trim().split(/\s+/).map(Number));
   const found = [root];
-  for (const parent of found)
-    for (const [pid, ppid] of rows)
-      if (ppid === parent && !found.includes(pid!)) found.push(pid!);
+  for (const parent of found) {
+    for (const [pid, ppid] of rows) {
+      if (ppid === parent && !found.includes(pid!)) {
+        found.push(pid!);
+      }
+    }
+  }
   return found;
 }
 /** The fixture page posts what the browser shows of its device when the URL has a capture ID. */
 async function observed(id: string) {
   for (let n = 0; n < 200; n++) {
     const value = pageServer?.observations.get(id);
-    if (value) return value;
+    if (value) {
+      return value;
+    }
     await Bun.sleep(50);
   }
   throw Error(`Browser observation is missing: ${id}`);
@@ -223,10 +243,16 @@ try {
     { mode: 0o600 },
   );
   // A source run keeps the browser and location data between runs.
-  if (!lent) Object.assign(env, await useRuntimeCache(home));
-  if (!lent) await command('setup', '--yes');
+  if (!lent) {
+    Object.assign(env, await useRuntimeCache(home));
+  }
+  if (!lent) {
+    await command('setup', '--yes');
+  }
   delete env.STELZ_RUNTIME;
-  if (!lent) saveRuntimeCache(home);
+  if (!lent) {
+    saveRuntimeCache(home);
+  }
   pageServer = await fixture(ports[1]!);
   report.push({ check: 'Setup prepares the runtime', result: 'passed' });
   // The CLI starts the profile from the catalog. MCP creates and starts the other one.
@@ -317,8 +343,9 @@ try {
         tabId: tabs['profile-01'],
       },
     ],
-  ] as const)
+  ] as const) {
     await rejection(client, 'tab_snapshot', args);
+  }
   report.push({
     check:
       'A swapped handle, an unknown handle, and a handle from another connection are refused',
@@ -753,8 +780,11 @@ try {
   }).catch(() => undefined);
   for (let n = 0; n < 30; n++) {
     const s = await call(c.client, 'profile_status');
-    if ((s.controller as { activeActions?: number } | undefined)?.activeActions)
+    if (
+      (s.controller as { activeActions?: number } | undefined)?.activeActions
+    ) {
       break;
+    }
     await Bun.sleep(20);
   }
   assert(c.transport.pid, 'The MCP process ID is unavailable');
@@ -803,7 +833,9 @@ try {
   }).then(
     () => true,
     (error: Error) => {
-      if (!error.message.includes('action timed out')) throw error;
+      if (!error.message.includes('action timed out')) {
+        throw error;
+      }
       return false;
     },
   );
@@ -814,13 +846,14 @@ try {
       check: 'Pause and resume keep the selected browser',
       result: 'passed',
     });
-  } else
+  } else {
     report.push({
       check: 'Pause and resume keep the selected browser',
       result: 'known-issue',
       reason:
         'The scroll in a tab that is not selected exceeded the action deadline. The restart below replaces the blocked lifetime.',
     });
+  }
   await d.client.close();
   const pins = {
     'profile-01': pin('profile-01'),
@@ -843,12 +876,13 @@ try {
   await Promise.all(
     ['profile-01', 'profile-02'].map((id) => command('stop', id)),
   );
-  for (const id of ['profile-01', 'profile-02'])
+  for (const id of ['profile-01', 'profile-02']) {
     assert(
       JSON.parse(readFileSync(join(profileDir(id), 'stopped.json'), 'utf8'))
         .instanceId === instance(id).instanceId,
       `${id}: the stop left no clean-stop receipt`,
     );
+  }
   for (let n = 0; processes.some(alive); n++) {
     assert(
       n < 100,
@@ -949,7 +983,9 @@ try {
     );
     await next.client.close();
     // The copy has no later check. Its browser stops here.
-    if (id !== source) await command('stop', id);
+    if (id !== source) {
+      await command('stop', id);
+    }
   }
   report.push({
     check:
@@ -1018,7 +1054,9 @@ try {
   report.push({ check: 'Acceptance run', result: 'failed', error: String(e) });
   process.exitCode = 1;
 } finally {
-  for (const client of clients) await client.close().catch(() => {});
+  for (const client of clients) {
+    await client.close().catch(() => {});
+  }
   await typing?.catch(() => {});
   await command('stop', 'all').catch(() => {});
   pageServer?.stop();
@@ -1027,7 +1065,9 @@ try {
   });
   console.log(JSON.stringify(report, null, 2));
   // A pass removes its own home. The shared browser stays installed.
-  if (!lent && !process.exitCode)
+  if (!lent && !process.exitCode) {
     rmSync(assertTestHome(home), { recursive: true, force: true });
-  else console.log('Report: ' + join(home, 'report.json'));
+  } else {
+    console.log('Report: ' + join(home, 'report.json'));
+  }
 }

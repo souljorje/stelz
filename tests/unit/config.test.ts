@@ -28,7 +28,9 @@ test('init creates an empty catalog and preserves existing profiles', async () =
       new Response(child.stderr).text(),
       child.exited,
     ]);
-    if (code) throw Error(error);
+    if (code) {
+      throw Error(error);
+    }
     return JSON.parse(output);
   };
   expect(await initialize()).toEqual([]);
@@ -58,17 +60,19 @@ test('catalog validation rejects a non-array and duplicate profiles', () => {
   ).toThrow('unique');
 });
 test('catalog validation accepts only current fields and native storage', () => {
-  for (const catalog of [{ identities: [] }, { profiles: [], maxActive: 1 }])
+  for (const catalog of [{ identities: [] }, { profiles: [], maxActive: 1 }]) {
     expect(() => validateSettings(catalog)).toThrow('only profiles');
+  }
   for (const extra of [
     { mode: 'direct' },
     { mode: 'proxy' },
     { storage: 'checkpoint' },
     { unexpected: true },
-  ])
+  ]) {
     expect(() =>
       validateSettings({ profiles: [{ ...p, ...extra }] }),
     ).toThrow();
+  }
   expect(
     validateSettings({ profiles: [{ ...p, storage: 'native' }] }).profiles,
   ).toHaveLength(1);
@@ -92,7 +96,9 @@ test('mode-free profiles infer routing only from their own proxy reference', () 
   ];
   const previous = names.map((name) => process.env[name]);
   try {
-    for (const name of names) process.env[name] = 'unrelated-proxy';
+    for (const name of names) {
+      process.env[name] = 'unrelated-proxy';
+    }
     expect(proxyEnvironment(direct)).toEqual({});
     process.env.STELZ_UNIT_PROXY = 'https://user:password@host:9443';
     expect(proxyEnvironment(p)).toMatchObject({

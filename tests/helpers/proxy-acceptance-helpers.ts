@@ -5,7 +5,9 @@ export const PROXY_PROFILE_IDS = ['profile-01', 'profile-02'] as const;
 type ProxyEndpoint = { url: URL; expectedIP?: string };
 
 export function assert(value: unknown, message: string): asserts value {
-  if (!value) throw Error(message);
+  if (!value) {
+    throw Error(message);
+  }
 }
 
 function proxyEndpoint(
@@ -16,7 +18,9 @@ function proxyEndpoint(
   let url: URL;
   try {
     const raw = env[urlName];
-    if (!raw || /[\s\\]/.test(raw)) throw Error();
+    if (!raw || /[\s\\]/.test(raw)) {
+      throw Error();
+    }
     url = new URL(raw);
     if (
       url.protocol !== 'http:' ||
@@ -24,10 +28,13 @@ function proxyEndpoint(
       url.pathname !== '/' ||
       url.search ||
       url.hash
-    )
+    ) {
       throw Error();
+    }
     for (const field of [url.username, url.password]) {
-      if (/[\x00-\x1f\x7f]/.test(decodeURIComponent(field))) throw Error();
+      if (/[\x00-\x1f\x7f]/.test(decodeURIComponent(field))) {
+        throw Error();
+      }
     }
   } catch {
     throw Error(
@@ -85,14 +92,18 @@ export function suppliedProxyEndpoints(
 export function proxyRedactor(values: readonly (string | undefined)[]) {
   const secrets = new Set<string>();
   const add = (value: string) => {
-    if (!value) return;
+    if (!value) {
+      return;
+    }
     secrets.add(value);
     secrets.add(JSON.stringify(value).slice(1, -1));
     secrets.add(value.replace(/%[\da-f]{2}/gi, (match) => match.toLowerCase()));
     secrets.add(value.replace(/%[\da-f]{2}/gi, (match) => match.toUpperCase()));
   };
   for (const raw of values) {
-    if (!raw) continue;
+    if (!raw) {
+      continue;
+    }
     add(raw);
     try {
       const url = new URL(raw);
@@ -174,7 +185,9 @@ export function assertProxyRoute(
   shared = false,
 ) {
   assert(index === 0 || index === 1, 'Unknown test profile.');
-  if (!shared) assertDistinctExits(expected);
+  if (!shared) {
+    assertDistinctExits(expected);
+  }
   const ip = exitIP(observed);
   assert(!direct.includes(ip), 'A proxied browser used a direct exit IP.');
   assert(
@@ -240,7 +253,9 @@ export function assertRoutingCoverage(
   expected: Pair<string>,
   shared = false,
 ) {
-  if (!shared) assertDistinctExits(expected);
+  if (!shared) {
+    assertDistinctExits(expected);
+  }
   assert(
     lifetimes.length >= 3,
     'At least three explicit proxy start/stop lifetimes are required.',
@@ -259,8 +274,9 @@ export function assertRoutingCoverage(
         samples.length >= 3,
         'Each profile requires three independent network samples within each proxy lifetime.',
       );
-      for (const sample of samples)
+      for (const sample of samples) {
         assertProxyRoute(index, sample, expected, [], shared);
+      }
     }
   }
 }

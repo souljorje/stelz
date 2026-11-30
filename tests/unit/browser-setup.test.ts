@@ -42,8 +42,9 @@ const temp = () => {
   return home;
 };
 afterEach(() => {
-  for (const home of homes.splice(0))
+  for (const home of homes.splice(0)) {
     rmSync(home, { recursive: true, force: true });
+  }
 });
 const offline = (() => {
   throw Error('Unexpected network request');
@@ -163,7 +164,7 @@ test.skipIf(process.platform !== 'darwin' || process.arch !== 'arm64')(
           if (
             url ===
             `https://api.github.com/repos/${pin.repo}/releases/tags/${pin.tag}`
-          )
+          ) {
             return Response.json({
               tag_name: pin.tag,
               assets: [
@@ -181,11 +182,12 @@ test.skipIf(process.platform !== 'darwin' || process.arch !== 'arm64')(
                 },
               ],
             });
+          }
           // A dropped connection ends the body after its first bytes.
           if (
             url ===
             `https://github.com/${pin.repo}/releases/download/${pin.tag}/${asset}`
-          )
+          ) {
             return new Response(
               drop
                 ? new ReadableStream({
@@ -200,8 +202,10 @@ test.skipIf(process.platform !== 'darwin' || process.arch !== 'arm64')(
                       : bytes,
                   ),
             );
-          if (drop && url.startsWith('https://api.github.com/repos/'))
+          }
+          if (drop && url.startsWith('https://api.github.com/repos/')) {
             return new Response(null, { status: 404 });
+          }
           throw Error(`Unexpected request: ${url}`);
         }) as unknown as typeof fetch;
       const failure = async (
@@ -282,7 +286,9 @@ test.each(['restored', 'archive', 'bad-digest'] as const)(
           `https://api.github.com/repos/${repository}/releases/tags/${tag}`,
       )!;
       visited.push(source.repository);
-      if (source === primary) return new Response(null, { status: 404 });
+      if (source === primary) {
+        return new Response(null, { status: 404 });
+      }
       return Response.json({
         tag_name: source.tag,
         assets:
@@ -299,12 +305,13 @@ test.each(['restored', 'archive', 'bad-digest'] as const)(
       });
     }) as unknown as typeof fetch;
     const result = readBrowserRelease(request);
-    if (scenario === 'bad-digest')
+    if (scenario === 'bad-digest') {
       await expect(result).rejects.toThrow('unexpected SHA-256 digest');
-    else
+    } else {
       await expect(result).resolves.toMatchObject({
         origin: (scenario === 'archive' ? archive : restored).repository,
       });
+    }
     expect(visited).toEqual(
       sources
         .slice(0, scenario === 'archive' ? 3 : 2)
@@ -337,9 +344,10 @@ test.each(['valid', 'wrong digest', 'HTTP asset'] as const)(
       visited.push(target);
       if (
         target === 'https://api.github.com/repos/owner/project/releases/tags/v1'
-      )
+      ) {
         return new Response(null, { status: 404 });
-      if (target === manifest)
+      }
+      if (target === manifest) {
         return Response.json({
           tag,
           assets: [
@@ -354,7 +362,10 @@ test.each(['valid', 'wrong digest', 'HTTP asset'] as const)(
             },
           ],
         });
-      if (target === url) return new Response(bytes);
+      }
+      if (target === url) {
+        return new Response(bytes);
+      }
       throw Error(`Unexpected request: ${target}`);
     }) as unknown as typeof fetch;
     const file = join(temp(), name);

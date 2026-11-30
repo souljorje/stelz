@@ -119,8 +119,9 @@ describe('lifecycle guards', () => {
           releasing: false,
         },
       });
-      for (const action of UI_ACTIONS)
+      for (const action of UI_ACTIONS) {
         expect(actionReason(row, action, context(row))).not.toBeNull();
+      }
     }
   });
   test('configuration blocks start but other running profiles do not', () => {
@@ -299,8 +300,9 @@ describe('typing preferences', () => {
       render(row, true, true),
       render({ ...row, pendingAction: 'stop' }),
       render({ ...row, pendingAction: 'typing' }),
-    ])
+    ]) {
       expect(html).toMatch(/<select[^>]*disabled/);
+    }
     expect(render({ ...row, pendingAction: 'stop' })).toContain(
       'Wait for the current service action to finish.',
     );
@@ -339,8 +341,9 @@ describe('scripts switch', () => {
       render(row, true, true),
       render({ ...row, pendingAction: 'stop' }),
       render({ ...row, pendingAction: 'scripts' }),
-    ])
+    ]) {
       expect(html).toMatch(/<input[^>]*disabled/);
+    }
     expect(render({ ...row, pendingAction: 'stop' })).toContain(
       'Wait for the current service action to finish.',
     );
@@ -365,8 +368,9 @@ describe('display boundaries', () => {
       'private-token',
       'private-key',
       'another-private-key',
-    ])
+    ]) {
       expect(result).not.toContain(secret);
+    }
     expect(
       boundedLog(
         Array.from({ length: 400 }, (_, i) => `line ${i}`).join('\n'),

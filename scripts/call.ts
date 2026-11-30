@@ -11,7 +11,9 @@ import {
   routeProfileTools,
 } from '../tests/helpers/mcp-client.ts';
 const [id, name = 'profile_status', input = '{}'] = process.argv.slice(2);
-if (!id) throw Error('Select a profile: bun scripts/call.ts ID [TOOL] [JSON]');
+if (!id) {
+  throw Error('Select a profile: bun scripts/call.ts ID [TOOL] [JSON]');
+}
 const client = routeProfileTools(
   new Client({ name: 'stelz-diagnostic', version: STELZ_VERSION }),
   id,
@@ -35,12 +37,13 @@ try {
       },
     }),
   );
-  if (name === 'tools')
+  if (name === 'tools') {
     console.log(JSON.stringify(await client.listTools(), null, 2));
-  else {
+  } else {
     const args = JSON.parse(input) as Record<string, unknown>;
-    if (!args || typeof args !== 'object' || Array.isArray(args))
+    if (!args || typeof args !== 'object' || Array.isArray(args)) {
       throw Error('Tool arguments must be a JSON object.');
+    }
     if (requiresControl(name) && !Object.hasOwn(args, 'controlHandle')) {
       const acquired = await client.callTool(
         {
@@ -50,14 +53,17 @@ try {
         undefined,
         { timeout: 180000 },
       );
-      if (acquired.isError)
+      if (acquired.isError) {
         throw Error(JSON.stringify(redactControlHandles(acquired.content)));
+      }
     }
     const result = await client.callTool({ name, arguments: args }, undefined, {
       timeout: 180000,
     });
     console.log(JSON.stringify(redactControlHandles(result), null, 2));
-    if (result.isError) process.exitCode = 1;
+    if (result.isError) {
+      process.exitCode = 1;
+    }
   }
 } finally {
   await client.close();

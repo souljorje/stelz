@@ -106,37 +106,51 @@ function localEntry(file: string, kind: 'file' | 'directory', optional = true) {
       (kind === 'file'
         ? !info.isFile() || info.nlink !== 1
         : !info.isDirectory())
-    )
+    ) {
       throw new UiModelError(
         409,
         'Service state contains an unsafe file or directory. Inspect it before continuing.',
       );
+    }
     return info;
   } catch (error) {
-    if (optional && (error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    if (optional && (error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return;
+    }
     throw error;
   }
 }
 function readSettings(): Settings | undefined {
   try {
     localEntry(HOME_DIR, 'directory');
-    if (localEntry(configFile, 'file')) return settings();
+    if (localEntry(configFile, 'file')) {
+      return settings();
+    }
     const importing = pendingProfileImport();
-    if (importing) throw new UiModelError(409, importing);
+    if (importing) {
+      throw new UiModelError(409, importing);
+    }
     const pending = pendingNetworkTransaction();
-    if (pending) throw new UiModelError(409, pending.message);
+    if (pending) {
+      throw new UiModelError(409, pending.message);
+    }
   } catch (error) {
     const importing = pendingProfileImport();
-    if (importing) throw new UiModelError(409, importing);
+    if (importing) {
+      throw new UiModelError(409, importing);
+    }
     const pending = pendingNetworkTransaction();
-    if (pending) throw new UiModelError(409, pending.message);
+    if (pending) {
+      throw new UiModelError(409, pending.message);
+    }
     throw error;
   }
 }
 function readSecrets(): { text: string; values: ReturnType<typeof parseEnv> } {
   const info = localEntry(secretsFile, 'file');
-  if (info && info.size > 1024 * 1024)
+  if (info && info.size > 1024 * 1024) {
     throw new UiModelError(409, 'The secrets file exceeds the size limit.');
+  }
   const text = info ? readFileSync(secretsFile, 'utf8') : '';
   return { text, values: parseEnv(text) };
 }
@@ -148,14 +162,17 @@ function checkProfileFiles(id: string) {
     'status.json',
     'stopped.json',
     'access-key',
-  ])
+  ]) {
     localEntry(join(dir(id), name), 'file');
+  }
 }
 
 function redactor(config?: Settings, extra: unknown[] = []): Redact {
   const hidden = new Set<string>();
   const add = (value: unknown) => {
-    if (typeof value !== 'string' || !value || ip(value)) return;
+    if (typeof value !== 'string' || !value || ip(value)) {
+      return;
+    }
     hidden.add(value);
     try {
       const url = new URL(value);
@@ -169,22 +186,31 @@ function redactor(config?: Settings, extra: unknown[] = []): Redact {
   };
   try {
     localEntry(HOME_DIR, 'directory');
-    for (const value of Object.values(readSecrets().values)) add(value);
+    for (const value of Object.values(readSecrets().values)) {
+      add(value);
+    }
   } catch {}
-  for (const [name, value] of Object.entries(process.env))
-    if (sensitiveName.test(name)) add(value);
+  for (const [name, value] of Object.entries(process.env)) {
+    if (sensitiveName.test(name)) {
+      add(value);
+    }
+  }
   if (!config) {
     try {
       config = readSettings();
     } catch {}
   }
   for (const p of config?.profiles || []) {
-    for (const name of [p.proxyEnv, p.expectedIPEnv])
-      if (name) add(process.env[name]);
+    for (const name of [p.proxyEnv, p.expectedIPEnv]) {
+      if (name) {
+        add(process.env[name]);
+      }
+    }
     try {
       checkProfileFiles(p.id);
-      if (localEntry(join(dir(p.id), 'access-key'), 'file'))
+      if (localEntry(join(dir(p.id), 'access-key'), 'file')) {
         add(readFileSync(join(dir(p.id), 'access-key'), 'utf8').trim());
+      }
       if (localEntry(join(dir(p.id), 'status.json'), 'file')) {
         const controller = data(
           data(JSON.parse(readFileSync(join(dir(p.id), 'status.json'), 'utf8')))
@@ -195,10 +221,18 @@ function redactor(config?: Settings, extra: unknown[] = []): Redact {
       }
     } catch {}
   }
-  for (const value of extra) add(value);
-  for (const value of networkTransactionSecretValues()) add(value);
-  for (const value of catalogSecretValues()) add(value);
-  for (const value of profileImportSecretValues()) add(value);
+  for (const value of extra) {
+    add(value);
+  }
+  for (const value of networkTransactionSecretValues()) {
+    add(value);
+  }
+  for (const value of catalogSecretValues()) {
+    add(value);
+  }
+  for (const value of profileImportSecretValues()) {
+    add(value);
+  }
   for (const value of [...hidden]) {
     hidden.add(encodeURIComponent(value));
     hidden.add(JSON.stringify(value).slice(1, -1));
@@ -226,8 +260,9 @@ function redactor(config?: Settings, extra: unknown[] = []): Redact {
     text = text.replace(/\b[a-z][a-z\d+.-]*:\/\/[^\s<>"']+/gi, (raw) => {
       try {
         const url = new URL(raw);
-        if (!url.username && !url.password && !url.search && !url.hash)
+        if (!url.username && !url.password && !url.search && !url.hash) {
           return raw;
+        }
         return `${url.protocol}//${url.username || url.password ? '[redacted]@' : ''}${url.host}${url.pathname}${url.search ? '?[redacted]' : ''}${url.hash ? '#[redacted]' : ''}`;
       } catch {
         return raw.replace(/(\/\/)[^/\s]*@/, '$1[redacted]@');
@@ -238,7 +273,9 @@ function redactor(config?: Settings, extra: unknown[] = []): Redact {
       /(?<![\w-])((?:["']?)(?:[\w-]*(?:password|passwd|secret|token|credential|api[_-]?key|access[_-]?key)[\w-]*|proxy[_-]?(?:url|user(?:name)?|pass(?:word)?)|controller[_-]?id|authorization)(?:["']?)\s*[:=]\s*)(?:"(?:\\.|[^"\\])*"|'[^']*'|[^\s,;]+)/gi,
       '$1[redacted]',
     );
-    if (known) text = text.replace(known, '[redacted]');
+    if (known) {
+      text = text.replace(known, '[redacted]');
+    }
     return text.slice(0, limit);
   };
 }
@@ -312,17 +349,23 @@ function configurationError(
   secrets: ReturnType<typeof readSecrets>,
 ): string | null {
   const importing = pendingProfileImport();
-  if (importing) return importing;
+  if (importing) {
+    return importing;
+  }
   const catalog = pendingProfileCatalog();
-  if (catalog) return catalog;
+  if (catalog) {
+    return catalog;
+  }
   const pending = pendingNetworkTransaction();
-  if (pending && (!pending.profileId || pending.profileId === p.id))
+  if (pending && (!pending.profileId || pending.profileId === p.id)) {
     return pending.message;
+  }
   if (p.proxyEnv) {
     const proxy =
       p.proxyEnv && (process.env[p.proxyEnv] ?? secrets.values[p.proxyEnv]);
-    if (!proxy)
+    if (!proxy) {
       return 'Proxy URL is missing. Configure a proxy before starting this profile.';
+    }
     try {
       validateProxy(proxy);
     } catch {
@@ -459,14 +502,18 @@ function device(id: string, redact: Redact): UiProfileDetail['device'] {
   const empty = { version: null, properties: [] };
   const file = join(dir(id), 'fingerprint.json'),
     info = localEntry(file, 'file');
-  if (!info || info.size > 2 * 1024 * 1024) return empty;
+  if (!info || info.size > 2 * 1024 * 1024) {
+    return empty;
+  }
   let pin: Data;
   try {
     pin = data(JSON.parse(readFileSync(file, 'utf8')));
   } catch {
     return empty;
   }
-  if (pin.version !== 2) return empty;
+  if (pin.version !== 2) {
+    return empty;
+  }
   const config = data(pin.config),
     properties: { name: string; value: string }[] = [];
   for (const [key, name, limit, minimum] of deviceFields) {
@@ -495,7 +542,9 @@ const shellQuote = (value: string) =>
 
 function findProfile(config: Settings | undefined, id: string) {
   const p = config?.profiles.find((p) => p.id === id);
-  if (!p) throw new UiModelError(404, 'Profile is not configured.');
+  if (!p) {
+    throw new UiModelError(404, 'Profile is not configured.');
+  }
   return p;
 }
 async function observeProfile(config: Settings, p: Profile) {
@@ -510,16 +559,21 @@ async function safe<T>(action: () => Promise<T>): Promise<T> {
   try {
     return await action();
   } catch (error) {
-    if (error instanceof UiModelError) throw error;
+    if (error instanceof UiModelError) {
+      throw error;
+    }
     if (
       error instanceof ProfileCatalogError ||
       error instanceof ProfileConfigurationError
-    )
+    ) {
       throw new UiModelError(error.status, error.message);
-    if (error instanceof NetworkTransactionError)
+    }
+    if (error instanceof NetworkTransactionError) {
       throw new UiModelError(409, error.message);
-    if (error instanceof ProfileImportTransactionError)
+    }
+    if (error instanceof ProfileImportTransactionError) {
       throw new UiModelError(409, error.message);
+    }
     throw new UiModelError(
       409,
       'Cannot read or update service state. Inspect the service files before continuing.',
@@ -566,15 +620,18 @@ export function createUiModel(): UiModel {
       safe(async () => {
         const config = readSettings(),
           p = config?.profiles.find((p) => p.id === id);
-        if (config && p) return (await observeProfile(config, p)).row;
+        if (config && p) {
+          return (await observeProfile(config, p)).row;
+        }
       }),
     detail: (id) =>
       safe(async () => {
         const config = readSettings(),
           p = findProfile(config, id);
         const { row, redact } = await observeProfile(config!, p);
-        for (const name of ['server.log', 'supervisor.log'])
+        for (const name of ['server.log', 'supervisor.log']) {
           localEntry(join(dir(p.id), name), 'file');
+        }
         const bounded = logs(p.id, 300);
         return {
           profile: row,
@@ -590,7 +647,9 @@ export function createUiModel(): UiModel {
     diagnostics: () =>
       safe(async () => {
         const config = readSettings();
-        for (const p of config?.profiles || []) checkProfileFiles(p.id);
+        for (const p of config?.profiles || []) {
+          checkProfileFiles(p.id);
+        }
         const raw = data(await doctor()),
           rows = Array.isArray(raw.profiles) ? raw.profiles.map(data) : [];
         const redact = redactor(

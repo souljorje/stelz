@@ -91,15 +91,18 @@ function fixture(
     files: [],
   };
   const addDirectory = (path: string) => {
-    if (!manifest.directories.includes(path)) manifest.directories.push(path);
+    if (!manifest.directories.includes(path)) {
+      manifest.directories.push(path);
+    }
     mkdirSync(join(stage, path), { recursive: true, mode: 0o700 });
   };
   const addFile = (id: string, relative: string, text: string) => {
     const path = `profiles/${id}/${relative}`,
       parent = dirname(path),
       parts = parent.split('/');
-    for (let i = 1; i <= parts.length; i++)
+    for (let i = 1; i <= parts.length; i++) {
       addDirectory(parts.slice(0, i).join('/'));
+    }
     privateFile(join(stage, path), text);
     manifest.files.push({
       path,
@@ -129,8 +132,9 @@ function fixture(
 }
 type Fixture = ReturnType<typeof fixture>;
 afterEach(() => {
-  for (const home of homes.splice(0))
+  for (const home of homes.splice(0)) {
     rmSync(home, { recursive: true, force: true });
+  }
 });
 async function run(f: Fixture, body: string, prelude = '', expectedCode = 0) {
   f.persist();
@@ -341,7 +345,7 @@ test('compatibility reports global and individual issues separately and permits 
   expect(incompatible.value.issues).toHaveLength(3);
 });
 
-for (const marker of ['[]', '{"cookies":{}}', '{"cookies":[}'])
+for (const marker of ['[]', '{"cookies":{}}', '{"cookies":[}']) {
   test('native marker validation rejects invalid JSON', async () => {
     const f = fixture([{ id: 'native', storage: 'native' }]);
     replaceArchiveFile(f, 'native', 'native-profile.json', marker);
@@ -356,6 +360,7 @@ for (const marker of ['[]', '{"cookies":{}}', '{"cookies":[}'])
       status: 409,
     });
   });
+}
 
 test('native fingerprint and marker readers report safe issues', async () => {
   const f = fixture([{ id: 'native', storage: 'native' }]);
@@ -379,7 +384,7 @@ test('native fingerprint and marker readers report safe issues', async () => {
 for (const value of [
   'http://private-user:private-password@host.test/bad',
   'socks5://user:password@host.test:1080',
-])
+]) {
   test('invalid archive network data returns a safe error', async () => {
     const f = fixture();
     f.manifest.profiles[0]!.proxy = { url: value };
@@ -388,20 +393,23 @@ for (const value of [
     expect(result.message).not.toContain(value);
     expect(result.message).not.toContain('private-password');
   });
+}
 
-for (const mutation of ['bytes', 'extra', 'symlink', 'hardlink'])
+for (const mutation of ['bytes', 'extra', 'symlink', 'hardlink']) {
   test(`commit rejects changed staging ${mutation} without publication`, async () => {
     const f = fixture(),
       config = readFileSync(join(f.home, 'profiles.json'), 'utf8'),
       secrets = readFileSync(join(f.home, 'secrets.env'), 'utf8');
     const path = join(f.stage, 'profiles/first/browser-data/session');
-    if (mutation === 'bytes')
+    if (mutation === 'bytes') {
       writeFileSync(path, 'x'.repeat(readFileSync(path).length));
-    if (mutation === 'extra')
+    }
+    if (mutation === 'extra') {
       privateFile(
         join(f.stage, 'profiles/first/browser-data/extra'),
         'unlisted',
       );
+    }
     if (mutation === 'symlink') {
       rmSync(path);
       symlinkSync(join(f.home, 'browser'), path);
@@ -417,6 +425,7 @@ for (const mutation of ['bytes', 'extra', 'symlink', 'hardlink'])
     expect(importStages(f)).toEqual([]);
     expect(existsSync(journal(f))).toBe(false);
   });
+}
 
 test('a crash during private preparation recovers backward and preview never performs recovery', async () => {
   const f = fixture(),
@@ -477,7 +486,7 @@ for (const boundary of [
   'secrets',
   'publication',
   'published',
-])
+]) {
   test(`a crash at ${boundary} recovers the whole batch forward`, async () => {
     const f = fixture(),
       before = readFileSync(join(f.home, 'profiles.json'), 'utf8');
@@ -497,8 +506,9 @@ mock.module('node:fs', () => ({ ...original,
     expect(JSON.parse(readFileSync(journal(f), 'utf8')).direction).toBe(
       'commit',
     );
-    if (boundary !== 'published')
+    if (boundary !== 'published') {
       expect(readFileSync(join(f.home, 'profiles.json'), 'utf8')).toBe(before);
+    }
     expect(await recover(f)).toMatchObject({ ok: true });
     expect(catalog(f).profiles.map((p: { id: string }) => p.id)).toEqual([
       'existing',
@@ -512,6 +522,7 @@ mock.module('node:fs', () => ({ ...original,
     expect(existsSync(journal(f))).toBe(false);
     expect(await recover(f)).toMatchObject({ ok: true });
   });
+}
 
 test('rollback intent survives a second crash and removes only this batch', async () => {
   const f = fixture(),

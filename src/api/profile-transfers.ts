@@ -73,10 +73,12 @@ function message(error: unknown): string {
   if (
     error instanceof ProfileTransferError ||
     error instanceof ProfileImportTransactionError
-  )
+  ) {
     return error.message;
-  if ((error as NodeJS.ErrnoException)?.code === 'ENOSPC')
+  }
+  if ((error as NodeJS.ErrnoException)?.code === 'ENOSPC') {
     return 'Not enough free disk space. Free space and try again.';
+  }
   return 'The profile transfer failed. Inspect the service files and try again.';
 }
 
@@ -130,15 +132,17 @@ export function createProfileTransferManager(
         await action();
       } catch (error) {
         job.view.phase = job.abort.signal.aborted ? 'cancelled' : 'failed';
-        if (!job.abort.signal.aborted)
+        if (!job.abort.signal.aborted) {
           job.view.error = (options.redact ?? ((text) => text))(message(error));
+        }
       } finally {
         release(job);
         job.touched = Date.now();
-        if (['failed', 'cancelled'].includes(job.view.phase))
+        if (['failed', 'cancelled'].includes(job.view.phase)) {
           await rm(job.directory, { recursive: true, force: true }).catch(
             () => {},
           );
+        }
         finishBusy(job);
       }
     })();
@@ -151,16 +155,21 @@ export function createProfileTransferManager(
       info.isSymbolicLink() ||
       (process.getuid && info.uid !== process.getuid()) ||
       (info.mode & 0o077) !== 0
-    )
+    ) {
       throw new ProfileTransferError(
         409,
         'The private transfer directory is unsafe. Inspect it before continuing.',
       );
+    }
   }
   async function removeOld() {
     for (const job of jobs.values()) {
-      if (Date.now() - job.touched < idleMs || job.downloads) continue;
-      if (job.view.phase === 'importing') continue;
+      if (Date.now() - job.touched < idleMs || job.downloads) {
+        continue;
+      }
+      if (job.view.phase === 'importing') {
+        continue;
+      }
       job.abort.abort();
       await job.uploading;
       await job.running;
@@ -175,8 +184,9 @@ export function createProfileTransferManager(
         !entry.isDirectory() ||
         !/^[a-f\d-]{36}$/.test(entry.name) ||
         jobs.has(entry.name)
-      )
+      ) {
         continue;
+      }
       const directory = join(root, entry.name),
         marker = join(directory, '.transfer.json');
       try {
@@ -189,8 +199,9 @@ export function createProfileTransferManager(
           info.isSymbolicLink() ||
           (process.getuid && folder.uid !== process.getuid()) ||
           Date.now() - info.mtimeMs < idleMs
-        )
+        ) {
           continue;
+        }
         const value = JSON.parse(await readFile(marker, 'utf8'));
         // Batch import copies data to a separate journal-owned stage before publication.
         const actualStart =
@@ -208,8 +219,9 @@ export function createProfileTransferManager(
           value.version === 1 &&
           value.kind === 'stelz-transfer' &&
           value.id === entry.name
-        )
+        ) {
           await rm(directory, { recursive: true, force: true });
+        }
       } catch {
         /* Leave files that cannot be identified as expired transfer staging. */
       }
@@ -217,7 +229,9 @@ export function createProfileTransferManager(
   }
   function prepare() {
     return (prepared ??= (async () => {
-      if (!options.directory) await safeDirectory(HOME_DIR);
+      if (!options.directory) {
+        await safeDirectory(HOME_DIR);
+      }
       await safeDirectory(root);
       await removeOld();
       cleanupTimer = setInterval(() => {
@@ -231,11 +245,12 @@ export function createProfileTransferManager(
   }
   function get(id: string) {
     const job = jobs.get(id);
-    if (!job)
+    if (!job) {
       throw new ProfileTransferError(
         404,
         'This transfer is no longer available. Start a new transfer.',
       );
+    }
     return job;
   }
   return {
@@ -255,22 +270,26 @@ export function createProfileTransferManager(
           Object.keys(body).some(
             (key) => !['kind', 'profileIds'].includes(key),
           ))
-      )
+      ) {
         throw new ProfileTransferError(
           400,
           'Select an import or a set of profiles to export.',
         );
-      if (creating || [...jobs.values()].some((job) => job.busy))
+      }
+      if (creating || [...jobs.values()].some((job) => job.busy)) {
         throw new ProfileTransferError(
           409,
           'Finish or cancel the current profile transfer first.',
         );
+      }
       creating = true;
       try {
         await prepare();
         const id = randomUUID(),
           directory = join(root, id);
-        if (kind === 'export') options.reserve?.(profileIds);
+        if (kind === 'export') {
+          options.reserve?.(profileIds);
+        }
         const job: Job = {
           directory,
           archive: join(directory, 'profiles.zip'),
@@ -308,7 +327,7 @@ export function createProfileTransferManager(
         }
         jobs.set(id, job);
         options.busy?.(1);
-        if (kind === 'export')
+        if (kind === 'export') {
           run(job, async () => {
             const { fingerprintDiagnostics } = await operations.export({
               profileIds,
@@ -318,15 +337,19 @@ export function createProfileTransferManager(
               onProgress: progress(job),
               onPhase: (phase) => {
                 job.view.phase = phase;
-                if (phase === 'packing') release(job);
+                if (phase === 'packing') {
+                  release(job);
+                }
               },
             });
             job.abort.signal.throwIfAborted();
-            if (fingerprintDiagnostics)
+            if (fingerprintDiagnostics) {
               job.view.fingerprintDiagnostics = fingerprintDiagnostics;
+            }
             job.view.phase = 'ready';
             job.view.downloadUrl = `/api/profile-transfers/${id}/download`;
           });
+        }
         return touch(job);
       } finally {
         creating = false;
@@ -337,28 +360,32 @@ export function createProfileTransferManager(
     },
     async upload(id: string, request: Request) {
       const job = get(id);
-      if (job.view.kind !== 'import' || job.view.phase !== 'awaiting_upload')
+      if (job.view.kind !== 'import' || job.view.phase !== 'awaiting_upload') {
         throw new ProfileTransferError(
           409,
           'This transfer is not waiting for an archive.',
         );
+      }
       if (
         ![
           'application/zip',
           'application/octet-stream',
           'application/x-zip-compressed',
         ].includes(mediaType(request) ?? '')
-      )
+      ) {
         throw new ProfileTransferError(415, 'Choose a ZIP profile archive.');
+      }
       const limit = transferLimits().archiveBytes,
         declared = Number(request.headers.get('content-length'));
-      if (declared > limit)
+      if (declared > limit) {
         throw new ProfileTransferError(
           413,
           'The archive exceeds the transfer size limit.',
         );
-      if (!request.body)
+      }
+      if (!request.body) {
         throw new ProfileTransferError(400, 'Choose a ZIP profile archive.');
+      }
       job.view.phase = 'uploading';
       let handle: Awaited<ReturnType<typeof open>> | undefined,
         uploaded!: () => void;
@@ -382,19 +409,23 @@ export function createProfileTransferManager(
         for (;;) {
           job.abort.signal.throwIfAborted();
           const { done, value } = await reader.read();
-          if (done) break;
+          if (done) {
+            break;
+          }
           job.view.progress.bytes += value.byteLength;
-          if (job.view.progress.bytes > limit)
+          if (job.view.progress.bytes > limit) {
             throw new ProfileTransferError(
               413,
               'The archive exceeds the transfer size limit.',
             );
+          }
           await handle.writeFile(value);
           job.touched = Date.now();
         }
         job.abort.signal.throwIfAborted();
-        if (!job.view.progress.bytes)
+        if (!job.view.progress.bytes) {
           throw new ProfileTransferError(400, 'The archive is empty.');
+        }
         await handle.sync();
       } catch (error) {
         await reader.cancel().catch(() => {});
@@ -432,11 +463,12 @@ export function createProfileTransferManager(
         job.view.kind !== 'import' ||
         job.view.phase !== 'ready' ||
         !job.manifest
-      )
+      ) {
         throw new ProfileTransferError(
           409,
           'Wait for the archive preview before importing.',
         );
+      }
       if (
         !isRecord(input) ||
         Object.keys(input).some(
@@ -447,11 +479,12 @@ export function createProfileTransferManager(
         !Array.isArray(input.profiles) ||
         !input.profiles.length ||
         !input.profiles.every(validImportSelection)
-      )
+      ) {
         throw new ProfileTransferError(
           400,
           'Select profiles from the current archive preview.',
         );
+      }
       const { revision, profiles } = input;
       job.view.phase = 'importing';
       job.view.profileIds = profiles.map((p) => p.id);
@@ -474,11 +507,12 @@ export function createProfileTransferManager(
     },
     async cancel(id: string) {
       const job = get(id);
-      if (job.view.phase === 'importing')
+      if (job.view.phase === 'importing') {
         throw new ProfileTransferError(
           409,
           'The import is being committed. Wait for its result.',
         );
+      }
       job.abort.abort();
       await job.uploading;
       await job.running;
@@ -495,11 +529,12 @@ export function createProfileTransferManager(
         job.view.kind !== 'export' ||
         !['ready', 'complete'].includes(job.view.phase) ||
         job.abort.signal.aborted
-      )
+      ) {
         throw new ProfileTransferError(
           409,
           'The archive is not ready for download.',
         );
+      }
       const handle = await open(
         job.archive,
         constants.O_RDONLY | constants.O_NOFOLLOW,
@@ -535,7 +570,9 @@ export function createProfileTransferManager(
       );
     },
     async dispose() {
-      if (cleanupTimer) clearInterval(cleanupTimer);
+      if (cleanupTimer) {
+        clearInterval(cleanupTimer);
+      }
       for (const job of jobs.values()) {
         if (job.view.phase === 'importing') {
           await job.running;

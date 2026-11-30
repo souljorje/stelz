@@ -6,7 +6,9 @@ import type { ProbeProxyAuth } from './ip-probe.ts';
 export const DEFAULT_IP_CHECK_INTERVAL_MS = 120_000;
 
 export function parseIpCheckInterval(value: string | undefined): number {
-  if (value === undefined) return DEFAULT_IP_CHECK_INTERVAL_MS;
+  if (value === undefined) {
+    return DEFAULT_IP_CHECK_INTERVAL_MS;
+  }
   if (
     !/^(0|[1-9]\d*)$/.test(value) ||
     Number(value) > DEFAULT_IP_CHECK_INTERVAL_MS
@@ -28,8 +30,9 @@ export function createIpVerification(
   expected: string,
   timeoutMs = 15_000,
 ) {
-  if (expected && !isIP(expected))
+  if (expected && !isIP(expected)) {
     throw Error('Expected exit IP must be an IPv4 or IPv6 address');
+  }
   const providers: Provider[] = ['ipify', 'cloudflare'];
   let provider = 0;
   let checking = false,
@@ -76,8 +79,11 @@ export function createIpVerification(
         throw Error('Invalid browser network response.');
       }
       if (pending?.id === result.id) {
-        if (result.failed) pending.reject(Error('IP provider request failed.'));
-        else pending.resolve(result.body as string);
+        if (result.failed) {
+          pending.reject(Error('IP provider request failed.'));
+        } else {
+          pending.resolve(result.body as string);
+        }
       }
     }
     return !closed && pending
@@ -92,15 +98,17 @@ export function createIpVerification(
   }
 
   function request(provider: Provider) {
-    if (closed)
+    if (closed) {
       return Promise.reject(Error('Browser IP verification stopped.'));
+    }
     return new Promise<string>((resolve, reject) => {
       const id = randomUUID();
       const timer = setTimeout(() => {
-        if (pending?.id === id)
+        if (pending?.id === id) {
           pending.reject(
             Error('The browser did not complete IP verification.'),
           );
+        }
       }, timeoutMs);
       pending = {
         id,
@@ -120,8 +128,12 @@ export function createIpVerification(
   }
 
   async function check() {
-    if (closed) throw Error('Browser IP verification stopped.');
-    if (checking) throw Error('Browser IP verification is already pending.');
+    if (closed) {
+      throw Error('Browser IP verification stopped.');
+    }
+    if (checking) {
+      throw Error('Browser IP verification is already pending.');
+    }
     checking = true;
     try {
       for (let attempt = 0; attempt < providers.length; attempt++) {
@@ -134,15 +146,19 @@ export function createIpVerification(
           } catch {
             value = { ip: /^ip=([^\r\n]+)$/m.exec(body)?.[1]?.trim() || '' };
           }
-          if (!value || typeof value.ip !== 'string' || !isIP(value.ip))
+          if (!value || typeof value.ip !== 'string' || !isIP(value.ip)) {
             throw Error('Invalid IP provider response');
+          }
         } catch {
-          if (closed) throw Error('Browser IP verification stopped.');
+          if (closed) {
+            throw Error('Browser IP verification stopped.');
+          }
           continue;
         }
         // A valid mismatch is evidence of a routing failure. Do not try another provider.
-        if (expected && value.ip !== expected)
+        if (expected && value.ip !== expected) {
           throw Error('Browser exit IP does not match configured expected IP');
+        }
         provider = candidate;
         return value.ip;
       }
@@ -156,7 +172,9 @@ export function createIpVerification(
 
   // Only the authenticated, instance-bound bridge receives these values while a probe is pending.
   function setProxyAuth(value: ProbeProxyAuth | undefined) {
-    if (closed) throw Error('Browser IP verification stopped.');
+    if (closed) {
+      throw Error('Browser IP verification stopped.');
+    }
     proxyAuth = value ? { ...value } : undefined;
   }
   return { check, close, exchange, setProxyAuth };

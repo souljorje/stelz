@@ -31,10 +31,11 @@ function identity(record: Running) {
 function assertCurrent(binding: ServiceBinding) {
   assertRunning(binding.profileId);
   const current = running(binding.profileId);
-  if (!current || identity(current) !== identity(binding.record))
+  if (!current || identity(current) !== identity(binding.record)) {
     throw Error(
       'The recorded browser service changed. Release the old handle and acquire fresh control. Do not repeat an uncertain browser action.',
     );
+  }
 }
 async function request(
   binding: ServiceBinding,
@@ -65,10 +66,11 @@ async function request(
     ),
   });
   const result = (await response.json()) as Record<string, unknown>;
-  if (!response.ok)
+  if (!response.ok) {
     throw Error(
       String(result.error || `Profile control returned ${response.status}.`),
     );
+  }
   return result;
 }
 
@@ -76,17 +78,20 @@ export const serviceTransport: ControlTransport<ServiceBinding> = {
   assertCurrent,
   ended(binding) {
     const { serverPid, serverStart } = binding.record;
-    if (!serverPid || !serverStart) return false;
+    if (!serverPid || !serverStart) {
+      return false;
+    }
     const current = ownership(serverPid, serverStart);
     return current === 'missing' || current === 'different';
   },
   async bind(profileId) {
     assertRunning(profileId);
     const record = running(profileId);
-    if (!record?.port || !record.serverPid || !record.serverStart)
+    if (!record?.port || !record.serverPid || !record.serverStart) {
       throw Error(
         `${profileId}: service ownership is unavailable. Run stelz doctor ${profileId}.`,
       );
+    }
     const binding = {
       profileId,
       instanceId: '',
@@ -102,10 +107,11 @@ export const serviceTransport: ControlTransport<ServiceBinding> = {
       status.profileId !== profileId ||
       typeof status.instanceId !== 'string' ||
       !status.instanceId
-    )
+    ) {
       throw Error(
         'The service identity does not match this profile. Inspect it with stelz doctor.',
       );
+    }
     assertCurrent(binding);
     return Object.freeze({ ...binding, instanceId: status.instanceId });
   },

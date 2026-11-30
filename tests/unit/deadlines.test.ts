@@ -22,16 +22,18 @@ test('each layer waits longer than the layer that it calls', () => {
 
 test('no call waits longer than the 240 seconds that the client examples allow', () => {
   // The Codex and Hermes examples allow 240 seconds for one tool call.
-  for (const item of entries)
+  for (const item of entries) {
     for (const extra of [
       {},
       { target: { role: 'button', name: 'Save' } },
       { observe: 'diff' },
-    ])
+    ]) {
       expect(
         replyTimeout(
           item.deadline({ timeout: 1e12, timeoutMs: 1e12, ...extra }),
         ),
         item.name,
       ).toBeLessThanOrEqual(240_000);
+    }
+  }
 });

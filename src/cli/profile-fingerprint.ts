@@ -41,11 +41,16 @@ function invalid(): never {
   throw new FingerprintCliError('invalid_input', `Use: ${fingerprintUsage}`);
 }
 function parse(args: string[]): Input {
-  if (args[0] !== 'check' || !args[1] || !validId(args[1])) invalid();
+  if (args[0] !== 'check' || !args[1] || !validId(args[1])) {
+    invalid();
+  }
   let json = false;
   for (const arg of args.slice(2)) {
-    if (arg === '--json' && !json) json = true;
-    else invalid();
+    if (arg === '--json' && !json) {
+      json = true;
+    } else {
+      invalid();
+    }
   }
   return { id: args[1], json };
 }
@@ -103,37 +108,43 @@ function human(output: Output) {
     `Runtime: ${result.runtime}`,
     `Admission evidence: ${result.staticValid ? 'INCOMPLETE' : 'BLOCKED BY STATIC CHECKS'}`,
   ];
-  for (const diagnostic of result.diagnostics)
+  for (const diagnostic of result.diagnostics) {
     lines.push(
       `${diagnostic.severity.toUpperCase()} ${diagnostic.code} ${diagnostic.path}: ${diagnostic.message}`,
     );
+  }
   lines.push(
     'This static check does not verify a live browser or its readiness. Runtime identity, WebGL effects, and network/location were not observed.',
   );
-  if (output.error) lines.push(`${output.error.code}: ${output.error.message}`);
+  if (output.error) {
+    lines.push(`${output.error.code}: ${output.error.message}`);
+  }
   return lines.join('\n');
 }
 function errorMessage(
   result: FingerprintValidationResult,
   engineUnavailable: boolean,
 ) {
-  if (engineUnavailable)
+  if (engineUnavailable) {
     return {
       code: 'fingerprint_engine_unavailable',
       message:
         'The Camoufox executable cannot be read, so the exact engine SHA-256 was not checked.',
     };
-  if (isEngineHashMismatch(result))
+  }
+  if (isEngineHashMismatch(result)) {
     return {
       code: 'fingerprint_engine_mismatch',
       message:
         'The fingerprint pin uses a different Camoufox executable SHA-256.',
     };
-  if (!result.staticValid)
+  }
+  if (!result.staticValid) {
     return {
       code: 'fingerprint_invalid',
       message: 'The saved fingerprint has a static schema or identity error.',
     };
+  }
   return undefined;
 }
 
@@ -150,11 +161,12 @@ export async function runProfileFingerprint(args: string[]) {
       return;
     }
     const input = parse(args);
-    if (!existsSync(CONFIG_FILE) || !existsSync(STATE))
+    if (!existsSync(CONFIG_FILE) || !existsSync(STATE)) {
       throw new FingerprintCliError(
         'not_initialized',
         'Run stelz setup first, using the same STELZ_HOME.',
       );
+    }
     let profile: Profile | undefined;
     try {
       checkCatalogDirectory(HOME_DIR);
@@ -162,18 +174,21 @@ export async function runProfileFingerprint(args: string[]) {
       profile = validateSettings(
         JSON.parse(readCatalogFiles().config),
       ).profiles.find((candidate) => candidate.id === input.id);
-      if (profile) checkCatalogDirectory(dir(profile.id), true);
+      if (profile) {
+        checkCatalogDirectory(dir(profile.id), true);
+      }
     } catch {
       throw new FingerprintCliError(
         'profile_unavailable',
         'Cannot read the profile configuration. Run stelz doctor and inspect the service files.',
       );
     }
-    if (!profile)
+    if (!profile) {
       throw new FingerprintCliError(
         'profile_not_found',
         `Unknown profile: ${input.id}`,
       );
+    }
     selected = profile;
 
     const read = await readSavedFingerprint(
@@ -210,7 +225,9 @@ export async function runProfileFingerprint(args: string[]) {
       errorMessage(fingerprint, engineUnavailable),
     );
     console.log(json ? JSON.stringify(output) : human(output));
-    if (output.error) process.exitCode = 1;
+    if (output.error) {
+      process.exitCode = 1;
+    }
   } catch (cause) {
     const error =
       cause instanceof FingerprintCliError

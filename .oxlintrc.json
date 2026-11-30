@@ -5,6 +5,7 @@
     "correctness": "error"
   },
   "rules": {
+    "eslint/curly": ["error", "all"],
     // Input validation rejects control characters with these expressions, in 11 places.
     "eslint/no-control-regex": "off"
   }

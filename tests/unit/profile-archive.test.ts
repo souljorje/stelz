@@ -38,7 +38,9 @@ const { ZipFile } = createRequire(
 )('yazl') as typeof import('yazl');
 const temporary = new Set<string>();
 afterEach(() => {
-  for (const path of temporary) rmSync(path, { recursive: true, force: true });
+  for (const path of temporary) {
+    rmSync(path, { recursive: true, force: true });
+  }
   temporary.clear();
 });
 function workspace() {
@@ -112,8 +114,9 @@ function crc32(data: Buffer) {
   let crc = 0xffffffff;
   for (const byte of data) {
     crc ^= byte;
-    for (let bit = 0; bit < 8; bit++)
+    for (let bit = 0; bit < 8; bit++) {
       crc = crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1;
+    }
   }
   return (crc ^ 0xffffffff) >>> 0;
 }
@@ -218,9 +221,12 @@ async function rejectArchive(
     (error) => error,
   );
   expect(error).toBeInstanceOf(ProfileTransferError);
-  if (status !== undefined)
+  if (status !== undefined) {
     expect((error as ProfileTransferError).status).toBe(status);
-  if (match) expect((error as Error).message).toContain(match);
+  }
+  if (match) {
+    expect((error as Error).message).toContain(match);
+  }
   expect(existsSync(stagingDirectory)).toBe(true);
   expect(readdirSync(stagingDirectory)).toEqual([]);
   expect(readFileSync(archiveFile).equals(data)).toBe(true);
@@ -238,13 +244,18 @@ async function limits(
 ) {
   const previous = environment.map((key) => [key, process.env[key]] as const);
   try {
-    for (const key of environment) delete process.env[key];
+    for (const key of environment) {
+      delete process.env[key];
+    }
     Object.assign(process.env, values);
     await action();
   } finally {
     for (const [key, value] of previous) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
     }
   }
 }
@@ -287,12 +298,15 @@ function multiSnapshot() {
     ['profiles/native-one/cookies/reusable.json', '[]'],
     ['profiles/native-one/uploads/input.bin', Buffer.from([0, 255, 42])],
   ]);
-  for (const [path, data] of files) put(snapshotDirectory, path, data);
+  for (const [path, data] of files) {
+    put(snapshotDirectory, path, data);
+  }
   for (const path of [
     'profiles/source/uploads',
     'profiles/native-one/browser-data/empty',
-  ])
+  ]) {
     mkdirSync(join(snapshotDirectory, path), { recursive: true, mode: 0o700 });
+  }
   return { root, snapshotDirectory, outputFile, metadata: meta, files };
 }
 
@@ -331,8 +345,9 @@ test('streaming multi-profile round trip preserves durable state, native cookie 
       0o600,
     );
   }
-  for (const path of ['', ...read.directories])
+  for (const path of ['', ...read.directories]) {
     expect(statSync(join(stagingDirectory, path)).mode & 0o777).toBe(0o700);
+  }
   expect(statSync(fixture.outputFile).mode & 0o777).toBe(0o600);
   expect(statSync(join(stagingDirectory, 'manifest.json')).mode & 0o777).toBe(
     0o600,
@@ -343,10 +358,11 @@ test('streaming multi-profile round trip preserves durable state, native cookie 
       files: fixture.files.size,
       totalBytes: total,
     });
-    for (let index = 1; index < progress.length; index++)
+    for (let index = 1; index < progress.length; index++) {
       expect(progress[index]!.bytes).toBeGreaterThanOrEqual(
         progress[index - 1]!.bytes,
       );
+    }
   }
 });
 
@@ -383,11 +399,12 @@ test('profile count is bounded by archive entries without a separate profile cei
       id: `profile-${index}`,
       storage: 'native' as const,
     }));
-    for (const profile of meta.profiles)
+    for (const profile of meta.profiles) {
       mkdirSync(join(snapshotDirectory, 'profiles', profile.id), {
         recursive: true,
         mode: 0o700,
       });
+    }
     const written = await writeProfileArchive({
       snapshotDirectory,
       metadata: meta,
@@ -411,8 +428,9 @@ test('reader accepts forced ZIP64 records and streaming ZIP64 data descriptors',
     zip.outputStream,
     createWriteStream(archiveFile, { flags: 'wx', mode: 0o600 }),
   );
-  for (const path of value.directories)
+  for (const path of value.directories) {
     zip.addEmptyDirectory(path, { mode: 0o40700 });
+  }
   zip.addReadStreamLazy(
     statePath,
     {
@@ -465,13 +483,14 @@ for (const name of [
   'profiles/source/access-key',
   'profiles/unknown/uploads/a',
   'profiles/all/uploads/a',
-])
+]) {
   test(`reader rejects unsafe or nondurable ZIP path ${JSON.stringify(name)}`, async () => {
     await rejectArchive(
       rawZip([...entries(), { name, data: 'private-input' }]),
       400,
     );
   });
+}
 
 test('native root lock is forbidden', async () => {
   const lock = '.parentlock';
@@ -495,19 +514,21 @@ test('native root lock is forbidden', async () => {
   expect(existsSync(fixture.outputFile)).toBe(false);
 });
 
-for (const mode of [0o120777, 0o010600, 0o040700])
+for (const mode of [0o120777, 0o010600, 0o040700]) {
   test(`reader rejects ZIP link or special file mode ${mode.toString(8)}`, async () => {
     const value = entries();
     value.at(-1)!.mode = mode;
     await rejectArchive(rawZip(value), 400, 'regular files');
   });
+}
 
-for (const flags of [0x801, 0x840, 0x2800])
+for (const flags of [0x801, 0x840, 0x2800]) {
   test(`reader rejects encrypted ZIP flags ${flags.toString(16)}`, async () => {
     const value = entries();
     value.at(-1)!.flags = flags;
     await rejectArchive(rawZip(value), 400);
   });
+}
 
 test('reader rejects ZIP hardlink metadata', async () => {
   const value = entries(),
@@ -702,7 +723,7 @@ const malformedManifests: [string, (value: ProfileArchiveManifest) => void][] =
       },
     ],
   ];
-for (const [name, mutate] of malformedManifests)
+for (const [name, mutate] of malformedManifests) {
   test(`reader rejects manifest ${name}`, async () => {
     const value = manifest();
     mutate(value);
@@ -710,6 +731,7 @@ for (const [name, mutate] of malformedManifests)
     expect(error.message).not.toContain('do-not-echo-this-secret');
     expect(error.message).not.toContain('private-cookie');
   });
+}
 
 test('reader checks full correspondence for extra ZIP files', async () => {
   await rejectArchive(
@@ -788,12 +810,13 @@ for (const [name, mutate] of [
       entry.descriptor = Buffer.alloc(16);
     },
   ],
-] as const)
+] as const) {
   test(`reader rejects inconsistent ZIP ${name}`, async () => {
     const value = entries();
     mutate(value.at(-1)!);
     await rejectArchive(rawZip(value), 400);
   });
+}
 test('reader rejects unsupported ZIP compression', async () => {
   const value = entries();
   value.at(-1)!.method = 99;
@@ -836,7 +859,7 @@ for (const key of [
   'STELZ_TRANSFER_ARCHIVE_BYTES',
   'STELZ_TRANSFER_ENTRIES',
   'STELZ_TRANSFER_MANIFEST_BYTES',
-])
+]) {
   test(`reader enforces ${key}`, async () => {
     await limits(
       { [key]: key === 'STELZ_TRANSFER_ENTRIES' ? '2' : '32' },
@@ -845,8 +868,9 @@ for (const key of [
       },
     );
   });
+}
 
-for (const key of environment)
+for (const key of environment) {
   test(`writer enforces ${key} and removes its partial output`, async () => {
     const fixture = multiSnapshot();
     await limits(
@@ -859,6 +883,7 @@ for (const key of environment)
       },
     );
   });
+}
 
 test('writer abort during streaming removes only its partial output', async () => {
   const fixture = multiSnapshot(),
@@ -894,7 +919,9 @@ test('reader abort during streaming empties an existing staging root', async () 
       stagingDirectory,
       signal: controller.signal,
       onProgress(progress) {
-        if (progress.bytes > 0) controller.abort('do-not-echo-this-secret');
+        if (progress.bytes > 0) {
+          controller.abort('do-not-echo-this-secret');
+        }
       },
     }),
   ).rejects.toThrow('cancelled');
@@ -913,7 +940,9 @@ test('reader abort removes a staging root it created', async () => {
       stagingDirectory,
       signal: controller.signal,
       onProgress(progress) {
-        if (progress.bytes > 0) controller.abort();
+        if (progress.bytes > 0) {
+          controller.abort();
+        }
       },
     }),
   ).rejects.toThrow('cancelled');
@@ -943,8 +972,11 @@ test('writer refuses existing output files and symbolic links without deleting t
     const fixture = multiSnapshot(),
       existing = join(fixture.root, 'existing');
     writeFileSync(existing, 'keep-existing');
-    if (symlink) symlinkSync(existing, fixture.outputFile);
-    else writeFileSync(fixture.outputFile, 'keep-existing');
+    if (symlink) {
+      symlinkSync(existing, fixture.outputFile);
+    } else {
+      writeFileSync(fixture.outputFile, 'keep-existing');
+    }
     await expect(writeProfileArchive(fixture)).rejects.toThrow(
       'already exists',
     );
@@ -977,24 +1009,31 @@ test('reader refuses staging symbolic links without changing their targets', asy
   expect(lstatSync(stagingDirectory).isSymbolicLink()).toBe(true);
   expect(readdirSync(target)).toEqual([]);
 });
-for (const kind of ['symlink-file', 'symlink-directory', 'hardlink'] as const)
+for (const kind of ['symlink-file', 'symlink-directory', 'hardlink'] as const) {
   test(`writer rejects snapshot ${kind} without modifying the source`, async () => {
     const fixture = multiSnapshot(),
       target = join(fixture.root, 'outside');
-    if (kind === 'symlink-directory') mkdirSync(target);
-    else writeFileSync(target, 'outside-data');
+    if (kind === 'symlink-directory') {
+      mkdirSync(target);
+    } else {
+      writeFileSync(target, 'outside-data');
+    }
     const path = join(
       fixture.snapshotDirectory,
       'profiles/native-one/browser-data/unsafe',
     );
-    if (kind === 'hardlink') linkSync(target, path);
-    else symlinkSync(target, path);
+    if (kind === 'hardlink') {
+      linkSync(target, path);
+    } else {
+      symlinkSync(target, path);
+    }
     await expect(writeProfileArchive(fixture)).rejects.toBeInstanceOf(
       ProfileTransferError,
     );
     expect(existsSync(fixture.outputFile)).toBe(false);
     expect(existsSync(target)).toBe(true);
   });
+}
 test('writer rejects nondurable state instead of exporting service credentials', async () => {
   const fixture = multiSnapshot();
   put(
@@ -1032,7 +1071,9 @@ test('progress callback failures cancel streaming and do not expose callback sec
   const error = await writeProfileArchive({
     ...fixture,
     onProgress(progress) {
-      if (progress.bytes > 0) throw Error('do-not-echo-this-secret');
+      if (progress.bytes > 0) {
+        throw Error('do-not-echo-this-secret');
+      }
     },
   }).then(
     () => undefined,

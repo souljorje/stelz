@@ -68,11 +68,15 @@ export function replayFingerprint(
   const device = freezeDevice(saved),
     effective = { ...generated, ...device };
   // A restored native window can differ from a fresh sample. Let Firefox report its real dimensions.
-  for (const key of WINDOW_DIMENSIONS) delete effective[key];
+  for (const key of WINDOW_DIMENSIONS) {
+    delete effective[key];
+  }
   // The pinned sampler omits WebGL2 fields for GPUs that do not support it.
   if ('webGl:parameters' in device) {
     for (const key of Object.keys(effective)) {
-      if (key.startsWith('webGl2:') && !(key in device)) delete effective[key];
+      if (key.startsWith('webGl2:') && !(key in device)) {
+        delete effective[key];
+      }
     }
   }
   return effective;
@@ -89,19 +93,27 @@ export function applyProxyLocale(
     typeof region !== 'string' ||
     !/^[A-Z]{2}$/.test(region) ||
     config['locale:all']
-  )
+  ) {
     return config;
+  }
   const current = new Intl.Locale(`und-${region}`),
     maximized = current.maximize();
-  if (maximized.region !== current.region) return config;
+  if (maximized.region !== current.region) {
+    return config;
+  }
   const locale = maximized.minimize();
-  if (locale.language === 'und') return config;
+  if (locale.language === 'und') {
+    return config;
+  }
   const effective: Fingerprint = {
     ...config,
     'locale:language': locale.language,
   };
-  if (locale.script) effective['locale:script'] = locale.script;
-  else delete effective['locale:script'];
+  if (locale.script) {
+    effective['locale:script'] = locale.script;
+  } else {
+    delete effective['locale:script'];
+  }
   return effective;
 }
 
@@ -120,9 +132,12 @@ export function readChunks(
   prefix: 'CAMOU_CONFIG' | 'CAMOU_PREFS',
 ): unknown {
   const keys = chunkKeys(env, prefix);
-  if (!keys.length) return;
-  if (keys.some((key, index) => key !== `${prefix}_${index + 1}`))
+  if (!keys.length) {
+    return;
+  }
+  if (keys.some((key, index) => key !== `${prefix}_${index + 1}`)) {
     throw Error(`${prefix} is incomplete.`);
+  }
   try {
     return JSON.parse(keys.map((key) => env[key]).join(''));
   } catch {
@@ -144,18 +159,25 @@ export function readLaunchConfig(
 export function writeLaunchConfig(options: LaunchOptions, config: Fingerprint) {
   const env = options.env ?? {},
     { getEnvVars, getTargetOs } = launcher();
-  for (const key of chunkKeys(env, 'CAMOU_CONFIG')) delete env[key];
+  for (const key of chunkKeys(env, 'CAMOU_CONFIG')) {
+    delete env[key];
+  }
   for (const [key, value] of Object.entries(
     getEnvVars(config, getTargetOs(config), options.executablePath),
-  ))
-    if (key.startsWith('CAMOU_CONFIG_')) env[key] = String(value);
+  )) {
+    if (key.startsWith('CAMOU_CONFIG_')) {
+      env[key] = String(value);
+    }
+  }
   options.env = env;
 }
 function writePreferences(
   env: Record<string, string>,
   preferences: Fingerprint,
 ) {
-  for (const key of chunkKeys(env, 'CAMOU_PREFS')) delete env[key];
+  for (const key of chunkKeys(env, 'CAMOU_PREFS')) {
+    delete env[key];
+  }
   Object.assign(env, launcher().getPrefEnvVars(preferences));
 }
 
@@ -176,7 +198,9 @@ export function launchPreferences(
   if ('window.devicePixelRatio' in device) {
     delete policy['layout.css.devPixelsPerPx'];
     const dpr = Number(device['window.devicePixelRatio'] || 1);
-    if (dpr !== 1) policy['layout.css.devPixelsPerPx'] = String(dpr);
+    if (dpr !== 1) {
+      policy['layout.css.devPixelsPerPx'] = String(dpr);
+    }
   }
   const vendor = device['webGl:vendor'],
     renderer = device['webGl:renderer'];
@@ -206,13 +230,14 @@ export function launchPreferences(
 }
 
 function requireStatic(result: ReturnType<typeof validateFingerprint>) {
-  if (!result.staticValid)
+  if (!result.staticValid) {
     throw Error(
       `Fingerprint validation failed: ${result.diagnostics
         .filter((d) => d.severity === 'error')
         .map((d) => d.code)
         .join(', ')}`,
     );
+  }
 }
 
 export function applyFingerprint(
@@ -222,13 +247,16 @@ export function applyFingerprint(
   proxied: boolean,
   owner: FingerprintOwner,
 ) {
-  if (proxied && !options.proxy)
+  if (proxied && !options.proxy) {
     throw Error(
       'Proxy launch configuration is missing; direct fallback is disabled',
     );
+  }
   const env = options.env || {};
   const generated = readLaunchConfig(options);
-  if (!generated) throw Error('Missing/incomplete generated fingerprint');
+  if (!generated) {
+    throw Error('Missing/incomplete generated fingerprint');
+  }
   // The launcher serializes its preferences too. They must describe the same input.
   const launched = readChunks(env, 'CAMOU_PREFS');
   if (
@@ -237,10 +265,11 @@ export function applyFingerprint(
       launched,
       JSON.parse(JSON.stringify(options.firefoxUserPrefs ?? {})),
     )
-  )
+  ) {
     throw Error(
       'Serialized Firefox preferences differ from launcher preferences.',
     );
+  }
   const engineSha256 = createHash('sha256')
     .update(readFileSync(binary))
     .digest('hex');
@@ -277,10 +306,13 @@ export function applyFingerprint(
     proxied,
     pin.config,
   );
-  if (!isDeepStrictEqual(preferences, JSON.parse(JSON.stringify(preferences))))
+  if (
+    !isDeepStrictEqual(preferences, JSON.parse(JSON.stringify(preferences)))
+  ) {
     throw Error(
       'Serialized Firefox preferences differ from effective preferences.',
     );
+  }
   requireStatic(
     validateFingerprint(
       { pin, effectiveIdentity: effective, effectivePreferences: preferences },
@@ -290,7 +322,9 @@ export function applyFingerprint(
   writeLaunchConfig(options, effective);
   writePreferences(env, preferences);
   options.firefoxUserPrefs = preferences;
-  if (options.proxy) options.proxy.bypass = '127.0.0.1,localhost';
+  if (options.proxy) {
+    options.proxy.bypass = '127.0.0.1,localhost';
+  }
   const fingerprintSha256 = createHash('sha256')
     .update(JSON.stringify(freezeDevice(pin.config)))
     .digest('hex');
@@ -322,6 +356,7 @@ export function validateFinalLaunch(
       readChunks(env, 'CAMOU_PREFS') ?? {},
       JSON.parse(JSON.stringify(prepared.preferences)),
     )
-  )
+  ) {
     throw Error('Fingerprint changed after validation.');
+  }
 }

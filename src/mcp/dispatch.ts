@@ -134,23 +134,28 @@ function routedArguments(tool: Tool, args: Record<string, unknown>) {
     Object.keys(args).some(
       (key) => !Object.hasOwn(tool.inputSchema.properties || {}, key),
     )
-  )
+  ) {
     throw Error(
       'Unknown tool argument. Internal routing and controller fields are not accepted.',
     );
-  for (const key of tool.inputSchema.required || [])
-    if (!Object.hasOwn(args, key))
+  }
+  for (const key of tool.inputSchema.required || []) {
+    if (!Object.hasOwn(args, key)) {
       throw Error(`Missing required argument: ${key}.`);
+    }
+  }
   if (
     tool.name !== 'profile_list' &&
     (typeof args.profileId !== 'string' || !profileId.test(args.profileId))
-  )
+  ) {
     throw Error('profileId must be a valid profile ID.');
+  }
   if (
     'controlHandle' in (tool.inputSchema.properties || {}) &&
     (typeof args.controlHandle !== 'string' || !args.controlHandle)
-  )
+  ) {
     throw Error('controlHandle must be the value returned by profile_acquire.');
+  }
   const { profileId: id, controlHandle, ...canonical } = args;
   return {
     profileId: id as string,
@@ -170,15 +175,17 @@ function selectTools(
 ): Tool[] {
   const chosen = new Set<string>();
   for (const token of selection.split(',').map((item) => item.trim())) {
-    if (token === 'core' || token === 'full')
+    if (token === 'core' || token === 'full') {
       all
         .filter((item) => token === 'full' || item.group === 'core')
         .forEach((item) => chosen.add(item.tool.name));
-    else if (all.some((item) => item.tool.name === token)) chosen.add(token);
-    else
+    } else if (all.some((item) => item.tool.name === token)) {
+      chosen.add(token);
+    } else {
       throw Error(
         `Unknown tool in --tools: "${token}". Use core, full, or names of listed tools.`,
       );
+    }
   }
   return all
     .filter(
@@ -238,7 +245,9 @@ export function createDispatch(options: DispatchOptions): Dispatch {
     signal?: AbortSignal,
   ): Promise<ToolResult> {
     const tool = listed.get(name);
-    if (!tool) throw Error('Unknown tool.');
+    if (!tool) {
+      throw Error('Unknown tool.');
+    }
     const {
       profileId: id,
       controlHandle,
@@ -269,10 +278,12 @@ export function createDispatch(options: DispatchOptions): Dispatch {
         ...publicStatus(await reportStatus(id)),
       });
     }
-    if (name === 'profile_start')
+    if (name === 'profile_start') {
       return json(publicStatus(await runLifecycle('start', id, signal)));
-    if (name === 'profile_status')
+    }
+    if (name === 'profile_status') {
       return json(publicStatus(await reportStatus(id)));
+    }
     if (name === 'profile_acquire') {
       const acquired = await registry.acquire(
         id,
@@ -284,9 +295,10 @@ export function createDispatch(options: DispatchOptions): Dispatch {
         controlHandle: acquired.controlHandle,
       });
     }
-    if (name === 'profile_release')
+    if (name === 'profile_release') {
       return json(await registry.release(id, controlHandle));
-    if (['profile_pause', 'profile_resume', 'profile_recheck'].includes(name))
+    }
+    if (['profile_pause', 'profile_resume', 'profile_recheck'].includes(name)) {
       return json(
         publicStatus(
           await registry.run(
@@ -298,10 +310,13 @@ export function createDispatch(options: DispatchOptions): Dispatch {
           ),
         ),
       );
+    }
     const { entry, tool: exposed } = browser.get(name)!;
     const toolArgs = toolArguments(exposed, canonical);
     // The service checks the switch again on each call. This check refuses the call before it enters the queue.
-    if (entry.policy === 'scripts') assertScriptsAllowed(home, id, name);
+    if (entry.policy === 'scripts') {
+      assertScriptsAllowed(home, id, name);
+    }
     return (await registry.run(id, controlHandle, 'tool', {
       name,
       args: toolArgs,

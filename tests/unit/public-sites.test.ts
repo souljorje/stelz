@@ -22,8 +22,9 @@ import {
 
 const directories: string[] = [];
 afterEach(() => {
-  for (const directory of directories.splice(0))
+  for (const directory of directories.splice(0)) {
     rmSync(directory, { recursive: true, force: true });
+  }
 });
 function outputDir() {
   const directory = mkdtempSync(join(tmpdir(), 'stelz-public-sites-'));
@@ -165,13 +166,16 @@ function mockConnection(override?: Override) {
       state.calls.push(call);
       state.events.push(name);
       const replaced = await override?.(call, state);
-      if (replaced) return replaced;
-      if (name === 'profile_status')
+      if (replaced) {
+        return replaced;
+      }
+      if (name === 'profile_status') {
         return reply({
           profileId: state.profileId,
           phase: state.phase,
           instanceId: state.instanceId,
         });
+      }
       if (name === 'profile_acquire') {
         state.controllerHeld = true;
         return reply({ acquired: true, controlHandle: 'test-control-handle' });
@@ -188,16 +192,19 @@ function mockConnection(override?: Override) {
         state.phase = 'ready';
         return reply({ resumed: true });
       }
-      if (name === 'tab_list')
+      if (name === 'tab_list') {
         return reply({
           tabs: [id(900), ...state.opened].map((tabId) => ({ tabId })),
         });
+      }
       if (name === 'tab_create') {
         const tabId = id(state.opened.length + 1);
         state.opened.push(tabId);
         return reply({ tabId });
       }
-      if (name === 'tab_click') return reply({ ok: true });
+      if (name === 'tab_click') {
+        return reply({ ok: true });
+      }
       if (name === 'tab_snapshot') {
         const index = state.opened.indexOf(String(args.tabId));
         return reply({
@@ -206,7 +213,9 @@ function mockConnection(override?: Override) {
           hasMore: false,
         });
       }
-      if (name === 'tab_screenshot') return { content: [png] };
+      if (name === 'tab_screenshot') {
+        return { content: [png] };
+      }
       throw Error('Unexpected tool: ' + name);
     },
     async close() {
@@ -240,9 +249,14 @@ function run(
     stop: async (profile, home) => {
       mock.state.stops.push({ profile, home });
       mock.state.events.push('stop');
-      if (stop) await stop(profile, home);
-      else mock.state.phase = 'stopped';
-      if (mock.state.phase === 'stopped') mock.state.controllerHeld = false;
+      if (stop) {
+        await stop(profile, home);
+      } else {
+        mock.state.phase = 'stopped';
+      }
+      if (mock.state.phase === 'stopped') {
+        mock.state.controllerHeld = false;
+      }
     },
   });
 }
@@ -530,16 +544,20 @@ test.each(['changed profile', 'changed instance', 'missing instance'] as const)(
   async (condition) => {
     const mock = mockConnection(({ name }, state) => {
       if (name === 'tab_list') {
-        if (condition === 'changed profile') state.profileId = 'other-profile';
-        if (condition === 'changed instance')
+        if (condition === 'changed profile') {
+          state.profileId = 'other-profile';
+        }
+        if (condition === 'changed instance') {
           state.instanceId = 'replacement-browser';
+        }
       }
       if (
         condition === 'missing instance' &&
         name === 'profile_status' &&
         called(mock, 'tab_list')
-      )
+      ) {
         return reply({ profileId: 'test', phase: state.phase });
+      }
     });
     const report = await run(mock);
     expect(report.stopped).toBe(false);
@@ -589,8 +607,9 @@ test('a failed status request after an action failure prevents screenshot fallba
       actionFailed = true;
       return failure('Action failed.');
     }
-    if (name === 'profile_status' && actionFailed)
+    if (name === 'profile_status' && actionFailed) {
       throw Error('Status is unreachable.');
+    }
   });
   const report = await run(mock);
   expect(called(mock, 'tab_screenshot')).toBe(false);
@@ -621,7 +640,9 @@ test('an already stopped acquired lifetime is confirmed without another stop or 
 test('late MCP responses are awaited but cannot pass the site deadline', async () => {
   let clock = 0;
   const mock = mockConnection(({ name, args }) => {
-    if (name === 'tab_snapshot' && args.tabId === id(1)) clock += 10;
+    if (name === 'tab_snapshot' && args.tabId === id(1)) {
+      clock += 10;
+    }
     return undefined;
   });
   const report = await run(mock, { now: () => clock, timeoutMs: 5 });
@@ -635,7 +656,9 @@ test('late MCP responses are awaited but cannot pass the site deadline', async (
 test('tab creation time counts toward the site deadline', async () => {
   let clock = 0;
   const mock = mockConnection(({ name }) => {
-    if (name === 'tab_create') clock += 10;
+    if (name === 'tab_create') {
+      clock += 10;
+    }
     return undefined;
   });
   const report = await run(mock, { now: () => clock, timeoutMs: 5 });
@@ -647,7 +670,9 @@ test('tab creation time counts toward the site deadline', async () => {
 
 test('pagination joins the windows of one view before assessing a complete result', async () => {
   const mock = mockConnection(({ name, args }) => {
-    if (name !== 'tab_snapshot' || args.tabId !== id(2)) return;
+    if (name !== 'tab_snapshot' || args.tabId !== id(2)) {
+      return;
+    }
     // A window ends at a line break, and nextOffset skips the break.
     return reply({
       url: PUBLIC_SITES[1]!.url,
@@ -703,7 +728,7 @@ test('non-advancing pagination fails instead of reading indefinitely', async () 
 test('loading can resolve later, and stale loading screenshots cannot prove the final verdict', async () => {
   let observed = 0;
   const mock = mockConnection(({ name, args }) => {
-    if (name === 'tab_snapshot' && args.tabId === id(2))
+    if (name === 'tab_snapshot' && args.tabId === id(2)) {
       return reply(
         {
           url: PUBLIC_SITES[1]!.url,
@@ -712,8 +737,10 @@ test('loading can resolve later, and stale loading screenshots cannot prove the 
         },
         observed === 1,
       );
-    if (name === 'tab_screenshot' && args.tabId === id(2))
+    }
+    if (name === 'tab_screenshot' && args.tabId === id(2)) {
       return { content: [{ ...png, data: 'not-a-png' }] };
+    }
   });
   const report = await run(mock, { pollMs: 10, timeoutMs: 30 });
   expect(observed).toBe(2);
@@ -812,7 +839,9 @@ test.each(['ended', 'interrupted'])(
     expect(mock.state.controllerHeld).toBe(true);
     expect(mock.state.closed).toBe(false);
     expect(mock.state.stops).toHaveLength(0);
-    if (ending === 'interrupted') abort.abort('SIGINT');
+    if (ending === 'interrupted') {
+      abort.abort('SIGINT');
+    }
     finish(false);
     const report = await running;
     expect(report.results[0]!.status).toBe('INCONCLUSIVE');
@@ -887,20 +916,26 @@ test.each([
   async (outcome) => {
     const mock = mockConnection(({ name }, state) => {
       if (name === 'profile_status' && state.stops.length) {
-        if (outcome === 'status unavailable')
+        if (outcome === 'status unavailable') {
           throw Error('Shutdown status is unreachable.');
-        if (outcome === 'missing instance')
+        }
+        if (outcome === 'missing instance') {
           return reply({ profileId: 'test', phase: 'stopped' });
+        }
       }
     });
     const report = await run(mock, {
       stop: async () => {
-        if (outcome === 'command rejected')
+        if (outcome === 'command rejected') {
           throw Error('Explicit shutdown failed.');
-        if (outcome === 'still ready') return;
+        }
+        if (outcome === 'still ready') {
+          return;
+        }
         mock.state.phase = 'stopped';
-        if (outcome === 'changed profile')
+        if (outcome === 'changed profile') {
           mock.state.profileId = 'other-profile';
+        }
       },
     });
     expect(report.results.every((site) => site.status === 'PASS')).toBe(true);
@@ -908,8 +943,9 @@ test.each([
     expect(mock.state.stops).toEqual([
       { profile: 'test', home: report.serviceHome },
     ]);
-    if (outcome === 'command rejected')
+    if (outcome === 'command rejected') {
       expect(report.errors).toContain('Stop: Explicit shutdown failed.');
+    }
     expectFallbackRelease(mock, report);
   },
 );
@@ -945,8 +981,9 @@ test("CLI arguments cannot select an operator's profile", () => {
     ['--profile'],
     ['--profile', '../bad'],
     ['--unknown'],
-  ])
+  ]) {
     expect(() => parsePublicArgs(args)).toThrow();
+  }
 });
 
 test('unowned service directories fail before connecting or running cleanup', async () => {
