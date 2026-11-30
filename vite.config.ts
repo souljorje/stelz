@@ -1,5 +1,4 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -23,18 +22,18 @@ const stelzUi: Plugin = {
     initialize();
     const sessionState = createUiSessionState();
     const app = createUiApp({ assets: {}, sessionState });
-    let origin: string;
-    vite.httpServer!.once('listening', () => {
-      const { port } = vite.httpServer!.address() as AddressInfo;
-      origin = 'http://127.0.0.1:' + port;
+    const origin = () => new URL(vite.resolvedUrls!.local[0]!).origin;
+    // Print the launch URL in place of Vite's URL, which has no session token.
+    vite.printUrls = () => {
+      const token = sessionState.bootstrapToken;
       vite.config.logger.info(
-        'stelz dev: ' + origin + '/#token=' + sessionState.bootstrapToken,
+        '  ➜  stelz dev: ' + origin() + (token ? '/#token=' + token : '/'),
       );
-    });
+    };
     const api = getRequestListener(
       (request, { outgoing }) =>
         app.fetch(request, {
-          origin,
+          origin: origin(),
           onShutdown: () => outgoing.once('finish', () => void vite.close()),
         }),
       { overrideGlobalObjects: false },
@@ -64,19 +63,7 @@ export default defineConfig({
     strictPort: true,
     cors: false,
     headers: { 'Referrer-Policy': 'no-referrer' },
-    fs: {
-      allow: ['.', '../assets/brand', '../node_modules'],
-      deny: [
-        '.env',
-        '.env.*',
-        '*.{crt,pem,key,p12,pfx,cer,der}',
-        '.npmrc',
-        '.yarnrc.yml',
-        '**/.git/**',
-        '**/secrets.env',
-        '**/profiles.json',
-      ],
-    },
+    fs: { allow: ['.', '../assets/brand', '../node_modules'] },
   },
   build: {
     target: 'esnext',
