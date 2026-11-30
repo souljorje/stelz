@@ -3,10 +3,9 @@ import { describe, expect, test } from 'bun:test';
 import {
   type Assessment,
   assessSite,
-  detectHumanChallenge,
   type SiteId,
-} from '../helpers/public-site-verdicts.ts';
-import { assessRebrowser } from '../helpers/rebrowser-verdict.ts';
+} from '../../benchmarks/public-site-verdicts.ts';
+import { assessRebrowser } from '../../benchmarks/rebrowser-verdict.ts';
 
 const signalNames = [
   'Incognito Mode',
@@ -525,9 +524,10 @@ describe('human challenges', () => {
       `${heading('Sign in')}\n- textbox "Email"\n- button "Continue"`,
       `- textbox "Verification code"\n- button "Verify"`,
     ]) {
-      expect(detectHumanChallenge(snapshot)).toBeString();
       for (const site of sites) {
-        expect(verdict(site, snapshot)).toBe('INCONCLUSIVE');
+        const result = assessSite(site, snapshot);
+        expect(result.verdict).toBe('INCONCLUSIVE');
+        expect(result.challenge).toBeString();
       }
     }
     const result = assessSite(
@@ -535,7 +535,7 @@ describe('human challenges', () => {
       `${playground()}\n- dialog "Verify you are human"`,
     );
     expect(result.verdict).toBe('INCONCLUSIVE');
-    expect(result.details.challenge).toContain('Verify you are human');
+    expect(result.challenge).toContain('Verify you are human');
   });
 
   test('ignores incidental challenge words and examples', () => {
@@ -549,7 +549,9 @@ describe('human challenges', () => {
       `- text: |\n    - heading "Verify you are human" [level=1]\n    - checkbox "I'm not a robot"`,
       heading('Sign in'),
     ]) {
-      expect(detectHumanChallenge(snapshot)).toBeUndefined();
+      expect(
+        assessSite('fingerprint-playground', snapshot).challenge,
+      ).toBeUndefined();
     }
   });
 });

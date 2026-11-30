@@ -14,6 +14,7 @@ export type Assessment = {
   verdict: Verdict;
   reason: string;
   details: Record<string, string>;
+  challenge?: string;
   warnings?: string[];
   score?: number;
   tokenIssued?: boolean;
@@ -417,10 +418,6 @@ function humanChallenge(nodes: Node[]): string | undefined {
       }
     }
   }
-}
-
-export function detectHumanChallenge(snapshot: string): string | undefined {
-  return humanChallenge(parse(snapshot));
 }
 
 function binary(field: Field): 'clear' | 'detected' | 'unknown' {
@@ -876,7 +873,11 @@ function twoCaptchaDemo(nodes: Node[]): Assessment {
   return scoreResult(result?.text ?? '', false);
 }
 
-export function assessSite(site: SiteId, snapshot: string): Assessment {
+export function assessSite(
+  site: SiteId,
+  snapshot: string,
+  expectedPage = true,
+): Assessment {
   const nodes = parse(
     site === 'recaptcha-demo'
       ? snapshot.replace(/^(\s*- listitem) \[e\d+\]:/gm, '$1:')
@@ -884,7 +885,10 @@ export function assessSite(site: SiteId, snapshot: string): Assessment {
   );
   const challenge = humanChallenge(nodes);
   if (challenge) {
-    return assessment('INCONCLUSIVE', challenge, { challenge });
+    return { ...assessment('INCONCLUSIVE', challenge), challenge };
+  }
+  if (!expectedPage) {
+    return assessment('INCONCLUSIVE', 'Unexpected final URL.');
   }
   switch (site) {
     case 'fingerprint-web-scraping':

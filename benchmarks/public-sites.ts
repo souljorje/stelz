@@ -2,40 +2,50 @@
 import {
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import * as os from 'node:os';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
-import { STELZ_VERSION } from '../../src/versions.ts';
-import { dedicatedProxyInputs } from '../helpers/dedicated-proxy.ts';
-import { parseToolText, routeProfileTools } from '../helpers/mcp-client.ts';
-import { proxyRedactor } from '../helpers/proxy-acceptance-helpers.ts';
+import { parseAria } from '../src/browser/aria.ts';
+import { STELZ_VERSION } from '../src/versions.ts';
+import { dedicatedProxyInputs } from '../tests/helpers/dedicated-proxy.ts';
+import {
+  parseToolText,
+  routeProfileTools,
+} from '../tests/helpers/mcp-client.ts';
+import { proxyRedactor } from '../tests/helpers/proxy-acceptance-helpers.ts';
+import {
+  classifyOutcome,
+  readReportRuntime,
+  reportEnvironment,
+  type RunOutcome,
+  writeReportPair,
+} from '../tests/helpers/run-report.ts';
+import { assertTestHome } from '../tests/helpers/test-home.ts';
 import {
   lockPublicProfile,
   type NetworkMode,
   parsePublicNetwork,
   PUBLIC_PROFILE,
-} from '../helpers/public-profile.ts';
+} from './public-profile.ts';
 import {
-  type Assessment,
   assessSite,
-  detectHumanChallenge,
   RECAPTCHA_RESPONSE,
   type SiteId,
   TURNSTILE_SUCCESS,
   TWO_CAPTCHA_SUCCESS,
   type Verdict,
-} from '../helpers/public-site-verdicts.ts';
-import { assertTestHome } from '../helpers/test-home.ts';
-const ROOT = resolve(import.meta.dir, '../..');
+} from './public-site-verdicts.ts';
+
+const ROOT = resolve(import.meta.dir, '..');
 const cli = process.env.STELZ_TEST_CLI || join(ROOT, 'src/cli/cli.ts');
 
 export const PUBLIC_SITES: ReadonlyArray<{
@@ -106,7 +116,7 @@ export type SiteResult = {
   name: string;
   url: string;
   status: Verdict;
-  outcome: 'auto' | 'human-assisted' | 'incomplete';
+  outcome: RunOutcome;
   reason: string;
   details: Record<string, string>;
   errors: string[];
@@ -126,7 +136,7 @@ export type SiteResult = {
   tokenIssued?: boolean;
 };
 export type PublicReport = {
-  schemaVersion: 1;
+  schemaVersion: 2;
   environment: ReturnType<typeof publicEnvironment>;
   limitation: string;
   browser: 'Camoufox';
@@ -249,15 +259,14 @@ function samePage(requested: string, actual: string): boolean {
 }
 
 function observedButton(snapshot: string, name: string): string | undefined {
-  for (const line of snapshot.split('\n')) {
-    const match = /^\s*- button\s+("(?:\\.|[^"\\])*")\s+(.*)$/.exec(line);
-    if (!match || /\[disabled(?:=true)?\]/.test(match[2]!)) {
-      continue;
-    }
-    if (JSON.parse(match[1]!) === name) {
-      return /\[(e\d+)\]/.exec(match[2]!)?.[1];
-    }
-  }
+  return parseAria(snapshot).find(
+    (node) =>
+      node.role === 'button' &&
+      node.name === name &&
+      node.ref &&
+      !node.attributes.includes('disabled') &&
+      !node.attributes.includes('disabled=true'),
+  )?.ref;
 }
 
 function writePrivate(file: string, value: string | Buffer) {
@@ -269,18 +278,23 @@ const md = (value: string) =>
     .replace(/[\\`*_[\]<>|]/g, (character) => '\\' + character)
     .replace(/\r?\n/g, ' ');
 function persist(report: PublicReport) {
-  writePrivate(
-    join(report.outputDir, 'report.json'),
-    JSON.stringify(report, null, 2) + '\n',
-  );
+  const { browserBuild, ...environment } = report.environment;
   const lines = [
     '# Camoufox public-site checks',
     '',
     'Report schema: ' + report.schemaVersion,
     '',
-    ...Object.entries(report.environment).map(
+    ...Object.entries(environment).map(
       ([key, value]) => '- ' + key + ': ' + md(String(value ?? 'Unavailable')),
     ),
+    ...(browserBuild
+      ? [
+          '- browserBuild:',
+          ...Object.entries(browserBuild).map(
+            ([key, value]) => '  - ' + key + ': ' + md(value ?? 'Unavailable'),
+          ),
+        ]
+      : ['- browserBuild: Unavailable']),
     '',
     report.limitation,
     '',
@@ -334,7 +348,10 @@ function persist(report: PublicReport) {
       lines.push('', '[PNG](./' + site.id + '.png)');
     }
   }
-  writePrivate(join(report.outputDir, 'report.md'), lines.join('\n') + '\n');
+  const base = join(report.outputDir, 'report');
+  const paths = writeReportPair(base + '.tmp', report, lines.join('\n') + '\n');
+  renameSync(paths.json, base + '.json');
+  renameSync(paths.markdown, base + '.md');
 }
 
 export function publicRunPassed(report: PublicReport): boolean {
@@ -444,20 +461,11 @@ async function connectMcp(
 }
 
 async function sleep(ms: number, signal?: AbortSignal) {
-  if (signal?.aborted) {
-    throw Error(errorMessage(signal.reason));
+  try {
+    await delay(ms, undefined, { signal });
+  } catch (error) {
+    throw signal?.aborted ? Error(errorMessage(signal.reason)) : error;
   }
-  await new Promise<void>((resolveWait, reject) => {
-    const abort = () => {
-      clearTimeout(timer);
-      reject(Error(errorMessage(signal?.reason)));
-    };
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', abort);
-      resolveWait();
-    }, ms);
-    signal?.addEventListener('abort', abort, { once: true });
-  });
 }
 
 async function confirmHuman(
@@ -498,19 +506,14 @@ async function confirmHuman(
 }
 
 const publicEnvironment = (networkMode: NetworkMode) => ({
-  stelzVersion: STELZ_VERSION,
-  gitCommit:
+  ...reportEnvironment(
     Bun.spawnSync(['git', 'rev-parse', 'HEAD'], {
       cwd: ROOT,
       stderr: 'ignore',
-    })
-      .stdout.toString()
-      .trim() || 'unavailable',
-  browserBuild: null as string | null,
-  os: os.platform() + ' ' + os.release(),
-  architecture: os.arch(),
-  cpuModel: os.cpus()[0]?.model ?? 'Unavailable',
-  memoryBytes: os.totalmem(),
+    }).stdout.toString(),
+  ),
+  stelzVersion: STELZ_VERSION,
+  browserBuild: null as ReturnType<typeof readReportRuntime>['browserBuild'],
   profileSetup: 'persistent native' as const,
   networkMode,
 });
@@ -529,11 +532,11 @@ export async function runPublicSites(
     log = options.log ?? console.log;
   const home = assertTestHome(options.home);
   const outputDir = resolve(
-    options.outputDir ?? mkdtempSync(join(os.tmpdir(), 'stelz-public-sites-')),
+    options.outputDir ?? mkdtempSync(join(tmpdir(), 'stelz-public-sites-')),
   );
   mkdirSync(outputDir, { recursive: true, mode: 0o700 });
   const report: PublicReport = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     environment: publicEnvironment(options.networkMode),
     limitation: 'A pass does not guarantee immunity from detection.',
     browser: 'Camoufox',
@@ -750,6 +753,10 @@ export async function runPublicSites(
     connection = {
       close: () => client.close(),
       call(name, args) {
+        // A detected challenge requires handoff even after the observation deadline.
+        if (name === 'profile_pause') {
+          return client.call(name, args);
+        }
         const remaining = requestDeadline - now();
         if (remaining <= 0) {
           throw Error('The site deadline expired before ' + name + '.');
@@ -775,7 +782,8 @@ export async function runPublicSites(
       site.reason = 'The check ended before a verdict was available.';
       log('Checking ' + site.name + ' in Camoufox...');
       let lastImageError: string | undefined,
-        previousScreenshot: string | undefined;
+        previousScreenshot: string | undefined,
+        handoffImageWarning: string | undefined;
       const nativeWait =
         site.id === 'pixelscan'
           ? { target: { role: 'button', name: 'Restart' } }
@@ -801,9 +809,9 @@ export async function runPublicSites(
             ? TWO_CAPTCHA_SUCCESS
             : undefined;
       const capture = (reply: ToolReply) => {
-        const bytes = screenshotBytes(reply);
-        site.screenshot = join(outputDir, site.id + '.png');
-        writePrivate(site.screenshot, bytes);
+        const file = join(outputDir, site.id + '.png');
+        writePrivate(file, screenshotBytes(reply));
+        site.screenshot = file;
         lastImageError = undefined;
       };
       const waitForPage = async (condition: Record<string, unknown>) => {
@@ -930,7 +938,9 @@ export async function runPublicSites(
             site.screenshotFramed = withholdEvidence ? undefined : true;
             framePending = false;
           }
-          const challenge = detectHumanChallenge(snapshot);
+          const expectedPage = samePage(site.url, previousUrl!);
+          const assessment = assessSite(site.id, snapshot, expectedPage);
+          const { challenge } = assessment;
           if (challenge) {
             site.status = 'INCONCLUSIVE';
             site.reason =
@@ -943,10 +953,8 @@ export async function runPublicSites(
                   }),
                 );
               } catch (error) {
-                if (nativeWait) {
-                  throw error;
-                }
-                lastImageError = message(error);
+                handoffImageWarning = 'Handoff screenshot: ' + message(error);
+                site.warnings = [handoffImageWarning, ...(site.warnings ?? [])];
               }
             }
             await call('profile_pause');
@@ -978,7 +986,7 @@ export async function runPublicSites(
           if (
             site.screenshotControl &&
             !controlObserved &&
-            samePage(site.url, previousUrl!) &&
+            expectedPage &&
             now() < deadline &&
             snapshot.replace(/[‘’]/g, "'").includes(site.screenshotHeading!)
           ) {
@@ -992,7 +1000,6 @@ export async function runPublicSites(
               continue;
             }
           }
-          const expectedPage = samePage(site.url, previousUrl!);
           if (site.id === '2captcha-demo' && expectedPage && !demoClicked) {
             const target = { role: 'button', name: 'Check' };
             if (observedButton(snapshot, target.name)) {
@@ -1004,10 +1011,8 @@ export async function runPublicSites(
               if (typeof action.snapshot !== 'string') {
                 throw Error('MCP returned no action observation.');
               }
-              if (
-                action.snapshot !==
-                '# The action completed. Read tab_snapshot to see the page.'
-              ) {
+              // A bare comment has no snapshot header. A diff, even when empty, has one.
+              if (!action.snapshot.startsWith('# ')) {
                 actionView = parseToolText(action.snapshot);
               }
             } else {
@@ -1016,17 +1021,12 @@ export async function runPublicSites(
             }
             continue;
           }
-          const assessment: Assessment = expectedPage
-            ? assessSite(site.id, snapshot)
-            : {
-                verdict: 'INCONCLUSIVE' as const,
-                reason: 'Unexpected final URL.',
-                details: {},
-              };
           site.status = assessment.verdict;
           site.reason = assessment.reason;
           site.details = assessment.details;
-          site.warnings = assessment.warnings;
+          site.warnings = handoffImageWarning
+            ? [handoffImageWarning, ...(assessment.warnings ?? [])]
+            : assessment.warnings;
           site.score = assessment.score;
           site.tokenIssued = assessment.tokenIssued;
           site.observedVerdict = assessment.verdict;
@@ -1048,9 +1048,11 @@ export async function runPublicSites(
           if (site.status !== 'INCONCLUSIVE') {
             if (site.status === 'ERROR') {
               site.errors.push(site.reason);
-            } else {
-              site.outcome = humanAssisted ? 'human-assisted' : 'auto';
             }
+            site.outcome = classifyOutcome(
+              site.status !== 'ERROR',
+              humanAssisted,
+            );
             break;
           }
           if (now() >= deadline) {
@@ -1215,15 +1217,7 @@ if (import.meta.main) {
             if (needsProfile) {
               await command('profile', 'create', profile, '--direct');
             }
-            const manifest = JSON.parse(
-              readFileSync(join(home, 'runtime', 'versions.json'), 'utf8'),
-            );
-            const build = manifest.browserVersion;
-            environment.stelzVersion = manifest.stelz;
-            environment.browserBuild =
-              build?.release ??
-              ([build?.version, build?.build].filter(Boolean).join('-') ||
-                'sha256:' + manifest.executableSha256);
+            Object.assign(environment, readReportRuntime(home));
             mayBeRunning = (await status()).phase !== 'stopped';
             if (mayBeRunning) {
               throw Error(

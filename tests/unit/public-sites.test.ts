@@ -6,11 +6,10 @@ import {
   rmSync,
   statSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { platform, release, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { assessSite } from '../helpers/public-site-verdicts.ts';
-import { createTestHome } from '../helpers/test-home.ts';
+import { assessSite } from '../../benchmarks/public-site-verdicts.ts';
 import {
   parsePublicArgs,
   PUBLIC_SITES,
@@ -19,7 +18,8 @@ import {
   publicRunPassed,
   runPublicSites,
   type ToolReply,
-} from '../qa/public-sites.ts';
+} from '../../benchmarks/public-sites.ts';
+import { createTestHome } from '../helpers/test-home.ts';
 
 const directories: string[] = [];
 afterEach(() => {
@@ -360,11 +360,22 @@ test('a full run uses one controller, saves private evidence before stopping the
   const directory = outputDir(),
     home = createTestHome('service-home', directory) + '/nested/..',
     mock = mockConnection();
+  const browserBuild = {
+    version: '152.0',
+    build: 'test.1',
+    release: 'test-release',
+    executableSha256: 'a'.repeat(64),
+  };
   mock.state.profileId = 'selected-profile';
   const report = await run(mock, {
     profile: 'selected-profile',
     home,
     outputDir: directory,
+    launch: async (environment, markStart) => {
+      environment.browserBuild = browserBuild;
+      markStart();
+      return mock.state.instanceId;
+    },
     connect: async () => {
       expect(savedReport(directory)).toMatchObject({
         profile: 'selected-profile',
@@ -383,8 +394,11 @@ test('a full run uses one controller, saves private evidence before stopping the
       expect(mock.state.calls.at(-1)!.name).toBe('profile_status');
       const saved = savedReport(directory);
       expect(saved).toMatchObject({
-        schemaVersion: 1,
+        schemaVersion: 2,
         environment: {
+          os: platform(),
+          osRelease: release(),
+          browserBuild,
           networkMode: 'direct',
           profileSetup: 'persistent native',
         },
@@ -417,12 +431,22 @@ test('a full run uses one controller, saves private evidence before stopping the
           JSON.parse(readFileSync(site.snapshot!, 'utf8')).pages,
         ).toHaveLength(1);
       }
+      expect(await Bun.file(saved.results[5]!.snapshot!).json()).toMatchObject({
+        pages: [{ snapshot: demoDiff }],
+      });
       const markdown = readFileSync(join(directory, 'report.md'), 'utf8');
+      for (const [key, value] of Object.entries(browserBuild)) {
+        expect(markdown).toContain(`  - ${key}: ${value}`);
+      }
       expect(markdown).not.toContain('synthetic-fixture-token');
       expect(markdown).toContain('- Score: 0.9\n\n- Token issued: true');
       expect(markdown).toContain('- Score: 0\n\n- Token issued: false');
       expect(markdown).toContain(saved.results[5]!.reason);
       expect(markdown).toContain('[PNG](./pixelscan.png)');
+      expect(markdown).toContain('[Snapshot](./2captcha-demo.snapshot.json)');
+      for (const file of ['report.json', 'report.md']) {
+        expect(statSync(join(directory, file)).mode & 0o777).toBe(0o600);
+      }
       expect(saved.results[2]!.warnings).toEqual([
         'Fingerprint: Masking detected',
       ]);
@@ -475,48 +499,37 @@ test('a full run uses one controller, saves private evidence before stopping the
     args: { tabId: id(7), contains: 'Success!' },
     timeout: 2,
   });
-  expect(
-    mock.state.calls.filter(
-      (call) => call.name === 'tab_click' && call.args.tabId === id(6),
-    ),
-  ).toEqual([
-    {
-      name: 'tab_click',
-      args: { tabId: id(6), target: { role: 'button', name: 'Check' } },
-    },
+  const demoCalls = mock.state.calls.filter(({ args }) => args.tabId === id(6));
+  expect(demoCalls.map(({ name }) => name)).toEqual([
+    'tab_snapshot',
+    'tab_click',
+    'tab_screenshot',
   ]);
+  expect(demoCalls[1]!.args.target).toEqual({ role: 'button', name: 'Check' });
   expect(savedReport(directory)).toEqual(report);
 });
 
-test.each([[false], [true]])(
-  '2Captcha uses its action observation with delayed result %s',
-  async (delayed) => {
-    const mock = mockConnection(({ name, args }) => {
-      if (delayed && name === 'tab_click' && args.tabId === id(6)) {
-        return demoAction('# No change since your last snapshot.');
-      }
-    });
-    const site = (await run(mock)).results[5]!;
-    expect(site.score).toBe(0);
-    const calls = mock.state.calls.filter(({ args }) => args.tabId === id(6));
-    expect(calls.map(({ name }) => name)).toEqual([
-      'tab_snapshot',
-      'tab_click',
-      ...(delayed ? ['tab_wait', 'tab_snapshot'] : ['tab_screenshot']),
-    ]);
-    if (delayed) {
-      expect(calls[2]!.args.contains).toBe('Captcha is passed successfully!');
-    } else {
-      expect(await Bun.file(site.snapshot!).json()).toMatchObject({
-        pages: [{ snapshot: demoDiff }],
-      });
+test('2Captcha waits for a delayed result after an unchanged action diff', async () => {
+  const mock = mockConnection(({ name, args }) => {
+    if (name === 'tab_click' && args.tabId === id(6)) {
+      return demoAction('# No change since your last snapshot.');
     }
-  },
-);
+  });
+  const site = (await run(mock)).results[5]!;
+  expect(site.score).toBe(0);
+  const calls = mock.state.calls.filter(({ args }) => args.tabId === id(6));
+  expect(calls.map(({ name }) => name)).toEqual([
+    'tab_snapshot',
+    'tab_click',
+    'tab_wait',
+    'tab_snapshot',
+  ]);
+  expect(calls[2]!.args.contains).toBe('Captcha is passed successfully!');
+});
 
 test('report write failures cannot skip shutdown or disconnect', async () => {
   const directory = outputDir(),
-    blockedWrite = join(directory, 'report.json.tmp');
+    blockedWrite = join(directory, 'report.tmp.json');
   let blocked = false;
   const mock = mockConnection(({ name }) => {
     if (name === 'tab_snapshot' && !blocked) {
@@ -531,7 +544,7 @@ test('report write failures cannot skip shutdown or disconnect', async () => {
     error.startsWith('Report: '),
   );
   expect(reportErrors).toHaveLength(2);
-  expect(reportErrors.every((error) => error.includes('report.json.tmp'))).toBe(
+  expect(reportErrors.every((error) => error.includes(blockedWrite))).toBe(
     true,
   );
   expectShutdown(mock, report);
@@ -1028,6 +1041,66 @@ test('human confirmation pauses and resumes the same profile before a fresh obse
   }
   expectShutdown(mock, report);
 });
+
+test.each([[false], [true]])(
+  'a failed native-wait handoff screenshot still permits a pause (budget expired: %s)',
+  async (expired) => {
+    let clock = 0;
+    const tabId = id(3);
+    const mock = mockConnection(({ name, args }, state) => {
+      if (args.tabId !== tabId || state.humanDone) {
+        return;
+      }
+      if (name === 'tab_snapshot') {
+        return reply(
+          {
+            url: 'https://example.invalid/auth',
+            snapshot: '- heading "Verify you are human" [level=1]',
+          },
+          false,
+        );
+      }
+      if (name === 'tab_screenshot') {
+        clock += expired ? 2 : 0;
+        return failure('Image unavailable.');
+      }
+    });
+    const report = await run(mock, {
+      now: () => clock,
+      confirmHuman: async () => {
+        expect(mock.state.phase).toBe('paused');
+        mock.state.humanDone = !expired;
+        return !expired;
+      },
+    });
+    const names = mock.state.events;
+    const fallback = mock.state.calls.findIndex(
+      ({ name, args }) => name === 'tab_screenshot' && args.tabId === tabId,
+    );
+    expect(names.slice(fallback, fallback + 2)).toEqual([
+      'tab_screenshot',
+      'profile_pause',
+    ]);
+    const site = savedReport(report.outputDir).results[2]!;
+    expect(site).toMatchObject({
+      status: expired ? 'INCONCLUSIVE' : 'PASS',
+      outcome: expired ? 'incomplete' : 'human-assisted',
+      errors: [],
+      evidenceWithheld: true,
+    });
+    expect(site.warnings).toContain('Handoff screenshot: Image unavailable.');
+    expect(site.screenshot).toBeUndefined();
+    const evidence = readFileSync(site.snapshot!, 'utf8');
+    expect(evidence).toContain('Verify you are human');
+    expect(evidence).not.toContain('Masking detected');
+    if (!expired) {
+      expect(
+        siteSnapshotCalls(mock, tabId).at(-1)!.args.includeScreenshot,
+      ).toBe(false);
+      expect(publicRunPassed(report)).toBe(true);
+    }
+  },
+);
 
 test.each(['ended', 'interrupted'])(
   'unconfirmed authentication stays paused while waiting and stops when %s',

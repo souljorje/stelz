@@ -50,7 +50,6 @@ Browser tasks must use fresh observations. A fresh observation is a snapshot or 
 Do not bypass authentication challenges or write website-specific task scripts.
 
 Use local fixtures and synthetic proxy inputs for routine tests. Never copy everyday profile proxies into test inputs.
-Public checks require `PUBLIC_TEST_NETWORK=direct` or `PUBLIC_TEST_NETWORK=proxy`. Each mode uses a separate marked test home.
-After public check authentication, type `done` in the terminal to resume.
 Use a declared test proxy for live proxy checks. Keep it separate from everyday profiles.
-See `docs/development/acceptance.md` for the dedicated-input declarations and test-home setup.
+See [Public fingerprint checks](docs/development/public-site-checks.md) for the public check procedure.
+See [Proxy and location acceptance](docs/development/acceptance.md#proxy-and-location-acceptance) for lifecycle proxy checks.
