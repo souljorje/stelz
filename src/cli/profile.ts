@@ -6,17 +6,30 @@ import {
   ProfileCatalogError,
   ProfileConfigurationError,
   updateScripts,
+  updateTaskFiles,
 } from '../profiles/profile-configuration.ts';
 import { runProfileTransfer, transferUsage } from './profile-transfer.ts';
+import { runTaskFiles, taskFilesUsage } from './task-files.ts';
 
 const usage =
   'stelz profile create ID [--direct | --proxy-url URL | --proxy-env NAME] [--expected-ip IP | --expected-ip-env NAME] [--json]';
 const configUsage =
-  'stelz profile config ID --allow-scripts | --no-allow-scripts [--json]';
+  'stelz profile config ID --allow-scripts | --no-allow-scripts | --allow-task-files | --no-allow-task-files [--json]';
 function invalid(use = usage): never {
   throw new ProfileCatalogError(400, `Use: ${use}`);
 }
-// Only a person turns scripts on, here or in the UI. MCP has no such command.
+const grants = {
+  '--allow-scripts': ['allowScripts', true, updateScripts, 'Scripts'],
+  '--no-allow-scripts': ['allowScripts', false, updateScripts, 'Scripts'],
+  '--allow-task-files': ['allowTaskFiles', true, updateTaskFiles, 'Task files'],
+  '--no-allow-task-files': [
+    'allowTaskFiles',
+    false,
+    updateTaskFiles,
+    'Task files',
+  ],
+} as const;
+
 function configOptions(args: string[]) {
   const flags = args.slice(2).filter((flag) => flag !== '--json');
   if (
@@ -25,11 +38,11 @@ function configOptions(args: string[]) {
     args[1].startsWith('-') ||
     args.length - 2 - flags.length > 1 ||
     flags.length !== 1 ||
-    !['--allow-scripts', '--no-allow-scripts'].includes(flags[0]!)
+    !Object.hasOwn(grants, flags[0]!)
   ) {
     invalid(configUsage);
   }
-  return { id: args[1], allow: flags[0] === '--allow-scripts' };
+  return { id: args[1], grant: grants[flags[0] as keyof typeof grants] };
 }
 function options(args: string[]) {
   if (args[0] !== 'create' || !args[1] || args[1].startsWith('-')) {
@@ -86,6 +99,9 @@ export async function runProfile(args: string[]) {
   if (args[0] === 'import' || args[0] === 'export') {
     return runProfileTransfer(args);
   }
+  if (args[0] === 'task-files') {
+    return runTaskFiles(args.slice(1));
+  }
   if (args[0] === 'fingerprint') {
     return (await import('./profile-fingerprint.ts')).runProfileFingerprint(
       args.slice(1),
@@ -103,7 +119,13 @@ export async function runProfile(args: string[]) {
       const { fingerprintUsage } = await import('./profile-fingerprint.ts');
       console.log(
         args[0] === '--help'
-          ? [usage, configUsage, transferUsage, fingerprintUsage].join('\n')
+          ? [
+              usage,
+              configUsage,
+              taskFilesUsage,
+              transferUsage,
+              fingerprintUsage,
+            ].join('\n')
           : args[0] === 'config'
             ? configUsage
             : usage,
@@ -122,19 +144,18 @@ export async function runProfile(args: string[]) {
       process.exitCode = 1;
       return;
     }
-    if ('allow' in input) {
-      const { profile: p } = await updateScripts(input.id, {
-        allow: input.allow,
-      });
-      const allowed = p.allowScripts === true;
+    if ('grant' in input) {
+      const [key, allow, update, label] = input.grant;
+      const { profile: p } = await update(input.id, { allow });
+      const allowed = p[key] === true;
       console.log(
         json
           ? JSON.stringify({
               ok: true,
               home: HOME_DIR,
-              profile: { id: p.id, allowScripts: allowed },
+              profile: { id: p.id, [key]: allowed },
             })
-          : `Scripts are ${allowed ? 'allowed' : 'off'} for profile ${p.id}.`,
+          : `${label} are ${allowed ? 'allowed' : 'off'} for profile ${p.id}.`,
       );
       return;
     }

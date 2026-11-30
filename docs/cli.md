@@ -92,6 +92,30 @@ stelz profile config work --no-allow-scripts --json
 - Without `--json`: `Scripts are allowed for profile work.` or `Scripts are off for profile work.`.
 - With `--json`: `{ "ok": true, "home": "...", "profile": { "id": "work", "allowScripts": true } }`.
 
+### Allow task files
+
+```sh
+stelz profile config work --allow-task-files
+stelz profile config work --no-allow-task-files
+```
+
+- **Allow task files** in the UI changes the same setting. The default is off. The scripts setting is independent.
+- The saved setting applies to the next file call and capture. Turn it off to stop access and new captures. Saved files stay on disk.
+
+### Manage task files
+
+```sh
+stelz profile task-files stage ID PATH [--json]
+stelz profile task-files list ID [--json]
+stelz profile task-files remove ID FILE_ID [--json]
+```
+
+1. Stage one local regular file with one link. Use its `uploadId` with `tab_upload`.
+2. List the profile's files to find their IDs, names, and byte counts. Downloads also include a local `path`.
+3. Remove a file with its `uploadId` or `downloadId`. Use this command to free quota.
+
+These commands work when the grant is off and when the browser is stopped. The store allows 20 MiB per upload, 50 MiB per download, and 250 MiB and 100 files combined per profile. A staged copy stays available after the source changes. Task files stay in `$STELZ_HOME/profiles/ID/task-files` through release, stop, and restart. Profile archives omit the files and the grant. See [Task files in MCP](mcp.md#task-files).
+
 ### Check a saved fingerprint
 
 `stelz profile fingerprint check work --json`: inspects the saved pin and configured engine without a browser.

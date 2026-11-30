@@ -878,3 +878,66 @@ test('a failed job saves a snapshot and a screenshot only when artifactsDir is s
   ).rejects.toThrow('before any page');
   expect(existsSync(clean)).toBe(false);
 });
+
+test('SDK forwards the right button and all three task-file methods through the catalog', async () => {
+  const f = fixture();
+  const uploadId = crypto.randomUUID(),
+    downloadId = crypto.randomUUID();
+  const upload = { uploadId, name: 'sample', bytes: 3 };
+  const file = { downloadId, name: 'download', bytes: 3, path: '/tmp/example' };
+  f.reply('tab_upload', () => ({
+    kind: 'json',
+    payload: { ok: true, files: [upload] },
+  }));
+  f.reply('tab_download', () => ({
+    kind: 'json',
+    payload: { ok: true, ...file },
+  }));
+  f.reply('tab_read_download', () => ({
+    kind: 'json',
+    payload: { ...file, text: 'yes' },
+  }));
+  const element = { target: { role: 'link', name: 'Download' } };
+  await f.sdk.acquire('alpha', async (browser) => {
+    const page = browser.page(tab);
+    await page.click('button', 'Menu', { button: 'right', nth: 0 });
+    expect(await page.tab_upload({ selector: '#files' }, [uploadId])).toEqual({
+      ok: true,
+      files: [upload],
+    });
+    expect(await page.tab_download(element)).toEqual({ ok: true, ...file });
+    expect(await page.tab_read_download(downloadId)).toEqual({
+      ...file,
+      text: 'yes',
+    });
+  });
+  await expect(
+    f.sdk.acquire('alpha', async (browser) =>
+      browser
+        .page(tab)
+        .tab_download({ ...element, path: '/not/allowed' } as typeof element),
+    ),
+  ).rejects.toThrow('Unknown tool argument');
+  expect(f.tools().map(({ name, args }) => ({ name, args }))).toEqual([
+    {
+      name: 'tab_click',
+      args: {
+        tabId: tab,
+        target: { role: 'button', name: 'Menu', nth: 0 },
+        button: 'right',
+        observe: 'none',
+      },
+    },
+    {
+      name: 'tab_upload',
+      args: {
+        tabId: tab,
+        selector: '#files',
+        uploadIds: [uploadId],
+        observe: 'none',
+      },
+    },
+    { name: 'tab_download', args: { tabId: tab, ...element, observe: 'none' } },
+    { name: 'tab_read_download', args: { downloadId } },
+  ]);
+});

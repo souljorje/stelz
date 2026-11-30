@@ -102,6 +102,9 @@ test('full lists every listed tool, and core is a subset of full', () => {
   }
   expect(full).toEqual(
     expect.arrayContaining([
+      'tab_upload',
+      'tab_download',
+      'tab_read_download',
       'tab_forward',
       'tab_refresh',
       'tab_mouse_wheel',
@@ -118,7 +121,7 @@ test('full lists every listed tool, and core is a subset of full', () => {
   // Held and excluded tools are never listed.
   expect(full).not.toContain('tab_activate');
   expect(full.filter((name) => name.startsWith('camofox_'))).toEqual([]);
-  expect(full).toHaveLength(profileTools.length + 23 + scriptTools.length);
+  expect(full).toHaveLength(profileTools.length + 26 + scriptTools.length);
 });
 
 test('every owned tool takes profileId and controlHandle, and profile_list takes nothing', () => {
@@ -460,4 +463,29 @@ test('a profile without the switch can still use every other tool', async () => 
       }),
     ).toMatchObject({ completed: true });
   }
+});
+
+test('custom file capabilities are listed even with the grant off and omit raw access', async () => {
+  const { names, dispatch, acquire } = fixture({
+    tools: 'profile_acquire,tab_upload,tab_download,tab_read_download',
+    profiles: [{ id: 'alpha', port: 9401 }],
+  });
+  expect(names).toEqual([
+    'profile_acquire',
+    'tab_upload',
+    'tab_download',
+    'tab_read_download',
+  ]);
+  const { controlHandle } = await acquire('alpha');
+  const args = {
+    profileId: 'alpha',
+    controlHandle,
+    downloadId: crypto.randomUUID(),
+  };
+  await expect(
+    dispatch.call('tab_read_download', { ...args, path: '/tmp/outside' }),
+  ).rejects.toThrow('Unknown tool argument');
+  await expect(dispatch.call('camofox_upload', args)).rejects.toThrow(
+    'Unknown tool',
+  );
 });

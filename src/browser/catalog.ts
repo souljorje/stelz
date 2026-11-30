@@ -1,4 +1,8 @@
 import {
+  TASK_FILE_COUNT,
+  TASK_FILE_ID,
+} from '../profiles/task-file-contract.ts';
+import {
   ACTION_LIMIT_MS,
   EVALUATE_DEFAULT_MS,
   EVALUATE_MAX_MS,
@@ -77,7 +81,8 @@ export type Entry = {
   /** The Stelz name. One operation has one name in every surface. */
   name: string;
   /** The upstream tool name that `runTool` receives. */
-  upstream: string;
+  upstream?: string;
+  localSchema?: Tool['inputSchema'];
   description?: string;
   /** Upstream properties that Stelz does not expose. */
   hiddenProperties?: string[];
@@ -248,6 +253,40 @@ const entry = (
   ...more,
 });
 
+const fileId = { type: 'string', pattern: TASK_FILE_ID.source };
+const elementFileProperties = {
+  tabId: { type: 'string', description: 'Tab ID.' },
+  target: actionTarget,
+  ref: {
+    type: 'string',
+    description: 'Element ref from the latest observation.',
+  },
+  selector: { type: 'string', description: 'Selector for one element.' },
+  observe,
+};
+function taskFileTool(
+  name: string,
+  description: string,
+  properties: Record<string, unknown>,
+  required: string[],
+): Entry {
+  return {
+    name,
+    description,
+    group: 'full',
+    policy: 'default',
+    deadline: required.includes('tabId')
+      ? observedLimit(ACTION_LIMIT_MS)
+      : action,
+    localSchema: {
+      type: 'object',
+      properties,
+      required,
+      additionalProperties: false,
+    },
+  };
+}
+
 export const entries: readonly Entry[] = [
   entry('tab_list', 'camofox_list_tabs', 'core'),
   entry('tab_create', 'camofox_create_tab', 'core', {
@@ -272,7 +311,15 @@ export const entries: readonly Entry[] = [
   }),
   entry('tab_click', 'camofox_click', 'core', {
     hiddenProperties: ['coordinates'],
-    extraProperties: { target: actionTarget, observe },
+    extraProperties: {
+      target: actionTarget,
+      observe,
+      button: {
+        type: 'string',
+        enum: ['left', 'right'],
+        description: 'Default left. Use right for a page context menu.',
+      },
+    },
     deadline: observedLimit(ACTION_LIMIT_MS),
     description:
       'Click an element in a Camoufox tab. Name the element with target (preferred), a ref (e.g., e1), or a CSS selector. ' +
@@ -318,6 +365,33 @@ export const entries: readonly Entry[] = [
       'The result is {found, waitedMs}, and a reason (timeout, paused, or releasing) when found is false. That is not an error. ' +
       'reason paused means that a person paused the profile. reason releasing means that control is ending. Stop the work in both cases.',
   }),
+  taskFileTool(
+    'tab_upload',
+    `Attach staged files to one enabled file input or the exact element that opens its native file chooser. Requires Allow task files.${observed}`,
+    {
+      ...elementFileProperties,
+      uploadIds: {
+        type: 'array',
+        items: fileId,
+        minItems: 1,
+        maxItems: TASK_FILE_COUNT,
+        uniqueItems: true,
+      },
+    },
+    ['tabId', 'uploadIds'],
+  ),
+  taskFileTool(
+    'tab_download',
+    `Left-click one element and wait for the first download event from that tab after input starts. Return the file if it saves before the deadline. After a timeout with input sent or uncertain, use a new tab for another explicit download. Requires Allow task files.${observed}`,
+    elementFileProperties,
+    ['tabId'],
+  ),
+  taskFileTool(
+    'tab_read_download',
+    'Read a saved download as complete UTF-8 up to 64 KiB. Requires Allow task files.',
+    { downloadId: fileId },
+    ['downloadId'],
+  ),
   entry('tab_forward', 'camofox_forward', 'full'),
   entry('tab_refresh', 'camofox_refresh', 'full'),
   entry('tab_mouse_wheel', 'camofox_mouse_wheel', 'full'),
@@ -369,17 +443,31 @@ export type BrowserTool = { entry: Entry; tool: Tool };
 /** The listed browser tools by Stelz name. The result holds new objects. The upstream definitions stay unchanged. */
 export function browserTools(defs: readonly Tool[]): Map<string, BrowserTool> {
   const listed = entries.filter((item) => item.policy !== 'held');
+  const canonical = listed.filter((item) => item.upstream);
   if (
-    listed.some(
+    canonical.some(
       (item) => defs.filter((def) => def.name === item.upstream).length !== 1,
     )
   ) {
     throw Error(
-      `Camofox must provide each of these tools once: ${listed.map((item) => item.upstream).join(', ')}.`,
+      `Camofox must provide each of these tools once: ${canonical.map((item) => item.upstream).join(', ')}.`,
     );
   }
   return new Map(
     listed.map((item) => {
+      if (item.localSchema) {
+        return [
+          item.name,
+          {
+            entry: item,
+            tool: {
+              name: item.name,
+              description: item.description!,
+              inputSchema: structuredClone(item.localSchema),
+            },
+          },
+        ] as const;
+      }
       const def = defs.find((def) => def.name === item.upstream)!;
       const properties = {
         ...structuredClone(
@@ -483,7 +571,13 @@ function snapshotArguments(args: Record<string, unknown>) {
 }
 
 // The tools that name one element. Upstream needs a ref or a selector, and Stelz adds the target.
-const elementTools = new Set(['tab_click', 'tab_type', 'tab_select']);
+const elementTools = new Set([
+  'tab_click',
+  'tab_type',
+  'tab_select',
+  'tab_upload',
+  'tab_download',
+]);
 function actionArguments(tool: Tool, args: Record<string, unknown>) {
   if (
     args.observe !== undefined &&
@@ -501,6 +595,46 @@ function actionArguments(tool: Tool, args: Record<string, unknown>) {
       .length !== 1
   ) {
     throw Error('Pass exactly one of ref, selector, and target.');
+  }
+  if (
+    tool.name === 'tab_click' &&
+    args.button !== undefined &&
+    args.button !== 'left' &&
+    args.button !== 'right'
+  ) {
+    throw Error('button must be "left" or "right".');
+  }
+  if (tool.name === 'tab_upload' || tool.name === 'tab_download') {
+    for (const key of ['ref', 'selector']) {
+      if (
+        args[key] !== undefined &&
+        (typeof args[key] !== 'string' || !args[key].trim())
+      ) {
+        throw Error(`${key} must be non-empty text.`);
+      }
+    }
+  }
+  if (tool.name === 'tab_upload') {
+    const ids = args.uploadIds;
+    if (
+      !Array.isArray(ids) ||
+      ids.length < 1 ||
+      ids.length > TASK_FILE_COUNT ||
+      new Set(ids).size !== ids.length ||
+      !Array.from(ids).every(
+        (id) => typeof id === 'string' && TASK_FILE_ID.test(id),
+      )
+    ) {
+      throw Error(
+        'uploadIds must be a non-empty list of unique staged file IDs.',
+      );
+    }
+  }
+  if (
+    tool.name === 'tab_read_download' &&
+    (typeof args.downloadId !== 'string' || !TASK_FILE_ID.test(args.downloadId))
+  ) {
+    throw Error('downloadId must be a saved download ID.');
   }
   if (tool.name !== 'tab_wait') {
     return;

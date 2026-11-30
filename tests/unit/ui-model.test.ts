@@ -1081,6 +1081,7 @@ test('all outward state, diagnostics, devices, errors, and both logs redact cred
       'typingMode',
       'typing',
       'allowScripts',
+      'allowTaskFiles',
       'phase',
       'restartToUpdate',
       'instanceId',

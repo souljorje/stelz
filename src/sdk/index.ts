@@ -12,6 +12,9 @@ import { connectLocal } from './local-connection.ts';
 export type {
   AcquireOptions,
   Browser,
+  ClickOptions,
+  DownloadText,
+  FileTarget,
   Direction,
   Page,
   ProfileStatus,
@@ -22,6 +25,11 @@ export type {
   TypeOptions,
   TimeoutOptions,
 } from './client.ts';
+export {
+  TaskFileError,
+  type DownloadFile,
+  type UploadFile,
+} from '../profiles/task-file-contract.ts';
 export { LocationError } from '../browser/location.ts';
 
 const sdk = createSdk(connectLocal);

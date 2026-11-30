@@ -11,6 +11,12 @@ import {
 } from '../mcp/control-registry.ts';
 import { createDispatch, type Dispatch } from '../mcp/dispatch.ts';
 import { assertScriptsAllowed } from '../profiles/allow-scripts.ts';
+import {
+  type DownloadFile,
+  TASK_FILE_TOOLS,
+  TaskFileError,
+  type UploadFile,
+} from '../profiles/task-file-contract.ts';
 
 // The script SDK. It calls the same dispatch as the MCP server and reads the raw payloads. It never parses formatted text.
 // src/sdk/index.ts connects it to the browser service. Tests connect it to a fake transport.
@@ -20,6 +26,16 @@ export type Tab = { tabId: string; url: string; title?: string };
 export type Direction = 'up' | 'down' | 'left' | 'right';
 /** `nth` picks one of several elements with the same role and name. It counts from 0, in page order. */
 export type TargetOptions = { nth?: number };
+export type ClickOptions = TargetOptions & { button?: 'left' | 'right' };
+export type FileTarget =
+  | {
+      target: { role: string; name: string; nth?: number };
+      ref?: never;
+      selector?: never;
+    }
+  | { ref: string; target?: never; selector?: never }
+  | { selector: string; target?: never; ref?: never };
+export type DownloadText = DownloadFile & { text: string };
 export type TypeOptions = TargetOptions & {
   mode?: TypingMode;
   pressEnter?: boolean;
@@ -58,7 +74,7 @@ export function createLink<B extends Binding>(options: {
   const dispatch = createDispatch({
     defs: options.defs,
     registry,
-    tools: 'core,tab_evaluate',
+    tools: ['core', 'tab_evaluate', ...TASK_FILE_TOOLS].join(','),
     home: options.home,
     label: () => options.label,
   });
@@ -121,6 +137,13 @@ class Session {
         ...(owned ? { controlHandle: this.handle } : {}),
       });
     } catch (error) {
+      if (error instanceof TaskFileError) {
+        throw new TaskFileError(
+          error.code,
+          this.clean(error.message),
+          error.actionState,
+        );
+      }
       throw Error(
         this.clean(
           `${name}: ${error instanceof Error ? error.message : String(error)}`,
@@ -223,8 +246,40 @@ export class Page {
       await this.tool('tab_navigate', { url });
     });
   }
-  click(role: string, name: string, options: TargetOptions = {}) {
-    return this.act('tab_click', { target: target(role, name, options) });
+  click(role: string, name: string, options: ClickOptions = {}) {
+    return this.act(
+      'tab_click',
+      defined({ target: target(role, name, options), button: options.button }),
+    );
+  }
+  tab_upload(
+    element: FileTarget,
+    uploadIds: readonly string[],
+  ): Promise<{ ok: true; files: UploadFile[] }> {
+    return this.session.run(
+      async () =>
+        (
+          await this.tool('tab_upload', {
+            ...element,
+            uploadIds,
+            observe: 'none',
+          })
+        ).payload as { ok: true; files: UploadFile[] },
+    );
+  }
+  tab_download(element: FileTarget): Promise<{ ok: true } & DownloadFile> {
+    return this.session.run(
+      async () =>
+        (await this.tool('tab_download', { ...element, observe: 'none' }))
+          .payload as { ok: true } & DownloadFile,
+    );
+  }
+  tab_read_download(downloadId: string): Promise<DownloadText> {
+    return this.session.run(
+      async () =>
+        (await this.session.call('tab_read_download', { downloadId }))
+          .payload as DownloadText,
+    );
   }
   /** Uses the typing semantics of Stelz. The profile decides the mode when `mode` is missing. */
   type(role: string, name: string, text: string, options: TypeOptions = {}) {

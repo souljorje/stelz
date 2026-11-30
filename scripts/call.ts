@@ -4,6 +4,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
 import { entry, HOME_DIR } from '../src/profiles/config.ts';
+import { TASK_FILE_TOOLS } from '../src/profiles/task-file-contract.ts';
 import { STELZ_VERSION } from '../src/versions.ts';
 import {
   redactControlHandles,
@@ -26,6 +27,8 @@ try {
         '--no-env-file',
         process.env.STELZ_TEST_CLI || entry('cli'),
         'mcp',
+        '--tools',
+        ['core', ...TASK_FILE_TOOLS].join(','),
       ],
       env: {
         ...Object.fromEntries(

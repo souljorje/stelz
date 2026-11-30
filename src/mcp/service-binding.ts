@@ -4,6 +4,10 @@ import { join } from 'node:path';
 import { deadline } from '../browser/catalog.ts';
 import { replyTimeout } from '../browser/deadlines.ts';
 import { dir } from '../profiles/config.ts';
+import {
+  type ActionState,
+  TaskFileError,
+} from '../profiles/task-file-contract.ts';
 import { ownership } from '../runtime/profile-process.ts';
 import { assertRunning, type Running, running } from '../runtime/runtime.ts';
 import type { ControlTransport } from './control-registry.ts';
@@ -67,6 +71,16 @@ async function request(
   });
   const result = (await response.json()) as Record<string, unknown>;
   if (!response.ok) {
+    const detail = result.error as
+      | { code?: unknown; message?: unknown; actionState?: ActionState }
+      | undefined;
+    if (
+      action === 'tool' &&
+      typeof detail?.code === 'string' &&
+      typeof detail?.message === 'string'
+    ) {
+      throw new TaskFileError(detail.code, detail.message, detail.actionState);
+    }
     throw Error(
       String(result.error || `Profile control returned ${response.status}.`),
     );

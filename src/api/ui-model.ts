@@ -36,6 +36,7 @@ import {
   typingRevision,
   updateNetwork,
   updateScripts,
+  updateTaskFiles,
   updateTyping,
 } from '../profiles/profile-configuration.ts';
 import {
@@ -475,6 +476,7 @@ function profile(
       defaultMode: defaultTypingMode,
     },
     allowScripts: p.allowScripts === true,
+    allowTaskFiles: p.allowTaskFiles === true,
   };
 }
 
@@ -582,6 +584,22 @@ async function safe<T>(action: () => Promise<T>): Promise<T> {
 }
 
 export function createUiModel(): UiModel {
+  const saveGrant = (
+    update: typeof updateScripts,
+    id: string,
+    input: Record<string, unknown>,
+  ) =>
+    safe(async () => {
+      const result = await update(id, input);
+      const raw = data(await reportStatus(id));
+      return profile(
+        result.config,
+        result.profile,
+        raw,
+        result.secrets,
+        redactor(result.config, [data(raw.controller).id]),
+      );
+    });
   return {
     snapshot: () =>
       safe(async () => {
@@ -724,17 +742,7 @@ export function createUiModel(): UiModel {
           redactor(result.config, [data(raw.controller).id]),
         );
       }),
-    updateScripts: (id, input) =>
-      safe(async () => {
-        const result = await updateScripts(id, input);
-        const raw = data(await reportStatus(id));
-        return profile(
-          result.config,
-          result.profile,
-          raw,
-          result.secrets,
-          redactor(result.config, [data(raw.controller).id]),
-        );
-      }),
+    updateScripts: (id, input) => saveGrant(updateScripts, id, input),
+    updateTaskFiles: (id, input) => saveGrant(updateTaskFiles, id, input),
   };
 }

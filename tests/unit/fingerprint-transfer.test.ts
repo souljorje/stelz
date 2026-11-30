@@ -200,7 +200,7 @@ test('invalid identity exports with diagnostics and imports exact bytes with sel
   ]);
 }, 20_000);
 
-test('an exported profile with scripts on imports with scripts off', async () => {
+test('profile transfer excludes operator grants and task files', async () => {
   const from = source(),
     destination = home(),
     archive = join(from.directory, 'scripts.zip');
@@ -208,6 +208,10 @@ test('an exported profile with scripts on imports with scripts off', async () =>
     readFileSync(join(from.directory, 'profiles.json'), 'utf8'),
   );
   catalog.profiles[0].allowScripts = true;
+  catalog.profiles[0].allowTaskFiles = true;
+  const taskFiles = join(from.directory, 'profiles/work/task-files/uploads');
+  mkdirSync(taskFiles, { recursive: true, mode: 0o700 });
+  writeFileSync(join(taskFiles, 'local-only'), 'not in archive');
   writeFileSync(join(from.directory, 'profiles.json'), JSON.stringify(catalog));
   expect(
     (await exportArchive(from.directory, archive, ['work', 'empty'])).json.ok,
@@ -226,6 +230,10 @@ test('an exported profile with scripts on imports with scripts off', async () =>
   expect(saved.map((item) => item.id).sort()).toEqual(['empty', 'work']);
   for (const item of saved) {
     expect(item, item.id).not.toHaveProperty('allowScripts');
+    expect(item, item.id).not.toHaveProperty('allowTaskFiles');
+    expect(
+      existsSync(join(destination, 'profiles', item.id, 'task-files')),
+    ).toBe(false);
   }
 });
 

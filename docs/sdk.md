@@ -109,7 +109,7 @@ An action names its element with a role and an accessible name, as `tab_snapshot
 | Method | Effect |
 | --- | --- |
 | `navigate(url)` | Goes to a URL. |
-| `click(role, name, { nth? })` | Clicks the element. |
+| `click(role, name, { nth?, button? })` | Clicks the element. |
 | `type(role, name, text, { mode?, pressEnter?, nth? })` | Enters text with the typing semantics of Stelz. It is not Playwright `fill()`. See [Typing](configuration/typing.md). |
 | `select(role, name, option, { nth? })` | Chooses an option in a native list. |
 | `press(key)` | Presses one key. |
@@ -125,6 +125,21 @@ An action names its element with a role and an accessible name, as `tab_snapshot
 - An expectation fails with a clear message when the element or the text does not appear. The message also covers a pause or a release during the wait.
 - `snapshot` returns the whole text of the page, without collapsed items. It reads a long page in windows of 80000 characters and joins them. It does not fail on truncation. `scope`, `contains`, and `diff` work as in [Snapshots](mcp.md#snapshots).
 - `evaluate` works only on a profile that a person set with **Allow scripts**. See [Scripts](mcp.md#scripts). The SDK cannot change that setting. Turn it on before the script starts.
+
+### Task files and right click
+
+- Pass `{ button: "right" }` to `page.click` for a page context menu. The default is left. Use `browser.pause()` and `browser.resume()` for native Firefox menus.
+- Use [the local CLI](cli.md#manage-task-files) to stage files. The profile must allow task files before your script calls the file methods.
+
+```ts
+await page.tab_upload({ selector: "#files" }, [firstUploadId, secondUploadId]);
+const saved = await page.tab_download({ target: { role: "link", name: "Download" } });
+const { text } = await page.tab_read_download(saved.downloadId);
+```
+
+Pass one element as `{ target }`, `{ ref }`, or `{ selector }`. The file methods use the [MCP results and limits](mcp.md#task-files). A `TaskFileError` exposes `code` and, for input failures, `actionState`.
+
+For a file panel, open it with `page.click`, then read the page and target its file input. If a download wait times out after input starts, use a new tab for another `tab_download` in a new job. Check the CLI list for late files.
 
 ## Queue and errors
 

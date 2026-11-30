@@ -4,6 +4,8 @@ import { renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import type { Locator, Page as PlaywrightPage } from 'playwright-core';
+
 import {
   type AcquireControlRequest,
   type ControlIdentity,
@@ -11,6 +13,12 @@ import {
 } from '../mcp/control-protocol.ts';
 import { createControllerLease } from '../mcp/controller.ts';
 import { assertScriptsAllowed } from '../profiles/allow-scripts.ts';
+import {
+  assertTaskFilesAllowed,
+  TaskFileError,
+  taskFilesAllowed,
+} from '../profiles/task-file-contract.ts';
+import { createTaskFileStore } from '../profiles/task-files.ts';
 import { profileTypingMode } from '../profiles/typing-mode.ts';
 import { loadAriaHelpers, parseAria } from './aria.ts';
 import {
@@ -71,6 +79,13 @@ import {
   resolveTarget,
   type Target,
 } from './targets.ts';
+import {
+  createDownloadCapture,
+  downloadInPage,
+  type TaskActionBudget,
+  taskActionBudget,
+  uploadInPage,
+} from './task-file-actions.ts';
 import { parseTypingMode } from './typing.ts';
 import { activateProfileBrowser } from './window-activation.ts';
 export { prepareProfileLaunch } from './location-launch.ts';
@@ -113,6 +128,11 @@ type PluginContext = {
   auth(): Handler;
   /** The sessions of Camofox. Only tab-state.ts reads it. */
   sessions: unknown;
+  stelzFileTarget?(
+    userId: string,
+    tabId: string,
+    target: Record<string, unknown>,
+  ): { page: PlaywrightPage; locator: Locator };
   events: {
     on<K extends keyof Events>(
       name: K,
@@ -282,6 +302,9 @@ export async function register(
       'local-profile requires STELZ_PROFILE_ID and STELZ_PROFILE_DIR',
     );
   }
+  const home = process.env.STELZ_HOME;
+  const store = home && createTaskFileStore(home, id);
+  const assertFileAccess = () => assertTaskFilesAllowed(home, id);
   const file = join(stateDir, 'status.json');
   const proxied = !!process.env.PROXY_HOST;
   const location = launchLocation();
@@ -392,8 +415,25 @@ export async function register(
       throw Error('The profile startup transaction is not admitted.');
     }
   }
+  let pendingFileInput: Promise<unknown> | undefined;
+  function retainFileInput(work: Promise<unknown>) {
+    pendingFileInput = work;
+    controller.retain(work);
+    const settled = () => {
+      if (pendingFileInput === work) {
+        pendingFileInput = undefined;
+      }
+    };
+    void work.then(settled, settled);
+  }
+
   function assertUsable() {
     assertAdmitted();
+    if (pendingFileInput) {
+      throw Error(
+        'File input is still in progress. Wait for it to settle, then read a fresh tab_snapshot.',
+      );
+    }
     if (invalidated || stopping || state.phase !== 'ready') {
       throw Error(
         state.phase === 'verification_failed'
@@ -636,7 +676,7 @@ export async function register(
   ) {
     // Use the request of the upstream tool, and change only the query. The upstream request always asks for a screenshot.
     const built = upstream.buildRequest(
-      snapshotTool,
+      snapshotTool!,
       { tabId },
       { userId: id, sessionKey: 'default' },
     );
@@ -930,6 +970,13 @@ export async function register(
       contextOptions.proxy.bypass = '127.0.0.1,localhost';
     }
   });
+  const downloadCapture =
+    store &&
+    createDownloadCapture({
+      store,
+      allowed: () =>
+        !!context && !invalidated && !stopping && taskFilesAllowed(home, id),
+    });
   ctx.events.on('session:created', async ({ userId, context: created }) => {
     if (
       userId !== id ||
@@ -947,7 +994,10 @@ export async function register(
     }
     context = created;
     created.on('close', browserClosed);
-    const watchPage = (page: Page) =>
+    const watchPage = (page: Page) => {
+      if (downloadCapture) {
+        downloadCapture.watch(page as unknown as PlaywrightPage);
+      }
       page.on('close', () => {
         // Firefox on macOS can keep its process and context connected after the
         // last window closes. That browser still has no pages left to control.
@@ -955,6 +1005,7 @@ export async function register(
           browserClosed();
         }
       });
+    };
     for (const page of created.pages()) {
       watchPage(page);
     }
@@ -1162,6 +1213,86 @@ export async function register(
       };
       // The tab to read after the action. It is set only when the action succeeded and the caller wants the page.
       let observed: string | undefined;
+      function checkRef(tabId: string, ref: string) {
+        const refs = readTab(ctx.sessions, id, tabId)?.refs;
+        tracker.check(controllerId, tabId, ref, refs);
+      }
+      // A fresh target lookup changes no view or shown ref.
+      async function targetRef(target: unknown, budget?: TaskActionBudget) {
+        const page = fetchPage(args.tabId as string, false, baseUrl, config);
+        const { yaml } = await (budget ? budget.wait(page) : page);
+        return resolveTarget(parseAria(yaml), target as Target, ariaHelpers);
+      }
+      async function fileAction() {
+        const tabId = args.tabId as string;
+        const isAction = name !== 'tab_read_download';
+        const isUpload = name === 'tab_upload';
+        const budget = taskActionBudget(
+          options.actionTimeoutMs ?? actionDeadline(name, args),
+          retainFileInput,
+        );
+        try {
+          assertFileAccess();
+          if (!store || !downloadCapture) {
+            throw Error('Missing task-file store.');
+          }
+          if (!isAction) {
+            const payload = await budget.wait(
+              store.readDownload(args.downloadId as string),
+            );
+            assertFileAccess();
+            return { kind: 'json', payload } satisfies ToolResult;
+          }
+          const files = [];
+          const uploadIds = isUpload ? (args.uploadIds as string[]) : [];
+          for (const uploadId of uploadIds) {
+            files.push(await budget.wait(store.upload(uploadId)));
+          }
+          const request = { ref: args.ref, selector: args.selector };
+          if (request.ref) {
+            checkRef(tabId, String(request.ref));
+          } else if (args.target) {
+            request.ref = await targetRef(args.target, budget);
+          }
+          const { page, locator } = ctx.stelzFileTarget!(id, tabId, request);
+          const payload = isUpload
+            ? await uploadInPage(page, locator, files, budget, assertFileAccess)
+            : await downloadInPage(downloadCapture, page, locator, budget);
+          if (args.observe !== 'none') {
+            observed = tabId;
+          }
+          return { kind: 'json', payload } satisfies ToolResult;
+        } catch (error) {
+          if (error instanceof TaskFileError) {
+            if (
+              error.actionState === 'sent' ||
+              error.actionState === 'uncertain'
+            ) {
+              tracker.dropTab(controllerId, tabId);
+            }
+            if (error.cause) {
+              await recheckAfterNetworkFailure(error.cause).catch(() => {});
+            }
+            throw error.actionState || !isAction
+              ? error
+              : new TaskFileError(error.code, error.message, 'not_sent');
+          }
+          await recheckAfterNetworkFailure(error);
+          throw new TaskFileError(
+            isUpload
+              ? 'invalid_upload_target'
+              : isAction
+                ? 'download_failed'
+                : 'file_unavailable',
+            isAction
+              ? 'Use a current target that resolves to one enabled element.'
+              : 'Cannot read this download.',
+            isAction ? 'not_sent' : undefined,
+          );
+        } finally {
+          budget.close();
+        }
+      }
       const result = await controller.run(controllerId, async () => {
         // The service deadline covers the action alone. The read of the page after it has its own limit, so the deadline never fires during that read.
         const action = await bounded(
@@ -1171,6 +1302,9 @@ export async function register(
               assertScriptsAllowed(process.env.STELZ_HOME, id, name);
             }
             await ensureVerified();
+            if (found.entry.localSchema) {
+              return await fileAction();
+            }
             if (name === 'tab_type') {
               const { mode, ...input } = args;
               args = {
@@ -1186,12 +1320,7 @@ export async function register(
               found.tool.inputSchema.properties &&
               'ref' in found.tool.inputSchema.properties
             ) {
-              tracker.check(
-                controllerId,
-                args.tabId,
-                String(args.ref),
-                readTab(ctx.sessions, id, args.tabId)?.refs,
-              );
+              checkRef(args.tabId, String(args.ref));
             }
             try {
               const tabId = args.tabId as string;
@@ -1206,19 +1335,11 @@ export async function register(
               }
               // Upstream does not know these two arguments.
               const { observe, target, ...request } = args;
-              // A target becomes a ref in this queued action, from a fresh snapshot. No controller receives that snapshot,
-              // so it changes no baseline, view, or shown ref. The ref needs no guard. Upstream checks nothing more: the ref and the page agree.
               if (target) {
-                request.ref = resolveTarget(
-                  parseAria(
-                    (await fetchPage(tabId, false, baseUrl, config)).yaml,
-                  ),
-                  target as Target,
-                  ariaHelpers,
-                );
+                request.ref = await targetRef(target);
               }
               const { spec, payload } = await upstream.runTool(
-                found.entry.upstream,
+                found.entry.upstream!,
                 request,
                 { userId: id, sessionKey: 'default' },
                 baseUrl,
@@ -1276,7 +1397,12 @@ export async function register(
       });
       res.json(result);
     } catch (error) {
-      res.status(409).json({ error: (error as Error).message });
+      res.status(409).json({
+        error:
+          error instanceof TaskFileError
+            ? error.details()
+            : (error as Error).message,
+      });
     }
   });
   app.post('/local-profile/stop', ctx.auth(), async (req, res) => {
@@ -1327,7 +1453,13 @@ export async function register(
       pauseGeneration++;
       persist({ phase: 'paused' });
       // Admit a barrier after changing phase so release also waits for this pause.
-      await runControl(controllerId, async () => {});
+      await runControl(controllerId, async () => {
+        if (pendingFileInput) {
+          await bounded(async () => {
+            await pendingFileInput?.catch(() => {});
+          });
+        }
+      });
       if (state.phase !== 'paused') {
         throw Error(
           `Cannot acknowledge human takeover of a ${state.phase} profile. Stop it before further work.`,

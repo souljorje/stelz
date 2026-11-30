@@ -25,7 +25,7 @@ import {
 } from '../../ui/src/model.ts';
 import { ProfileDetail } from '../../ui/src/ProfileDetail.tsx';
 import { ProxyField } from '../../ui/src/ProxyField.tsx';
-import { ScriptsForm } from '../../ui/src/ScriptsForm.tsx';
+import { ProfileGrantForm } from '../../ui/src/ScriptsForm.tsx';
 import { TypingForm } from '../../ui/src/TypingForm.tsx';
 
 const network: UiNetwork = {
@@ -52,6 +52,7 @@ function profile(phase: UiPhase, changes: Partial<UiProfile> = {}): UiProfile {
       defaultMode: 'balanced',
     },
     allowScripts: false,
+    allowTaskFiles: false,
     restartToUpdate: false,
     instanceId: null,
     exitIp: null,
@@ -312,7 +313,8 @@ describe('typing preferences', () => {
 describe('scripts switch', () => {
   const render = (row: UiProfile, connected = true, busy = false) =>
     renderToStaticMarkup(
-      createElement(ScriptsForm, {
+      createElement(ProfileGrantForm, {
+        grant: 'scripts',
         profile: row,
         connected,
         busy,
@@ -327,8 +329,10 @@ describe('scripts switch', () => {
     expect(html).toMatch(/<input[^>]*type="checkbox"/);
     expect(html).not.toMatch(/<input[^>]*checked/);
     expect(html).toContain('tab_evaluate');
-    expect(html).toContain('MCP cannot');
-    expect(html).toContain('scripts that tab_init_script already registered');
+    expect(html).toContain('Only you can change this setting.');
+    expect(html).toContain(
+      'A registered tab_init_script stays until its tab closes.',
+    );
     expect(render(profile('ready', { allowScripts: true }))).toMatch(
       /<input[^>]*checked/,
     );
@@ -403,6 +407,7 @@ describe('display boundaries', () => {
           onSave: async () => row,
           onTypingSave: async () => row,
           onScriptsSave: async () => row,
+          onTaskFilesSave: async () => row,
           onBack: () => {},
           onDirtyChange: () => {},
           onDelete: () => {},
@@ -416,6 +421,7 @@ describe('display boundaries', () => {
       expect(html).toContain('Profile ID for tools');
       expect(html).toContain(`>${id}</`);
       expect(html).toContain('controlHandle');
+      expect(html).toContain('Allow task files');
     }
   });
 });

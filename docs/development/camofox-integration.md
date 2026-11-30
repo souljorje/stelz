@@ -40,7 +40,7 @@ Camofox and Camoufox: see [Technology](architecture.md#technology). Request path
 | Download storage | Increments the event sequence before it checks which component stores the download. |
 | Raw file routes | Blocks direct upload, download, and resource fetch routes during managed file handling. |
 
-Camofox activates the right-click option, managed download storage, and raw route block only when its process receives `STELZ_MANAGED_ACTIONS=1`. The supervisor omits this marker.
+Camofox activates the right-click option, managed download storage, and raw route block only when its process receives `STELZ_MANAGED_ACTIONS=1`. The supervisor supplies this marker for managed actions.
 
 Stelz does these without a patch:
 

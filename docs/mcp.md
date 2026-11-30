@@ -64,6 +64,9 @@ Run `bun scripts/mcp-tools.ts` to regenerate this table from the catalog. A unit
 | `tab_scroll` | core | default | Scroll a Camoufox page. |
 | `tab_screenshot` | core | default | Take a screenshot of a Camoufox page. |
 | `tab_wait` | core | default | Wait for a Camoufox page. |
+| `tab_upload` | full | default | Attach staged files to one enabled file input or the exact element that opens its native file chooser. |
+| `tab_download` | full | default | Left-click one element and wait for the first download event from that tab after input starts. |
+| `tab_read_download` | full | default | Read a saved download as complete UTF-8 up to 64 KiB. |
 | `tab_forward` | full | default | Go forward one entry in a Camoufox tab's history. |
 | `tab_refresh` | full | default | Reload the current page in a Camoufox tab. |
 | `tab_mouse_wheel` | full | default | Send a mouse wheel scroll over a specific element (by ref) or coordinate in a Camoufox tab. |
@@ -82,11 +85,11 @@ Run `bun scripts/mcp-tools.ts` to regenerate this table from the catalog. A unit
 - Policy: `default` tools are always listed. `scripts` tools follow the rules in [Scripts](#scripts).
 - `tab_list` reads the tabs that Stelz manages. Tabs that a person opens stay open but are not listed.
 - `tab_snapshot` has its own arguments. See [Snapshots](#snapshots).
-- `tab_click`, `tab_type`, and `tab_select` accept a [`target`](#targets). These tools and `tab_press` accept [`observe`](#observe).
+- Element actions accept a [`target`](#targets). Element actions and `tab_press` accept [`observe`](#observe). See [Task files](#task-files).
 - `tab_wait` accepts a `target` or `contains` condition. See [Wait](#wait).
 - `tab_screenshot` takes `fullPage`. The table ids for `tab_table_rows` come from `tab_snapshot` with `includeStructure`.
 - `tab_type` accepts `mode`. See [Typing](configuration/typing.md).
-- Stelz holds `tab_activate` and every upstream tool that it has not reviewed. It lists none of them. Stelz has no tool for cookies, storage, file upload, or the viewport. Cookie import and storage import stay in the CLI or UI.
+- Stelz holds `tab_activate` and every upstream tool that it has not reviewed. It lists none of them. Stelz excludes tools for cookies, storage, raw file paths, and the viewport. Cookie import and storage import stay in the CLI or UI.
 - A call with a `progressToken` gets a progress notification every 10 seconds until it ends.
 - Set your client to reset its request timeout on progress. Some calls, such as `tab_type`, can take minutes.
 - Each call has its own time limit. See [Typing](configuration/typing.md).
@@ -96,7 +99,7 @@ Run `bun scripts/mcp-tools.ts` to regenerate this table from the catalog. A unit
 - A JSON result is one compact JSON text block.
 - `tab_snapshot`: the first line is JSON with `url`, `refsCount`, `truncated`, `nextOffset`, `viewId`, and `baseline`. `nextOffset` appears only when more text remains. `baseline` appears only when it is `true`. The page text follows as plain text, not JSON-escaped. A screenshot, when present, is an image block. See [Snapshots](#snapshots).
 - A `tab_click` that fails its `expected_role` or `expected_accessible_name` check, and a failed `tab_extract`, do not return the page. Their reply has `hint`: `Read tab_snapshot for the current page.`
-- A `tab_click`, `tab_type`, `tab_select`, or `tab_press` with `observe` `diff` (the default) is one text block with three parts: one line of compact JSON with the result of the action, the snapshot header line, and the page text. If the read of the page failed, the second line is a note instead. See [Observe](#observe).
+- An action with `observe` `diff` (the default) is one text block with three parts: one line of compact JSON with the result of the action, the snapshot header line, and the page text. If the read of the page failed, the second line is a note instead. See [Observe](#observe).
 - `tab_screenshot`: one image block.
 - A failed call returns `isError: true` and one text block. A location failure is JSON with `error` and `location`.
 - Results have no `structuredContent`.
@@ -167,7 +170,7 @@ Run `bun scripts/mcp-tools.ts` to regenerate this table from the catalog. A unit
 
 ## Targets
 
-`tab_click`, `tab_type`, and `tab_select` name the element with one of `target`, `ref`, and `selector`. Pass exactly one. `target` is the preferred way, because it does not depend on a ref that can shift.
+`tab_click`, `tab_type`, `tab_select`, `tab_upload`, and `tab_download` name the element with one of `target`, `ref`, and `selector`. Pass exactly one. `target` is the preferred way, because it does not depend on a ref that can shift.
 
 | Field | Effect |
 | --- | --- |
@@ -190,7 +193,7 @@ Run `bun scripts/mcp-tools.ts` to regenerate this table from the catalog. A unit
 
 ## Observe
 
-`tab_click`, `tab_type`, `tab_select`, and `tab_press` take `observe`: `"diff"` (the default) or `"none"`.
+`tab_click`, `tab_type`, `tab_select`, `tab_upload`, `tab_download`, and `tab_press` take `observe`: `"diff"` (the default) or `"none"`.
 
 - `diff`: after the action succeeds, Stelz reads a snapshot in the same queued action. The result is the result of the action, then the page as `tab_snapshot` returns it with `diff: true`. See [Diff](#diff). Read it to check the action. Do not call `tab_snapshot` after an action.
 - The observation is a view that the connection received. It replaces the baseline and the latest view. It also sets the refs that the connection can rely on, as `tab_snapshot` does. With no baseline, or when the diff is not smaller than the page, the page is the full view and the header has `baseline: true`.
@@ -230,6 +233,40 @@ Run `bun scripts/mcp-tools.ts` to regenerate this table from the catalog. A unit
 
 - These results are not errors. They do not block the browser. A pause or a release waits for the active action, so the wait ends at the next poll when either one starts. Stop the work after `paused` or `releasing`.
 - A wait on a paused profile fails, as any action does.
+
+## Page input
+
+- `tab_click` accepts `button: "left" | "right"`. The default is left. To open a page context menu, use right and read the diff. Use `tab_wait` if the menu appears later.
+- Use `profile_pause` and `profile_resume` for native Firefox menus.
+- `tab_press` accepts a focused-page key or chord such as `Control+Shift+Y`.
+
+## Task files
+
+Select `full` or include each file tool by name in `--tools`. The operator must turn on **Allow task files**. Stelz checks this grant inside the profile queue and checks it again before input or readback. See [Manage task files](cli.md#manage-task-files).
+
+| Tool | Extra arguments | Result |
+| --- | --- | --- |
+| `tab_upload` | `tabId`, one of `target`, `ref`, or `selector`, `uploadIds`, optional `observe` | `ok` and `files`, with `uploadId`, `name`, and `bytes` for each file |
+| `tab_download` | `tabId`, one of `target`, `ref`, or `selector`, optional `observe` | `ok`, `downloadId`, `name`, `bytes`, and local `path` |
+| `tab_read_download` | `downloadId` | `downloadId`, `name`, `bytes`, local `path`, and complete UTF-8 `text` up to 64 KiB |
+
+- For upload, pass one or more distinct staged IDs. Target one enabled file input or the exact element that opens its native file chooser. If the element only opens a panel, use `tab_click` and read the diff. Then use `tab_upload` on the specific file input. For multiple files, use an input that accepts multiple files. Submit the form separately when necessary.
+- For download, target the element that starts the download. Stelz clicks once and waits for the first download event on that tab after input starts and before the 30-second deadline. The reply includes the file if Stelz saves it within the deadline.
+- Stelz captures downloads from web pages in the profile when the grant is on. Supported sources are HTTP, HTTPS, and web-origin blob URLs. Late downloads and downloads that finish after the deadline appear in the CLI list once saved.
+- File tools take IDs from the same profile. Keep local paths on the Stelz machine. For binary or larger downloads, retrieve the file at the path from the CLI list.
+
+File errors provide `code` and `message`. An action error can include `actionState`. `not_sent` means no input started. `sent` means the input completed. `uncertain` means input may have reached the page. After `sent` or `uncertain`, read a fresh `tab_snapshot` before acting again.
+
+- `file_access_disabled`: ask the operator to enable the grant.
+- `file_not_found`: get a current ID from the profile's CLI list.
+- `invalid_upload_target`: check the input, file count, and trigger.
+- `file_limit`: remove a saved file or use a smaller file. See [Manage task files](cli.md#manage-task-files).
+- `download_not_started`: the deadline passed before a download started on the tab.
+- `download_failed`, `download_source_denied`: check the page and whether the browser can download from it.
+- `inline_limit`, `invalid_utf8`: use the saved local file.
+- `action_uncertain`: read a fresh snapshot after the input settles. Do not repeat the action automatically.
+
+If `tab_download` times out after input starts, use a new tab for another `tab_download`. Follow the same procedure if input is uncertain and the error directs you to use a new tab. Other actions and automatic capture remain available on the original tab.
 
 ## Scripts
 

@@ -61,6 +61,16 @@ Run `stelz setup` only in a terminal. MCP tools do not download prerequisites.
 
 Do not try to bypass an authentication challenge.
 
+## Task files and page context menus
+
+1. Ask the operator to turn on **Allow task files**. For uploads, ask the operator to stage each file and give you its `uploadId`.
+2. Act from a fresh observation. For `tab_upload`, pass `uploadIds` and target one file input or the element that opens its native file chooser. If an element only opens a panel, use `tab_click` and read the diff. Then target the file input with `tab_upload`. Check the action diff before you submit the form.
+3. For `tab_download`, target the element that starts the download. Pass the returned `downloadId` to `tab_read_download` for UTF-8 text up to 64 KiB. Ask the operator to check the CLI list for late files and other saved downloads.
+4. After a file action error with `actionState` of `sent` or `uncertain`, wait for input to settle and read a fresh `tab_snapshot`. Do not repeat the action automatically.
+5. If `tab_download` times out after input starts, use a new tab for another `tab_download`. If the error directs you to use a new tab, follow the same procedure.
+
+Pass `button: "right"` to `tab_click` for a page context menu. Read the diff or call `tab_wait` for its item. Use human takeover for native Firefox menus. See [Task files in MCP](https://github.com/souljorje/stelz/blob/main/docs/mcp.md#task-files).
+
 ## Recover
 
 After an error, call `profile_status({profileId})` before another browser action. Then use the procedure for the problem:

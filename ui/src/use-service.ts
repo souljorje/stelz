@@ -23,6 +23,7 @@ export type Pending = {
     | 'save'
     | 'typing'
     | 'scripts'
+    | 'task-files'
     | 'rename'
     | 'create'
     | 'delete'
@@ -258,7 +259,8 @@ export function useService(session: Promise<void>, transferBusy = false) {
   const mutate = useCallback(
     async (
       id: string,
-      action: UiAction | 'save' | 'typing' | 'scripts' | 'rename',
+      action:
+        UiAction | 'save' | 'typing' | 'scripts' | 'task-files' | 'rename',
       update?:
         UiNetworkUpdate | UiTypingUpdate | UiScriptsUpdate | UiProfileRename,
     ): Promise<UiProfile> => {
@@ -276,7 +278,10 @@ export function useService(session: Promise<void>, transferBusy = false) {
           ? profile.phase !== 'stopped'
             ? 'Stop this profile before editing its network.'
             : null
-          : action === 'typing' || action === 'scripts' || action === 'rename'
+          : action === 'typing' ||
+              action === 'scripts' ||
+              action === 'task-files' ||
+              action === 'rename'
             ? null
             : actionReason(profile, action, {
                 snapshot: state.snapshot,
@@ -292,8 +297,8 @@ export function useService(session: Promise<void>, transferBusy = false) {
       if (action === 'typing' && !update) {
         throw new ApiError(400, 'Typing settings are missing.');
       }
-      if (action === 'scripts' && !update) {
-        throw new ApiError(400, 'The scripts setting is missing.');
+      if ((action === 'scripts' || action === 'task-files') && !update) {
+        throw new ApiError(400, 'The permission setting is missing.');
       }
       if (action === 'rename' && !update) {
         throw new ApiError(400, 'The profile name is missing.');
@@ -303,11 +308,12 @@ export function useService(session: Promise<void>, transferBusy = false) {
           action === 'save' ||
           action === 'typing' ||
           action === 'scripts' ||
+          action === 'task-files' ||
           action === 'rename';
         const path =
           action === 'rename'
             ? profilePath(id)
-            : `${profilePath(id)}/${action === 'save' ? 'network' : action === 'typing' || action === 'scripts' ? action : 'actions'}`;
+            : `${profilePath(id)}/${action === 'save' ? 'network' : action === 'typing' || action === 'scripts' || action === 'task-files' ? action : 'actions'}`;
         const result = await request<{ profile: UiProfile }>(path, {
           method: action === 'rename' ? 'PATCH' : preference ? 'PUT' : 'POST',
           body: preference ? update : { action },
