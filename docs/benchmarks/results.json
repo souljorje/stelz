@@ -1,0 +1,477 @@
+{
+  "schemaVersion": 1,
+  "generatedDateUtc": "2026-12-01",
+  "a": {
+    "provenance": {
+      "runDateUtc": "2026-11-30",
+      "stelzVersion": "0.6.2",
+      "gitCommit": "356cf4cfb95a6922ddbde68981544d27244799ae",
+      "browserBuild": "v158.0.1-beta.41",
+      "architecture": "arm64",
+      "cpuModel": "Apple M1 Max",
+      "memoryBytes": 34359738368,
+      "networkMode": "direct",
+      "os": "darwin",
+      "osRelease": "25.5.0",
+      "runner": {
+        "harness": "bb",
+        "provider": "acp-opencode",
+        "model": "opencode-go/deepseek-v4.1-flash",
+        "reasoning": "low"
+      }
+    },
+    "attempted": 21,
+    "rankingExclusions": 1,
+    "outcomes": {
+      "auto": 14,
+      "human-assisted": 0,
+      "incomplete": 7
+    },
+    "elapsedMs": {
+      "count": 20,
+      "median": 76489.5,
+      "min": 48389,
+      "max": 123663
+    },
+    "toolCalls": {
+      "count": 20,
+      "median": 14,
+      "min": 6,
+      "max": 26
+    },
+    "workflows": [
+      {
+        "id": "session-restart",
+        "attempted": 3,
+        "rankingExclusions": 0,
+        "outcomes": {
+          "auto": 3,
+          "human-assisted": 0,
+          "incomplete": 0
+        },
+        "elapsedMs": {
+          "count": 3,
+          "median": 103533,
+          "min": 72664,
+          "max": 108945
+        },
+        "toolCalls": {
+          "count": 3,
+          "median": 19,
+          "min": 17,
+          "max": 26
+        }
+      },
+      {
+        "id": "long-form",
+        "attempted": 3,
+        "rankingExclusions": 0,
+        "outcomes": {
+          "auto": 3,
+          "human-assisted": 0,
+          "incomplete": 0
+        },
+        "elapsedMs": {
+          "count": 3,
+          "median": 72078,
+          "min": 52418,
+          "max": 79125
+        },
+        "toolCalls": {
+          "count": 3,
+          "median": 15,
+          "min": 11,
+          "max": 16
+        }
+      },
+      {
+        "id": "dynamic-tabs",
+        "attempted": 3,
+        "rankingExclusions": 0,
+        "outcomes": {
+          "auto": 3,
+          "human-assisted": 0,
+          "incomplete": 0
+        },
+        "elapsedMs": {
+          "count": 3,
+          "median": 86794,
+          "min": 78306,
+          "max": 89012
+        },
+        "toolCalls": {
+          "count": 3,
+          "median": 14,
+          "min": 14,
+          "max": 15
+        }
+      },
+      {
+        "id": "upload",
+        "attempted": 3,
+        "rankingExclusions": 0,
+        "outcomes": {
+          "auto": 0,
+          "human-assisted": 0,
+          "incomplete": 3
+        },
+        "elapsedMs": {
+          "count": 3,
+          "median": 74673,
+          "min": 54389,
+          "max": 80494
+        },
+        "toolCalls": {
+          "count": 3,
+          "median": 10,
+          "min": 9,
+          "max": 11
+        }
+      },
+      {
+        "id": "download",
+        "attempted": 3,
+        "rankingExclusions": 1,
+        "outcomes": {
+          "auto": 0,
+          "human-assisted": 0,
+          "incomplete": 3
+        },
+        "elapsedMs": {
+          "count": 2,
+          "median": 83053.5,
+          "min": 69433,
+          "max": 96674
+        },
+        "toolCalls": {
+          "count": 2,
+          "median": 14,
+          "min": 14,
+          "max": 14
+        }
+      },
+      {
+        "id": "shortcut",
+        "attempted": 3,
+        "rankingExclusions": 0,
+        "outcomes": {
+          "auto": 3,
+          "human-assisted": 0,
+          "incomplete": 0
+        },
+        "elapsedMs": {
+          "count": 3,
+          "median": 52243,
+          "min": 48389,
+          "max": 56826
+        },
+        "toolCalls": {
+          "count": 3,
+          "median": 7,
+          "min": 6,
+          "max": 11
+        }
+      },
+      {
+        "id": "context-menu",
+        "attempted": 3,
+        "rankingExclusions": 0,
+        "outcomes": {
+          "auto": 2,
+          "human-assisted": 0,
+          "incomplete": 1
+        },
+        "elapsedMs": {
+          "count": 3,
+          "median": 112135,
+          "min": 59854,
+          "max": 123663
+        },
+        "toolCalls": {
+          "count": 3,
+          "median": 22,
+          "min": 11,
+          "max": 22
+        }
+      }
+    ]
+  },
+  "b": {
+    "provenance": {
+      "runDateUtc": "2026-11-30",
+      "stelzVersion": "0.6.2",
+      "gitCommit": "356cf4cfb95a6922ddbde68981544d27244799ae",
+      "browserBuild": "v158.0.1-beta.41",
+      "architecture": "arm64",
+      "cpuModel": "Apple M1 Max",
+      "memoryBytes": 34359738368,
+      "networkMode": "direct",
+      "os": "darwin",
+      "osRelease": "25.5.0",
+      "macosVersion": "26.5.2",
+      "logicalCores": 10,
+      "runner": {
+        "harness": "Stelz SDK",
+        "bunVersion": "1.4.5"
+      }
+    },
+    "outcome": "auto",
+    "repetitions": {
+      "attempted": 3,
+      "outcomes": {
+        "auto": 3,
+        "incomplete": 0
+      }
+    },
+    "startupMs": {
+      "cold": {
+        "count": 3,
+        "median": 3815.6179169999996,
+        "min": 3813.766707999999,
+        "max": 3966.8725
+      },
+      "warm": {
+        "count": 3,
+        "median": 3825.650666999998,
+        "min": 3788.8978750000006,
+        "max": 3829.613458
+      }
+    },
+    "acquisitionMs": {
+      "count": 3,
+      "median": 10.87079100000119,
+      "min": 8.415750000000116,
+      "max": 11.837792000000263
+    },
+    "actionsMs": {
+      "navigate": {
+        "count": 3,
+        "median": 187.57395800000086,
+        "min": 186.75545799999963,
+        "max": 201.75070899999992
+      },
+      "snapshot": {
+        "count": 3,
+        "median": 235.56424999999945,
+        "min": 233.51649999999972,
+        "max": 243.71929100000125
+      },
+      "click": {
+        "count": 3,
+        "median": 1828.0141249999997,
+        "min": 1814.2770000000019,
+        "max": 1962.7762919999986
+      },
+      "type": {
+        "count": 3,
+        "median": 2286.100250000003,
+        "min": 2255.5109580000008,
+        "max": 2581.6100420000002
+      },
+      "scroll": {
+        "count": 3,
+        "median": 901.5747909999991,
+        "min": 881.3943330000002,
+        "max": 1357.1408329999977
+      },
+      "wait": {
+        "count": 3,
+        "median": 224.97070800000074,
+        "min": 223.83995800000048,
+        "max": 228.5393750000003
+      },
+      "screenshot": {
+        "count": 3,
+        "median": 54.316249999999854,
+        "min": 54.15612499999406,
+        "max": 60.64524999999776
+      }
+    },
+    "load": {
+      "windowMs": 15000,
+      "intervalMs": 500,
+      "tiers": [
+        {
+          "targetProfiles": 1,
+          "attemptedProfiles": 1,
+          "actualProfiles": 1,
+          "outcome": "auto",
+          "cpuCorePercent": {
+            "count": 29,
+            "median": 24.580074270639333,
+            "min": 7.544639461729842,
+            "max": 100.9339530648964
+          },
+          "rssBytes": {
+            "count": 29,
+            "median": 1961050112,
+            "min": 1778974720,
+            "max": 1984217088
+          }
+        },
+        {
+          "targetProfiles": 2,
+          "attemptedProfiles": 2,
+          "actualProfiles": 2,
+          "outcome": "auto",
+          "cpuCorePercent": {
+            "count": 29,
+            "median": 42.2024541519164,
+            "min": 20.0077564777501,
+            "max": 182.58390637287482
+          },
+          "rssBytes": {
+            "count": 29,
+            "median": 3793780736,
+            "min": 3571875840,
+            "max": 3824975872
+          }
+        },
+        {
+          "targetProfiles": 4,
+          "attemptedProfiles": 4,
+          "actualProfiles": 4,
+          "outcome": "auto",
+          "cpuCorePercent": {
+            "count": 29,
+            "median": 87.59301281808825,
+            "min": 42.90494326134848,
+            "max": 271.0966143659813
+          },
+          "rssBytes": {
+            "count": 29,
+            "median": 7615348736,
+            "min": 7241760768,
+            "max": 7671070720
+          }
+        },
+        {
+          "targetProfiles": 8,
+          "attemptedProfiles": 8,
+          "actualProfiles": 8,
+          "outcome": "auto",
+          "cpuCorePercent": {
+            "count": 29,
+            "median": 152.75265734216129,
+            "min": 86.03715558152459,
+            "max": 534.1078839067866
+          },
+          "rssBytes": {
+            "count": 29,
+            "median": 14225031168,
+            "min": 14136705024,
+            "max": 14429126656
+          }
+        },
+        {
+          "targetProfiles": 16,
+          "attemptedProfiles": 16,
+          "actualProfiles": 16,
+          "outcome": "auto",
+          "cpuCorePercent": {
+            "count": 29,
+            "median": 349.85308632021554,
+            "min": 232.5548293613237,
+            "max": 689.8371017096603
+          },
+          "rssBytes": {
+            "count": 29,
+            "median": 23411294208,
+            "min": 22303260672,
+            "max": 25379176448
+          }
+        },
+        {
+          "targetProfiles": 20,
+          "attemptedProfiles": 20,
+          "actualProfiles": 20,
+          "outcome": "auto",
+          "cpuCorePercent": {
+            "count": 29,
+            "median": 513.1684445417376,
+            "min": 238.15633850483437,
+            "max": 765.0603274459224
+          },
+          "rssBytes": {
+            "count": 29,
+            "median": 28001337344,
+            "min": 27300495360,
+            "max": 28665741312
+          }
+        }
+      ]
+    }
+  },
+  "c": {
+    "provenance": {
+      "runDateUtc": "2026-11-30",
+      "stelzVersion": "0.6.2",
+      "gitCommit": "468bde83e12e72b92e801c8d031d6ffe39cf46a6",
+      "browserBuild": "v158.0.1-beta.41",
+      "architecture": "arm64",
+      "cpuModel": "Apple M1 Max",
+      "memoryBytes": 34359738368,
+      "networkMode": "direct",
+      "os": "darwin",
+      "osRelease": "25.5.0",
+      "runner": {
+        "harness": "Bun public-site runner",
+        "interface": "Stelz MCP"
+      }
+    },
+    "outcomes": {
+      "auto": 5,
+      "human-assisted": 0,
+      "incomplete": 2
+    },
+    "verdicts": {
+      "PASS": 4,
+      "FAIL": 1,
+      "INCONCLUSIVE": 2,
+      "UNSUPPORTED": 0,
+      "ERROR": 0
+    },
+    "checks": [
+      {
+        "id": "fingerprint-playground",
+        "outcome": "auto",
+        "verdict": "FAIL"
+      },
+      {
+        "id": "fingerprint-web-scraping",
+        "outcome": "auto",
+        "verdict": "PASS"
+      },
+      {
+        "id": "pixelscan",
+        "outcome": "incomplete",
+        "verdict": "INCONCLUSIVE"
+      },
+      {
+        "id": "rebrowser",
+        "outcome": "auto",
+        "verdict": "PASS"
+      },
+      {
+        "id": "recaptcha-demo",
+        "outcome": "auto",
+        "verdict": "PASS",
+        "score": 0.9
+      },
+      {
+        "id": "2captcha-demo",
+        "outcome": "auto",
+        "verdict": "PASS",
+        "score": 0.1
+      },
+      {
+        "id": "turnstile-demo",
+        "outcome": "incomplete",
+        "verdict": "INCONCLUSIVE"
+      }
+    ]
+  },
+  "d": {
+    "status": "pending"
+  }
+}

@@ -34,6 +34,23 @@ Send this to an agent, such as Claude Code, Codex, or Hermes:
 
 The agent installs Stelz, connects its browser tools, and opens the Stelz UI.
 
+<!-- benchmark-summary:start -->
+
+## Benchmarks
+
+Measured on one machine (2026-11-30, Stelz 0.6.2).
+
+- Agent workflows completed 14/21 attempts.
+- Median start times were 3.816 s cold and 3.826 s warm. Median action times were 2.286 s for typing and 1.828 s for clicking.
+- Public diagnostics recorded 4 PASS, 1 FAIL, 2 INCONCLUSIVE.
+- Comparator results are pending.
+
+A pass does not guarantee that websites cannot detect automation.
+
+[Results JSON](docs/benchmarks/results.json) · [Methodology](docs/development/m1-baseline.md)
+
+<!-- benchmark-summary:end -->
+
 ## Docs
 
 - [Getting started](docs/getting-started.md)

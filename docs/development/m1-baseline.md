@@ -1,130 +1,87 @@
 ---
-title: "M1 baseline draft"
+title: "M1 benchmark baseline"
 description: "Measured Stelz workflows, runtime performance, public diagnostics, and documented comparator features."
 tags: [development, testing, benchmarks]
 sources: []
 created: 2026-11-30T18:00:00Z
-modified: 2026-11-30T18:00:00Z
+modified: 2026-12-01T00:00:00Z
 ---
 
-# M1 baseline draft
+# M1 benchmark baseline
 
-This baseline covers one host and direct connections. Part D has no measurements yet.
-Artifact IDs below refer to the coordinator's private results. References to `coord/roadmap-status.md` identify coordination notes.
+This baseline covers one host and direct connections. See the [benchmark results](../benchmarks/results.json) for measurements and the environment of each suite.
 
-**Auto** means the runner completed the procedure without recorded human input. **Human-assisted** means it completed after recorded human input.
+**Auto** means the runner completed the procedure without recorded human input. **Human-assisted** means the runner completed the procedure after recorded human input.
 **Incomplete** means the procedure stopped or missed its completion criteria.
 For public diagnostics, the execution outcome describes the check procedure. The site verdict describes the signal it observed.
 
+## Regenerate the results
+
+Run this command from the repository root. Replace the three paths with the private schema-version-1 inputs.
+
+```sh
+bun --no-env-file scripts/benchmark-summary.ts /path/to/A/summary.json /path/to/B/runtime-performance.json /path/to/C/report.json
+```
+
+Keep the named attempt files beside the A summary. The script updates the results JSON and the README benchmark section.
+It publishes measured versions and environments, aggregate counts and measurements, and public check IDs, outcomes, verdicts, and scores.
+
 ## A. Agent workflows
 
-The runner used bb with ACP OpenCode, `opencode-go/deepseek-v4.1-flash`, and low reasoning effort.
-Each attempt used one agent thread and a fresh native test profile in direct mode, with page scripts disabled.
-The agent used Stelz MCP on fixed local fixtures. Code checked the resulting state. The harness restarted the browser between the two stages of the restart workflow.
-The report records Stelz 0.6.2 at `356cf4cfb95a6922ddbde68981544d27244799ae` and Camoufox `v158.0.1-beta.41`.
-The host was an Apple M1 Max with 32 GiB of RAM and Darwin 25.5.0 on arm64. (`m1-a/summary.json`, `m1-a/session-restart-1.json`)
+Each attempt used one agent thread and a fresh native profile with page scripts disabled.
+The agent used Stelz MCP on fixed local fixtures. The runner checked the resulting state and restarted the browser between the stages of the restart workflow.
 
-| Workflow | Auto / attempted | Median elapsed, s | Median tool calls | Median input, k tokens | Median output, k tokens | Attempt IDs in `m1-a/` |
-| --- | ---: | ---: | ---: | ---: | ---: | --- |
-| Session after browser restart | 3 / 3 | 103.5 | 19 | 28.5 | 2.6 | `session-restart-{1,2,3}.json` |
-| Long form | 3 / 3 | 72.1 | 15 | 17.9 | 2.0 | `long-form-{1,2,3}.json` |
-| Dynamic content and tabs | 3 / 3 | 86.8 | 14 | 31.4 | 2.0 | `dynamic-tabs-{1,2,3}.json` |
-| File upload | 0 / 3 | 74.7 | 10 | 27.5 | 1.6 | `upload-{1,2,3}.json` |
-| File download | 0 / 3 | 83.1 | 14 | 24.9 | 1.9 | `download-{1,3}.json` |
-| Keyboard shortcut | 3 / 3 | 52.2 | 7 | 18.6 | 1.1 | `shortcut-{1,2,3}.json` |
-| Page context menu | 2 / 3 | 112.1 | 22 | 23.0 | 3.2 | `context-menu-{1,2,3}.json` |
-
-The suite ran all 21 attempts, three per workflow. It recorded 14 auto, zero human-assisted, and seven incomplete. It did not stop early. (`m1-a/summary.json`)
-Download attempt 2 used an out-of-scope tool. It counts as incomplete in the 21 attempts. The medians and rankings exclude it. (`m1-a/download-2.json`)
-Four eligible file attempts reported unsupported capability. One upload missed the fixture check. One context-menu attempt reported unsupported capability. (Attempt IDs above)
-
-Medians include eligible incomplete attempts. Each workflow has only two or three eligible observations. Elapsed time includes setup and agent work up to cleanup.
-The runner counts native tool dispatches. It records retries and human input visible to bb. Neither occurred in these attempts. Dollar costs were unavailable.
-Input excludes cache reads and writes. Output excludes reasoning.
-Across the three restart attempts, input ranged from 27.2k to 39.1k tokens, output from 2.0k to 3.3k, and cache reads from 430.6k to 778.9k.
-These fixtures measure the selected tasks and stack on one host. (`m1-a/summary.json`, attempt IDs above)
+The suite ran three attempts per workflow. One download attempt used an out-of-scope tool. It counts as incomplete, and the timing and tool-call aggregates exclude it.
+The aggregates include eligible incomplete attempts. Elapsed time includes setup and agent work up to cleanup. Tool calls count native dispatches.
 
 ## B. Runtime performance
 
-The scripted Bun runner used the Stelz SDK on local fixtures. It used no agent or model.
-It ran Stelz 0.6.2 at `356cf4cfb95a6922ddbde68981544d27244799ae` with Camoufox `v158.0.1-beta.41`.
-The host was an arm64 Apple M1 Max with 10 logical cores, 32 GiB of RAM, and macOS 26.5.2.
-It used direct connections, native test profiles, default typing, and page scripts off. (`m1-b/runtime-performance.json`)
-
-All three repetitions completed automatically. Each timed the first SDK start of a new profile and a restart of that profile.
-Cold start took a median 3.816 s (3.814–3.967 s). Warm start took 3.826 s (3.789–3.830 s).
-The launcher-to-browser phase of cold start took a median 1.911 s. Acquisition took a median 10.9 ms.
-The following medians each use three action samples. (`m1-b/runtime-performance.json`, `m1-b/runtime-performance.md`)
-
-| Action | Median, ms |
-| --- | ---: |
-| Navigate | 187.6 |
-| Snapshot | 235.6 |
-| Click | 1828.0 |
-| Type | 2286.1 |
-| Scroll | 901.6 |
-| Wait | 225.0 |
-| Screenshot | 54.3 |
+The Bun runner used the Stelz SDK, local fixtures, native test profiles, and default typing. It ran with page scripts disabled.
+Each repetition timed the first SDK start of a new profile and a restart of the same profile. The runner also timed control acquisition and seven actions.
 
 The runner sampled one 15 s window per load tier at 500 ms intervals. Each tier reached its target and completed automatically.
 Active profiles repeated the fixture action sequence concurrently. Each profile completed one or two cycles within the sampling window.
-Each median uses 29 samples. CPU is a percentage of one core. Summed resident memory (RSS) can count shared pages more than once.
-The table gives process totals. (`m1-b/runtime-performance.json`, `m1-b/runtime-performance.md`)
-
-| Ready / target | Median CPU, core % | Median RSS, GiB |
-| ---: | ---: | ---: |
-| 1 / 1 | 24.6 | 1.83 |
-| 2 / 2 | 42.2 | 3.53 |
-| 4 / 4 | 87.6 | 7.09 |
-| 8 / 8 | 152.8 | 13.25 |
-| 16 / 16 | 349.9 | 21.80 |
-| 20 / 20 | 513.2 | 26.08 |
-
-At 20 profiles, peak RSS was 26.70 GiB and peak CPU was 765.1 core %. The test ended at 20 without finding a capacity limit.
-The short windows leave sustained-load capacity unknown. (`m1-b/runtime-performance.json`, `m1-b/runtime-performance.md`)
-An earlier four-profile trial recorded an uncertain click and a profile closure. The designated run completed that tier. (`coord/roadmap-status.md`, `m1-b/runtime-performance.json`)
+Each load median uses 29 samples. CPU is a percentage of one core. Summed resident memory (RSS) can count shared pages more than once.
+The test ended at 20 profiles. Sustained-load capacity remains unknown.
 
 ## C. Public-site diagnostics
 
-The Bun public-site runner used Stelz MCP with no agent or model. It checked seven public pages once in one persistent native test profile.
-It used a direct connection, with a default deadline of 120 s per site. The host was an arm64 Apple M1 Max with 32 GiB of RAM and Darwin 25.5.0.
-The run used Stelz 0.6.2 at `351096528dea6bfe12b4df1523f5e767162e9d68` with Camoufox `v158.0.1-beta.41`.
-All seven checks ran automatically, with five passes, one failure, and one inconclusive verdict. The runner released control and stopped the browser.
-The table uses the report pair from 30 November 2026 at 16:22 UTC. (`m1-c/report.md`, `m1-c/report.json`)
+The Bun runner used Stelz MCP on seven public pages in one persistent native profile.
+The runner used a 150 s deadline for Pixelscan and Turnstile and the default 120 s deadline for the other checks.
+The run on 30 November 2026 used Stelz 0.6.2 at `468bde8`. The runner released control and stopped the browser.
+The run recorded five auto and two incomplete outcomes, with four PASS, one FAIL, and two INCONCLUSIVE verdicts.
 
-| Check | Recorded verdict | Observation |
-| --- | --- | --- |
-| Fingerprint Playground | PASS | All 11 desktop signals reported clear. |
-| Fingerprint web scraping | PASS | The page rendered a flight card with routes and prices. |
-| Pixelscan | FAIL | The native scan summary reported an adverse result, including masking. |
-| Rebrowser | PASS | Nine applicable probes completed and reported clear. The check skipped 11 probes and marked zero unverified. |
-| reCAPTCHA v3 score demo | PASS | Score 0.9. The demo issued a token. |
-| 2Captcha reCAPTCHA v3 demo | PASS | Score 0.7. The demo issued no token. |
-| Turnstile non-interactive demo | INCONCLUSIVE | The capture showed no rendered widget, supported score, or token. |
+| Check | Outcome | Verdict | Observation |
+| --- | --- | --- | --- |
+| Fingerprint Playground | Auto | FAIL | A desktop signal reported detection. |
+| Fingerprint web scraping | Auto | PASS | The page rendered a flight card. |
+| Pixelscan | Incomplete | INCONCLUSIVE | The check reached its deadline. |
+| Rebrowser | Auto | PASS | The applicable probes reported clear. |
+| reCAPTCHA v3 score demo | Auto | PASS | Score 0.9. |
+| 2Captcha reCAPTCHA v3 demo | Auto | PASS | Score 0.1. |
+| Turnstile non-interactive demo | Incomplete | INCONCLUSIVE | The check reached its deadline. |
 
-The score-demo verdicts indicate that the demos published numeric scores. The suite used no passing score threshold.
-Before the designated run, C2 recorded a 2Captcha score of 0.3 without a token and observed a Turnstile success badge. (`coord/roadmap-status.md`)
-The first C implementation produced seven inconclusive verdicts and retained no usable evidence. It is outside this baseline.
-Live confirmation of the later advisory policy, proxy-mode results, and a human-assisted run are pending.
-The single direct run supports only these point-in-time observations. (`m1-c/report.json`, `coord/roadmap-status.md`)
+A score demo passes when it publishes a numeric score. The suite uses no score threshold.
+The verdicts describe the pages at the time of the check. A pass does not guarantee that websites cannot detect automation.
 
 ## Public diagnostic context
+
+**Earlier C run.** At `3510965`, the Pixelscan native summary reported an adverse result, including masking. That run recorded a FAIL.
 
 **M2-P.** The completed Stelz 158 summary had a red Pixelscan Browser card. Stock Python and JavaScript controls on the same build had clear Browser cards.
 Matched controls reported the same Firefox major version, ran direct on the same host, and used fresh test profiles.
 The full launcher settings and profile state differed. The tests associate the red card with Stelz-applied settings. The exact trigger and its effect on tasks remain unknown.
 The 156 and 158 investigation recorded ten completed scans and three early, unfinished captures.
-Completed scans reported masking across the Camoufox builds tested. The current policy records masking as advisory and still treats an adverse Browser card as a failure.
-The C report keeps its original verdict. (`m2-pixelscan-diagnosis.md`, `m1-c/report.json`, `coord/roadmap-status.md`)
+Completed scans reported masking across the tested Camoufox builds. The C runner records Fingerprint card masking as advisory. An adverse Browser card still fails.
 
 The unadopted 159 trial recorded two completed stock scans with clear Browser cards and one completed Stelz scan with a red card.
 The first Stelz capture showed a pending scan. A later capture showed the completed scan. A browser pause prevented a second completed scan.
 The trial runtime rejected an existing 158 test profile. The original runtime reopened it.
-These observations are outside the 158 baseline. (`m2-pixelscan-diagnosis.md`)
+These observations are outside the 158 baseline.
 
 **M1-S.** Browser Use's published Stealth Bench V1 results provide historical context only. The publisher charts 71 of 80 tasks with its own agent and `bu-2-0`.
 The method studies access to public sites. It gives limited evidence on persistent profiles or handoff.
-Stelz did not run V1. The coordinator deferred a pilot until the live-task part resumes. (`m1-s-stealth-bench-feasibility.md`, `coord/roadmap-status.md`) [Publisher report][V1-report] · [Benchmark repository][V1-repo]
+Stelz did not run V1. The coordinator deferred a pilot until the live-task part resumes. [Publisher report][V1-report] · [Benchmark repository][V1-repo]
 
 ## Documented features
 
@@ -147,32 +104,32 @@ CDP means Chrome DevTools Protocol. Live input, profile transfer, and exclusive 
 
 ## D. Comparator measurements pending
 
-Part D has not run. It waits for Part A to merge and for browser permission. The current scope is Part A's fixtures.
+Part D ran on Part A's fixtures. Publishable results are pending while the team checks teardown.
 Use matched tasks, success checks, profile state, routes, and budgets. Hold the harness and model fixed where the browser layer can change independently.
 Compare completion, elapsed time, token use and reported cost, tool calls, retries, and human interventions where the interface supports them.
 Report browser-layer measurements separately from complete agent-stack workflows. Full-stack results can differ in the agent, model, and controller.
-Mark an absent capability **unsupported**. Mark results **non-comparable** when the conditions or metric definitions differ. Live public tasks remain deferred. (`coord/roadmap-status.md`, Stelz roadmap M1)
+Mark an absent capability **unsupported**. Mark results **non-comparable** when the conditions or metric definitions differ. Live public tasks remain deferred.
 
 ## M2 reliability priorities
 
-1. **File transfer.** Upload completed zero of three. Download completed zero of three, with one attempt excluded from ranking. Both workflows blocked fixture completion. (`m1-a/summary.json`, `m1-a/upload-{1,2,3}.json`, `m1-a/download-{1,2,3}.json`)
-2. **Page context menu.** One of three attempts stopped with unsupported capability. Two completed, so the failure affected one observed attempt. (`m1-a/summary.json`, `m1-a/context-menu-3.json`)
-3. **Profile closure after an uncertain action.** An earlier four-profile trial lost a profile. The designated run completed all tiers. (`coord/roadmap-status.md`, `m1-b/runtime-performance.json`)
-4. **Profile coherence.** The red Browser card distinguished completed Stelz and stock scans on the matched builds. The observed impact is a diagnostic failure. Task impact is unmeasured. (`m2-pixelscan-diagnosis.md`, `m1-c/report.json`)
+1. **File transfer.** Upload and download each completed zero of three attempts. The ranking excludes one download attempt.
+2. **Page context menu.** One of three attempts stopped with unsupported capability. Two completed.
+3. **Profile closure after an uncertain action.** An earlier four-profile trial lost a profile after an uncertain click. The baseline run completed all tiers.
+4. **Profile coherence.** The red Browser card distinguished completed Stelz and stock scans in M2-P. Task impact remains unknown.
 
 ## M4 efficiency priorities
 
-1. **Type and click latency.** The slowest measured actions took median 2.286 s and 1.828 s. Repeated actions add latency within a workflow. (`m1-b/runtime-performance.json`)
-2. **Browser startup.** Cold and warm medians were 3.816 s and 3.826 s. In three pairs, restart had a similar cost to first start. (`m1-b/runtime-performance.json`)
-3. **Cache reads.** Restart ranked highest in total reported tokens. Its three attempts recorded 430.6k–778.9k cache-read tokens each. This measures provider token traffic. Inference cost and cause remain unknown. (`m1-a/summary.json`, `m1-a/session-restart-{1,2,3}.json`)
-4. **Memory under load.** Median summed RSS reached 26.08 GiB at 20 active profiles on the 32 GiB host. Longer runs and other workloads remain unmeasured. (`m1-b/runtime-performance.json`)
+1. **Type and click latency.** The slowest measured actions took median 2.286 s and 1.828 s. Repeated actions add latency within a workflow.
+2. **Browser startup.** Cold and warm medians were 3.816 s and 3.826 s. In three pairs, restart took about as long as first start.
+3. **Cache reads.** Restart ranked highest in total reported tokens. Its three attempts recorded 430.6k–778.9k cache-read tokens each. Inference cost and cause remain unknown.
+4. **Memory under load.** Median summed RSS reached 26.08 GiB at 20 active profiles on the 32 GiB host. Longer runs and other workloads remain unmeasured.
 
 ## Publication
 
 Publish sanitized aggregate measurements and verdicts, methodology, and documented features only.
 Keep screenshots, snapshots, traces, prompts, rubrics, IPs, physical locations, visitor IDs, and token values private.
 For Stealth Bench V1, attribute Browser Use and link the published report and benchmark. Keep plaintext tasks, rubrics, and traces out of publication and training.
-Get permission before distributing benchmark material or modified runner code. (`m1-s-stealth-bench-feasibility.md`) [Publisher report][V1-report] · [Benchmark repository][V1-repo]
+Get permission before distributing benchmark material or modified runner code. [Publisher report][V1-report] · [Benchmark repository][V1-repo]
 
 - **Dolphin Anty.** The posted Terms of Use is an EULA updated on 29 March 2023. It lists Windows and macOS browser builds and covers the website.
   It restricts copying, redistribution, reverse engineering, and use of vendor content. It contains no explicit benchmark-publication clause. [D6]
