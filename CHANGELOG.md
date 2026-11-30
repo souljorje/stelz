@@ -1,5 +1,12 @@
 # stelz
 
+## 0.6.2
+
+### Patch Changes
+
+- 643a931: Apply the system theme in the UI stylesheet. Remove the separate theme script.
+- e195433: Use Bun 1.4.5 to run Stelz. Update the MCP SDK and network dependencies.
+
 ## 0.6.1
 
 ### Patch Changes
