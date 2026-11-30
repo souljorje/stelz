@@ -28,6 +28,16 @@ modified: 2026-11-11T15:05:26Z
 - Changesets uses the largest pending increment. `bun run changeset status` shows the plan.
 - Tests, internal tooling, and documentation alone need no Changeset.
 
+## Dependency review
+
+A maintainer must review each Dependabot pull request and decide whether to merge it.
+
+1. Read the upstream release notes. Check for breaking changes.
+2. For updates to `camoufox` or `@askjo/camofox-browser`, check compatibility with the pinned Camoufox build. Check that the patches in `patches/` still apply and preserve behavior. For patch changes, see [Change a dependency patch](camofox-integration.md#change-a-dependency-patch).
+3. Check the CI results. Merge only after the applicable checks pass.
+
+Monitor Camoufox releases manually because Dependabot does not track the separately pinned browser build. Check the configured build and SHA-256 digests against the upstream release assets. See [Release sources](../../src/browser/release-sources.json).
+
 ## Workflow
 
 - Runs on pushes to `main` and manual dispatch. Restricted to `souljorje/stelz` on `main`. Publishes through npm trusted publishing.
