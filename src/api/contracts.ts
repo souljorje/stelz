@@ -132,25 +132,26 @@ export type {
   ScriptsUpdate as UiScriptsUpdate,
 } from '../profiles/profile-configuration-types.ts';
 export type { ProfileRename as UiProfileRename } from '../profiles/profile-configuration-types.ts';
-import type {
-  NetworkUpdate as UiNetworkUpdate,
-  ProfileCreate as UiProfileCreate,
-  ProfileRename as UiProfileRename,
-  ScriptsUpdate,
-  TypingUpdate,
-} from '../profiles/profile-configuration-types.ts';
-
 export type UiModel = {
   snapshot(): Promise<UiSnapshot>;
   hasProfile(id: string): Promise<boolean>;
   summary(id: string): Promise<UiProfile | undefined>;
   detail(id: string): Promise<UiProfileDetail>;
   diagnostics(): Promise<UiDiagnostics>;
-  updateNetwork(id: string, update: UiNetworkUpdate): Promise<UiProfile>;
-  updateTyping(id: string, update: TypingUpdate): Promise<UiProfile>;
-  updateScripts(id: string, update: ScriptsUpdate): Promise<UiProfile>;
-  renameProfile(id: string, update: UiProfileRename): Promise<UiProfile>;
-  createProfile(input: UiProfileCreate): Promise<UiProfile>;
+  updateNetwork(
+    id: string,
+    update: Record<string, unknown>,
+  ): Promise<UiProfile>;
+  updateTyping(id: string, update: Record<string, unknown>): Promise<UiProfile>;
+  updateScripts(
+    id: string,
+    update: Record<string, unknown>,
+  ): Promise<UiProfile>;
+  renameProfile(
+    id: string,
+    update: Record<string, unknown>,
+  ): Promise<UiProfile>;
+  createProfile(input: Record<string, unknown>): Promise<UiProfile>;
   deleteProfile(id: string, revision: string): Promise<void>;
 };
 

@@ -27,11 +27,8 @@ import {
   type TransferProgress,
 } from '../profiles/profile-transfer-types.ts';
 import { processStart } from '../runtime/profile-process.ts';
-import type {
-  UiTransfer,
-  UiTransferCreate,
-  UiTransferImport,
-} from './transfer-contracts.ts';
+import { mediaType } from './media-type.ts';
+import type { ImportSelection, UiTransfer } from './transfer-contracts.ts';
 
 type Operations = {
   export: typeof exportProfileArchive;
@@ -56,16 +53,22 @@ type Job = {
 const idleMs = 30 * 60 * 1000;
 const terminal = (phase: UiTransfer['phase']) =>
   ['complete', 'failed', 'cancelled'].includes(phase);
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+const validId = (id: unknown): id is string =>
+  typeof id === 'string' && /^[a-z][a-z\d-]{0,63}$/.test(id) && id !== 'all';
 const validIds = (value: unknown): value is string[] =>
   Array.isArray(value) &&
   value.length > 0 &&
-  value.every(
-    (id) =>
-      typeof id === 'string' &&
-      /^[a-z][a-z\d-]{0,63}$/.test(id) &&
-      id !== 'all',
-  ) &&
+  value.every(validId) &&
   new Set(value).size === value.length;
+const validImportSelection = (value: unknown): value is ImportSelection =>
+  isRecord(value) &&
+  Object.keys(value).every((key) => ['sourceId', 'id', 'name'].includes(key)) &&
+  validId(value.sourceId) &&
+  validId(value.id) &&
+  (value.name === undefined ||
+    (typeof value.name === 'string' && value.name.length <= 80));
 function message(error: unknown): string {
   if (
     error instanceof ProfileTransferError ||
@@ -241,18 +244,17 @@ export function createProfileTransferManager(
         .filter((job) => job.busy)
         .map((job) => structuredClone(job.view));
     },
-    async create(input: UiTransferCreate) {
+    async create(input: unknown) {
+      const body = isRecord(input) ? input : {};
+      const { kind, profileIds: ids } = body;
+      const profileIds = kind === 'export' && validIds(ids) ? ids : [];
       if (
-        !input ||
-        typeof input !== 'object' ||
-        Array.isArray(input) ||
-        (input.kind === 'import' && Object.keys(input).length !== 1) ||
-        (input.kind === 'export' &&
-          (Object.keys(input).some(
+        (kind !== 'import' || Object.keys(body).length !== 1) &&
+        (kind !== 'export' ||
+          !profileIds.length ||
+          Object.keys(body).some(
             (key) => !['kind', 'profileIds'].includes(key),
-          ) ||
-            !validIds(input.profileIds))) ||
-        !['import', 'export'].includes(input.kind)
+          ))
       )
         throw new ProfileTransferError(
           400,
@@ -267,9 +269,8 @@ export function createProfileTransferManager(
       try {
         await prepare();
         const id = randomUUID(),
-          directory = join(root, id),
-          profileIds = input.kind === 'export' ? input.profileIds : [];
-        if (input.kind === 'export') options.reserve?.(profileIds);
+          directory = join(root, id);
+        if (kind === 'export') options.reserve?.(profileIds);
         const job: Job = {
           directory,
           archive: join(directory, 'profiles.zip'),
@@ -277,12 +278,12 @@ export function createProfileTransferManager(
           abort: new AbortController(),
           touched: Date.now(),
           busy: true,
-          reserved: input.kind === 'export',
+          reserved: kind === 'export',
           downloads: 0,
           view: {
             id,
-            kind: input.kind,
-            phase: input.kind === 'import' ? 'awaiting_upload' : 'snapshotting',
+            kind,
+            phase: kind === 'import' ? 'awaiting_upload' : 'snapshotting',
             progress: { bytes: 0, files: 0 },
             profileIds,
           },
@@ -307,7 +308,7 @@ export function createProfileTransferManager(
         }
         jobs.set(id, job);
         options.busy?.(1);
-        if (input.kind === 'export')
+        if (kind === 'export')
           run(job, async () => {
             const { fingerprintDiagnostics } = await operations.export({
               profileIds,
@@ -346,9 +347,7 @@ export function createProfileTransferManager(
           'application/zip',
           'application/octet-stream',
           'application/x-zip-compressed',
-        ].includes(
-          request.headers.get('content-type')?.split(';')[0]?.trim() || '',
-        )
+        ].includes(mediaType(request) ?? '')
       )
         throw new ProfileTransferError(415, 'Choose a ZIP profile archive.');
       const limit = transferLimits().archiveBytes,
@@ -427,7 +426,7 @@ export function createProfileTransferManager(
       });
       return touch(job);
     },
-    async commit(id: string, input: UiTransferImport) {
+    async commit(id: string, input: unknown) {
       const job = get(id);
       if (
         job.view.kind !== 'import' ||
@@ -439,9 +438,7 @@ export function createProfileTransferManager(
           'Wait for the archive preview before importing.',
         );
       if (
-        !input ||
-        typeof input !== 'object' ||
-        Array.isArray(input) ||
+        !isRecord(input) ||
         Object.keys(input).some(
           (key) => !['revision', 'profiles'].includes(key),
         ) ||
@@ -449,33 +446,22 @@ export function createProfileTransferManager(
         !/^[a-f\d]{64}$/.test(input.revision) ||
         !Array.isArray(input.profiles) ||
         !input.profiles.length ||
-        input.profiles.some(
-          (p) =>
-            !p ||
-            typeof p !== 'object' ||
-            Array.isArray(p) ||
-            Object.keys(p).some(
-              (key) => !['sourceId', 'id', 'name'].includes(key),
-            ) ||
-            !validIds([p.sourceId]) ||
-            !validIds([p.id]) ||
-            (p.name !== undefined &&
-              (typeof p.name !== 'string' || p.name.length > 80)),
-        )
+        !input.profiles.every(validImportSelection)
       )
         throw new ProfileTransferError(
           400,
           'Select profiles from the current archive preview.',
         );
+      const { revision, profiles } = input;
       job.view.phase = 'importing';
-      job.view.profileIds = input.profiles.map((p) => p.id);
+      job.view.profileIds = profiles.map((p) => p.id);
       job.view.progress = { bytes: 0, files: 0 };
       run(job, async () => {
         job.view.result = await operations.import({
           manifest: job.manifest!,
           stagingDirectory: job.staging,
-          revision: input.revision,
-          profiles: input.profiles,
+          revision,
+          profiles,
           signal: job.abort.signal,
           onProgress: progress(job),
         });

@@ -4,29 +4,19 @@ import { extname, join } from 'node:path';
 
 import { type Context, Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { createMiddleware } from 'hono/factory';
+import { methodNotAllowed } from 'hono/method-not-allowed';
+import { matchedRoutes } from 'hono/route';
 
-import type { ShowProfileWindow } from '../api/contracts.ts';
 import { LocationError } from '../browser/location.ts';
 import { ROOT } from '../profiles/config.ts';
 import { runLifecycle } from '../runtime/operations.ts';
-import {
-  UI_ACTIONS,
-  type UiAction,
-  type UiModel,
-  type UiNetworkUpdate,
-  type UiProfileCreate,
-  type UiProfileRename,
-  type UiScriptsUpdate,
-  type UiTypingUpdate,
-} from './contracts.ts';
+import { UI_ACTIONS, type UiAction, type UiModel } from './contracts.ts';
+import { mediaType } from './media-type.ts';
 import {
   createProfileTransferManager,
   type ProfileTransferManager,
 } from './profile-transfers.ts';
-import type {
-  UiTransferCreate,
-  UiTransferImport,
-} from './transfer-contracts.ts';
 import { createUiModel, redactUiText } from './ui-model.ts';
 import { createWindowModel, type WindowModel } from './window-model.ts';
 
@@ -119,14 +109,8 @@ function loadAssets(root: string): Record<string, Asset> {
   return assets;
 }
 
-async function readJson(
-  request: Request,
-  limit = 16_384,
-): Promise<Record<string, unknown>> {
-  if (
-    request.headers.get('content-type')?.split(';')[0]?.trim() !==
-    'application/json'
-  ) {
+async function readJson(request: Request, limit = 16_384): Promise<JsonObject> {
+  if (mediaType(request) !== 'application/json') {
     throw new UiHttpError('Send application/json.', 415);
   }
   if (Number(request.headers.get('content-length')) > limit)
@@ -157,7 +141,7 @@ async function readJson(
   }
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new UiHttpError('A JSON object is required.');
-  return value as Record<string, unknown>;
+  return value as JsonObject;
 }
 
 export function createUiSessionState(): UiSessionState {
@@ -171,15 +155,30 @@ export function createUiSessionState(): UiSessionState {
 }
 
 type UiEnvironment = { Bindings: { origin: string; onShutdown?: () => void } };
+type JsonObject = Record<string, unknown>;
+
+function jsonBody<T>(parse: (body: JsonObject) => T, limit?: number) {
+  return createMiddleware<UiEnvironment & { Variables: { body: T } }>(
+    async (c, next) => {
+      c.set('body', parse(await readJson(c.req.raw, limit)));
+      await next();
+    },
+  );
+}
+
+const jsonObject = jsonBody((body) => body);
+const bulkJsonObject = jsonBody((body) => body, 16 * 1024 ** 2);
+const windowIndex = (value: unknown): value is number | undefined =>
+  value === undefined ||
+  (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0);
 type ErrorStatus = 400 | 401 | 403 | 404 | 409 | 413 | 415 | 500;
 const errorStatuses = new Set<number>([400, 401, 403, 404, 409, 413, 415]);
 const profilePath = '/api/profiles/:id{[a-z][a-z0-9-]{0,63}}';
 const notFound = (c: Context<UiEnvironment>) =>
   c.json({ error: 'Not found.' }, 404);
-const methodNotAllowed = (c: Context<UiEnvironment>, allow: string) =>
+const methodNotAllowedResponse = (c: Context<UiEnvironment>, allow: string) =>
   c.json({ error: 'Method not allowed.' }, 405, { Allow: allow });
-const cookieName = (c: Context<UiEnvironment>) =>
-  'stelz_ui_' + new URL(c.env.origin).port;
+const cookieName = (origin: string) => 'stelz_ui_' + new URL(origin).port;
 
 function errorResponse(c: Context<UiEnvironment>, error: unknown) {
   if (error instanceof LocationError)
@@ -255,14 +254,15 @@ export function createUiApp(options: UiAppOptions = {}) {
 
   app.onError((error, c) => errorResponse(c, error));
   app.use('*', async (c, next) => {
-    for (const [name, value] of Object.entries(headers)) c.header(name, value);
     try {
       if (c.req.header('host') !== new URL(c.env.origin).host)
         throw new UiHttpError('The request host is not allowed.', 403);
       await next();
     } catch (error) {
-      return errorResponse(c, error);
+      c.res = errorResponse(c, error);
     }
+    for (const [name, value] of Object.entries(headers))
+      c.res.headers.set(name, value);
   });
   app.use('/api/*', async (c, next) => {
     if (!c.req.path.startsWith('/api/')) return next();
@@ -280,9 +280,19 @@ export function createUiApp(options: UiAppOptions = {}) {
         401,
       );
     if (c.req.path !== '/api/session') {
-      const cookie = getCookie(c, cookieName(c));
+      const cookie = getCookie(c, cookieName(c.env.origin));
       if (!cookie || cookie.length > 128 || !equalSecret(cookie, state.session))
         throw new UiHttpError('Open the launch URL printed by stelz ui.', 401);
+    }
+    // Hono matches HEAD as GET. Reject it before model reads or ZIP downloads.
+    if (c.req.method === 'HEAD') {
+      const get = matchedRoutes(c).find((route) => route.method === 'GET');
+      if (get) {
+        const methods = app.routes
+          .filter((route) => route.path === get.path && route.method !== 'ALL')
+          .map((route) => route.method);
+        return methodNotAllowedResponse(c, [...new Set(methods)].join(', '));
+      }
     }
     const mutation =
       !['GET', 'HEAD'].includes(c.req.method) &&
@@ -294,9 +304,21 @@ export function createUiApp(options: UiAppOptions = {}) {
       if (mutation) state.activeMutations--;
     }
   });
+  app.use(
+    '/api/*',
+    methodNotAllowed({
+      app,
+      onMethodNotAllowed: (c, methods) =>
+        methodNotAllowedResponse(
+          c,
+          methods.filter((method) => method !== 'HEAD').join(', '),
+        ),
+    }),
+  );
+  app.notFound(notFound);
 
-  app.post('/api/session', async (c) => {
-    const body = await readJson(c.req.raw);
+  app.post('/api/session', jsonObject, (c) => {
+    const body = c.var.body;
     if (
       Object.keys(body).some((key) => key !== 'token') ||
       typeof body.token !== 'string' ||
@@ -306,18 +328,16 @@ export function createUiApp(options: UiAppOptions = {}) {
     )
       throw new UiHttpError('Open the launch URL printed by stelz ui.', 401);
     state.bootstrapToken = null;
-    setCookie(c, cookieName(c), state.session, {
+    setCookie(c, cookieName(c.env.origin), state.session, {
       httpOnly: true,
       sameSite: 'Strict',
       path: '/',
     });
     return c.json({ authenticated: true });
   });
-  app.all('/api/session', (c) => methodNotAllowed(c, 'POST'));
 
-  app.post('/api/shutdown', async (c) => {
-    const body = await readJson(c.req.raw);
-    if (Object.keys(body).length)
+  app.post('/api/shutdown', jsonObject, (c) => {
+    if (Object.keys(c.var.body).length)
       throw new UiHttpError('UI shutdown takes no arguments.');
     if (state.activeMutations || pending.size)
       throw new UiHttpError(
@@ -326,7 +346,7 @@ export function createUiApp(options: UiAppOptions = {}) {
       );
     state.ended = true;
     state.bootstrapToken = null;
-    deleteCookie(c, cookieName(c), {
+    deleteCookie(c, cookieName(c.env.origin), {
       httpOnly: true,
       sameSite: 'Strict',
       path: '/',
@@ -334,63 +354,40 @@ export function createUiApp(options: UiAppOptions = {}) {
     c.env.onShutdown?.();
     return c.json({ stopped: true });
   });
-  app.all('/api/shutdown', (c) => methodNotAllowed(c, 'POST'));
 
   const transferPath = '/api/profile-transfers/:transfer{[a-f0-9-]{36}}';
   // Bulk metadata has a separate bound. Ordinary JSON requests retain their 16 KiB limit.
-  app.post('/api/profile-transfers', async (c) =>
-    c.json(
-      {
-        transfer: await transfers.create(
-          (await readJson(c.req.raw, 16 * 1024 ** 2)) as UiTransferCreate,
-        ),
-      },
-      202,
-    ),
+  app.post('/api/profile-transfers', bulkJsonObject, async (c) =>
+    c.json({ transfer: await transfers.create(c.var.body) }, 202),
   );
   app.get('/api/profile-transfers', (c) =>
-    c.req.method === 'GET'
-      ? c.json({ transfers: transfers.list() })
-      : notFound(c),
+    c.json({ transfers: transfers.list() }),
   );
-  app.all('/api/profile-transfers', (c) => methodNotAllowed(c, 'GET, POST'));
   app.get(transferPath, (c) =>
-    c.req.method === 'GET'
-      ? c.json({ transfer: transfers.status(c.req.param('transfer')) })
-      : notFound(c),
+    c.json({ transfer: transfers.status(c.req.param('transfer')) }),
   );
   app.delete(transferPath, async (c) =>
     c.json({ transfer: await transfers.cancel(c.req.param('transfer')) }),
   );
-  app.all(transferPath, (c) => methodNotAllowed(c, 'GET, DELETE'));
   app.put(`${transferPath}/archive`, async (c) =>
     c.json(
       { transfer: await transfers.upload(c.req.param('transfer'), c.req.raw) },
       202,
     ),
   );
-  app.all(`${transferPath}/archive`, (c) => methodNotAllowed(c, 'PUT'));
-  app.post(`${transferPath}/import`, async (c) =>
+  app.post(`${transferPath}/import`, bulkJsonObject, async (c) =>
     c.json(
       {
-        transfer: await transfers.commit(
-          c.req.param('transfer'),
-          (await readJson(c.req.raw, 16 * 1024 ** 2)) as UiTransferImport,
-        ),
+        transfer: await transfers.commit(c.req.param('transfer'), c.var.body),
       },
       202,
     ),
   );
-  app.all(`${transferPath}/import`, (c) => methodNotAllowed(c, 'POST'));
-  app.get(`${transferPath}/download`, async (c) =>
-    c.req.method === 'GET'
-      ? transfers.download(c.req.param('transfer'))
-      : notFound(c),
+  app.get(`${transferPath}/download`, (c) =>
+    transfers.download(c.req.param('transfer')),
   );
-  app.all(`${transferPath}/download`, (c) => methodNotAllowed(c, 'GET'));
 
   app.get('/api/state', async (c) => {
-    if (c.req.method !== 'GET') return notFound(c);
     const snapshot = await model.snapshot();
     return c.json({
       ...snapshot,
@@ -402,20 +399,12 @@ export function createUiApp(options: UiAppOptions = {}) {
       })),
     });
   });
-  app.get('/api/diagnostics', async (c) =>
-    c.req.method === 'GET' ? c.json(await model.diagnostics()) : notFound(c),
+  app.get('/api/diagnostics', async (c) => c.json(await model.diagnostics()));
+  app.post('/api/profiles', jsonObject, async (c) =>
+    c.json({ profile: await model.createProfile(c.var.body) }, 201),
   );
-  app.post('/api/profiles', async (c) => {
-    const body = await readJson(c.req.raw);
-    return c.json(
-      { profile: await model.createProfile(body as UiProfileCreate) },
-      201,
-    );
-  });
 
   app.get(profilePath, async (c) => {
-    if (c.req.method !== 'GET')
-      return methodNotAllowed(c, 'GET, PATCH, DELETE');
     const id = c.req.param('id'),
       detail = await model.detail(id);
     return c.json({
@@ -426,44 +415,43 @@ export function createUiApp(options: UiAppOptions = {}) {
       },
     });
   });
-  app.patch(profilePath, async (c) => {
-    const body = await readJson(c.req.raw),
-      id = c.req.param('id');
+  app.patch(profilePath, jsonObject, async (c) => {
+    const id = c.req.param('id');
     return c.json({
       profile: await exclusive(id, 'rename', () =>
-        model.renameProfile(id, body as UiProfileRename),
+        model.renameProfile(id, c.var.body),
       ),
     });
   });
-  app.delete(profilePath, async (c) => {
-    const body = await readJson(c.req.raw),
-      id = c.req.param('id');
+  const profileRevision = jsonBody((body) => {
     if (
       Object.keys(body).length !== 1 ||
       typeof body.revision !== 'string' ||
       !/^[a-f\d]{64}$/.test(body.revision)
     )
       throw new UiHttpError('Supply the current profile revision.');
-    await exclusive(id, 'delete', () =>
-      model.deleteProfile(id, body.revision as string),
-    );
+    return body.revision;
+  });
+  app.delete(profilePath, profileRevision, async (c) => {
+    const id = c.req.param('id');
+    await exclusive(id, 'delete', () => model.deleteProfile(id, c.var.body));
     return c.json({ deleted: true });
   });
-  app.all(profilePath, (c) => methodNotAllowed(c, 'GET, PATCH, DELETE'));
 
-  app.post(`${profilePath}/actions`, async (c) => {
-    const body = await readJson(c.req.raw),
-      id = c.req.param('id');
-    if (
-      Object.keys(body).some((key) => key !== 'action') ||
-      !UI_ACTIONS.includes(body.action as UiAction)
-    )
+  const lifecycleAction = jsonBody((body) => {
+    const action = UI_ACTIONS.find((action) => action === body.action);
+    if (!action || Object.keys(body).length !== 1)
       throw new UiHttpError('Select a supported lifecycle action.');
-    const profile = await exclusive(id, body.action as UiAction, async () => {
+    return action;
+  });
+  app.post(`${profilePath}/actions`, lifecycleAction, async (c) => {
+    const id = c.req.param('id'),
+      action = c.var.body;
+    const profile = await exclusive(id, action, async () => {
       if (!(await model.hasProfile(id)))
         throw new UiHttpError('Unknown profile.', 404);
       try {
-        await lifecycle(body.action as UiAction, id, c.req.raw.signal);
+        await lifecycle(action, id, c.req.raw.signal);
       } catch (error) {
         if (error instanceof LocationError) throw error;
         throw new UiHttpError(redactUiText((error as Error).message), 409);
@@ -472,86 +460,81 @@ export function createUiApp(options: UiAppOptions = {}) {
     });
     return c.json({ profile });
   });
-  app.all(`${profilePath}/actions`, (c) => methodNotAllowed(c, 'POST'));
-  app.put(`${profilePath}/network`, async (c) => {
-    const body = await readJson(c.req.raw),
-      id = c.req.param('id');
+  app.put(`${profilePath}/network`, jsonObject, async (c) => {
+    const id = c.req.param('id');
     return c.json({
       profile: await exclusive(id, 'save', () =>
-        model.updateNetwork(id, body as UiNetworkUpdate),
+        model.updateNetwork(id, c.var.body),
       ),
     });
   });
-  app.all(`${profilePath}/network`, (c) => methodNotAllowed(c, 'PUT'));
-  app.put(`${profilePath}/typing`, async (c) => {
-    const body = await readJson(c.req.raw),
-      id = c.req.param('id');
+  app.put(`${profilePath}/typing`, jsonObject, async (c) => {
+    const id = c.req.param('id');
     return c.json({
       profile: await exclusive(id, 'typing', () =>
-        model.updateTyping(id, body as UiTypingUpdate),
+        model.updateTyping(id, c.var.body),
       ),
     });
   });
-  app.all(`${profilePath}/typing`, (c) => methodNotAllowed(c, 'PUT'));
-  app.put(`${profilePath}/scripts`, async (c) => {
-    const body = await readJson(c.req.raw),
-      id = c.req.param('id');
+  app.put(`${profilePath}/scripts`, jsonObject, async (c) => {
+    const id = c.req.param('id');
     return c.json({
       profile: await exclusive(id, 'scripts', () =>
-        model.updateScripts(id, body as UiScriptsUpdate),
+        model.updateScripts(id, c.var.body),
       ),
     });
   });
-  app.all(`${profilePath}/scripts`, (c) => methodNotAllowed(c, 'PUT'));
   app.get(`${profilePath}/windows`, async (c) => {
-    if (c.req.method !== 'GET') return methodNotAllowed(c, 'GET');
     const id = c.req.param('id');
     if (!(await model.hasProfile(id)))
       throw new UiHttpError('Unknown profile.', 404);
     return c.json(await windows.list(id));
   });
-  app.all(`${profilePath}/windows`, (c) => methodNotAllowed(c, 'GET'));
-  app.post(`${profilePath}/window`, async (c) => {
-    const body = await readJson(c.req.raw),
-      id = c.req.param('id');
+  const windowSelection = jsonBody((body) => {
+    const { instanceId, windowId, tabId } = body;
     if (
       Object.keys(body).some(
         (key) => !['instanceId', 'windowId', 'tabId'].includes(key),
       ) ||
-      typeof body.instanceId !== 'string' ||
-      (body.windowId !== undefined &&
-        (!Number.isSafeInteger(body.windowId) ||
-          (body.windowId as number) < 0)) ||
-      (body.tabId !== undefined &&
-        (!Number.isSafeInteger(body.tabId) || (body.tabId as number) < 0))
+      typeof instanceId !== 'string' ||
+      !windowIndex(windowId) ||
+      !windowIndex(tabId)
     )
       throw new UiHttpError('Select a current browser window.');
+    return {
+      instanceId,
+      ...(windowId === undefined ? {} : { windowId }),
+      ...(tabId === undefined ? {} : { tabId }),
+    };
+  });
+  app.post(`${profilePath}/window`, windowSelection, async (c) => {
+    const id = c.req.param('id'),
+      selection = c.var.body;
     await exclusive(id, 'show', async () => {
       const profile = await model.summary(id);
       if (!profile) throw new UiHttpError('Unknown profile.', 404);
-      if (body.instanceId !== profile.instanceId)
+      if (selection.instanceId !== profile.instanceId)
         throw new UiHttpError(
           'The browser restarted. Refresh the profile before selecting its window.',
           409,
         );
       try {
-        await windows.show(id, body as ShowProfileWindow);
+        await windows.show(id, selection);
       } catch (error) {
         throw new UiHttpError(redactUiText((error as Error).message), 409);
       }
     });
     return c.json({ shown: true });
   });
-  app.all(`${profilePath}/window`, (c) => methodNotAllowed(c, 'POST'));
 
   app.all('*', (c) => {
-    if (c.req.path.startsWith('/api/')) return notFound(c);
+    if (c.req.path.startsWith('/api/')) return c.notFound();
     if (!['GET', 'HEAD'].includes(c.req.method))
-      return methodNotAllowed(c, 'GET, HEAD');
+      return methodNotAllowedResponse(c, 'GET, HEAD');
     const asset = Object.hasOwn(assets, c.req.path)
       ? assets[c.req.path]
       : undefined;
-    if (!asset) return notFound(c);
+    if (!asset) return c.notFound();
     return c.newResponse(c.req.method === 'HEAD' ? null : asset.body, 200, {
       'Content-Type': asset.type,
     });
