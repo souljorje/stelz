@@ -51,9 +51,6 @@ import {
 import type {
   NetworkUpdate,
   ProfileCreate,
-  ProfileRename,
-  ScriptsUpdate,
-  TypingUpdate,
 } from './profile-configuration-types.ts';
 import { recoverProfileImportTransaction } from './profile-import-transaction.ts';
 import { normalizeProxyInput } from './proxy-input.ts';
@@ -193,7 +190,7 @@ export function typingRevision(p: Profile): string {
     .update(JSON.stringify({ id: p.id, typingMode: p.typingMode ?? null }))
     .digest('hex');
 }
-function validateUpdate(value: NetworkUpdate): NetworkUpdate {
+function validateUpdate(value: unknown): NetworkUpdate {
   const item = data(value);
   if (
     !value ||
@@ -209,23 +206,27 @@ function validateUpdate(value: NetworkUpdate): NetworkUpdate {
       400,
       'Network input is invalid. Supply the current network revision.',
     );
-  if (Object.hasOwn(item, 'proxyUrl') && item.proxyUrl !== null) {
+  const update: NetworkUpdate = { revision: item.revision };
+  if (Object.hasOwn(item, 'proxyUrl')) {
     try {
-      value = { ...value, proxyUrl: normalizeProxyInput(item.proxyUrl) };
+      update.proxyUrl =
+        item.proxyUrl === null ? null : normalizeProxyInput(item.proxyUrl);
     } catch (error) {
       throw new ProfileConfigurationError(400, (error as Error).message);
     }
   }
-  if (
-    Object.hasOwn(item, 'expectedIp') &&
-    (typeof item.expectedIp !== 'string' ||
-      (item.expectedIp !== '' && !ip(item.expectedIp)))
-  )
-    throw new ProfileConfigurationError(
-      400,
-      'Expected IP must be empty or an IPv4 or IPv6 address.',
-    );
-  return value;
+  if (Object.hasOwn(item, 'expectedIp')) {
+    if (
+      typeof item.expectedIp !== 'string' ||
+      (item.expectedIp !== '' && !ip(item.expectedIp))
+    )
+      throw new ProfileConfigurationError(
+        400,
+        'Expected IP must be empty or an IPv4 or IPv6 address.',
+      );
+    update.expectedIp = item.expectedIp;
+  }
+  return update;
 }
 
 // Replace only selected assignment values. Preserve comments, duplicate keys, and unrelated multiline values.
@@ -354,11 +355,9 @@ function revisionMatches(revision: string, config: Settings) {
       'Profiles changed. Refresh before continuing.',
     );
 }
-function validateInput(value: ProfileCreate) {
+function validateInput(input: unknown): ProfileCreate {
+  const value = data(input);
   if (
-    !value ||
-    typeof value !== 'object' ||
-    Array.isArray(value) ||
     Object.keys(value).some(
       (key) => !['revision', 'id', 'proxyUrl', 'expectedIp'].includes(key),
     ) ||
@@ -374,24 +373,27 @@ function validateInput(value: ProfileCreate) {
       400,
       'The profile name all is reserved for lifecycle commands. Choose another name.',
     );
+  const parsed: ProfileCreate = { id: value.id, revision: value.revision };
   if (value.proxyUrl !== undefined) {
     try {
-      value = { ...value, proxyUrl: normalizeProxyInput(value.proxyUrl) };
+      parsed.proxyUrl = normalizeProxyInput(value.proxyUrl);
     } catch (error) {
       throw new ProfileCatalogError(400, (error as Error).message);
     }
   }
-  if (
-    value.expectedIp !== undefined &&
-    (typeof value.expectedIp !== 'string' ||
+  if (value.expectedIp !== undefined) {
+    if (
+      typeof value.expectedIp !== 'string' ||
       (value.expectedIp &&
-        (!isIP(value.expectedIp) || value.expectedIp.includes('%'))))
-  )
-    throw new ProfileCatalogError(
-      400,
-      'Expected IP must be empty or an IPv4 or IPv6 address.',
-    );
-  return value;
+        (!isIP(value.expectedIp) || value.expectedIp.includes('%')))
+    )
+      throw new ProfileCatalogError(
+        400,
+        'Expected IP must be empty or an IPv4 or IPv6 address.',
+      );
+    parsed.expectedIp = value.expectedIp;
+  }
+  return parsed;
 }
 // Complete all journals before the callback. Keep admission held until the callback returns.
 export async function prepareProfileConfiguration<T>(action: () => Promise<T>) {
@@ -435,7 +437,7 @@ function portAvailable(port: number): Promise<boolean> {
     );
   });
 }
-export async function createProfile(input: ProfileCreate): Promise<string> {
+export async function createProfile(input: unknown): Promise<string> {
   return (await createOrReuseProfile(input, false)).profile.id;
 }
 export async function ensureProfile(
@@ -453,11 +455,11 @@ export async function ensureProfile(
   return createOrReuseProfile({ ...create, revision: '' }, true, direct);
 }
 async function createOrReuseProfile(
-  input: ProfileCreate,
+  value: unknown,
   reuse: boolean,
   direct = false,
 ): Promise<{ profile: Profile; created: boolean }> {
-  input = validateInput(input);
+  const input = validateInput(value);
   return prepareProfileConfiguration(async () => {
     const before = readCatalogFiles(),
       config = validateSettings(JSON.parse(before.config));
@@ -594,7 +596,7 @@ export async function deleteProfile(
   });
 }
 
-export async function updateNetwork(id: string, input: NetworkUpdate) {
+export async function updateNetwork(id: string, input: unknown) {
   const update = validateUpdate(input),
     initial = readSettings();
   findProfile(initial, id);
@@ -721,16 +723,17 @@ export async function updateNetwork(id: string, input: NetworkUpdate) {
   });
 }
 
-export async function renameProfile(id: string, input: ProfileRename) {
+export async function renameProfile(id: string, input: unknown) {
   const value = data(input);
+  const { revision } = value;
   if (
     !validId(id) ||
     !input ||
     Array.isArray(input) ||
     ![Object.prototype, null].includes(Object.getPrototypeOf(input)) ||
     Object.keys(value).some((key) => !['revision', 'name'].includes(key)) ||
-    typeof value.revision !== 'string' ||
-    !/^[a-f\d]{64}$/.test(value.revision)
+    typeof revision !== 'string' ||
+    !/^[a-f\d]{64}$/.test(revision)
   )
     throw new ProfileConfigurationError(
       400,
@@ -746,7 +749,7 @@ export async function renameProfile(id: string, input: ProfileRename) {
     const config = readSettings()!,
       p = findProfile(config, id),
       secrets = readSecrets();
-    revisionMatches(input.revision, config);
+    revisionMatches(revision, config);
     const candidate = structuredClone(config),
       next = candidate.profiles.find((item) => item.id === p.id)!;
     if (name === id) delete next.name;
@@ -757,15 +760,16 @@ export async function renameProfile(id: string, input: ProfileRename) {
   });
 }
 
-export async function updateTyping(id: string, input: TypingUpdate) {
+export async function updateTyping(id: string, input: unknown) {
   const value = data(input);
+  const { revision, mode } = value;
   if (
     !validId(id) ||
     !input ||
     Object.keys(value).some((key) => !['revision', 'mode'].includes(key)) ||
-    typeof value.revision !== 'string' ||
-    !/^[a-f\d]{64}$/.test(value.revision) ||
-    (value.mode !== null && !isTypingMode(value.mode))
+    typeof revision !== 'string' ||
+    !/^[a-f\d]{64}$/.test(revision) ||
+    (mode !== null && !isTypingMode(mode))
   )
     throw new ProfileConfigurationError(
       400,
@@ -775,15 +779,15 @@ export async function updateTyping(id: string, input: TypingUpdate) {
     const config = readSettings()!,
       p = findProfile(config, id),
       secrets = readSecrets();
-    if (input.revision !== typingRevision(p))
+    if (revision !== typingRevision(p))
       throw new ProfileConfigurationError(
         409,
         'Typing settings changed. Refresh before saving the typing mode.',
       );
     const candidate = structuredClone(config),
       next = candidate.profiles.find((item) => item.id === id)!;
-    if (input.mode === null) delete next.typingMode;
-    else next.typingMode = input.mode;
+    if (mode === null) delete next.typingMode;
+    else next.typingMode = mode;
     validateSettings(candidate);
     // A single atomic catalog replacement needs no secrets-file transaction.
     save(configFile, JSON.parse(serializeSettings(candidate)));
@@ -792,13 +796,14 @@ export async function updateTyping(id: string, input: TypingUpdate) {
 }
 
 // Only a person sets the scripts switch, in the CLI or the UI. The value is explicit, so no revision is necessary.
-export async function updateScripts(id: string, input: ScriptsUpdate) {
+export async function updateScripts(id: string, input: unknown) {
   const value = data(input);
+  const { allow } = value;
   if (
     !validId(id) ||
     !input ||
     Object.keys(value).some((key) => key !== 'allow') ||
-    typeof value.allow !== 'boolean'
+    typeof allow !== 'boolean'
   )
     throw new ProfileConfigurationError(400, 'Supply allow as true or false.');
   return prepareProfileConfiguration(async () => {
@@ -807,7 +812,7 @@ export async function updateScripts(id: string, input: ScriptsUpdate) {
     findProfile(config, id);
     const candidate = structuredClone(config),
       next = candidate.profiles.find((item) => item.id === id)!;
-    if (input.allow) next.allowScripts = true;
+    if (allow) next.allowScripts = true;
     else delete next.allowScripts;
     validateSettings(candidate);
     // A single atomic catalog replacement needs no secrets-file transaction.

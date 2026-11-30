@@ -12,6 +12,7 @@ import {
   createUiServer,
   createUiSessionState,
 } from '../../src/api/ui-server.ts';
+import { isTypingMode } from '../../src/browser/typing.ts';
 
 function profile(id = 'profile-02'): UiProfile {
   return {
@@ -117,8 +118,7 @@ function fixture(
     async updateTyping(id, update) {
       if (
         update.revision !== 'typing-revision-1' ||
-        (update.mode !== null &&
-          !['balanced', 'keyboard', 'instant'].includes(update.mode))
+        (update.mode !== null && !isTypingMode(update.mode))
       )
         throw Object.assign(Error('Typing input is invalid.'), { status: 400 });
       calls.push(`typing:${id}`);
@@ -138,7 +138,10 @@ function fixture(
       return { ...profile(id), allowScripts: update.allow };
     },
     async renameProfile(id, update) {
-      if (update.revision !== snapshot.catalogRevision)
+      if (
+        update.revision !== snapshot.catalogRevision ||
+        typeof update.name !== 'string'
+      )
         throw Object.assign(
           Error('Profiles changed. Refresh before continuing.'),
           { status: 409 },
@@ -150,6 +153,7 @@ function fixture(
       return structuredClone(row);
     },
     async createProfile(input) {
+      if (typeof input.id !== 'string') throw Error('Expected a profile ID.');
       calls.push(`create:${input.id}`);
       const row = profile(input.id);
       profiles.push(row);
@@ -262,7 +266,7 @@ test('write routes dispatch one call to the model and return the saved profile',
   ] as const) {
     const response = await f.request(path, {
       method,
-      headers: auth,
+      headers: { ...auth, 'Content-Type': 'Application/JSON; charset=UTF-8' },
       body: JSON.stringify(payload),
     });
     expect(response.status, path).toBe(status);
@@ -549,19 +553,25 @@ describe('local UI session boundary', () => {
     expect(f.calls).toEqual([]);
   });
 
-  test('Hono HEAD handling preserves existing API methods without reading or changing profiles', async () => {
+  test('HEAD serves assets and rejects known API paths without reading or changing profiles', async () => {
     const f = fixture(),
       auth = await f.authenticate();
     for (const [path, status, allow] of [
       ['/', 200, null],
       ['/app.js', 200, null],
-      ['/api/state', 404, null],
-      ['/api/diagnostics', 404, null],
+      ['/api/state', 405, 'GET'],
+      ['/api/diagnostics', 405, 'GET'],
+      ['/api/missing', 404, null],
       ['/api/session', 405, 'POST'],
       ['/api/profiles/profile-02', 405, 'GET, PATCH, DELETE'],
       ['/api/profiles/profile-02/actions', 405, 'POST'],
       ['/api/profiles/profile-02/network', 405, 'PUT'],
       ['/api/profiles/profile-02/windows', 405, 'GET'],
+      [
+        '/api/profile-transfers/12345678-1234-4123-8123-123456789012/download',
+        405,
+        'GET',
+      ],
     ] as const) {
       const response = await f.request(path, { method: 'HEAD', headers: auth });
       expect(response.status).toBe(status);
@@ -569,6 +579,23 @@ describe('local UI session boundary', () => {
       expect(await response.text()).toBe('');
     }
     expect(f.reads).toBe(0);
+    expect(f.calls).toEqual([]);
+  });
+
+  test('unsupported methods on known API paths return 405 with the supported methods', async () => {
+    const f = fixture(),
+      auth = await f.authenticate();
+    for (const [path, method, status, allow] of [
+      ['/api/state', 'POST', 405, 'GET'],
+      ['/api/diagnostics', 'PUT', 405, 'GET'],
+      ['/api/profiles', 'GET', 405, 'POST'],
+      ['/api/profiles/unknown', 'GET', 404, null],
+      ['/api/profiles/profile%2D02', 'POST', 404, null],
+    ] as const) {
+      const response = await f.request(path, { method, headers: auth });
+      expect(response.status, path).toBe(status);
+      expect(response.headers.get('allow')).toBe(allow);
+    }
     expect(f.calls).toEqual([]);
   });
 
@@ -785,7 +812,7 @@ describe('local UI lifecycle', () => {
       if (operation === 'create')
         f.model.createProfile = async (input) => {
           await wait();
-          return profile(input.id);
+          return profile(String(input.id));
         };
       const first = f.request(
         operation === 'start'

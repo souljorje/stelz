@@ -198,7 +198,7 @@ test('transfer routes preserve session/origin checks and expose only sanitized i
     (
       await f.request(path + '/archive', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/zip' },
+        headers: { 'Content-Type': 'Application/ZIP' },
         body: 'PKfile',
       })
     ).status,
@@ -278,6 +278,11 @@ test('export reserves selected profiles and prevents shutdown until the native d
   expect(download.headers.get('content-type')).toBe('application/zip');
   expect(download.headers.get('content-disposition')).toContain(
     '.stelz-profiles.zip',
+  );
+  expect(download.headers.get('cache-control')).toBe('no-store');
+  expect(download.headers.get('x-content-type-options')).toBe('nosniff');
+  expect(download.headers.get('cross-origin-resource-policy')).toBe(
+    'same-origin',
   );
   expect(await download.text()).toBe('PKsyntheticZIP');
   await waitFor(() => f.state.activeMutations === 0);
