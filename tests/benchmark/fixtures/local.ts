@@ -1,12 +1,5 @@
-import {
-  account,
-  downloadName,
-  longText,
-  section,
-  uploadBytes,
-  uploadName,
-  type WorkflowId,
-} from './workflows.ts';
+// One loopback fixture per local task. Expected values come from the task file, so data and checks cannot drift.
+import type { Task } from '../runners/contracts.ts';
 
 const token = () => crypto.randomUUID();
 const escape = (text: string) =>
@@ -28,7 +21,60 @@ const redirect = (location: string, headers: Record<string, string> = {}) =>
   new Response(null, { status: 303, headers: { location, ...headers } });
 const confirmed = (title: string) => page(title, '<p>Checkpoint reached.</p>');
 
-export function startFixture(id: WorkflowId) {
+export function startFixture(task: Task) {
+  const id = task.fixture;
+  const param = (key: string) => {
+    const value = task.params?.[key];
+    if (value === undefined) {
+      throw Error(`Task ${task.id} needs params.${key}.`);
+    }
+    return value;
+  };
+  const account = { name: '', password: '' },
+    upload = { name: '', bytes: Buffer.alloc(0) },
+    keys = { key: '', ctrl: false, shift: false, alt: false, meta: false };
+  let section = '',
+    longText = '',
+    downloadName = '';
+  switch (id) {
+    case 'session-restart':
+      account.name = param('username');
+      account.password = param('password');
+      break;
+    case 'long-form':
+      section = param('section');
+      longText = param('report');
+      break;
+    case 'upload': {
+      const sample = task.inputFiles?.sample;
+      if (!sample) {
+        throw Error(`Task ${task.id} needs inputFiles.sample.`);
+      }
+      upload.name = sample.name;
+      upload.bytes = Buffer.from(sample.base64, 'base64');
+      break;
+    }
+    case 'download':
+      downloadName = param('attachment');
+      break;
+    case 'shortcut': {
+      const parts = param('shortcut').split('+');
+      const modifiers = new Set(parts.slice(0, -1));
+      Object.assign(keys, {
+        key: parts.at(-1)!.toLowerCase(),
+        ctrl: modifiers.has('Control'),
+        shift: modifiers.has('Shift'),
+        alt: modifiers.has('Alt'),
+        meta: modifiers.has('Meta'),
+      });
+      break;
+    }
+    case 'dynamic-tabs':
+    case 'context-menu':
+      break;
+    default:
+      throw Error(`Unknown local fixture: ${id}.`);
+  }
   const session = token(),
     attachment = token(),
     channel = token();
@@ -122,7 +168,7 @@ export function startFixture(id: WorkflowId) {
         'Select section',
         submit(
           'Continue',
-          '<label>Section <select name="section" required><option value="">Choose</option><option>Operations</option><option>Research</option></select></label>',
+          `<label>Section <select name="section" required><option value="">Choose</option>${[...new Set(['Operations', section])].map((name) => `<option>${escape(name)}</option>`).join('')}</select></label>`,
         ),
       );
     }
@@ -250,8 +296,8 @@ export function startFixture(id: WorkflowId) {
       const file = (await request.formData()).get('sample');
       uploadExact ||=
         file instanceof File &&
-        file.name === uploadName &&
-        uploadBytes.equals(Buffer.from(await file.arrayBuffer()));
+        file.name === upload.name &&
+        upload.bytes.equals(Buffer.from(await file.arrayBuffer()));
       if (uploadExact) {
         return confirmed('Upload verified');
       }
@@ -298,11 +344,9 @@ export function startFixture(id: WorkflowId) {
     if (path === '/shortcut' && request.method === 'POST') {
       const fields = await request.formData();
       if (
-        fields.get('key') !== 'y' ||
-        fields.get('ctrl') !== 'true' ||
-        fields.get('shift') !== 'true' ||
-        fields.get('alt') !== 'false' ||
-        fields.get('meta') !== 'false'
+        Object.entries(keys).some(
+          ([name, value]) => fields.get(name) !== String(value),
+        )
       ) {
         return new Response('Wrong shortcut', { status: 409 });
       }
@@ -316,9 +360,11 @@ export function startFixture(id: WorkflowId) {
       'Keyboard shortcut',
       '<button id="target">Shortcut target</button><p id="status">Waiting for shortcut.</p>',
       `
+      const keys = ${JSON.stringify(keys)};
       document.querySelector('#target').addEventListener('keydown', async (event) => {
-        if (!event.isTrusted || event.repeat || event.key.toLowerCase() !== 'y' ||
-            !event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey) return;
+        if (!event.isTrusted || event.repeat || event.key.toLowerCase() !== keys.key ||
+            event.ctrlKey !== keys.ctrl || event.shiftKey !== keys.shift ||
+            event.altKey !== keys.alt || event.metaKey !== keys.meta) return;
         event.preventDefault();
         const body = new URLSearchParams({key:event.key.toLowerCase(),ctrl:event.ctrlKey,shift:event.shiftKey,alt:event.altKey,meta:event.metaKey});
         if ((await fetch('/shortcut', {method:'POST',body})).ok)
@@ -392,7 +438,7 @@ export function startFixture(id: WorkflowId) {
           return downloadPage(request, path);
         case 'shortcut':
           return shortcutPage(request, path);
-        case 'context-menu':
+        default:
           return menuPage(request, path);
       }
     },
@@ -404,8 +450,8 @@ export function startFixture(id: WorkflowId) {
     afterRestart: () => {
       restarted = true;
     },
-    checks(): Record<string, boolean> {
-      const byWorkflow: Record<WorkflowId, Record<string, boolean>> = {
+    state(): Record<string, boolean> {
+      const byFixture: Record<string, Record<string, boolean>> = {
         'session-restart': {
           signedInOnce: loginCount === 1,
           firstCheckpoint,
@@ -422,7 +468,7 @@ export function startFixture(id: WorkflowId) {
         shortcut: { shortcutMatched },
         'context-menu': { menuOpened, menuAction },
       };
-      return { visited, ...byWorkflow[id] };
+      return { visited, ...byFixture[id!] };
     },
   };
 }

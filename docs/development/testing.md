@@ -89,52 +89,34 @@ One run does these checks in the same browsers:
 
 ## Agent benchmark
 
-Build Stelz with `bun run build`. Use a desktop session with the paired Camoufox build.
-BB must have the Stelz project and an authenticated OpenCode 2 provider.
+See the [benchmark README](../../tests/benchmark/README.md) for the layout, adapter contracts, and result format.
+
+Run `bun run build` first. The default adapters need a desktop session, the paired Camoufox build, and BB with the Stelz project.
+Configure an authenticated OpenCode 2 provider in BB. Setup uses the [browser suite cache](#browser-suite).
 
 ```sh
 bun --no-env-file tests/benchmark/run.ts --list
 lockf -k /tmp/stelz-browser.lock bun --no-env-file tests/benchmark/run.ts
 lockf -k /tmp/stelz-browser.lock bun --no-env-file tests/benchmark/run.ts \
-  --workflow session-restart --workflow shortcut --repetitions 2
+  --task session-restart --task shortcut --repetitions 2
 ```
 
-The default run tries each workflow once. Repeat `--workflow` to select multiple workflows.
-`--timeout-seconds` sets the agent time limit for an attempt. The default is 300 seconds.
-Use `--harness`, `--provider`, `--model`, and `--reasoning` to set the recorded selection.
-The defaults are `bb`, `acp-opencode`, `opencode-go/deepseek-v4.1-flash`, and `low`.
-The harness supports BB providers that run OpenCode 2. It checks the selection in BB and OpenCode.
+- `--suite` selects a task directory. The default is `local`. Repeat `--task` to select tasks. Tasks run in file-name order.
+- `--repetitions` defaults to 1. `--timeout-seconds` gives all phases in one attempt a shared 300-second budget by default.
+- The adapter flags default to `--agent bb-opencode --stack stelz --model opencode-go/deepseek-v4.1-flash --effort low`.
+- Each local attempt uses a temporary workspace, a loopback fixture, and a new direct profile with scripts off.
+- Set `STELZ_BENCH_OPENCODE_DB` if BB uses a different OpenCode database. The adapter opens the database read-only.
 
-The benchmark runs each capability probe even if the catalog lacks its action.
-See `taskCatalog` for the seven workflows, prompts, prompt inputs, and success checks. [workflows.ts](../../tests/benchmark/workflows.ts)
+The command prints the [report](#shared-run-reports) paths. SIGINT and SIGTERM stop the attempt and save a partial summary.
+A cleanup failure stops the batch. The command keeps the workspace and prints its path.
+The command exits with status 1 if an attempt is incomplete or has issues, or if the batch stops early.
 
-Each attempt uses a loopback fixture, a workspace in `$TMPDIR`, and a fresh direct profile with scripts off.
-The workspace `opencode.json` registers Stelz in `mcp.servers` with its own service directory.
-The harness uses `accept-edits` and preserves global configuration. It uses the [browser suite cache](#browser-suite) for setup.
-The restart task uses two turns in one hidden thread. The harness stops and starts the browser after the first checkpoint and release.
+If a capability is missing, the runner skips the attempt and records `unsupported_capability`. If a phase does not complete, its status gives the reason.
+Otherwise, a failed fixture check gives `fixture_incomplete`. If all checks pass, the outcome is `human-assisted` after a recorded intervention and `auto` otherwise.
 
-The harness saves each [report](#shared-run-reports) before it archives the thread.
-The command prints the path to the batch summary, `summary.json`, in the same directory.
-SIGINT and SIGTERM stop the active attempt and save a partial batch summary.
-A cleanup failure can retain a workspace. The command prints the workspace path in that case.
-The command exits with status 1 if an attempt is incomplete or an execution or cleanup check fails.
-
-All fixture checks must pass for an attempt to count as complete. A failed BB turn or an interruption prevents completion. A BB operator response marks a complete attempt as assisted. If no other failure explains an incomplete attempt, a missing catalog action and a snapshot of its fixture control indicate an unsupported capability. [Outcome rules](../../tests/benchmark/evidence.ts)
-
-The harness opens the OpenCode database read-only. It checks the native session ID and its workspace.
-Set `STELZ_BENCH_OPENCODE_DB` if BB uses a different database from the default OpenCode data directory.
-After an assistant message reports usage, the harness reads the session totals. They include both restart turns.
-Input excludes cache reads and writes. Output excludes reasoning. Total adds the five token fields once.
-These counts follow the [OpenCode session projector](https://github.com/anomalyco/opencode/blob/v2.4.1/packages/core/src/session/projector.ts).
-The USD field uses a positive native cost estimate when available. OpenCode Go subscription cost is unavailable.
-
-Elapsed time includes setup and agent work. It ends before cleanup.
-`toolCalls` counts native tool dispatches. `stelzMcpCalls` counts the Stelz calls in their recorded metadata.
-Retries count repeated identical calls after a recorded tool failure.
-Human interventions count the resolved approvals and user answers that BB records.
-The batch ranks completion rates and mean comparable usage. Restart usage needs two completed turns.
-The batch keeps all attempts in its totals. It excludes attempts with `out_of_scope_tool` or `local_mcp_call_unverified` from all rankings.
-The summary shows excluded counts and missing observations for each metric.
+The recorder counts calls and measures response bytes without newlines. BB counts resolved approvals and user answers as human interventions.
+OpenCode reports input, output, reasoning, cache read, and cache write tokens separately. Their sum gives total tokens. The USD field uses positive cost estimates where available.
+Completion rankings exclude skipped attempts and attempts with ranking exclusions. Mean usage also requires completed phases and a known token total.
 
 ## Shared run reports
 
