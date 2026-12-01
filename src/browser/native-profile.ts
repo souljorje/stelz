@@ -291,7 +291,9 @@ export function validateStartupGeometry(
     );
   }
   if (window.state !== 'normal' || page.fullscreen !== false) {
-    throw Error('The startup window mode is unknown or unsupported.');
+    throw Error(
+      `The startup window mode is unknown or unsupported. Native state: ${window.state}.`,
+    );
   }
   if (window.zoom !== 1 || page.visualScale !== 1) {
     throw Error('The startup window zoom or viewport scale is unsupported.');
@@ -382,6 +384,8 @@ const sameWindow = (a: StartupWindowObservation, b: StartupWindowObservation) =>
       'state',
       'outerWidth',
       'outerHeight',
+      'left',
+      'top',
       'viewportWidth',
       'viewportHeight',
       'zoom',
@@ -463,6 +467,19 @@ export async function verifyProfileFingerprint(
           visualScale: window.visualViewport?.scale ?? null,
           fullscreen: document.fullscreenElement !== null,
         },
+        display: {
+          left: window.screenX,
+          top: window.screenY,
+          availLeft: (screen as Screen & { availLeft: number }).availLeft,
+          availTop: (screen as Screen & { availTop: number }).availTop,
+          availWidth: screen.availWidth,
+          availHeight: screen.availHeight,
+          visualWidth: window.visualViewport?.width ?? 0,
+          visualHeight: window.visualViewport?.height ?? 0,
+          resolutionMatches: matchMedia(
+            `(resolution: ${window.devicePixelRatio}dppx)`,
+          ).matches,
+        },
       }));
     let before = await observe();
     if (before.instanceId !== prepared.owner.browserInstanceId) {
@@ -490,6 +507,33 @@ export async function verifyProfileFingerprint(
       nativeWindow,
       platform,
     );
+    const frame = prepared.startupFrame;
+    if (frame) {
+      const { display } = pageGeometry;
+      if (
+        nativeWindow.outerWidth !== frame.width ||
+        nativeWindow.outerHeight !== frame.height ||
+        nativeWindow.left !== frame.left ||
+        nativeWindow.top !== frame.top ||
+        display.left !== nativeWindow.left ||
+        display.top !== nativeWindow.top ||
+        display.left < display.availLeft ||
+        display.top < display.availTop ||
+        display.left + nativeWindow.outerWidth >
+          display.availLeft + display.availWidth ||
+        display.top + nativeWindow.outerHeight >
+          display.availTop + display.availHeight ||
+        display.availLeft !== prepared.pin.config['screen.availLeft'] ||
+        display.availTop !== prepared.pin.config['screen.availTop'] ||
+        Math.abs(display.visualWidth - nativeWindow.viewportWidth) > 1 ||
+        Math.abs(display.visualHeight - nativeWindow.viewportHeight) > 1 ||
+        !display.resolutionMatches
+      ) {
+        throw Error(
+          `The native startup window does not fit its pinned display. Page: ${JSON.stringify(display)}. Native: ${nativeWindow.outerWidth}x${nativeWindow.outerHeight} at (${nativeWindow.left}, ${nativeWindow.top}).`,
+        );
+      }
+    }
     const observed = await page.evaluate(() => {
       const gl = (kind: 'webgl' | 'webgl2') => {
         const canvas = document.createElement('canvas');

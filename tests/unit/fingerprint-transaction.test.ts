@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   existsSync,
   linkSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -21,6 +22,7 @@ import {
   stageFingerprint,
   writeInitialized,
 } from '../../src/browser/fingerprint-transaction.ts';
+import { applyFingerprint } from '../../src/browser/fingerprint.ts';
 
 const engine = 'a'.repeat(64);
 const pin = (width = 1440) => ({
@@ -60,6 +62,85 @@ function reservation(directory: string, current: FingerprintOwner) {
     }),
   );
 }
+
+test('fresh allocation separates identical display samples and retains the first staged pin', () => {
+  const root = mkdtempSync(join(tmpdir(), 'stelz-display-'));
+  try {
+    const binary = join(root, 'engine');
+    writeFileSync(binary, 'test browser');
+    const profiles = join(root, 'home-a', 'profiles');
+    const corrupt = join(profiles, 'corrupt');
+    mkdirSync(corrupt, { recursive: true });
+    writeFileSync(join(corrupt, 'fingerprint.json'), '{');
+    const workArea = { left: 80, top: 60, width: 1000, height: 700 };
+    const sample = {
+      ...pin().config,
+      'screen.height': 900,
+      'screen.availWidth': 1440,
+      'screen.availHeight': 824,
+      'window.outerWidth': 1440,
+      'window.outerHeight': 824,
+    };
+    const prepare = (
+      home: string,
+      profileId: string,
+      config: Record<string, unknown>,
+      attempt = 'first',
+      area = workArea,
+    ) => {
+      const directory = join(root, home, 'profiles', profileId);
+      mkdirSync(directory, { recursive: true });
+      const current = { ...owner(attempt), profileId };
+      reservation(directory, current);
+      return applyFingerprint(
+        { headless: false, env: { CAMOU_CONFIG_1: JSON.stringify(config) } },
+        directory,
+        binary,
+        false,
+        current,
+        () => area,
+      );
+    };
+    const first = prepare('home-a', 'profile-a', sample);
+    assert.deepEqual(first.startupFrame, { ...workArea, width: 984 });
+    const second = prepare(
+      'home-a',
+      'profile-b',
+      Object.fromEntries(Object.entries(sample).reverse()),
+    );
+    assert.ok(first.startupFrame && second.startupFrame);
+    assert.notEqual(first.startupFrame.width, second.startupFrame.width);
+    assert.notEqual(first.fingerprintSha256, second.fingerprintSha256);
+    assert.notDeepEqual(first.pin, second.pin);
+    const smallerArea = { left: 0, top: 50, width: 800, height: 600 };
+    const fitted = { ...smallerArea, left: 16, width: 784 };
+    const retry = prepare('home-a', 'profile-a', {}, 'retry', smallerArea);
+    assert.deepEqual(retry.startupFrame, fitted);
+    assert.equal(retry.pinSha256, first.pinSha256);
+    const firstDir = join(profiles, 'profile-a');
+    commitFingerprint(firstDir, retry.owner, retry.pinSha256);
+    const saved = readFileSync(join(firstDir, 'fingerprint.json'), 'utf8');
+    const replay = prepare('home-a', 'profile-a', {}, 'replay', smallerArea);
+    assert.deepEqual(replay.startupFrame, fitted);
+    assert.equal(replay.fingerprintSha256, first.fingerprintSha256);
+    assert.deepEqual(replay.pin, first.pin);
+    commitFingerprint(firstDir, replay.owner, replay.pinSha256);
+    assert.equal(
+      readFileSync(join(firstDir, 'fingerprint.json'), 'utf8'),
+      saved,
+    );
+    const restored = prepare('home-a', 'profile-a', {}, 'restored');
+    assert.deepEqual(restored.startupFrame, first.startupFrame);
+    commitFingerprint(firstDir, restored.owner, restored.pinSha256);
+    writeFileSync(join(firstDir, 'fingerprint-transaction.json'), '{');
+    const third = prepare('home-a', 'profile-c', sample);
+    assert.equal(third.startupFrame?.width, first.startupFrame.width - 2);
+    assert.equal(readFileSync(join(corrupt, 'fingerprint.json'), 'utf8'), '{');
+    assert.deepEqual(prepare('home-b', 'profile-a', sample).pin, first.pin);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test('a crash before commit reuses the staged candidate without resampling', () => {
   const f = fixture();

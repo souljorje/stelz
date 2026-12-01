@@ -175,6 +175,11 @@ async function observe(id: string) {
       outerHeight,
       devicePixelRatio,
     },
+    document: {
+      compatMode: document.compatMode,
+      clientWidth: document.documentElement.clientWidth,
+      clientHeight: document.documentElement.clientHeight,
+    },
     webdriver: navigator.webdriver,
     webgl: webgl('webgl'),
     webgl2: webgl('webgl2'),

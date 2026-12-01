@@ -862,7 +862,6 @@ export async function register(
     launchAdmitted = true;
     try {
       // Add the window extension first, so validation covers the complete launch config.
-      ipVerification.setProxyAuth(windows.prepare(launchOptions.proxy));
       addProfileExtension(launchOptions, windows.extensionPath);
       fingerprint = applyFingerprint(
         launchOptions,
@@ -870,6 +869,9 @@ export async function register(
         process.env.STELZ_CAMOUFOX_EXECUTABLE!,
         proxied,
         owner,
+      );
+      ipVerification.setProxyAuth(
+        windows.prepare(launchOptions.proxy, fingerprint.startupFrame),
       );
       if (location) {
         try {

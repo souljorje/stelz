@@ -39,7 +39,7 @@ modified: 2026-11-11T15:01:55Z
 | `runtime-generations/` | Prepared runtimes. Each holds `versions.json`, `camofox-VERSION/`, `geoip/`, and `fpgen/` (fingerprint model). |
 | `profiles/ID/browser-data/` | Native persistent Firefox profile, including saved login state. |
 | `profiles/ID/native-profile.json` | Native storage marker (`version: 1`). |
-| `profiles/ID/fingerprint.json` | Saved device pin (`version: 2`, `engineSha256`, `config`). |
+| `profiles/ID/fingerprint.json` | Saved device pin. New macOS pins include the startup window frame. |
 | `profiles/ID/cookies/`, `uploads/` | Saved cookie inputs. Reusable uploads. |
 | `profiles/ID/storage/`, `window-addon/` | Upstream service data. The generated window add-on. |
 | `profiles/ID/traces/`, `tmp/` | Traces. Temporary files. |
@@ -50,6 +50,7 @@ modified: 2026-11-11T15:01:55Z
 | `trash/ID-TOKEN/` | Deleted profile: `profile/` (archived directory) and `profile.json` (its configuration). Shared secret values stay in `secrets.env`. |
 
 - Device pins need the exact executable hash. No engine migration command.
+- Stelz reserves a distinct display for each new profile in the home. Imports keep the source pin.
 - A changed executable or an invalid `fingerprint.json` blocks Start. Another browser needs a new profile.
 - Start refuses to launch without the `fpgen/` fingerprint model. It never downloads it.
 - Recovery: [Troubleshooting](../troubleshooting/lifetime-and-state.md).

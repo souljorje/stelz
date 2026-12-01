@@ -7,6 +7,7 @@ import {
   launcher,
   pairedBrowser,
 } from './camoufox.ts';
+import { hasFingerprintSelection } from './fingerprint-transaction.ts';
 import {
   type Fingerprint,
   type LaunchOptions,
@@ -121,13 +122,25 @@ export async function prepareProfileLaunch(
       'Browser Start requires macOS. This platform has no supported startup geometry contract.',
     );
   }
-  // Desktop window and screen bounds. A proxied browser never leaks its real address through WebRTC.
+  // Keep the original launcher inputs for an existing selection. Fresh profiles
+  // use the macOS sampler and display bounds in the pinned launcher.
+  const directory = process.env.STELZ_PROFILE_DIR;
+  const keepGeometry = directory && hasFingerprintSelection(directory);
   // The canonical placeholder mode avoids an unowned browser launch to probe the host GPU.
   options = {
     ...options,
     canvas_noise: true,
-    window: [1200, 800],
-    screen: { minWidth: 1280, minHeight: 900, maxWidth: 1920, maxHeight: 1200 },
+    ...(keepGeometry
+      ? {
+          window: [1200, 800],
+          screen: {
+            minWidth: 1280,
+            minHeight: 900,
+            maxWidth: 1920,
+            maxHeight: 1200,
+          },
+        }
+      : {}),
     block_webrtc: !!options.proxy,
     config: {
       showcursor: true,

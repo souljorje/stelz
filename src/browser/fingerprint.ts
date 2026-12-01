@@ -4,16 +4,26 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { hostRendering, launcher } from './camoufox.ts';
 import {
+  allocateFingerprint,
   type FingerprintOwner,
+  type FingerprintPin,
   stageFingerprint,
 } from './fingerprint-transaction.ts';
 import { validateFingerprint } from './fingerprint-validation.ts';
+import {
+  fitStartupFrame,
+  readNativeWorkArea,
+  readStartupFrame,
+  selectStartupDisplay,
+  type StartupFrame,
+} from './startup-display.ts';
 
 /** Device profile is persistent; location, session state and security policy are not. */
 export type Fingerprint = Record<string, unknown>;
 export type LaunchOptions = {
   env?: Record<string, string>;
   executablePath?: string;
+  headless?: boolean;
   firefoxUserPrefs?: Fingerprint;
   proxy?: Record<string, unknown>;
 };
@@ -246,6 +256,7 @@ export function applyFingerprint(
   binary: string,
   proxied: boolean,
   owner: FingerprintOwner,
+  workArea = readNativeWorkArea,
 ) {
   if (proxied && !options.proxy) {
     throw Error(
@@ -273,28 +284,36 @@ export function applyFingerprint(
   const engineSha256 = createHash('sha256')
     .update(readFileSync(binary))
     .digest('hex');
-  type Pin = { version: number; engineSha256: string; config: Fingerprint };
-  const journal = stageFingerprint(
-    stateDir,
-    owner,
-    () => {
-      const device = freezeDevice(generated);
-      const preferences = launchPreferences(
-        options.firefoxUserPrefs,
-        proxied,
-        device,
-      );
-      requireStatic(
-        validateFingerprint({
-          newIdentity: device,
-          newPreferences: preferences,
-        }),
-      );
-      return { version: 2, engineSha256, config: device };
-    },
-    engineSha256,
-  );
-  const pin = JSON.parse(journal.candidate) as Pin;
+  let nativeWorkArea: StartupFrame | undefined;
+  const currentWorkArea = () => (nativeWorkArea ??= workArea());
+  const select = (reserved: readonly FingerprintPin[]): FingerprintPin => {
+    const device = freezeDevice(generated);
+    const display =
+      options.headless === false
+        ? selectStartupDisplay(device, generated, reserved, currentWorkArea())
+        : { config: device };
+    requireStatic(
+      validateFingerprint({
+        newIdentity: display.config,
+        newPreferences: launchPreferences(
+          options.firefoxUserPrefs,
+          proxied,
+          display.config,
+        ),
+      }),
+    );
+    return { version: 2, engineSha256, ...display };
+  };
+  const journal =
+    options.headless === false
+      ? allocateFingerprint(stateDir, owner, engineSha256, select)
+      : stageFingerprint(stateDir, owner, () => select([]), engineSha256);
+  const pin = JSON.parse(journal.candidate) as FingerprintPin;
+  const pinnedFrame = readStartupFrame(pin.startupFrame);
+  const startupFrame =
+    pinnedFrame && options.headless === false
+      ? fitStartupFrame(pin.config, pinnedFrame, currentWorkArea())
+      : pinnedFrame;
   // The launcher already ran coherence.apply on the generated config. The saved device fields overlay
   // that result, so apply never changes a pin. Validate the overlay, then validateFinalLaunch checks the env.
   const effective = applyProxyLocale(
@@ -306,6 +325,10 @@ export function applyFingerprint(
     proxied,
     pin.config,
   );
+  if (startupFrame) {
+    delete effective['window.screenX'];
+    delete effective['window.screenY'];
+  }
   if (
     !isDeepStrictEqual(preferences, JSON.parse(JSON.stringify(preferences)))
   ) {
@@ -326,7 +349,11 @@ export function applyFingerprint(
     options.proxy.bypass = '127.0.0.1,localhost';
   }
   const fingerprintSha256 = createHash('sha256')
-    .update(JSON.stringify(freezeDevice(pin.config)))
+    .update(
+      JSON.stringify(
+        pinnedFrame ? [pin.config, pinnedFrame] : freezeDevice(pin.config),
+      ),
+    )
     .digest('hex');
   return {
     fingerprintSha256,
@@ -335,6 +362,7 @@ export function applyFingerprint(
     pin,
     effective,
     preferences,
+    startupFrame,
     owner,
   };
 }
