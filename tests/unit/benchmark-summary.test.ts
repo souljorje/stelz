@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 
 import { projectBenchmark } from '../../scripts/benchmark-summary.ts';
 
-test('benchmark projection publishes only the allowed fields across all three suites', () => {
+function partAFixture() {
   const secret = 'private-fixture';
   const privateFields = { snapshot: secret, token: secret, profileId: secret };
   const environment = {
@@ -25,32 +25,52 @@ test('benchmark projection publishes only the allowed fields across all three su
     reasoning: 'low',
     apiKey: secret,
   };
-  const attempts = [1, 2, 3].map((repetition) => ({
-    schemaVersion: 1,
-    startedAt,
-    selection,
-    workflow: 'download',
-    repetition,
-    rankingExclusions: repetition === 3 ? ['out_of_scope_tool'] : [],
-    outcome: repetition === 1 ? 'auto' : 'incomplete',
-    reason: secret,
-    environment: {
-      ...environment,
-      browserBuild: { release: 'v158.0.1-beta.41', executableSha256: secret },
-    },
-    metrics: {
-      elapsedMs: repetition * 1000,
-      toolCalls: repetition * 2,
-      ...privateFields,
-    },
-  }));
-  const summary = {
-    schemaVersion: 1,
-    selection,
+  const workflows = [
+    'session-restart',
+    'long-form',
+    'dynamic-tabs',
+    'upload',
+    'download',
+    'shortcut',
+    'context-menu',
+  ] as const;
+  const rows = workflows.map((workflow) => ({
+    workflow,
     attempted: 3,
     excluded: 1,
     complete: 1,
     incomplete: 2,
+  }));
+  const attempts = rows.flatMap(({ workflow }) =>
+    [1, 2, 3].map((repetition) => ({
+      schemaVersion: 1,
+      startedAt,
+      selection,
+      workflow,
+      repetition,
+      rankingExclusions: repetition === 3 ? ['out_of_scope_tool'] : [],
+      outcome: repetition === 1 ? 'auto' : 'incomplete',
+      reason: secret,
+      environment: {
+        ...environment,
+        browserBuild: { release: 'v158.0.1-beta.41', executableSha256: secret },
+      },
+      metrics: {
+        elapsedMs: repetition * 1000,
+        toolCalls: repetition * 2,
+        ...privateFields,
+      },
+    })),
+  );
+  const summary = {
+    schemaVersion: 1,
+    selection,
+    plannedAttempts: rows.length * 3,
+    attempted: attempts.length,
+    excluded: rows.length,
+    complete: rows.length,
+    incomplete: rows.length * 2,
+    workflows: rows,
     attempts: attempts.map(({ workflow, repetition, rankingExclusions }) => ({
       workflow,
       repetition,
@@ -59,6 +79,50 @@ test('benchmark projection publishes only the allowed fields across all three su
       markdown: secret,
     })),
   };
+  const readAttempt = (name: string) =>
+    attempts.find(
+      ({ workflow, repetition }) => `${workflow}-${repetition}.json` === name,
+    );
+  return {
+    secret,
+    privateFields,
+    environment,
+    startedAt,
+    selection,
+    summary,
+    readAttempt,
+  };
+}
+
+test('Part A rejects a missing workflow with reconciled actual totals', () => {
+  const { summary, readAttempt } = partAFixture();
+  const { workflow, attempted, excluded, complete, incomplete } =
+    summary.workflows[0];
+  const truncated = {
+    ...summary,
+    attempts: summary.attempts.filter((entry) => entry.workflow !== workflow),
+    attempted: summary.attempted - attempted,
+    excluded: summary.excluded - excluded,
+    complete: summary.complete - complete,
+    incomplete: summary.incomplete - incomplete,
+  };
+  expect(() =>
+    projectBenchmark(truncated, readAttempt, undefined, undefined),
+  ).toThrow(
+    `Invalid benchmark data for Part A coverage (${workflow} repetitions).`,
+  );
+});
+
+test('benchmark projection publishes only the allowed fields across all three suites', () => {
+  const {
+    secret,
+    privateFields,
+    environment,
+    startedAt,
+    selection,
+    summary,
+    readAttempt,
+  } = partAFixture();
   const timing = { count: 1, min: 100, median: 100, max: 100 };
   const privateTiming = { ...timing, trace: secret };
   const b = {
@@ -164,10 +228,6 @@ test('benchmark projection publishes only the allowed fields across all three su
     ],
   };
 
-  const readAttempt = (name: string) =>
-    attempts.find(
-      ({ workflow, repetition }) => `${workflow}-${repetition}.json` === name,
-    );
   const data = projectBenchmark(
     summary,
     readAttempt,
@@ -200,16 +260,16 @@ test('benchmark projection publishes only the allowed fields across all three su
       reasoning: 'low',
     },
   });
-  expect(data.a.workflows).toEqual([
-    {
-      id: 'download',
+  expect(data.a.workflows).toEqual(
+    summary.workflows.map(({ workflow }) => ({
+      id: workflow,
       attempted: 3,
       rankingExclusions: 1,
       outcomes: { auto: 1, 'human-assisted': 0, incomplete: 2 },
       elapsedMs: { count: 2, min: 1000, median: 1500, max: 2000 },
       toolCalls: { count: 2, min: 2, median: 3, max: 4 },
-    },
-  ]);
+    })),
+  );
   expect(data.b.provenance.runner).toEqual({
     harness: 'Stelz SDK',
     bunVersion: '1.4.5',

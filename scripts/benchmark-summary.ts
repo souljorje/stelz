@@ -183,6 +183,17 @@ function distribution(value: unknown, field: string) {
 
 function projectA(source: unknown, readAttempt: (basename: string) => unknown) {
   const summary = report(source, 'A summary');
+  const coverage = 'Part A coverage';
+  const planned = count(summary.plannedAttempts, `${coverage} plannedAttempts`);
+  const repetitions = planned / workflows.length;
+  check(
+    repetitions > 0 && Number.isInteger(repetitions),
+    `${coverage} plannedAttempts`,
+  );
+  const declared = list(summary.workflows, `${coverage} workflows`).map((row) =>
+    object(row, `${coverage} workflow declaration`),
+  );
+  check(declared.length === workflows.length, `${coverage} workflows`);
   const runner = selection(summary.selection);
   const seen = new Set<string>();
   const attempts = list(summary.attempts, 'A attempts').map((value) => {
@@ -218,6 +229,7 @@ function projectA(source: unknown, readAttempt: (basename: string) => unknown) {
     const metrics = object(raw.metrics, 'A metrics');
     return {
       workflow,
+      repetition,
       provenance,
       runDateUtc: date(raw.startedAt),
       outcome: oneOf(raw.outcome, outcomes, 'A outcome'),
@@ -230,7 +242,7 @@ function projectA(source: unknown, readAttempt: (basename: string) => unknown) {
     };
   });
   const first = attempts[0];
-  check(first, 'A attempts');
+  check(first, `${coverage} attempts`);
   check(
     attempts.every(
       ({ provenance }) =>
@@ -251,15 +263,35 @@ function projectA(source: unknown, readAttempt: (basename: string) => unknown) {
       toolCalls: aggregate(eligible.map(({ toolCalls }) => toolCalls)),
     };
   };
+  const reconcile = (
+    row: Record<string, unknown>,
+    totals: ReturnType<typeof summarize>,
+    field: string,
+  ) => {
+    check(
+      row.attempted === totals.attempted &&
+        row.excluded === totals.rankingExclusions &&
+        row.complete ===
+          totals.outcomes.auto + totals.outcomes['human-assisted'] &&
+        row.incomplete === totals.outcomes.incomplete,
+      field,
+    );
+  };
+  const workflowTotals = workflows.map((id) => {
+    const samples = attempts.filter(({ workflow }) => workflow === id);
+    check(
+      samples.length === repetitions &&
+        samples.every(({ repetition }) => repetition <= repetitions),
+      `${coverage} (${id} repetitions)`,
+    );
+    const row = declared.find(({ workflow }) => workflow === id);
+    check(row, `${coverage} (${id} declaration)`);
+    const totals = summarize(samples);
+    reconcile(row, totals, `${coverage} (${id} counts)`);
+    return { id, ...totals };
+  });
   const totals = summarize(attempts);
-  check(
-    summary.attempted === totals.attempted &&
-      summary.excluded === totals.rankingExclusions &&
-      summary.complete ===
-        totals.outcomes.auto + totals.outcomes['human-assisted'] &&
-      summary.incomplete === totals.outcomes.incomplete,
-    'A summary totals',
-  );
+  reconcile(summary, totals, 'A summary totals');
   return {
     provenance: {
       runDateUtc: attempts.map(({ runDateUtc }) => runDateUtc).sort()[0],
@@ -267,10 +299,7 @@ function projectA(source: unknown, readAttempt: (basename: string) => unknown) {
       runner,
     },
     ...totals,
-    workflows: workflows.flatMap((id) => {
-      const samples = attempts.filter(({ workflow }) => workflow === id);
-      return samples.length ? [{ id, ...summarize(samples) }] : [];
-    }),
+    workflows: workflowTotals,
   };
 }
 
