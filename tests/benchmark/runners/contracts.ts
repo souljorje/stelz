@@ -1,0 +1,140 @@
+// Shared benchmark types and the subprocess helper. See ../README.md for the adapter contracts.
+import { resolve } from 'node:path';
+
+export const root = resolve(import.meta.dir, '../../..');
+
+export type Task = {
+  id: string;
+  fixture?: string;
+  startUrl?: string;
+  params?: Record<string, string>;
+  inputFiles?: Record<string, { name: string; base64: string }>;
+  requires: string[];
+  phases: { instruction: string; lifecycle?: 'restart-browser' }[];
+  evaluation: { type: string; checks: string[]; description: string };
+};
+
+export type McpConfig = {
+  name: string;
+  command: string[];
+  instructions: string;
+};
+
+export type Usage = {
+  inputTokens: number | null;
+  outputTokens: number | null;
+  reasoningTokens: number | null;
+  cacheReadTokens: number | null;
+  cacheWriteTokens: number | null;
+  totalTokens: number | null;
+  costUsd: number | null;
+};
+
+export type RunStatus = 'completed' | 'failed' | 'timeout' | 'interrupted';
+
+export type AgentRun = {
+  status: RunStatus;
+  finalAnswer: string | null;
+  usage?: Usage | null;
+  humanInterventions?: number | null;
+  rankingExclusions?: string[];
+  issues?: string[];
+  harnessRef?: string | null;
+  cleanedUp: boolean;
+};
+
+export type AgentAdapter = {
+  harness: string;
+  provider: string | null;
+  run(input: {
+    instruction: string;
+    mcp: McpConfig;
+    model: string;
+    effort: string;
+    timeoutMs: number;
+    workspace: string;
+    title: string;
+    signal: AbortSignal;
+  }): Promise<AgentRun>;
+};
+
+export type BrowserStack = {
+  /** Metadata available when preparation cannot return. Use null for unknown fields. */
+  readonly environment?: Record<string, unknown>;
+  prepare(): Promise<{
+    capabilities: string[];
+    environment: Record<string, unknown>;
+  }>;
+  start(task: Task): Promise<McpConfig>;
+  capturePhaseScreenshot?(
+    steps: readonly TrajectoryStep[],
+  ): Promise<{ step: number; png: Uint8Array } | null>;
+  restart(): Promise<Record<string, unknown>>;
+  stop(): Promise<void>;
+};
+
+export type StackFactory = (input: {
+  workspace: string;
+  signal: AbortSignal;
+}) => BrowserStack;
+
+/** One recorded tool call: one line of a trajectory file. Any recorder can write it. */
+export type TrajectoryStep = {
+  tool: string;
+  arguments: Record<string, unknown>;
+  status: 'success' | 'error';
+  startedAt: string;
+  durationMs: number;
+  observationBytes: number;
+};
+
+/** A lifecycle step failed its checks. The evidence goes into the result. */
+export class LifecycleFailure extends Error {
+  constructor(
+    message: string,
+    readonly evidence: Record<string, unknown>,
+  ) {
+    super(message);
+  }
+}
+
+export type CommandOptions = {
+  env?: Record<string, string>;
+  input?: string;
+  timeout?: number;
+  signal?: AbortSignal;
+};
+
+export async function command(args: string[], config: CommandOptions = {}) {
+  const timeout = AbortSignal.timeout(config.timeout ?? 60_000);
+  config.signal?.throwIfAborted();
+  const p = Bun.spawn(args, {
+    cwd: root,
+    // Finish in-flight lifecycle commands even if the terminal interrupts the runner.
+    detached: true,
+    env: config.env,
+    stdin: config.input === undefined ? 'ignore' : Buffer.from(config.input),
+    stdout: 'pipe',
+    stderr: 'ignore',
+    signal: config.signal ? AbortSignal.any([timeout, config.signal]) : timeout,
+    killSignal: config.signal ? 'SIGKILL' : 'SIGTERM',
+  });
+  const [out, exit] = await Promise.all([
+    new Response(p.stdout).text(),
+    p.exited,
+  ]);
+  config.signal?.throwIfAborted();
+  if (exit) {
+    let code: string | null = null;
+    try {
+      const value: unknown = JSON.parse(out).error?.code;
+      if (typeof value === 'string' && /^[a-zA-Z0-9_-]+$/.test(value)) {
+        code = value;
+      }
+    } catch {
+      /* This command has no machine-readable error. */
+    }
+    throw Error(code ? `Command failed: ${code}` : 'Command failed');
+  }
+  return out;
+}
