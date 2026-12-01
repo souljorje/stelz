@@ -25,7 +25,7 @@
       "additionalProperties": { "type": "string" }
     },
     "inputFiles": {
-      "description": "Files that the runner writes into the workspace before the attempt.",
+      "description": "Input files that the browser stack prepares. Use {{files.<key>}} for the reference to each file.",
       "type": "object",
       "additionalProperties": {
         "type": "object",

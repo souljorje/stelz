@@ -1,5 +1,5 @@
 // Browser stack adapter: a fresh direct Stelz profile in an isolated test home.
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -7,6 +7,10 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 
 import { entries } from '../../src/browser/catalog.ts';
 import { anyProfileAllowsScripts } from '../../src/profiles/allow-scripts.ts';
+import {
+  TASK_FILE_ID,
+  type UploadFile,
+} from '../../src/profiles/task-file-contract.ts';
 import {
   parseToolText,
   routeProfileTools,
@@ -40,8 +44,13 @@ const stopped = (status: BrowserStatus) =>
   (!status.serverPid || status.ownership?.server === 'missing') &&
   (!status.supervisorPid || status.ownership?.supervisor === 'missing');
 
-// This pinned adapter uses tab_press for chords and tab_drag with button "right" for context clicks.
-const capabilities = ['browser-restart', 'key-combination', 'context-click'];
+const capabilities = [
+  'browser-restart',
+  'key-combination',
+  'context-click',
+  'file-upload',
+  'file-download',
+];
 const tabTools = new Set(
   entries.filter(({ policy }) => policy === 'default').map(({ name }) => name),
 );
@@ -190,7 +199,47 @@ export const createStelzStack: StackFactory = ({ workspace, signal }) => {
       ];
     },
 
-    async start() {
+    async start(task) {
+      const upload = task.requires.includes('file-upload');
+      const download = task.requires.includes('file-download');
+      if (upload || download) {
+        const grant = await active<{
+          ok: boolean;
+          profile: { id: string; allowTaskFiles: boolean };
+        }>('profile', 'config', profileId, '--allow-task-files', '--json');
+        if (
+          grant.ok !== true ||
+          grant.profile?.id !== profileId ||
+          grant.profile.allowTaskFiles !== true
+        ) {
+          throw Error('task_file_grant_unverified');
+        }
+      }
+      const fileReferences: Record<string, string> = Object.create(null);
+      for (const [key, { name, base64 }] of Object.entries(
+        task.inputFiles ?? {},
+      )) {
+        const path = join(mkdtempSync(join(workspace, 'input-')), name);
+        const bytes = Buffer.from(base64, 'base64');
+        writeFileSync(path, bytes, { flag: 'wx', mode: 0o600 });
+        const staged = await active<UploadFile & { ok: boolean }>(
+          'profile',
+          'task-files',
+          'stage',
+          profileId,
+          path,
+          '--json',
+        );
+        if (
+          staged.ok !== true ||
+          !TASK_FILE_ID.test(staged.uploadId) ||
+          staged.name !== name ||
+          staged.bytes !== bytes.length
+        ) {
+          throw Error('staged_upload_unverified');
+        }
+        fileReferences[key] = staged.uploadId;
+      }
       const status = await active<BrowserStatus>('start', profileId, '--json');
       if (!ready(status)) {
         throw Error('browser_not_ready');
@@ -199,6 +248,7 @@ export const createStelzStack: StackFactory = ({ workspace, signal }) => {
       return {
         name: 'stelz',
         command: mcpCommand,
+        fileReferences,
         instructions: [
           `Call profile_list first. Use only profile ${profileId}, which the operator started.`,
           'Call profile_acquire. Pass the profile ID and handle from this connection to each owned tool.',
@@ -206,6 +256,19 @@ export const createStelzStack: StackFactory = ({ workspace, signal }) => {
           'Read a fresh snapshot after navigation or on a new tab. Read action diffs after actions.',
           'Use tab_wait for delayed changes. Keep scripts off.',
           'For tab_select, pass option with the visible option label. For tab_type, pass mode: "instant" and the full text in one call.',
+          ...(upload
+            ? [
+                'Call tab_upload on the file input. Pass the supplied file reference in the uploadIds array.',
+              ]
+            : []),
+          ...(download
+            ? [
+                'Call tab_download on the download target. It clicks once. Pass the returned downloadId to tab_read_download.',
+              ]
+            : []),
+          ...(task.requires.includes('context-click')
+            ? ['For a page context menu, call tab_click with button "right".']
+            : []),
           'Call profile_release before you finish. Leave the browser open.',
           'Keep the control handle out of the final answer.',
         ].join('\n'),
