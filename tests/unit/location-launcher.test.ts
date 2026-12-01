@@ -139,13 +139,6 @@ test('the launcher reads the paired engine version from a macOS bundle and requi
       ff_version: major,
       canvas_noise: true,
       config: { showcursor: true },
-      window: [1200, 800],
-      screen: {
-        minWidth: 1280,
-        minHeight: 900,
-        maxWidth: 1920,
-        maxHeight: 1200,
-      },
       block_webrtc: false,
     });
     await expect(

@@ -2,19 +2,30 @@ import { createHash, randomUUID } from 'node:crypto';
 import {
   closeSync,
   constants,
+  existsSync,
   fstatSync,
   fsyncSync,
   linkSync,
   lstatSync,
   openSync,
+  readdirSync,
   readFileSync,
   renameSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 
 import { validateSavedFingerprint } from './fingerprint-validation.ts';
+import { readStartupFrame, type StartupFrame } from './startup-display.ts';
+
+export type FingerprintPin = {
+  version: number;
+  engineSha256: string;
+  config: Record<string, unknown>;
+  startupFrame?: StartupFrame;
+};
 
 export type FingerprintOwner = {
   profileId: string;
@@ -38,6 +49,10 @@ const digest = (value: string) =>
 const journalPath = (directory: string) =>
   join(directory, 'fingerprint-transaction.json');
 const pinPath = (directory: string) => join(directory, 'fingerprint.json');
+
+export function hasFingerprintSelection(directory: string) {
+  return existsSync(pinPath(directory)) || existsSync(journalPath(directory));
+}
 
 function inspectFile(
   path: string,
@@ -211,6 +226,81 @@ function reconcilePublication(directory: string, journal: FingerprintJournal) {
   }
   unlinkSync(file);
   syncDirectory(directory);
+}
+
+function readReservedPin(read: () => string | null | undefined) {
+  try {
+    const text = read();
+    if (text) {
+      const pin = JSON.parse(text) as FingerprintPin;
+      if (validateSavedFingerprint(pin).staticValid) {
+        readStartupFrame(pin.startupFrame);
+        return pin;
+      }
+    }
+  } catch {
+    // A sibling's own startup checks its files and reports any damage.
+  }
+}
+
+function reservedPins(directory: string) {
+  const siblingPins: FingerprintPin[] = [];
+  for (const entry of readdirSync(dirname(directory), {
+    withFileTypes: true,
+  })) {
+    const sibling = join(dirname(directory), entry.name);
+    if (
+      sibling === directory ||
+      !entry.isDirectory() ||
+      !/^[a-z][a-z0-9-]{0,63}$/.test(entry.name)
+    ) {
+      continue;
+    }
+    // The journal reserves the selection before the browser starts. It also
+    // covers the interval when publication gives the pin a second link.
+    const selected =
+      readReservedPin(() => readFingerprintJournal(sibling)?.candidate) ??
+      readReservedPin(() => inspectFile(pinPath(sibling), 2)?.text);
+    if (selected) {
+      siblingPins.push(selected);
+    }
+  }
+  return siblingPins;
+}
+
+/** Serialize journal writes with fresh selections. The journal is the durable reservation. */
+export function allocateFingerprint(
+  directory: string,
+  owner: FingerprintOwner,
+  engineSha256: string,
+  select: (reserved: readonly FingerprintPin[]) => FingerprintPin,
+) {
+  const path = join(dirname(directory), '.fingerprint-allocation.sqlite');
+  const fd = openSync(
+    path,
+    constants.O_CREAT | constants.O_RDWR | constants.O_NOFOLLOW,
+    0o600,
+  );
+  try {
+    const file = fstatSync(fd);
+    if (!file.isFile() || file.nlink !== 1) {
+      throw Error('Unsafe fingerprint allocation lock.');
+    }
+  } finally {
+    closeSync(fd);
+  }
+  const database = new DatabaseSync(path, { timeout: 5000 });
+  try {
+    database.exec('BEGIN IMMEDIATE');
+    return stageFingerprint(
+      directory,
+      owner,
+      () => select(reservedPins(directory)),
+      engineSha256,
+    );
+  } finally {
+    database.close();
+  }
 }
 
 // The current service reservation grants ownership. An earlier journal is

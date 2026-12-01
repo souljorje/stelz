@@ -1,4 +1,5 @@
 import type { ProfileWindow } from './profile-appearance.ts';
+import type { StartupFrame } from './startup-display.ts';
 
 export type ProfileExtensionConfig = {
   id: string;
@@ -10,6 +11,7 @@ export type ProfileExtensionConfig = {
   titlePrefix: string;
   verifyNetwork?: boolean;
   proxyAuthentication?: boolean;
+  startupFrame?: StartupFrame;
 };
 
 // This function is serialized after TypeScript compilation. Keep its dependencies inside the function.
@@ -23,6 +25,8 @@ export function profileExtensionMain(config: ProfileExtensionConfig) {
     type?: string;
     width?: number;
     height?: number;
+    left?: number;
+    top?: number;
     tabs?: NativeTab[];
   };
   const api = (
@@ -86,12 +90,9 @@ export function profileExtensionMain(config: ProfileExtensionConfig) {
     const window = await api.windows.get(command.windowId);
     if (command.tabId !== undefined) {
       // Query the current window again with tabs before accepting a stale page selection.
-      const current = (
-        await api.windows.getAll({
-          populate: true,
-          windowTypes: ['normal', 'popup'],
-        })
-      ).find((item) => item.id === command.windowId);
+      const current = (await inventory()).find(
+        (item) => item.id === command.windowId,
+      );
       if (!current?.tabs?.some((tab) => tab.id === command.tabId)) {
         throw Error('The page is no longer in this window.');
       }
@@ -126,13 +127,32 @@ export function profileExtensionMain(config: ProfileExtensionConfig) {
     void styleWindow(window);
   });
   let acknowledgement: { id: string; error: string | null } | undefined;
+  let placed = false;
+  const inventory = () =>
+    api.windows.getAll({ populate: true, windowTypes: ['normal', 'popup'] });
   async function tick() {
     try {
       const sampledAt = Date.now();
-      let native = await api.windows.getAll({
-        populate: true,
-        windowTypes: ['normal', 'popup'],
-      });
+      let native = await inventory();
+      if (config.startupFrame && !placed) {
+        const startup = native.find((window) =>
+          window.tabs?.some(
+            (tab) =>
+              tab.active &&
+              tab.url === 'about:blank' &&
+              tab.title.startsWith('stelz-startup:'),
+          ),
+        );
+        if (startup) {
+          if (startup.state === 'normal') {
+            await api.windows.update(startup.id, config.startupFrame);
+            placed = true;
+          } else {
+            await api.windows.update(startup.id, { state: 'normal' });
+          }
+          native = await inventory();
+        }
+      }
       const live = new Set(native.map((window) => window.id));
       for (const id of styled) {
         if (!live.has(id)) {
@@ -155,6 +175,7 @@ export function profileExtensionMain(config: ProfileExtensionConfig) {
           .flatMap((window) => window.tabs ?? [])
           .filter(
             (tab) =>
+              (!config.startupFrame || placed) &&
               typeof tab.title === 'string' &&
               tab.title.startsWith('stelz-startup:'),
           )
@@ -167,10 +188,7 @@ export function profileExtensionMain(config: ProfileExtensionConfig) {
           }),
       );
       if (zooms.size) {
-        const confirmed = await api.windows.getAll({
-          populate: true,
-          windowTypes: ['normal', 'popup'],
-        });
+        const confirmed = await inventory();
         const signature = (list: NativeWindow[], id: number) => {
           for (const window of list) {
             for (const tab of window.tabs ?? []) {
@@ -180,6 +198,8 @@ export function profileExtensionMain(config: ProfileExtensionConfig) {
                   window.state,
                   window.width,
                   window.height,
+                  window.left,
+                  window.top,
                   tab.id,
                   tab.title,
                   tab.url,
@@ -221,6 +241,8 @@ export function profileExtensionMain(config: ProfileExtensionConfig) {
         state: window.state,
         width: window.width,
         height: window.height,
+        left: window.left,
+        top: window.top,
         tabs: (window.tabs ?? [])
           .slice(0, Math.max(0, 100 - count))
           .map((tab) => {

@@ -113,6 +113,17 @@ function fixture(initialUrls = ['about:blank']) {
   let observation = {
     identity,
     geometry: { visualScale: 1 as number | null, fullscreen: false },
+    display: {
+      left: 0,
+      top: 40,
+      availLeft: 0,
+      availTop: 25,
+      availWidth: 1440,
+      availHeight: 850,
+      visualWidth: 1200,
+      visualHeight: 740,
+      resolutionMatches: true,
+    },
     webgl: gl,
     webgl2: { ...gl, version: 'WebGL 2.0' },
   };
@@ -444,6 +455,30 @@ test('normal-window equality, unknown mode, and disagreement with privileged geo
     () => validateStartupGeometry(page, window, 'linux', 1000),
     /no supported startup geometry contract/,
   );
+});
+
+test('startup refuses a frame that moved within the pinned work area', async () => {
+  const f = fixture();
+  try {
+    const { prepared, context } = await ready(f);
+    const frame = { left: 0, top: 40, width: 1200, height: 800 };
+    prepared.startupFrame = frame;
+    prepared.pin.config['screen.availLeft'] = 0;
+    prepared.pin.config['screen.availTop'] = 25;
+    f.setWindowObservation({ ...f.windowObservation(), left: 0, top: 40 });
+    await verifyFixture(f, context, prepared);
+
+    const observation = f.observation();
+    observation.display.top = 45;
+    f.setObservation(observation);
+    f.setWindowObservation({ ...f.windowObservation(), top: 45 });
+    await assert.rejects(
+      verifyFixture(f, context, prepared),
+      /native startup window does not fit its pinned display/,
+    );
+  } finally {
+    f.close();
+  }
 });
 
 test('startup refuses privileged window evidence from another browser instance', async () => {

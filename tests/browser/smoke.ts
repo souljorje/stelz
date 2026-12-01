@@ -863,6 +863,21 @@ try {
     pins['profile-01'] !== pins['profile-02'],
     'Profile fingerprints are identical',
   );
+  for (const id of Object.keys(pins)) {
+    const observation = await observed(`before-${id}`);
+    const window = observation.window as Record<string, number>;
+    const document = observation.document as Record<string, unknown>;
+    assert(
+      document.compatMode === 'CSS1Compat' &&
+        document.clientWidth === window.innerWidth &&
+        document.clientHeight === window.innerHeight,
+      `${id}: document and viewport disagree: ${JSON.stringify({ document, window })}`,
+    );
+  }
+  report.push({
+    check: 'Standards-mode document and viewport dimensions agree',
+    result: 'passed',
+  });
   // The connection that controls profile-02 stays open across the restart.
   const processes = ['profile-01', 'profile-02'].flatMap((id) =>
     processTree(instance(id).serverPid),

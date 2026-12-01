@@ -17,6 +17,7 @@ import {
   type ProfileExtensionConfig,
   profileExtensionMain,
 } from './profile-extension.ts';
+import type { StartupFrame } from './startup-display.ts';
 
 const integer = (value: unknown): value is number =>
   Number.isSafeInteger(value) && (value as number) >= 0;
@@ -30,6 +31,8 @@ export type StartupWindowObservation = {
   state: string;
   outerWidth: number;
   outerHeight: number;
+  left?: number;
+  top?: number;
   viewportWidth: number;
   viewportHeight: number;
   zoom: number;
@@ -160,7 +163,10 @@ export function createProfileWindows(options: {
   const now = options.now ?? Date.now;
   const appearance = profileAppearance(id);
   const extensionPath = join(options.directory, 'window-addon');
-  function prepare(proxy?: LaunchOptions['proxy']) {
+  function prepare(
+    proxy?: LaunchOptions['proxy'],
+    startupFrame?: StartupFrame,
+  ) {
     const endpoint =
       proxy && typeof proxy.server === 'string'
         ? new URL(proxy.server)
@@ -187,6 +193,7 @@ export function createProfileWindows(options: {
       accessKey: options.accessKey,
       verifyNetwork: options.verifyNetwork,
       proxyAuthentication: !!proxyAuth,
+      startupFrame,
       ...appearance,
     });
     return proxyAuth;
@@ -400,6 +407,8 @@ export function createProfileWindows(options: {
             state: window.state,
             outerWidth: window.width,
             outerHeight: window.height,
+            left: typeof window.left === 'number' ? window.left : undefined,
+            top: typeof window.top === 'number' ? window.top : undefined,
             viewportWidth: tab.width,
             viewportHeight: tab.height,
             zoom: tab.zoom,
