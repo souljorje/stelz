@@ -37,7 +37,7 @@ Local UI for visible browsers. Setup first: [Getting started](getting-started.md
 - Overview shows the shared MCP command and the `profileId`. See [Connect your agent](clients.md).
 - **Allow scripts** (below the typing mode) lets an agent run JavaScript in this profile's pages. It is off by default. It applies at the next call, with no restart. See [Scripts](mcp.md#scripts).
 
-- **Allow task files** lets an agent use staged uploads and read saved downloads. It also enables automatic capture of web downloads in this profile. It starts off. Turn it off to stop access and new captures. The browser and saved files stay. Use [the CLI](cli.md#manage-task-files) to stage, list, and remove files.
+- **Allow task files** enables staged uploads, download capture, and readback. For grant changes, see [Allow task files](cli.md#allow-task-files).
 
 ## Manual work
 

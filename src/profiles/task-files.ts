@@ -13,7 +13,6 @@ import {
   rmSync,
   type Stats,
   writeFileSync,
-  writeSync,
 } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -157,14 +156,7 @@ function copyBytes(source: number, output: number, bytes: number) {
   const chunk = Buffer.alloc(Math.min(bytes, 64 * 1024));
   for (let remaining = bytes; remaining > 0;) {
     const part = readExact(source, chunk.subarray(0, remaining));
-    let offset = 0;
-    while (offset < part.length) {
-      const written = writeSync(output, part, offset, part.length - offset);
-      if (!written) {
-        throw unknownError();
-      }
-      offset += written;
-    }
+    writeFileSync(output, part);
     remaining -= part.length;
   }
 }

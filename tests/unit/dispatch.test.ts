@@ -228,6 +228,7 @@ test('a tool that the connection does not list is unknown, so the tool list stay
     'tab_activate',
     'camofox_snapshot',
     'camofox_evaluate',
+    'camofox_upload',
   ]) {
     await expect(
       f.dispatch.call(name, { profileId: 'alpha', controlHandle, tabId }),
@@ -465,27 +466,17 @@ test('a profile without the switch can still use every other tool', async () => 
   }
 });
 
-test('custom file capabilities are listed even with the grant off and omit raw access', async () => {
-  const { names, dispatch, acquire } = fixture({
-    tools: 'profile_acquire,tab_upload,tab_download,tab_read_download',
+test('click and file tools are listed while the file grant is off', () => {
+  const { names } = fixture({
+    tools:
+      'profile_acquire,tab_click,tab_upload,tab_download,tab_read_download',
     profiles: [{ id: 'alpha', port: 9401 }],
   });
   expect(names).toEqual([
     'profile_acquire',
+    'tab_click',
     'tab_upload',
     'tab_download',
     'tab_read_download',
   ]);
-  const { controlHandle } = await acquire('alpha');
-  const args = {
-    profileId: 'alpha',
-    controlHandle,
-    downloadId: crypto.randomUUID(),
-  };
-  await expect(
-    dispatch.call('tab_read_download', { ...args, path: '/tmp/outside' }),
-  ).rejects.toThrow('Unknown tool argument');
-  await expect(dispatch.call('camofox_upload', args)).rejects.toThrow(
-    'Unknown tool',
-  );
 });

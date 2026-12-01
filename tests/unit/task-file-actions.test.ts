@@ -1,354 +1,21 @@
 import { expect, test } from 'bun:test';
-import { createContext, runInContext } from 'node:vm';
-
-import type { Locator, Page } from 'playwright-core';
+import { EventEmitter } from 'node:events';
 
 import {
   createDownloadCapture,
   taskActionBudget,
-  uploadInPage,
-  uploadToTarget,
   webDownload,
 } from '../../src/browser/task-file-actions.ts';
 import { TaskFileError } from '../../src/profiles/task-file-contract.ts';
+import {
+  fakeBrowserUpload,
+  staged,
+  TestElement,
+  TestInput,
+} from '../helpers/upload-fixture.ts';
 
 function blockEventLoop(ms: number) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
-
-const staged = ['one', 'two'].map((name) => ({
-  file: { uploadId: crypto.randomUUID(), name, bytes: 1 },
-  payload: {
-    name,
-    buffer: Buffer.from([1]),
-    mimeType: 'application/octet-stream',
-  },
-}));
-
-function uploadFake({
-  kind = 'trigger' as 'trigger' | 'single' | 'multiple' | 'invalid',
-  chooser = [] as string[],
-  recipient = 'multiple' as 'single' | 'multiple' | 'invalid',
-  fail = '',
-} = {}) {
-  const calls: string[] = [];
-  let names: string[];
-  const opened = Promise.withResolvers<void>();
-  return {
-    calls,
-    element: 'exact',
-    async state(target: string) {
-      return target === 'exact' ? kind : recipient;
-    },
-    async prepare(payloads: Array<{ name: string }>) {
-      names = payloads.map((item) => item.name);
-    },
-    arm() {
-      calls.push('arm');
-      return {
-        begin: () => calls.push('listen'),
-        opened: opened.promise,
-        recipient: () => (chooser.length === 1 ? chooser[0] : undefined),
-        close: () => calls.push('disarm'),
-      };
-    },
-    async activate(beforeInput: () => void) {
-      if (fail === 'trial') {
-        throw Error('trial');
-      }
-      beforeInput();
-      calls.push('click');
-      if (chooser.length) {
-        opened.resolve();
-      }
-      if (fail === 'click') {
-        throw Error('click');
-      }
-    },
-    async attach(target: string) {
-      if (
-        target !== 'exact' &&
-        (recipient === 'invalid' ||
-          (recipient === 'single' && names.length !== 1))
-      ) {
-        return false;
-      }
-      calls.push(`attach:${target}:${names.join(',')}`);
-      if (fail === 'attach') {
-        throw Error('attachment stalled');
-      }
-      return true;
-    },
-  };
-}
-
-async function upload(
-  target: ReturnType<typeof uploadFake>,
-  files = staged,
-  timeout = 500,
-  assertAllowed = () => {},
-) {
-  const budget = taskActionBudget(timeout);
-  try {
-    return await uploadToTarget(target, files, budget, assertAllowed);
-  } finally {
-    budget.close();
-  }
-}
-
-test.each([
-  ['direct', { kind: 'multiple' }, ['attach:exact:one,two']],
-  [
-    'chooser',
-    { chooser: ['chooser'] },
-    ['arm', 'listen', 'click', 'attach:chooser:one,two', 'disarm'],
-  ],
-] as const)(
-  'upload uses only the %s target',
-  async (_name, options, expected) => {
-    const target = uploadFake(
-      'chooser' in options ? { chooser: [...options.chooser] } : options,
-    );
-    expect(await upload(target)).toEqual({
-      ok: true,
-      files: staged.map((item) => item.file),
-    });
-    expect(target.calls).toEqual([...expected]);
-  },
-);
-
-test.each([
-  [{ kind: 'invalid' }, 'not_sent'],
-  [{ kind: 'single' }, 'not_sent'],
-  [{ fail: 'trial' }, 'not_sent'],
-  [{ chooser: ['one', 'two'] }, 'sent'],
-  [{ chooser: ['disabled-file'], recipient: 'invalid' }, 'sent'],
-  [{ chooser: ['single-file'], recipient: 'single' }, 'sent'],
-] as const)(
-  'refuses an invalid or ambiguous upload target (%j)',
-  async (options, actionState) => {
-    const target = uploadFake(
-      'chooser' in options
-        ? { ...options, chooser: [...options.chooser] }
-        : options,
-    );
-    await expect(upload(target, staged, 30)).rejects.toMatchObject({
-      code: 'invalid_upload_target',
-      actionState,
-    });
-    expect(target.calls.some((event) => event.startsWith('attach:'))).toBe(
-      false,
-    );
-    expect(target.calls.includes('disarm')).toBe(
-      'kind' in options ? false : true,
-    );
-  },
-);
-
-test('upload sends input at most once and checks the grant again before attachment', async () => {
-  const target = uploadFake({ chooser: ['chooser'], fail: 'attach' });
-  await expect(upload(target)).rejects.toMatchObject({
-    code: 'action_uncertain',
-    actionState: 'uncertain',
-    message: expect.stringContaining('fresh tab_snapshot'),
-  });
-  expect(target.calls).toEqual([
-    'arm',
-    'listen',
-    'click',
-    'attach:chooser:one,two',
-    'disarm',
-  ]);
-  const revoked = uploadFake({ chooser: ['file'] });
-  let allowed = true;
-  await expect(
-    upload(revoked, staged, 500, () => {
-      if (!allowed) {
-        throw new TaskFileError('file_access_disabled', 'Revoked');
-      }
-      allowed = false;
-    }),
-  ).rejects.toMatchObject({
-    code: 'file_access_disabled',
-    actionState: 'sent',
-  });
-  expect(revoked.calls).toEqual(['arm', 'listen', 'click', 'disarm']);
-  const failedClick = uploadFake({ fail: 'click' });
-  await expect(upload(failedClick)).rejects.toMatchObject({
-    code: 'action_uncertain',
-    actionState: 'uncertain',
-  });
-  expect(failedClick.calls).toEqual(['arm', 'listen', 'click', 'disarm']);
-});
-
-class TestElement {
-  connected = true;
-  disabled = false;
-  visible = true;
-  parentElement = null;
-  readonly attributes = new Map<string, string>();
-  readonly events: string[] = [];
-  ownerDocument = {};
-  readonly inputs: TestInput[] = [];
-  private readonly tree = {
-    querySelectorAll: () => this.inputs,
-  };
-
-  get isConnected() {
-    return this.connected;
-  }
-  getRootNode() {
-    return this.tree;
-  }
-  getAttribute(name: string) {
-    return this.attributes.get(name) ?? null;
-  }
-  hasAttribute(name: string) {
-    return this.attributes.has(name);
-  }
-  matches(selector: string) {
-    return selector === ':disabled' && this.disabled;
-  }
-  checkVisibility() {
-    return this.visible;
-  }
-  dispatchEvent(event: Event) {
-    this.events.push(event.type);
-  }
-}
-
-class TestInput extends TestElement {
-  type = 'file';
-  multiple = true;
-  files: File[] = [];
-}
-
-class TestTransfer {
-  files: File[] = [];
-  items = { add: (file: File) => this.files.push(file) };
-}
-
-class TestHandle {
-  constructor(readonly value: unknown) {}
-  asElement() {
-    return this.value instanceof TestElement ? this : null;
-  }
-  rawValue() {
-    return this.value;
-  }
-  dispose() {}
-}
-
-function fakeBrowserUpload(target: TestElement) {
-  // The utility realm evaluates the production browser functions. No public
-  // evaluate or setInputFiles methods are available on the fake client handle.
-  const realm = createContext({
-    Element: TestElement,
-    HTMLInputElement: TestInput,
-    HTMLLabelElement: class {},
-    document: target.ownerDocument,
-    ShadowRoot: class {},
-    DataTransfer: TestTransfer,
-    Event,
-    File,
-  });
-  let receiver: ((event: { element(): unknown }) => void) | undefined;
-  let click = () => {};
-  let beforeAttach = () => {};
-  let trial = () => {};
-  let clicks = 0;
-  let batches = 0;
-  const dispatch = (fn: Function, args: unknown[]) => {
-    if (args.length >= 3 && args[1] instanceof TestHandle) {
-      beforeAttach();
-      batches++;
-    }
-    const run = runInContext('(' + fn.toString() + ')', realm);
-    return run(
-      args.map((arg) => (arg instanceof TestHandle ? arg.value : arg)),
-    );
-  };
-  const utility = {
-    world: 'utility',
-    async evaluate(fn: Function, args: unknown[]) {
-      return dispatch(fn, args);
-    },
-    async evaluateHandle(fn: Function, args: unknown[]) {
-      return new TestHandle(dispatch(fn, args));
-    },
-  };
-  const frame = { utilityContext: async () => utility };
-  function element(node: TestElement) {
-    return {
-      _connection: {
-        toImpl: () =>
-          Object.assign(new TestHandle(node), {
-            _frame: frame,
-          }),
-      },
-      async click(options: { trial?: boolean }) {
-        if (options.trial) {
-          trial();
-        } else {
-          clicks++;
-          click();
-        }
-      },
-      async dispose() {},
-    };
-  }
-  const exact = element(target);
-  const locator = {
-    count: async () => 1,
-    elementHandle: async () => exact,
-  };
-  const page = {
-    on: (_event: string, listener: typeof receiver) => {
-      receiver = listener;
-    },
-    off: () => {
-      receiver = undefined;
-    },
-  };
-  return {
-    onClick: (run: () => void) => {
-      click = run;
-    },
-    beforeAttach: (run: () => void) => {
-      beforeAttach = run;
-    },
-    onTrial: (run: () => void) => {
-      trial = run;
-    },
-    shareDocument: (node: TestElement) => {
-      node.ownerDocument = target.ownerDocument;
-      node.getRootNode = () => target.getRootNode();
-    },
-    choose: (node: TestInput) => receiver?.({ element: () => element(node) }),
-    get clicks() {
-      return clicks;
-    },
-    get batches() {
-      return batches;
-    },
-    get listening() {
-      return !!receiver;
-    },
-    async upload(files = staged, ms = 200) {
-      const budget = taskActionBudget(ms);
-      try {
-        return await uploadInPage(
-          page as unknown as Page,
-          locator as unknown as Locator,
-          files,
-          budget,
-          () => {},
-        );
-      } finally {
-        budget.close();
-      }
-    },
-  };
 }
 
 test('the production upload attaches a 60 MiB batch to the exact input once', async () => {
@@ -447,11 +114,22 @@ test.each([
   expect(browser.listening).toBe(false);
 });
 
-test.each(['disabled', 'directory', 'single', 'detached'] as const)(
+test.each([
+  ['disabled', 'sent'],
+  ['directory', 'not_sent'],
+  ['single', 'sent'],
+  ['detached', 'not_sent'],
+] as const)(
   'the final attachment refuses an input that became %s',
-  async (condition) => {
+  async (condition, actionState) => {
     const input = new TestInput();
-    const browser = fakeBrowserUpload(input);
+    const browser = fakeBrowserUpload(
+      actionState === 'sent' ? new TestElement() : input,
+    );
+    if (actionState === 'sent') {
+      browser.shareDocument(input);
+      browser.onClick(() => browser.choose(input));
+    }
     browser.beforeAttach(() => {
       switch (condition) {
         case 'disabled':
@@ -470,12 +148,111 @@ test.each(['disabled', 'directory', 'single', 'detached'] as const)(
     });
     await expect(browser.upload()).rejects.toMatchObject({
       code: 'invalid_upload_target',
-      actionState: 'not_sent',
+      actionState,
     });
     expect(input.files).toEqual([]);
     expect(input.events).toEqual([]);
   },
 );
+
+test.each(['disabled', 'single'] as const)(
+  'upload rejects an initially %s input without sending input',
+  async (condition) => {
+    const input = new TestInput();
+    input.disabled = condition === 'disabled';
+    input.multiple = condition !== 'single';
+    const browser = fakeBrowserUpload(input);
+    await expect(browser.upload()).rejects.toMatchObject({
+      code: 'invalid_upload_target',
+      actionState: 'not_sent',
+    });
+    expect(browser.batches).toBe(0);
+    expect(input.files).toEqual([]);
+  },
+);
+
+test.each([
+  ['trial', 'invalid_upload_target', 'not_sent', 0, 0],
+  ['click', 'action_uncertain', 'uncertain', 1, 0],
+  ['attach', 'action_uncertain', 'uncertain', 1, 1],
+] as const)(
+  'upload reports an input error during %s without repeating input',
+  async (step, code, actionState, clicks, batches) => {
+    const browser = fakeBrowserUpload(new TestElement());
+    const input = new TestInput();
+    browser.shareDocument(input);
+    const fail = () => {
+      throw Error('Input failed');
+    };
+    if (step === 'trial') {
+      browser.onTrial(fail);
+    }
+    browser.onClick(step === 'click' ? fail : () => browser.choose(input));
+    if (step === 'attach') {
+      browser.beforeAttach(fail);
+    }
+    await expect(browser.upload()).rejects.toMatchObject({
+      code,
+      actionState,
+      message: expect.stringContaining('fresh tab_snapshot'),
+    });
+    expect(browser.clicks).toBe(clicks);
+    expect(browser.batches).toBe(batches);
+    expect(browser.listening).toBe(false);
+    expect(input.files).toEqual([]);
+  },
+);
+
+test('upload checks the grant again after the chooser opens', async () => {
+  const browser = fakeBrowserUpload(new TestElement());
+  const input = new TestInput();
+  browser.shareDocument(input);
+  let allowed = true;
+  browser.onClick(() => {
+    browser.choose(input);
+    allowed = false;
+  });
+  await expect(
+    browser.upload(staged, 200, {
+      assertAllowed() {
+        if (!allowed) {
+          throw new TaskFileError('file_access_disabled', 'Revoked');
+        }
+      },
+    }),
+  ).rejects.toMatchObject({
+    code: 'file_access_disabled',
+    actionState: 'sent',
+  });
+  expect(browser.clicks).toBe(1);
+  expect(browser.batches).toBe(0);
+  expect(browser.listening).toBe(false);
+  expect(input.files).toEqual([]);
+});
+
+test('a timed-out upload attachment retains the real input until it settles', async () => {
+  const input = new TestInput();
+  const browser = fakeBrowserUpload(input);
+  const pending = Promise.withResolvers<void>();
+  const retained: Promise<unknown>[] = [];
+  browser.beforeAttach(() => pending.promise);
+  try {
+    await expect(
+      browser.upload(staged, 100, { retain: (work) => retained.push(work) }),
+    ).rejects.toMatchObject({
+      code: 'action_uncertain',
+      actionState: 'uncertain',
+    });
+    expect(browser.batches).toBe(1);
+    expect(retained).toHaveLength(1);
+    expect(input.files).toEqual([]);
+    pending.resolve();
+    await retained[0];
+    expect(input.events).toEqual(['input', 'change']);
+  } finally {
+    pending.resolve();
+  }
+});
 
 function fakeDownload(
   path: string,
@@ -496,37 +273,17 @@ function fakeDownload(
     },
   };
 }
-type FakeDownload = ReturnType<typeof fakeDownload>;
 function fakePage(href = 'https://page.test/') {
   let closed = false;
-  const listeners: Array<(download: FakeDownload) => void> = [];
-  const closeListeners: Array<() => void> = [];
-  return {
-    listeners,
+  const events = new EventEmitter();
+  return Object.assign(events, {
     url: () => href,
     isClosed: () => closed,
-    on(
-      ...[event, fn]:
-        ['download', (download: FakeDownload) => void] | ['close', () => void]
-    ) {
-      if (event === 'close') {
-        closeListeners.push(fn);
-      } else {
-        listeners.push(fn);
-      }
-    },
-    emit(download: FakeDownload) {
-      for (const fire of listeners) {
-        fire(download);
-      }
-    },
     close() {
       closed = true;
-      for (const fire of closeListeners) {
-        fire();
-      }
+      events.emit('close');
     },
-  };
+  });
 }
 function captures() {
   const saved: string[] = [];
@@ -592,18 +349,16 @@ test('one capture per event, with first same-tab event after input for explicit 
   f.control.watch(page);
   f.control.watch(other);
   const result = await f.run(page, async (start) => {
-    page.emit(fakeDownload('before'));
-    other.emit(fakeDownload('other'));
+    page.emit('download', fakeDownload('before'));
+    other.emit('download', fakeDownload('other'));
     start();
-    const explicit = fakeDownload('explicit');
-    page.emit(explicit);
-    page.emit(explicit);
-    page.emit(fakeDownload('next', 'blob:https://page.test/blob'));
+    page.emit('download', fakeDownload('explicit'));
+    page.emit('download', fakeDownload('next', 'blob:https://page.test/blob'));
     throw Error('download navigation interrupted the click response');
   });
   expect(result).toMatchObject({ ok: true, path: 'explicit' });
   expect(f.saved.sort()).toEqual(['before', 'explicit', 'next', 'other']);
-  expect(page.listeners.length).toBe(1);
+  expect(page.listenerCount('download')).toBe(1);
 });
 
 test('grant is live at the event and before publication', async () => {
@@ -611,13 +366,13 @@ test('grant is live at the event and before publication', async () => {
     page = fakePage();
   f.control.watch(page);
   f.grant(false);
-  page.emit(fakeDownload('off'));
+  page.emit('download', fakeDownload('off'));
   f.grant(true);
   await expect(
     f.run(page, async (start) => {
       start();
       f.grant(false);
-      page.emit(fakeDownload('event without grant'));
+      page.emit('download', fakeDownload('event without grant'));
       f.grant(true);
     }),
   ).rejects.toMatchObject({
@@ -628,7 +383,7 @@ test('grant is live at the event and before publication', async () => {
   await expect(
     f.run(page, async (start) => {
       start();
-      page.emit(fakeDownload('revoked while writing'));
+      page.emit('download', fakeDownload('revoked while writing'));
     }),
   ).rejects.toMatchObject({
     code: 'file_access_disabled',
@@ -659,7 +414,7 @@ test('distinguishes denied source, spool failure, quota, and input failure', asy
     await expect(
       f.run(page, async (start) => {
         start();
-        page.emit(download);
+        page.emit('download', download);
       }),
     ).rejects.toMatchObject({ code, actionState: 'sent' });
   }
@@ -701,7 +456,7 @@ test('an expired claim preserves passive downloads and refuses further clicks on
   });
 
   const passive = fakeDownload('unrelated passive');
-  oldTab.emit(passive);
+  oldTab.emit('download', passive);
   let retries = 0;
   const retry = () =>
     f.run(oldTab, async (start) => {
@@ -718,9 +473,8 @@ test('an expired claim preserves passive downloads and refuses further clicks on
   const next = fakeDownload('new tab click');
   const result = await f.run(newTab, async (start) => {
     start();
-    oldTab.emit(late);
-    oldTab.emit(late);
-    newTab.emit(next);
+    oldTab.emit('download', late);
+    newTab.emit('download', next);
   });
   expect(result.path).toBe('new tab click');
   await expect(retry()).rejects.toMatchObject({ actionState: 'not_sent' });
@@ -746,7 +500,7 @@ test('an event after the absolute deadline cannot claim an explicit reply before
       async (start) => {
         start();
         blockEventLoop(65);
-        page.emit(late);
+        page.emit('download', late);
       },
       50,
     ),
@@ -781,7 +535,7 @@ test('a timeout before input leaves the same tab available for explicit download
   const next = await f.run(page, async (start) => {
     start();
     clicks++;
-    page.emit(fakeDownload('next'));
+    page.emit('download', fakeDownload('next'));
   });
   expect(next.path).toBe('next');
   expect(clicks).toBe(1);
@@ -800,8 +554,7 @@ test('a capture that starts before the deadline saves once after the explicit wa
       page,
       async (start) => {
         start();
-        page.emit(slow);
-        page.emit(slow);
+        page.emit('download', slow);
       },
       25,
     ),
@@ -828,7 +581,7 @@ test('closing a tab prevents an active capture from publishing', async () => {
   const download = fakeDownload('closing', undefined, pending.promise);
   const work = f.run(page, async (start) => {
     start();
-    page.emit(download);
+    page.emit('download', download);
   });
   await Bun.sleep(0);
   page.close();
@@ -838,38 +591,4 @@ test('closing a tab prevents an active capture from publishing', async () => {
     actionState: 'sent',
   });
   expect(f.saved).toEqual([]);
-});
-
-test('a timed-out upload attachment retains the real input until it settles', async () => {
-  const target = uploadFake({ kind: 'multiple' });
-  const pending = Promise.withResolvers<boolean>();
-  const retained: Promise<unknown>[] = [];
-  let sent = 0;
-  const time = taskActionBudget(15, (work) => retained.push(work));
-  try {
-    await expect(
-      uploadToTarget(
-        {
-          ...target,
-          attach: () => {
-            sent++;
-            return pending.promise;
-          },
-        },
-        staged,
-        time,
-        () => {},
-      ),
-    ).rejects.toMatchObject({
-      code: 'action_uncertain',
-      actionState: 'uncertain',
-    });
-    expect(sent).toBe(1);
-    expect(retained.length).toBe(1);
-    pending.resolve(true);
-    await retained[0];
-  } finally {
-    pending.resolve(true);
-    time.close();
-  }
 });

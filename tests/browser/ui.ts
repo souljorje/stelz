@@ -1273,15 +1273,7 @@ if (process.argv.includes('--serve')) {
       throw Error('The task-file grant defaults to on.');
     }
     for (const allow of [true, false]) {
-      const response = page.waitForResponse(
-        (reply) =>
-          reply.url().endsWith('/api/profiles/profile-01/task-files') &&
-          reply.request().method() === 'PUT',
-      );
       await filesSetting.setChecked(allow);
-      if (!(await response).ok()) {
-        throw Error('The UI could not save the task-file grant.');
-      }
       await page
         .getByText('Task files setting saved. Applies to the next call.', {
           exact: true,

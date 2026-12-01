@@ -137,9 +137,7 @@ const saved = await page.tab_download({ target: { role: "link", name: "Download"
 const { text } = await page.tab_read_download(saved.downloadId);
 ```
 
-Pass one element as `{ target }`, `{ ref }`, or `{ selector }`. The file methods use the [MCP results and limits](mcp.md#task-files). A `TaskFileError` exposes `code` and, for input failures, `actionState`.
-
-For a file panel, open it with `page.click`, then read the page and target its file input. If a download wait times out after input starts, use a new tab for another `tab_download` in a new job. Check the CLI list for late files.
+Pass one element as `{ target }`, `{ ref }`, or `{ selector }`. A `TaskFileError` exposes `code` and, for input failures, `actionState`. For results, limits, and procedures, see [Task files in MCP](mcp.md#task-files).
 
 ## Queue and errors
 

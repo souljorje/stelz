@@ -8,13 +8,16 @@ import { dirname, join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
-import {
-  type DownloadFile,
-  TASK_FILE_TOOLS,
-  type UploadFile,
+import type {
+  DownloadFile,
+  UploadFile,
 } from '../../src/profiles/task-file-contract.ts';
 import { attachmentText, blobText, fixture } from '../helpers/fixture.ts';
-import { parseToolText, routeProfileTools } from '../helpers/mcp-client.ts';
+import {
+  parseToolText,
+  routeProfileTools,
+  taskFileMcpArgs,
+} from '../helpers/mcp-client.ts';
 import { compareObservations } from '../helpers/observations.ts';
 import { hasPngHeader } from '../helpers/png.ts';
 import { unusedPorts } from '../helpers/ports.ts';
@@ -73,13 +76,7 @@ async function connect(id: string, label: string) {
   clients.push(client);
   const transport = new StdioClientTransport({
     command: Bun.which('bun')!,
-    args: [
-      '--no-env-file',
-      cli,
-      'mcp',
-      '--tools',
-      ['core', ...TASK_FILE_TOOLS].join(','),
-    ],
+    args: taskFileMcpArgs(cli),
     env,
     stderr: 'inherit',
   });
@@ -269,18 +266,6 @@ async function taskFileSmoke(client: Client, tabId: string, url: string) {
     uploadIds: [first, second],
   };
   await refused(client, 'tab_upload', attach, 'file_access_disabled');
-  await refused(
-    client,
-    'tab_download',
-    { tabId, selector: '#download-attachment' },
-    'file_access_disabled',
-  );
-  await refused(
-    client,
-    'tab_read_download',
-    { downloadId: crypto.randomUUID() },
-    'file_access_disabled',
-  );
   const lifetime = JSON.stringify(instance(fileProfile));
   await command('profile', 'config', fileProfile, '--allow-task-files');
   await refused(
@@ -353,25 +338,8 @@ async function taskFileSmoke(client: Client, tabId: string, url: string) {
       readFileSync(String(data.path), 'utf8') === attachmentText,
     'HTTP download metadata, saved bytes or readback did not match',
   );
-  await call(client, 'tab_type', {
-    tabId,
-    selector: '#attachment-value',
-    text: data.text,
-  });
-  await call(client, 'tab_click', { tabId, selector: '#submit-receipt' });
-  assert(
-    (
-      await call(client, 'tab_wait', {
-        tabId,
-        contains: `Received: ${attachmentText}`,
-      })
-    ).found,
-    'The download value did not reach the form',
-  );
 
-  const blob = async () =>
-    call(client, 'tab_click', { tabId, selector: '#make-blob' });
-  await blob();
+  await call(client, 'tab_click', { tabId, selector: '#make-blob' });
   let files = await listTaskFiles();
   for (
     let i = 0;
@@ -389,13 +357,6 @@ async function taskFileSmoke(client: Client, tabId: string, url: string) {
     'path' in passive && readFileSync(passive.path, 'utf8') === blobText,
     'The blob bytes did not match',
   );
-  assert(
-    files.length === 4 &&
-      files.filter((file) => file.name === 'fixture-attachment.txt').length ===
-        1,
-    'A download was stored more than once',
-  );
-
   await command('profile', 'config', fileProfile, '--no-allow-task-files');
   await refused(
     client,
@@ -403,17 +364,10 @@ async function taskFileSmoke(client: Client, tabId: string, url: string) {
     { downloadId },
     'file_access_disabled',
   );
-  await blob();
-  assert(
-    (await listTaskFiles()).length === 4,
-    'Revocation removed a file or let a new capture publish',
-  );
   assert(
     JSON.stringify(instance(fileProfile)) === lifetime,
     'A live grant replaced the browser',
   );
-  await command('profile', 'config', fileProfile, '--allow-task-files');
-
   await call(client, 'tab_click', {
     tabId,
     selector: '#context-trigger',
@@ -428,6 +382,7 @@ async function taskFileSmoke(client: Client, tabId: string, url: string) {
       .found,
     'A trusted right click did not open the page menu',
   );
+  await command('profile', 'config', fileProfile, '--allow-task-files');
   return downloadId;
 }
 

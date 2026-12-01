@@ -807,6 +807,7 @@ test('file capabilities accept only opaque IDs and one target, and click accepts
     ['tab_download', { tabId, selector, url: 'https://example.test' }],
     ['tab_download', { tabId, selector, path: '/tmp/result' }],
     ['tab_read_download', { downloadId: '/tmp/result' }],
+    ['tab_read_download', { downloadId: uploadId, path: '/tmp/outside' }],
   ] as const) {
     expect(() => toolArguments(tool(name), args)).toThrow();
   }

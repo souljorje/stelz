@@ -4,12 +4,12 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
 import { entry, HOME_DIR } from '../src/profiles/config.ts';
-import { TASK_FILE_TOOLS } from '../src/profiles/task-file-contract.ts';
 import { STELZ_VERSION } from '../src/versions.ts';
 import {
   redactControlHandles,
   requiresControl,
   routeProfileTools,
+  taskFileMcpArgs,
 } from '../tests/helpers/mcp-client.ts';
 const [id, name = 'profile_status', input = '{}'] = process.argv.slice(2);
 if (!id) {
@@ -23,13 +23,7 @@ try {
   await client.connect(
     new StdioClientTransport({
       command: process.execPath,
-      args: [
-        '--no-env-file',
-        process.env.STELZ_TEST_CLI || entry('cli'),
-        'mcp',
-        '--tools',
-        ['core', ...TASK_FILE_TOOLS].join(','),
-      ],
+      args: taskFileMcpArgs(process.env.STELZ_TEST_CLI || entry('cli')),
       env: {
         ...Object.fromEntries(
           Object.entries(process.env).filter(

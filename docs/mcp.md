@@ -66,7 +66,7 @@ Run `bun scripts/mcp-tools.ts` to regenerate this table from the catalog. A unit
 | `tab_wait` | core | default | Wait for a Camoufox page. |
 | `tab_upload` | full | default | Attach staged files to one enabled file input or the exact element that opens its native file chooser. |
 | `tab_download` | full | default | Left-click one element and wait for the first download event from that tab after input starts. |
-| `tab_read_download` | full | default | Read a saved download as complete UTF-8 up to 64 KiB. |
+| `tab_read_download` | full | default | Read a saved download as UTF-8 text. |
 | `tab_forward` | full | default | Go forward one entry in a Camoufox tab's history. |
 | `tab_refresh` | full | default | Reload the current page in a Camoufox tab. |
 | `tab_mouse_wheel` | full | default | Send a mouse wheel scroll over a specific element (by ref) or coordinate in a Camoufox tab. |
@@ -242,7 +242,7 @@ Run `bun scripts/mcp-tools.ts` to regenerate this table from the catalog. A unit
 
 ## Task files
 
-Select `full` or include each file tool by name in `--tools`. The operator must turn on **Allow task files**. Stelz checks this grant inside the profile queue and checks it again before input or readback. See [Manage task files](cli.md#manage-task-files).
+Select `full` or include each file tool by name in `--tools`. Ask the operator to enable the grant. Stelz checks the grant in the profile queue and again before input or readback. See [Allow task files](cli.md#allow-task-files).
 
 | Tool | Extra arguments | Result |
 | --- | --- | --- |
@@ -250,12 +250,26 @@ Select `full` or include each file tool by name in `--tools`. The operator must 
 | `tab_download` | `tabId`, one of `target`, `ref`, or `selector`, optional `observe` | `ok`, `downloadId`, `name`, `bytes`, and local `path` |
 | `tab_read_download` | `downloadId` | `downloadId`, `name`, `bytes`, local `path`, and complete UTF-8 `text` up to 64 KiB |
 
-- For upload, pass one or more distinct staged IDs. Target one enabled file input or the exact element that opens its native file chooser. If the element only opens a panel, use `tab_click` and read the diff. Then use `tab_upload` on the specific file input. For multiple files, use an input that accepts multiple files. Submit the form separately when necessary.
-- For download, target the element that starts the download. Stelz clicks once and waits for the first download event on that tab after input starts and before the 30-second deadline. The reply includes the file if Stelz saves it within the deadline.
-- Stelz captures downloads from web pages in the profile when the grant is on. Supported sources are HTTP, HTTPS, and web-origin blob URLs. Late downloads and downloads that finish after the deadline appear in the CLI list once saved.
-- File tools take IDs from the same profile. Keep local paths on the Stelz machine. For binary or larger downloads, retrieve the file at the path from the CLI list.
+The store allows 20 MiB per upload and 50 MiB per download. Each profile can store 100 files and 250 MiB total. Use IDs from the same profile. Keep local paths on the Stelz machine.
 
-File errors provide `code` and `message`. An action error can include `actionState`. `not_sent` means no input started. `sent` means the input completed. `uncertain` means input may have reached the page. After `sent` or `uncertain`, read a fresh `tab_snapshot` before acting again.
+### Upload
+
+1. Ask the operator to stage the files and give you their IDs. See [Manage task files](cli.md#manage-task-files).
+2. Read a fresh observation. Select one enabled file input or the exact element that opens its native file chooser.
+3. If the element only opens a panel, open it with `tab_click`. Read the diff. Select the file input in the panel.
+4. Call `tab_upload` with distinct staged IDs. If you pass multiple IDs, use an input that accepts multiple files.
+5. Check the action diff before you submit the form. Submit the form separately when necessary.
+
+### Download
+
+1. Read a fresh observation. Target the element that starts the download with `tab_download`.
+2. For UTF-8 text, pass the returned ID to `tab_read_download`. For binary or larger files, use the path from the CLI list.
+
+Stelz clicks once and claims the first download event on that tab after input starts. The event and file save must finish within 30 seconds for the file to appear in the reply. With the grant on, Stelz also captures web downloads from HTTP, HTTPS, and web-origin blob URLs.
+
+### Recover from file errors
+
+File errors provide `code` and `message`. An action error can include `actionState`. `not_sent` means no input started. `sent` means the input completed. `uncertain` means input may have reached the page.
 
 - `file_access_disabled`: ask the operator to enable the grant.
 - `file_not_found`: get a current ID from the profile's CLI list.
@@ -264,9 +278,11 @@ File errors provide `code` and `message`. An action error can include `actionSta
 - `download_not_started`: the deadline passed before a download started on the tab.
 - `download_failed`, `download_source_denied`: check the page and whether the browser can download from it.
 - `inline_limit`, `invalid_utf8`: use the saved local file.
-- `action_uncertain`: read a fresh snapshot after the input settles. Do not repeat the action automatically.
+- For `action_uncertain`, follow the steps below.
 
-If `tab_download` times out after input starts, use a new tab for another `tab_download`. Follow the same procedure if input is uncertain and the error directs you to use a new tab. Other actions and automatic capture remain available on the original tab.
+1. After `sent` or `uncertain`, wait for input to settle. Read a fresh `tab_snapshot`. Do not repeat the action automatically.
+2. If the download result is missing, ask the operator to check the CLI list. Stelz lists late downloads once it saves them.
+3. If `tab_download` times out after input starts, use a new tab for the next `tab_download`. Use a new tab also if the error directs you to do so. Other actions and automatic capture remain available on the original tab.
 
 ## Scripts
 

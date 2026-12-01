@@ -318,11 +318,6 @@ if (query.has('files')) {
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   };
-  el<HTMLFormElement>('receipt-form').onsubmit = (event) => {
-    event.preventDefault();
-    el('receipt-status').textContent =
-      `Received: ${el<HTMLInputElement>('attachment-value').value}`;
-  };
   el('context-trigger').oncontextmenu = (event) => {
     event.preventDefault();
     if (event.isTrusted && event.button === 2) {

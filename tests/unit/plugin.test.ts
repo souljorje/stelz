@@ -39,6 +39,7 @@ import { register } from '../../src/browser/plugin.ts';
 import { createTaskFileStore } from '../../src/profiles/task-files.ts';
 import { annotate, shop } from '../helpers/aria-fixtures.ts';
 import { mockLauncherResources } from '../helpers/launcher-resources.ts';
+import { fakeBrowserUpload, TestInput } from '../helpers/upload-fixture.ts';
 import { upstreamTyping } from '../helpers/upstream-typing.ts';
 
 mockLauncherResources();
@@ -1753,7 +1754,6 @@ async function canonicalHarness(
   options: {
     timeout?: number;
     observeTimeout?: number;
-    fileTarget?: NonNullable<Parameters<typeof register>[1]['stelzFileTarget']>;
     type?: (body: Record<string, unknown>) => Promise<Reply>;
     reply?: (path: string) => Promise<Reply | undefined> | Reply | undefined;
   } = {},
@@ -3079,7 +3079,6 @@ async function snapshotFixture(
     structure?: unknown;
     timeout?: number;
     observeTimeout?: number;
-    fileTarget?: NonNullable<Parameters<typeof register>[1]['stelzFileTarget']>;
   } = {},
 ) {
   // `act` answers the routes of the actions, and `snapshot` can change the page or fail a snapshot route. Both start unset.
@@ -3928,11 +3927,14 @@ test('observe diff returns the diff from the same queued action, and it is a vie
       return undefined;
     };
     const before = f.requests.length;
-    const result = raw(await f.read('tab_click', { selector: '#menu' }));
+    const result = raw(
+      await f.read('tab_click', { selector: '#menu', button: 'right' }),
+    );
     assert.deepEqual(f.requests.slice(before).map(route), [
       'POST /tabs/TAB/click',
       'GET /tabs/TAB/snapshot',
     ]);
+    assert.equal(f.requests[before]?.body?.button, 'right');
     assert.equal(
       new URL(f.requests.at(-1)!.url, 'http://localhost').searchParams.get(
         'includeScreenshot',
@@ -4545,40 +4547,11 @@ test('a poll that fails ends tab_wait with the error, and a poll error that name
 });
 
 test('queued task-file actions honor controller and live grant, and keep successful uploads when observe fails', async () => {
-  const writes: string[][] = [];
-  const names: string[] = [];
-  const utility = {
-    world: 'utility',
-    async evaluateHandle() {
-      return {
-        state: () => 'multiple',
-        addPart: () => {},
-        addFile: (name: string) => names.push(name),
-        attach() {
-          writes.push(names.splice(0));
-          return true;
-        },
-        dispose: () => {},
-      };
-    },
-    async evaluate(run: (args: unknown[]) => unknown, args: unknown[]) {
-      return run(args);
-    },
-  };
-  const locator = {
-    count: async () => 1,
-    elementHandle: async () => ({
-      _connection: {
-        toImpl: () => ({ _frame: { utilityContext: async () => utility } }),
-      },
-      dispose: async () => {},
-    }),
-  };
+  const input = new TestInput();
+  const { page, locator } = fakeBrowserUpload(input);
   const h = await harness('direct', undefined, {
     expected: '',
-    fileTarget: (() => ({ page: {}, locator })) as unknown as NonNullable<
-      Parameters<typeof register>[1]['stelzFileTarget']
-    >,
+    fileTarget: () => ({ page, locator }),
   });
   try {
     const home = dirname(h.stateDir);
@@ -4627,7 +4600,7 @@ test('queued task-file actions honor controller and live grant, and keep success
       JSON.stringify(denied.payload),
       /file_access_disabled.*not_sent/,
     );
-    assert.equal(writes.length, 0);
+    assert.equal(input.files.length, 0);
     configure(true);
     await h.request('pause');
     for (const tool of [
@@ -4653,14 +4626,17 @@ test('queued task-file actions honor controller and live grant, and keep success
       args: { ...request.args, uploadIds: [uploadId, crypto.randomUUID()] },
     });
     assert.match(JSON.stringify(missing.payload), /file_not_found.*not_sent/);
-    assert.equal(writes.length, 0);
+    assert.equal(input.files.length, 0);
     const complete = await h.request('tool', request);
     assert.equal(complete.code, 200);
     assert.match(
       JSON.stringify(complete.payload),
       /"ok":true.*"observation":\{"error":/,
     );
-    assert.deepEqual(writes, [['sample']]);
+    assert.deepEqual(
+      input.files.map((file) => file.name),
+      ['sample'],
+    );
   } finally {
     await h.close();
   }

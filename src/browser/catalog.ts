@@ -388,7 +388,7 @@ export const entries: readonly Entry[] = [
   ),
   taskFileTool(
     'tab_read_download',
-    'Read a saved download as complete UTF-8 up to 64 KiB. Requires Allow task files.',
+    'Read a saved download as UTF-8 text. Return complete text up to 64 KiB. Requires Allow task files.',
     { downloadId: fileId },
     ['downloadId'],
   ),

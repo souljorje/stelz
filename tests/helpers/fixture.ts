@@ -125,11 +125,6 @@ export async function fixture(port: number) {
   <p id="file-result" role="status">Awaiting files</p>
   <a id="download-attachment" href="/attachment">Download attachment</a>
   <button id="make-blob" data-content="${blobText}">Download a blob</button>
-  <form id="receipt-form">
-    <label>Attachment value <input id="attachment-value"></label>
-    <button id="submit-receipt">Submit attachment value</button>
-  </form>
-  <p id="receipt-status" role="status">Awaiting value</p>
   <button id="context-trigger">Fixture context area</button>
   <div role="menu" id="context-menu" hidden>
     <button id="approve-sample" role="menuitem">Approve sample</button>

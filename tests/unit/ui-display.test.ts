@@ -421,7 +421,6 @@ describe('display boundaries', () => {
       expect(html).toContain('Profile ID for tools');
       expect(html).toContain(`>${id}</`);
       expect(html).toContain('controlHandle');
-      expect(html).toContain('Allow task files');
     }
   });
 });

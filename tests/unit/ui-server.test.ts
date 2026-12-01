@@ -146,16 +146,8 @@ function fixture(
       return { ...profile(id), allowScripts: update.allow };
     },
     async updateTaskFiles(id, update) {
-      if (
-        typeof update.allow !== 'boolean' ||
-        Object.keys(update).length !== 1
-      ) {
-        throw Object.assign(Error('Task files input is invalid.'), {
-          status: 400,
-        });
-      }
       calls.push(`task-files:${id}:${update.allow}`);
-      return { ...profile(id), allowTaskFiles: update.allow };
+      return { ...profile(id), allowTaskFiles: update.allow === true };
     },
     async renameProfile(id, update) {
       if (

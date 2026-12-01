@@ -80,19 +80,6 @@ async function until<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 }
 
 type InputState = 'single' | 'multiple' | 'trigger' | 'invalid';
-type UploadTarget<E> = {
-  element: E;
-  state(element: E): Promise<InputState>;
-  prepare(files: Upload['payload'][]): Promise<void>;
-  arm(): {
-    begin(): void;
-    opened: Promise<void>;
-    recipient(): E | undefined;
-    close(): void;
-  };
-  activate(beforeInput: () => void): Promise<void>;
-  attach(element: E): Promise<boolean>;
-};
 
 const uploadTargetError = (state: ActionState) =>
   new TaskFileError(
@@ -108,65 +95,6 @@ const uncertain = (cause: unknown, recovery = '') =>
     'uncertain',
     cause,
   );
-
-export async function uploadToTarget<E>(
-  target: UploadTarget<E>,
-  files: Upload[],
-  budget: TaskActionBudget,
-  assertAllowed: () => void,
-) {
-  let state: ActionState = 'not_sent';
-  let pending: ReturnType<UploadTarget<E>['arm']> | undefined;
-  try {
-    let recipient = target.element;
-    const input = await budget.wait(target.state(recipient));
-    if (
-      input !== 'trigger' &&
-      input !== 'multiple' &&
-      (input !== 'single' || files.length !== 1)
-    ) {
-      throw uploadTargetError(state);
-    }
-    await budget.wait(target.prepare(files.map((file) => file.payload)));
-    if (input === 'trigger') {
-      const active = (pending = target.arm());
-      await budget.wait(
-        target.activate(() => {
-          assertAllowed();
-          budget.remaining();
-          active.begin();
-          state = 'uncertain';
-        }),
-      );
-      state = 'sent';
-      await budget.wait(active.opened);
-      const candidate = active.recipient();
-      if (!candidate) {
-        throw uploadTargetError(state);
-      }
-      recipient = candidate;
-    }
-    assertAllowed();
-    budget.remaining();
-    const beforeAttachment = state;
-    state = 'uncertain';
-    if (!(await budget.input(target.attach(recipient)))) {
-      state = beforeAttachment;
-      throw uploadTargetError(state);
-    }
-    return { ok: true, files: files.map((file) => file.file) };
-  } catch (error) {
-    if (error instanceof TaskFileError) {
-      throw new TaskFileError(error.code, error.message, state, error.cause);
-    }
-    if (state === 'uncertain') {
-      throw uncertain(error);
-    }
-    throw uploadTargetError(state);
-  } finally {
-    pending?.close();
-  }
-}
 
 async function exactElement(locator: Locator, budget: TaskActionBudget) {
   if ((await budget.wait(locator.count())) !== 1) {
@@ -307,6 +235,10 @@ export async function uploadInPage(
 ) {
   let selectionHandle: UtilityHandle<UploadSelection> | undefined;
   let element: ElementHandle | undefined;
+  let chooserElement: ElementHandle | undefined;
+  let choose: ((event: FileChooser) => void) | undefined;
+  let active = false;
+  let state: ActionState | undefined;
   try {
     const exact = (element = await exactElement(locator, budget));
     const trigger = localElement(exact);
@@ -325,123 +257,126 @@ export async function uploadInPage(
       throw error;
     }
     const selection = selectionHandle;
-    let chooserCount = 0;
-    let chooser: ReturnType<typeof localElement> | undefined;
-    let chooserElement: ElementHandle | undefined;
-    try {
-      return await uploadToTarget<ReturnType<typeof localElement>>(
-        {
-          element: trigger,
-          state: (node) =>
-            utility.evaluate(
-              ([files, input]: [UploadSelection, Element]) =>
-                files.state(input),
-              [selection, node],
-            ),
-          async prepare(payloads) {
-            // Playwright limits a setInputFiles buffer batch to less than
-            // 50 MiB. Build the complete FileList in bounded protocol calls.
-            const chunk = 4 * 1024 * 1024;
-            for (const { buffer, name, mimeType } of payloads) {
-              for (let offset = 0; offset < buffer.length; offset += chunk) {
-                budget.remaining();
-                const part = new Uint8Array(
-                  buffer.subarray(offset, offset + chunk),
-                );
-                await budget.wait(
-                  utility.evaluate(
-                    ([files, bytes]: [
-                      UploadSelection,
-                      Uint8Array<ArrayBuffer>,
-                    ]) => files.addPart(bytes),
-                    [selection, part],
-                  ),
-                );
-              }
-              budget.remaining();
-              await budget.wait(
-                utility.evaluate(
-                  ([files, filename, type]: [
-                    UploadSelection,
-                    string,
-                    string,
-                  ]) => files.addFile(filename, type),
-                  [selection, name, mimeType],
-                ),
-              );
-            }
-          },
-          arm() {
-            let active = false;
-            const opened = Promise.withResolvers<void>();
-            const choose = (event: FileChooser) => {
-              const input = event.element();
-              if (active && !budget.signal.aborted && !budget.expired()) {
-                chooserCount++;
-                if (chooserCount === 1) {
-                  chooserElement = input;
-                  try {
-                    chooser = localElement(input);
-                  } catch {
-                    // Unknown browser handles cannot receive files.
-                  }
-                  opened.resolve();
-                  return;
-                }
-              }
-              if (input !== exact && input !== chooserElement) {
-                dispose(input);
-              }
-            };
-            page.on('filechooser', choose);
-            return {
-              begin() {
-                active = true;
-              },
-              opened: opened.promise,
-              recipient: () => (chooserCount === 1 ? chooser : undefined),
-              close() {
-                active = false;
-                page.off('filechooser', choose);
-              },
-            };
-          },
-          activate: (beforeInput) =>
-            clickOnce(
-              (options) =>
-                options.trial
-                  ? exact.click(options)
-                  : budget.input(exact.click(options)),
-              budget.remaining,
-              'left',
-              beforeInput,
-            ),
-          attach: (node) => {
-            if (chooserCount > 1 || node._frame !== trigger._frame) {
-              return Promise.resolve(false);
-            }
-            return utility.evaluate(
-              ([files, input, original]: [UploadSelection, Element, Element]) =>
-                files.attach(input, original),
-              [selection, node, trigger],
-            );
-          },
-        },
-        files,
-        budget,
-        assertAllowed,
-      );
-    } finally {
-      if (chooserElement !== exact) {
-        dispose(chooserElement);
-      }
+    state = 'not_sent';
+    const input = await budget.wait(
+      utility.evaluate(
+        ([files, node]: [UploadSelection, Element]) => files.state(node),
+        [selection, trigger],
+      ),
+    );
+    if (
+      input !== 'trigger' &&
+      input !== 'multiple' &&
+      (input !== 'single' || files.length !== 1)
+    ) {
+      throw uploadTargetError(state);
     }
+
+    // Build the complete FileList in bounded protocol calls.
+    const chunk = 4 * 1024 * 1024;
+    for (const {
+      payload: { buffer, name, mimeType },
+    } of files) {
+      for (let offset = 0; offset < buffer.length; offset += chunk) {
+        budget.remaining();
+        const part = new Uint8Array(buffer.subarray(offset, offset + chunk));
+        await budget.wait(
+          utility.evaluate(
+            ([files, bytes]: [UploadSelection, Uint8Array<ArrayBuffer>]) =>
+              files.addPart(bytes),
+            [selection, part],
+          ),
+        );
+      }
+      budget.remaining();
+      await budget.wait(
+        utility.evaluate(
+          ([files, filename, type]: [UploadSelection, string, string]) =>
+            files.addFile(filename, type),
+          [selection, name, mimeType],
+        ),
+      );
+    }
+
+    let recipient = trigger;
+    let chooserCount = 0;
+    if (input === 'trigger') {
+      const opened = Promise.withResolvers<void>();
+      choose = (event) => {
+        const node = event.element();
+        if (active && !budget.signal.aborted && !budget.expired()) {
+          chooserCount++;
+          if (chooserCount === 1) {
+            chooserElement = node;
+            opened.resolve();
+            return;
+          }
+        }
+        if (node !== exact && node !== chooserElement) {
+          dispose(node);
+        }
+      };
+      page.on('filechooser', choose);
+      await budget.wait(
+        clickOnce(
+          (options) =>
+            options.trial
+              ? exact.click(options)
+              : budget.input(exact.click(options)),
+          budget.remaining,
+          'left',
+          () => {
+            assertAllowed();
+            budget.remaining();
+            active = true;
+            state = 'uncertain';
+          },
+        ),
+      );
+      state = 'sent';
+      await budget.wait(opened.promise);
+      if (chooserCount !== 1 || !chooserElement) {
+        throw uploadTargetError(state);
+      }
+      recipient = localElement(chooserElement);
+    }
+    assertAllowed();
+    budget.remaining();
+    const beforeAttachment = state;
+    state = 'uncertain';
+    if (
+      chooserCount > 1 ||
+      recipient._frame !== trigger._frame ||
+      !(await budget.input(
+        utility.evaluate(
+          ([files, input, original]: [UploadSelection, Element, Element]) =>
+            files.attach(input, original),
+          [selection, recipient, trigger],
+        ),
+      ))
+    ) {
+      state = beforeAttachment;
+      throw uploadTargetError(state);
+    }
+    return { ok: true, files: files.map((file) => file.file) };
   } catch (error) {
     if (error instanceof TaskFileError) {
-      throw error;
+      throw state === undefined
+        ? error
+        : new TaskFileError(error.code, error.message, state, error.cause);
     }
-    throw uploadTargetError('not_sent');
+    if (state === 'uncertain') {
+      throw uncertain(error);
+    }
+    throw uploadTargetError(state ?? 'not_sent');
   } finally {
+    if (choose) {
+      active = false;
+      page.off('filechooser', choose);
+    }
+    if (chooserElement !== element) {
+      dispose(chooserElement);
+    }
     selectionHandle?.dispose();
     dispose(element);
   }
@@ -500,7 +435,6 @@ export function createDownloadCapture({
   allowed: () => boolean;
 }) {
   const pages = new WeakMap<DownloadPage, WatchedPage>();
-  const seen = new WeakSet<BrowserDownload>();
 
   function admission(page: DownloadPage, download: BrowserDownload) {
     if (!allowed()) {
@@ -563,10 +497,9 @@ export function createDownloadCapture({
     pages.set(page, watched);
     page.on('close', () => watched.closed.abort(downloadFailed()));
     page.on('download', (download) => {
-      if (seen.has(download) || page.isClosed()) {
+      if (page.isClosed()) {
         return;
       }
-      seen.add(download);
       const claim = watched.claim?.eligible() ? watched.claim : undefined;
       if (claim) {
         watched.claim = undefined;
