@@ -38,40 +38,39 @@ type Event = {
 };
 
 function threadEvents(bb: BbClient) {
-  const events: Event[] = [];
+  const requested: Event['data']['execution'][] = [];
+  const sessionIds = new Set<string>();
+  let after = 0;
   let turnFailed = false;
-  let sessionId: string | null = null;
+  let turnCompleted = false;
   async function collect(id: string, config?: CommandOptions) {
-    const after = events.at(-1)?.seq ?? 0;
     const observed = await bb<Event[]>(
       ['thread', 'log', id, '--all', '--after-seq', String(after)],
       config,
     );
-    events.push(...observed);
-    turnFailed ||= observed.some(({ type }) => type === 'turn/failed');
-    const ids = new Set(
-      events.flatMap(({ data }) =>
+    for (const { seq, type, data } of observed) {
+      after = seq;
+      if (type === 'client/turn/requested') {
+        requested.push(data.execution);
+      }
+      turnFailed ||= type === 'turn/failed';
+      turnCompleted ||=
+        type === 'turn/completed' && data.status === 'completed';
+      if (
         typeof data.providerThreadId === 'string' &&
         /^ses_[A-Za-z0-9]+$/.test(data.providerThreadId)
-          ? [data.providerThreadId]
-          : [],
-      ),
-    );
-    sessionId = ids.size === 1 ? [...ids][0]! : null;
-  }
-  function completedTurn() {
-    return events.some(
-      ({ type, data }) =>
-        type === 'turn/completed' && data.status === 'completed',
-    );
+      ) {
+        sessionIds.add(data.providerThreadId);
+      }
+    }
   }
   return {
-    events: events as readonly Event[],
+    requested,
     get turnFailed() {
       return turnFailed;
     },
     get sessionId() {
-      return sessionId;
+      return sessionIds.size === 1 ? sessionIds.values().next().value! : null;
     },
     collect,
     async wait(id: string, deadline: number, signal: AbortSignal) {
@@ -92,7 +91,7 @@ function threadEvents(bb: BbClient) {
         if (turnFailed) {
           return 'bb_turn_failed';
         }
-        if (completedTurn()) {
+        if (turnCompleted) {
           return null;
         }
         await sleep(Math.min(1_000, Math.max(0, remaining())), undefined, {
@@ -582,18 +581,13 @@ export function bbOpenCode({
         issues.push('opencode_evidence_unavailable');
       }
       try {
-        const requested = events.events.filter(
-          ({ type }) => type === 'client/turn/requested',
-        );
+        const [execution] = events.requested;
         const verified =
           (await ownsThread(bb, threadId, owner)) &&
-          requested.length === 1 &&
-          requested.every(
-            ({ data }) =>
-              data.execution?.model === model &&
-              data.execution.reasoningLevel === effort &&
-              data.execution.permissionMode === 'accept-edits',
-          ) &&
+          events.requested.length === 1 &&
+          execution?.model === model &&
+          execution.reasoningLevel === effort &&
+          execution.permissionMode === 'accept-edits' &&
           !!native?.selectionVerified;
         if (!verified) {
           issues.push('selection_unverified');

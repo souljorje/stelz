@@ -32,7 +32,7 @@ type Call = {
 
 function observeLines(
   stream: NodeJS.ReadableStream,
-  onLine: (line: Buffer, bytes: number) => void,
+  onLine: (line: Buffer) => void,
 ) {
   let rest: Buffer = Buffer.alloc(0);
   stream.on('data', (chunk: Buffer) => {
@@ -44,14 +44,14 @@ function observeLines(
       end = buffer.indexOf(10, start)
     ) {
       const last = buffer[end - 1] === 13 ? end - 1 : end;
-      onLine(buffer.subarray(start, last), last - start);
+      onLine(buffer.subarray(start, last));
       start = end + 1;
     }
     rest = buffer.subarray(start);
   });
   stream.once('end', () => {
     if (rest.length) {
-      onLine(rest, rest.length);
+      onLine(rest);
     }
   });
 }
@@ -172,7 +172,7 @@ async function main() {
     });
   }
 
-  function fromServer(line: Buffer, observationBytes: number) {
+  function fromServer(line: Buffer) {
     const message = parse(line);
     if (
       message?.id == null ||
@@ -204,7 +204,7 @@ async function main() {
           'error' in message || message.result?.isError ? 'error' : 'success',
         startedAt: call.startedAt,
         durationMs,
-        observationBytes,
+        observationBytes: line.byteLength,
       };
       appendFileSync(out, JSON.stringify(step) + '\n', { mode: 0o600 });
     } catch {

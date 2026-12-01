@@ -599,9 +599,9 @@ type Sample = Pick<
 >;
 
 export function summarize(attempts: Sample[]) {
-  const tasks = [...new Set(attempts.map(({ task_id }) => task_id))].map(
-    (task_id) => {
-      const samples = attempts.filter((attempt) => attempt.task_id === task_id);
+  const tasks = Array.from(
+    Map.groupBy(attempts, ({ task_id }) => task_id),
+    ([task_id, samples]) => {
       const complete = samples.filter(
         ({ outcome }) => outcome !== 'incomplete',
       ).length;
