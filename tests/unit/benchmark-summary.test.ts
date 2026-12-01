@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 
 import { projectBenchmark } from '../../scripts/benchmark-summary.ts';
 
-function partAFixture() {
+function fixture(host = {}, runner = {}) {
   const secret = 'private-fixture';
   const privateFields = { snapshot: secret, token: secret, profileId: secret };
   const environment = {
@@ -16,6 +16,7 @@ function partAFixture() {
     memoryBytes: 32 * 2 ** 30,
     networkMode: 'direct',
     ...privateFields,
+    ...host,
   };
   const startedAt = '2026-11-30T13:00:00.000Z';
   const selection = {
@@ -24,6 +25,7 @@ function partAFixture() {
     model: 'opencode-go/deepseek-v4.1-flash',
     reasoning: 'low',
     apiKey: secret,
+    ...runner,
   };
   const workflows = [
     'session-restart',
@@ -83,46 +85,6 @@ function partAFixture() {
     attempts.find(
       ({ workflow, repetition }) => `${workflow}-${repetition}.json` === name,
     );
-  return {
-    secret,
-    privateFields,
-    environment,
-    startedAt,
-    selection,
-    summary,
-    readAttempt,
-  };
-}
-
-test('Part A rejects a missing workflow with reconciled actual totals', () => {
-  const { summary, readAttempt } = partAFixture();
-  const { workflow, attempted, excluded, complete, incomplete } =
-    summary.workflows[0];
-  const truncated = {
-    ...summary,
-    attempts: summary.attempts.filter((entry) => entry.workflow !== workflow),
-    attempted: summary.attempted - attempted,
-    excluded: summary.excluded - excluded,
-    complete: summary.complete - complete,
-    incomplete: summary.incomplete - incomplete,
-  };
-  expect(() =>
-    projectBenchmark(truncated, readAttempt, undefined, undefined),
-  ).toThrow(
-    `Invalid benchmark data for Part A coverage (${workflow} repetitions).`,
-  );
-});
-
-test('benchmark projection publishes only the allowed fields across all three suites', () => {
-  const {
-    secret,
-    privateFields,
-    environment,
-    startedAt,
-    selection,
-    summary,
-    readAttempt,
-  } = partAFixture();
   const timing = { count: 1, min: 100, median: 100, max: 100 };
   const privateTiming = { ...timing, trace: secret };
   const b = {
@@ -169,7 +131,6 @@ test('benchmark projection publishes only the allowed fields across all three su
         scroll: privateTiming,
         wait: privateTiming,
         screenshot: privateTiming,
-        [secret]: privateTiming,
       },
       tiers: [
         {
@@ -198,7 +159,7 @@ test('benchmark projection publishes only the allowed fields across all three su
     startedAt,
     environment: {
       ...environment,
-      os: 'darwin 25.5.0',
+      os: `${environment.os} ${environment.osRelease}`,
       gitCommit: 'c'.repeat(40),
     },
     results: [
@@ -227,7 +188,40 @@ test('benchmark projection publishes only the allowed fields across all three su
       })),
     ],
   };
+  return {
+    secret,
+    selection,
+    summary,
+    readAttempt,
+    timing,
+    otherChecks,
+    b,
+    c,
+  };
+}
 
+test('Part A rejects a missing workflow with reconciled actual totals', () => {
+  const { summary, readAttempt } = fixture();
+  const { workflow, attempted, excluded, complete, incomplete } =
+    summary.workflows[0];
+  const truncated = {
+    ...summary,
+    attempts: summary.attempts.filter((entry) => entry.workflow !== workflow),
+    attempted: summary.attempted - attempted,
+    excluded: summary.excluded - excluded,
+    complete: summary.complete - complete,
+    incomplete: summary.incomplete - incomplete,
+  };
+  expect(() =>
+    projectBenchmark(truncated, readAttempt, undefined, undefined),
+  ).toThrow(
+    `Invalid benchmark data for Part A coverage (${workflow} repetitions).`,
+  );
+});
+
+test('benchmark projection publishes only the allowed fields across all three suites', () => {
+  const { secret, selection, summary, readAttempt, timing, otherChecks, b, c } =
+    fixture();
   const data = projectBenchmark(
     summary,
     readAttempt,
@@ -363,4 +357,35 @@ test('benchmark projection publishes only the allowed fields across all three su
       c,
     ),
   ).toThrow('Invalid benchmark data for B tier sample coverage.');
+});
+
+test('benchmark projection accepts a Linux host and another model', () => {
+  const host = {
+    os: 'linux',
+    osRelease: '6.8.0-45-generic',
+    architecture: 'x64',
+    cpuModel: 'AMD EPYC 7763 64-Core Processor',
+  };
+  const runner = {
+    harness: 'opencode',
+    provider: 'openrouter',
+    model: 'openrouter/anthropic/claude-sonnet-4.5',
+    reasoning: 'high',
+  };
+  const { summary, readAttempt, b, c } = fixture(host, runner);
+  const data = projectBenchmark(summary, readAttempt, b, c);
+  expect(data.a.provenance).toMatchObject({ ...host, runner });
+  expect(data.c.provenance).toMatchObject(host);
+});
+
+test('benchmark projection rejects a path or an IP address in a string field', () => {
+  for (const [host, runner, field] of [
+    [{}, { model: '/Users/someone/model' }, 'model'],
+    [{ cpuModel: '10.0.0.1' }, {}, 'cpuModel'],
+  ] as const) {
+    const { summary, readAttempt } = fixture(host, runner);
+    expect(() =>
+      projectBenchmark(summary, readAttempt, undefined, undefined),
+    ).toThrow(`Invalid benchmark data for ${field}.`);
+  }
 });

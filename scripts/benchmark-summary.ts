@@ -1,6 +1,7 @@
 import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
+// TODO: import taskCatalog from part A (tests/benchmark/workflows.ts) once PR #27 merges.
 const workflows = [
   'session-restart',
   'long-form',
@@ -13,24 +14,6 @@ const workflows = [
 const exclusions = ['out_of_scope_tool', 'local_mcp_call_unverified'] as const;
 const outcomes = ['auto', 'human-assisted', 'incomplete'] as const;
 const scriptedOutcomes = ['auto', 'incomplete'] as const;
-const actions = [
-  'navigate',
-  'snapshot',
-  'click',
-  'type',
-  'scroll',
-  'wait',
-  'screenshot',
-] as const;
-const sites = [
-  'fingerprint-playground',
-  'fingerprint-web-scraping',
-  'pixelscan',
-  'rebrowser',
-  'recaptcha-demo',
-  '2captcha-demo',
-  'turnstile-demo',
-] as const;
 const verdicts = [
   'PASS',
   'FAIL',
@@ -40,6 +23,15 @@ const verdicts = [
 ] as const;
 const version = /^\d{1,5}\.\d{1,5}\.\d{1,5}$/;
 const build = /^v?\d{1,5}\.\d{1,5}\.\d{1,5}(?:-(?:alpha|beta|rc)\.\d{1,5})?$/;
+// Paths, URLs, IPv4/IPv6 addresses, and e-mail addresses must not be published.
+const privateText = [
+  /[\p{Cc}\\]/u,
+  /^(?:[/~]|\.\.?\/)|\s[/~]|^[A-Za-z]:[\\/]/,
+  /[a-z][a-z0-9+.-]*:\/\/|www\./i,
+  /\b\d{1,3}(?:\.\d{1,3}){3}\b/,
+  /[0-9a-f]{0,4}:[0-9a-f]{0,4}:/i,
+  /[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/i,
+];
 
 function check(condition: unknown, field: string): asserts condition {
   if (!condition) {
@@ -66,6 +58,33 @@ function list(value: unknown, field: string): unknown[] {
 function match(value: unknown, pattern: RegExp, field: string) {
   check(typeof value === 'string' && pattern.exec(value)?.[0] === value, field);
   return value;
+}
+
+function plain(value: unknown, field: string) {
+  check(
+    typeof value === 'string' &&
+      value.length > 0 &&
+      value.length <= 100 &&
+      !privateText.some((pattern) => pattern.test(value)),
+    field,
+  );
+  return value;
+}
+
+function identifier(value: unknown, field: string) {
+  return match(value, /^[a-z0-9][a-z0-9-]{0,63}$/, field);
+}
+
+function osFamily(value: unknown, field: string) {
+  return match(value, /^[a-z][a-z0-9]{1,15}$/, field);
+}
+
+function osRelease(value: unknown, field: string) {
+  return match(
+    value,
+    /^\d{1,5}(?:\.\d{1,5}){0,3}(?:[-+._~][0-9A-Za-z]{1,32}){0,6}$/,
+    field,
+  );
 }
 
 function oneOf<T extends string>(
@@ -119,11 +138,7 @@ function environment(
     browserBuild:
       'v' + match(browserBuild, build, 'browserBuild').replace(/^v/, ''),
     architecture: oneOf(raw.architecture, ['arm64', 'x64'], 'architecture'),
-    cpuModel: match(
-      raw.cpuModel,
-      /^Apple M\d{1,2}(?: Pro| Max| Ultra)?$/,
-      'cpuModel',
-    ),
+    cpuModel: plain(raw.cpuModel, 'cpuModel'),
     memoryBytes: memory,
     networkMode: oneOf(raw.networkMode, ['direct', 'proxy'], 'networkMode'),
   };
@@ -132,14 +147,10 @@ function environment(
 function selection(raw: unknown) {
   const data = object(raw, 'selection');
   return {
-    harness: oneOf(data.harness, ['bb'], 'harness'),
-    provider: oneOf(data.provider, ['acp-opencode'], 'provider'),
-    model: oneOf(data.model, ['opencode-go/deepseek-v4.1-flash'], 'model'),
-    reasoning: oneOf(
-      data.reasoning,
-      ['default', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
-      'reasoning',
-    ),
+    harness: plain(data.harness, 'harness'),
+    provider: plain(data.provider, 'provider'),
+    model: plain(data.model, 'model'),
+    reasoning: plain(data.reasoning, 'reasoning'),
   };
 }
 
@@ -223,8 +234,8 @@ function projectA(source: unknown, readAttempt: (basename: string) => unknown) {
     const browser = object(host.browserBuild, 'A browser build');
     const provenance = {
       ...environment(host, browser.release, host.memoryBytes),
-      os: oneOf(host.os, ['darwin'], 'A OS'),
-      osRelease: match(host.osRelease, version, 'A OS release'),
+      os: osFamily(host.os, 'A OS'),
+      osRelease: osRelease(host.osRelease, 'A OS release'),
     };
     const metrics = object(raw.metrics, 'A metrics');
     return {
@@ -340,9 +351,15 @@ function projectB(source: unknown) {
   const parameters = object(raw.parameters, 'B parameters');
   const startupMs = { cold: startTiming('cold'), warm: startTiming('warm') };
   const acquisitionMs = distribution(statistics.acquisitionMs, 'acquisitionMs');
-  const actionsMs = Object.fromEntries(
-    actions.map((action) => [action, distribution(durations[action], action)]),
-  );
+  const actions = Object.keys(durations);
+  check(actions.length > 0, 'B actions');
+  const actionsMs: Record<string, ReturnType<typeof distribution> | undefined> =
+    Object.fromEntries(
+      actions.map((action) => [
+        identifier(action, 'B action'),
+        distribution(durations[action], action),
+      ]),
+    );
   const expectedTiers =
     runOutcome === 'auto'
       ? list(parameters.tiers, 'B declared tiers')
@@ -362,15 +379,16 @@ function projectB(source: unknown) {
       acquisitionMs,
       ...Object.values(actionsMs),
     ]) {
-      check(timing.count === repetitions.length, 'B timing coverage');
+      check(timing?.count === repetitions.length, 'B timing coverage');
     }
   }
   return {
     provenance: {
       runDateUtc: date(raw.startedAt),
       ...environment(host, host.browserBuild, host.totalMemoryBytes),
+      // The B report schema is macOS-only and has no OS-family field.
       os: 'darwin',
-      osRelease: match(host.darwinRelease, version, 'B Darwin release'),
+      osRelease: osRelease(host.darwinRelease, 'B Darwin release'),
       macosVersion: match(
         host.osVersion,
         /^\d{1,5}\.\d{1,5}(?:\.\d{1,5})?$/,
@@ -447,23 +465,22 @@ function projectB(source: unknown) {
 function projectC(source: unknown) {
   const raw = report(source, 'C report');
   const host = object(raw.environment, 'C environment');
-  const os = match(host.os, /^darwin \d{1,5}\.\d{1,5}\.\d{1,5}$/, 'C OS');
+  const os = typeof host.os === 'string' ? host.os : '';
+  const space = os.indexOf(' ');
+  check(space > 0, 'C OS');
   const checks = list(raw.results, 'C results').map((value) => {
     const entry = object(value, 'C check');
-    const id = oneOf(entry.id, sites, 'C check ID');
-    const verdict = oneOf(entry.status, verdicts, 'C verdict');
-    const scoreDemo = id === 'recaptcha-demo' || id === '2captcha-demo';
     return {
-      id,
+      id: identifier(entry.id, 'C check ID'),
       outcome: oneOf(entry.outcome, outcomes, 'C outcome'),
-      verdict,
-      ...(scoreDemo && (verdict === 'PASS' || entry.score !== undefined)
-        ? { score: number(entry.score, 'C score') }
-        : {}),
+      verdict: oneOf(entry.status, verdicts, 'C verdict'),
+      ...(entry.score === undefined
+        ? {}
+        : { score: number(entry.score, 'C score') }),
     };
   });
   check(
-    checks.length === sites.length &&
+    checks.length > 0 &&
       new Set(checks.map(({ id }) => id)).size === checks.length,
     'C check IDs',
   );
@@ -471,8 +488,8 @@ function projectC(source: unknown) {
     provenance: {
       runDateUtc: date(raw.startedAt),
       ...environment(host, host.browserBuild, host.memoryBytes),
-      os: 'darwin',
-      osRelease: os.slice('darwin '.length),
+      os: osFamily(os.slice(0, space), 'C OS'),
+      osRelease: osRelease(os.slice(space + 1), 'C OS release'),
       runner: { harness: 'Bun public-site runner', interface: 'Stelz MCP' },
     },
     outcomes: tally(
@@ -541,7 +558,7 @@ function updateReadme(
     '',
     `- Agent workflows${measured(a)} completed ${a.outcomes.auto + a.outcomes['human-assisted']}/${a.attempted} attempts.`,
     `- Median start times${measured(b)} were ${seconds(b.startupMs.cold.median)} cold and ${seconds(b.startupMs.warm.median)} warm.` +
-      ` Median action times were ${seconds(b.actionsMs.type.median)} for typing and ${seconds(b.actionsMs.click.median)} for clicking.`,
+      ` Median action times were ${seconds(b.actionsMs.type?.median ?? null)} for typing and ${seconds(b.actionsMs.click?.median ?? null)} for clicking.`,
     `- Public diagnostics${measured(c)} recorded ${verdicts
       .filter((key) => c.verdicts[key] > 0)
       .map((key) => `${c.verdicts[key]} ${key}`)
