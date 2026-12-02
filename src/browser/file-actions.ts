@@ -9,17 +9,17 @@ import type {
 import {
   type ActionState,
   type DownloadFile,
-  TaskFileError,
-} from '../profiles/task-file-contract.ts';
-import type { createTaskFileStore } from '../profiles/task-files.ts';
+  FileError,
+} from '../profiles/file-contract.ts';
+import type { createFileStore } from '../profiles/file-store.ts';
 import { clickOnce } from './click-guard.ts';
 import { ACTION_LIMIT_MS } from './deadlines.ts';
 
-type Store = ReturnType<typeof createTaskFileStore>;
+type Store = ReturnType<typeof createFileStore>;
 type Upload = Awaited<ReturnType<Store['upload']>>;
-const timedOut = new Error('Task file action reached its time limit.');
+const timedOut = new Error('File action reached its time limit.');
 
-export function taskActionBudget(
+export function fileActionBudget(
   limit = ACTION_LIMIT_MS,
   retain?: (work: Promise<unknown>) => void,
 ) {
@@ -58,7 +58,7 @@ export function taskActionBudget(
   };
 }
 
-export type TaskActionBudget = ReturnType<typeof taskActionBudget>;
+export type FileActionBudget = ReturnType<typeof fileActionBudget>;
 
 async function until<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   let fail!: () => void;
@@ -82,21 +82,21 @@ async function until<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 type InputState = 'single' | 'multiple' | 'trigger' | 'invalid';
 
 const uploadTargetError = (state: ActionState) =>
-  new TaskFileError(
+  new FileError(
     'invalid_upload_target',
     'Use one enabled file input or the exact element that opens its native chooser. The input must accept the number of staged files. Read a fresh tab_snapshot before another action.',
     state,
   );
 
 const uncertain = (cause: unknown, recovery = '') =>
-  new TaskFileError(
+  new FileError(
     'action_uncertain',
     `Input may have reached the page. Read a fresh tab_snapshot before another action.${recovery}`,
     'uncertain',
     cause,
   );
 
-async function exactElement(locator: Locator, budget: TaskActionBudget) {
+async function exactElement(locator: Locator, budget: FileActionBudget) {
   if ((await budget.wait(locator.count())) !== 1) {
     throw Error('Use a target that resolves to one element.');
   }
@@ -230,7 +230,7 @@ export async function uploadInPage(
   page: Page,
   locator: Locator,
   files: Upload[],
-  budget: TaskActionBudget,
+  budget: FileActionBudget,
   assertAllowed: () => void,
 ) {
   let selectionHandle: UtilityHandle<UploadSelection> | undefined;
@@ -360,10 +360,10 @@ export async function uploadInPage(
     }
     return { ok: true, files: files.map((file) => file.file) };
   } catch (error) {
-    if (error instanceof TaskFileError) {
+    if (error instanceof FileError) {
       throw state === undefined
         ? error
-        : new TaskFileError(error.code, error.message, state, error.cause);
+        : new FileError(error.code, error.message, state, error.cause);
     }
     if (state === 'uncertain') {
       throw uncertain(error);
@@ -393,7 +393,7 @@ type DownloadPage = {
   on(event: 'close', listener: () => void): unknown;
 };
 const downloadError = (code: string, message: string, state?: ActionState) =>
-  new TaskFileError(code, message, state);
+  new FileError(code, message, state);
 const downloadFailed = () =>
   downloadError('download_failed', 'The browser could not save this download.');
 const cancel = (download: BrowserDownload) => {
@@ -440,7 +440,7 @@ export function createDownloadCapture({
     if (!allowed()) {
       return downloadError(
         'file_access_disabled',
-        'Allow task files is off for this profile.',
+        'Allow files is off for this profile.',
       );
     }
     if (!webDownload(page.url(), download.url())) {
@@ -471,14 +471,14 @@ export function createDownloadCapture({
           if (!allowed()) {
             throw downloadError(
               'file_access_disabled',
-              'Allow task files is off for this profile.',
+              'Allow files is off for this profile.',
             );
           }
         },
         signal,
       );
     } catch (error) {
-      if (error instanceof TaskFileError) {
+      if (error instanceof FileError) {
         throw error;
       }
       throw downloadFailed();
@@ -519,7 +519,7 @@ export function createDownloadCapture({
   async function clickAndCapture(
     page: DownloadPage,
     activate: (beforeInput: () => void) => Promise<void>,
-    budget: TaskActionBudget,
+    budget: FileActionBudget,
   ) {
     watch(page);
     const watched = pages.get(page);
@@ -554,7 +554,7 @@ export function createDownloadCapture({
             if (!allowed()) {
               throw downloadError(
                 'file_access_disabled',
-                'Allow task files is off for this profile.',
+                'Allow files is off for this profile.',
               );
             }
             budget.remaining();
@@ -585,8 +585,8 @@ export function createDownloadCapture({
       if (claim.started && (expired || !event)) {
         watched.explicitBlocked = true;
       }
-      if (error instanceof TaskFileError) {
-        throw new TaskFileError(error.code, error.message, state, error.cause);
+      if (error instanceof FileError) {
+        throw new FileError(error.code, error.message, state, error.cause);
       }
       if (!event && expired && state === 'sent') {
         throw downloadError(
@@ -614,7 +614,7 @@ export async function downloadInPage(
   captures: ReturnType<typeof createDownloadCapture>,
   page: Page,
   locator: Locator,
-  budget: TaskActionBudget,
+  budget: FileActionBudget,
 ) {
   let element: ElementHandle | undefined;
   try {
@@ -634,7 +634,7 @@ export async function downloadInPage(
       budget,
     );
   } catch (error) {
-    if (error instanceof TaskFileError) {
+    if (error instanceof FileError) {
       throw error;
     }
     throw downloadError(

@@ -10,10 +10,10 @@ const grants = {
     title: 'Scripts',
     help: 'Lets an agent run JavaScript with tab_evaluate and tab_init_script. A registered tab_init_script stays until its tab closes.',
   },
-  'task-files': {
-    key: 'allowTaskFiles',
-    title: 'Task files',
-    help: 'Lets an agent attach staged files and read saved downloads. Stelz saves downloads while this setting is on. Turning it off keeps saved files.',
+  files: {
+    key: 'allowFiles',
+    title: 'Files',
+    help: 'Allows uploads and downloads in this profile’s files/ folder. Stelz captures downloads while this setting is on. Turning it off keeps saved files.',
   },
 } as const;
 

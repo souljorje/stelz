@@ -34,9 +34,9 @@ import {
   ProfileConfigurationError,
   renameProfile,
   typingRevision,
+  updateFiles,
   updateNetwork,
   updateScripts,
-  updateTaskFiles,
   updateTyping,
 } from '../profiles/profile-configuration.ts';
 import {
@@ -476,7 +476,7 @@ function profile(
       defaultMode: defaultTypingMode,
     },
     allowScripts: p.allowScripts === true,
-    allowTaskFiles: p.allowTaskFiles === true,
+    allowFiles: p.allowFiles === true,
   };
 }
 
@@ -743,6 +743,6 @@ export function createUiModel(): UiModel {
         );
       }),
     updateScripts: (id, input) => saveGrant(updateScripts, id, input),
-    updateTaskFiles: (id, input) => saveGrant(updateTaskFiles, id, input),
+    updateFiles: (id, input) => saveGrant(updateFiles, id, input),
   };
 }

@@ -20,14 +20,14 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import {
   type DownloadFile,
-  TASK_FILE_COUNT,
-  TASK_FILE_ID,
-  TaskFileError,
+  FILE_COUNT,
+  FILE_ID,
+  FileError,
   type UploadFile,
-} from './task-file-contract.ts';
+} from './file-contract.ts';
 
 const MiB = 1024 * 1024;
-export const TASK_FILE_LIMITS = {
+export const FILE_LIMITS = {
   uploads: 20 * MiB,
   downloads: 50 * MiB,
   total: 250 * MiB,
@@ -49,17 +49,14 @@ const safeName = (name: string) =>
     .replace(/[. ]+$/, '') || 'file';
 
 const missing = () =>
-  new TaskFileError('file_not_found', 'Unknown task file ID for this profile.');
+  new FileError('file_not_found', 'Unknown file ID for this profile.');
 const unsafe = () =>
-  new TaskFileError(
+  new FileError(
     'unsafe_file',
-    'Task files require private service directories and owned regular files with one link.',
+    'Files require private service directories and owned regular files with one link.',
   );
 const unknownError = () =>
-  new TaskFileError(
-    'file_unavailable',
-    'Cannot access the profile task-file store.',
-  );
+  new FileError('file_unavailable', 'Cannot access the profile file store.');
 const absent = (error: unknown) =>
   (error as NodeJS.ErrnoException).code === 'ENOENT';
 const owned = (uid: number) => uid === process.getuid?.();
@@ -186,9 +183,9 @@ async function quotaLock<T>(root: string, work: () => T, signal?: AbortSignal) {
           throw error;
         }
         if (performance.now() >= end) {
-          throw new TaskFileError(
+          throw new FileError(
             'file_busy',
-            'The task-file store is busy. Try again.',
+            'The file store is busy. Try again.',
           );
         }
         await sleep(20, undefined, { signal });
@@ -200,18 +197,18 @@ async function quotaLock<T>(root: string, work: () => T, signal?: AbortSignal) {
   }
 }
 
-export function createTaskFileStore(home: string, profileId: string) {
+export function createFileStore(home: string, profileId: string) {
   if (!/^[a-z][a-z0-9-]{0,63}$/.test(profileId)) {
     throw missing();
   }
   const base = resolve(home);
   const profiles = join(base, 'profiles');
   const profile = join(profiles, profileId);
-  const root = join(profile, 'task-files');
+  const root = join(profile, 'files');
   const limit = () =>
-    new TaskFileError(
+    new FileError(
       'file_limit',
-      `Task-file limit reached. Use "stelz profile task-files remove ${profileId} FILE_ID" to free space, or choose a smaller file.`,
+      `File limit reached. Use "stelz profile files remove ${profileId} FILE_ID" to free space, or choose a smaller file.`,
     );
 
   function checkRoot(create = false) {
@@ -237,10 +234,7 @@ export function createTaskFileStore(home: string, profileId: string) {
           for (const kind of kinds) {
             const dir = kindPath(kind, true);
             for (const name of readdirSync(dir)) {
-              if (
-                name.startsWith('.partial-') &&
-                TASK_FILE_ID.test(name.slice(9))
-              ) {
+              if (name.startsWith('.partial-') && FILE_ID.test(name.slice(9))) {
                 // Remove only service temporary names. rm unlinks a symlink without following it.
                 rmSync(join(dir, name), { recursive: true, force: true });
               }
@@ -251,7 +245,7 @@ export function createTaskFileStore(home: string, profileId: string) {
         signal,
       );
     } catch (error) {
-      if (error instanceof TaskFileError || signal?.aborted) {
+      if (error instanceof FileError || signal?.aborted) {
         throw error;
       }
       throw unknownError();
@@ -259,7 +253,7 @@ export function createTaskFileStore(home: string, profileId: string) {
   }
 
   function record(kind: Kind, id: string) {
-    if (!TASK_FILE_ID.test(id)) {
+    if (!FILE_ID.test(id)) {
       throw missing();
     }
     const dir = join(kindPath(kind), id);
@@ -291,9 +285,7 @@ export function createTaskFileStore(home: string, profileId: string) {
 
   function* records(sorted = false) {
     for (const kind of kinds) {
-      const ids = readdirSync(kindPath(kind)).filter((id) =>
-        TASK_FILE_ID.test(id),
-      );
+      const ids = readdirSync(kindPath(kind)).filter((id) => FILE_ID.test(id));
       for (const id of sorted ? ids.sort() : ids) {
         yield { kind, id, ...record(kind, id) };
       }
@@ -324,7 +316,7 @@ export function createTaskFileStore(home: string, profileId: string) {
       let partialCreated = false;
       try {
         const entry = withFile(input, false, (source, bytes) => {
-          if (bytes > TASK_FILE_LIMITS[kind]) {
+          if (bytes > FILE_LIMITS[kind]) {
             throw limit();
           }
           let count = 0;
@@ -333,7 +325,7 @@ export function createTaskFileStore(home: string, profileId: string) {
             total += withFile(path, true, (_fd, size) => size);
             count++;
           }
-          if (count >= TASK_FILE_COUNT || total > TASK_FILE_LIMITS.total) {
+          if (count >= FILE_COUNT || total > FILE_LIMITS.total) {
             throw limit();
           }
           mkdirSync(partial, { mode: privateModes.directory });
@@ -369,7 +361,7 @@ export function createTaskFileStore(home: string, profileId: string) {
     kind: Kind,
     id: string,
     max: number,
-    tooLarge: () => TaskFileError,
+    tooLarge: () => FileError,
     consume: (meta: UploadFile | DownloadFile, data: Buffer) => T,
   ) {
     // Hold the quota lock across lookup and read so removal cannot replace the record.
@@ -416,7 +408,7 @@ export function createTaskFileStore(home: string, profileId: string) {
     },
     list,
     remove(id: string) {
-      if (!TASK_FILE_ID.test(id)) {
+      if (!FILE_ID.test(id)) {
         throw missing();
       }
       return locked(() => {
@@ -442,7 +434,7 @@ export function createTaskFileStore(home: string, profileId: string) {
       return read(
         'uploads',
         id,
-        TASK_FILE_LIMITS.uploads,
+        FILE_LIMITS.uploads,
         limit,
         (meta, buffer) => ({
           file: meta as UploadFile,
@@ -458,9 +450,9 @@ export function createTaskFileStore(home: string, profileId: string) {
       return read(
         'downloads',
         id,
-        TASK_FILE_LIMITS.inline,
+        FILE_LIMITS.inline,
         () =>
-          new TaskFileError(
+          new FileError(
             'inline_limit',
             'The download exceeds the 64 KiB inline limit. Use the local file.',
           ),
@@ -474,7 +466,7 @@ export function createTaskFileStore(home: string, profileId: string) {
               }).decode(buffer),
             };
           } catch {
-            throw new TaskFileError(
+            throw new FileError(
               'invalid_utf8',
               'The download is not complete UTF-8. Use the local file.',
             );

@@ -126,10 +126,11 @@ An action names its element with a role and an accessible name, as `tab_snapshot
 - `snapshot` returns the whole text of the page, without collapsed items. It reads a long page in windows of 80000 characters and joins them. It does not fail on truncation. `scope`, `contains`, and `diff` work as in [Snapshots](mcp.md#snapshots).
 - `evaluate` works only on a profile that a person set with **Allow scripts**. See [Scripts](mcp.md#scripts). The SDK cannot change that setting. Turn it on before the script starts.
 
-### Task files and right click
+### Files and right click
 
-- Pass `{ button: "right" }` to `page.click` for a page context menu. The default is left. Use `browser.pause()` and `browser.resume()` for native Firefox menus.
-- Use [the local CLI](cli.md#manage-task-files) to stage files. The profile must allow task files before your script calls the file methods.
+- Pass `{ button: "right" }` to `page.click` for a page context menu. The default is left. Right click works with **Allow files** off. Use `browser.pause()` and `browser.resume()` for native Firefox menus.
+- Enable **Allow files** for uploads and downloads in the profile's own `files/` folder. See [Allow files](cli.md#allow-files).
+- Pass file IDs from the same profile to the file methods. Only CLI staging accepts a local source path. See [Manage files](cli.md#manage-files).
 
 ```ts
 await page.tab_upload({ selector: "#files" }, [firstUploadId, secondUploadId]);
@@ -137,7 +138,7 @@ const saved = await page.tab_download({ target: { role: "link", name: "Download"
 const { text } = await page.tab_read_download(saved.downloadId);
 ```
 
-Pass one element as `{ target }`, `{ ref }`, or `{ selector }`. A `TaskFileError` exposes `code` and, for input failures, `actionState`. For results, limits, and procedures, see [Task files in MCP](mcp.md#task-files).
+Pass one element as `{ target }`, `{ ref }`, or `{ selector }`. Keep returned download paths on the Stelz machine. A `FileError` exposes `code` and, for input failures, `actionState`. For results, limits, and procedures, see [Files in MCP](mcp.md#files).
 
 ## Queue and errors
 

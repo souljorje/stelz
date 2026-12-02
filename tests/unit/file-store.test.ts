@@ -17,21 +17,18 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import {
-  createTaskFileStore,
-  TASK_FILE_LIMITS,
-} from '../../src/profiles/task-files.ts';
+import { createFileStore, FILE_LIMITS } from '../../src/profiles/file-store.ts';
 
 const homes: string[] = [];
 function fixture() {
-  const home = mkdtempSync(join(tmpdir(), 'stelz-task-files-'));
+  const home = mkdtempSync(join(tmpdir(), 'stelz-files-'));
   homes.push(home);
   mkdirSync(join(home, 'profiles'), { mode: 0o700 });
-  const store = createTaskFileStore(home, 'work');
+  const store = createFileStore(home, 'work');
   return {
     home,
     store,
-    root: join(home, 'profiles/work/task-files'),
+    root: join(home, 'profiles/work/files'),
     input: join(home, 'sample.bin'),
   };
 }
@@ -56,7 +53,7 @@ function committed(root: string, kind: 'uploads' | 'downloads', bytes: number) {
   truncateSync(path, bytes);
 }
 
-test('task files are private, profile and kind scoped, and survive new store instances', async () => {
+test('files are private, profile and kind scoped, and survive new store instances', async () => {
   const f = fixture();
   writeFileSync(f.input, 'héllo');
   const file = await f.store.stage(f.input);
@@ -83,8 +80,8 @@ test('task files are private, profile and kind scoped, and survive new store ins
     expect(stat.uid).toBe(process.getuid!());
     expect(stat.nlink).toBe(1);
   }
-  const newStore = createTaskFileStore(f.home, 'work');
-  const other = createTaskFileStore(f.home, 'other');
+  const newStore = createFileStore(f.home, 'work');
+  const other = createFileStore(f.home, 'other');
   expect(await newStore.list()).toEqual([file, saved]);
   expect(await newStore.readDownload(saved.downloadId)).toEqual({
     ...saved,
@@ -151,9 +148,9 @@ test('reject unsafe stage sources and unsafe store entries', async () => {
   });
   const other = join(f.home, 'profiles', 'symlink');
   symlinkSync(join(f.home, 'profiles', 'work'), other);
-  await expect(
-    createTaskFileStore(f.home, 'symlink').list(),
-  ).rejects.toMatchObject({ code: 'unsafe_file' });
+  await expect(createFileStore(f.home, 'symlink').list()).rejects.toMatchObject(
+    { code: 'unsafe_file' },
+  );
 });
 
 test('exact per-file and inline byte limits and strict UTF-8', async () => {
@@ -163,22 +160,22 @@ test('exact per-file and inline byte limits and strict UTF-8', async () => {
     ['uploads', () => f.store.stage(f.input)],
     ['downloads', () => download(f, 'sample')],
   ] as const) {
-    truncateSync(f.input, TASK_FILE_LIMITS[kind]);
-    expect((await save()).bytes).toBe(TASK_FILE_LIMITS[kind]);
-    truncateSync(f.input, TASK_FILE_LIMITS[kind] + 1);
+    truncateSync(f.input, FILE_LIMITS[kind]);
+    expect((await save()).bytes).toBe(FILE_LIMITS[kind]);
+    truncateSync(f.input, FILE_LIMITS[kind] + 1);
     await expect(save()).rejects.toMatchObject({
       code: 'file_limit',
       message: expect.stringContaining(
-        'stelz profile task-files remove work FILE_ID',
+        'stelz profile files remove work FILE_ID',
       ),
     });
   }
-  writeFileSync(f.input, 'x'.repeat(TASK_FILE_LIMITS.inline - 2) + 'é');
+  writeFileSync(f.input, 'x'.repeat(FILE_LIMITS.inline - 2) + 'é');
   const exact = await download(f, 'exact');
   expect(
     (await f.store.readDownload(exact.downloadId)).text.endsWith('é'),
   ).toBe(true);
-  truncateSync(f.input, TASK_FILE_LIMITS.inline + 1);
+  truncateSync(f.input, FILE_LIMITS.inline + 1);
   const large = await download(f, 'large');
   await expect(f.store.readDownload(large.downloadId)).rejects.toMatchObject({
     code: 'inline_limit',
@@ -194,16 +191,12 @@ test('combined quota permits exactly 250 MiB and quotas count both directions', 
   const f = fixture();
   await f.store.list();
   for (let i = 0; i < 4; i++) {
-    committed(f.root, 'downloads', TASK_FILE_LIMITS.downloads);
+    committed(f.root, 'downloads', FILE_LIMITS.downloads);
   }
-  committed(
-    f.root,
-    'downloads',
-    TASK_FILE_LIMITS.downloads - TASK_FILE_LIMITS.uploads,
-  );
+  committed(f.root, 'downloads', FILE_LIMITS.downloads - FILE_LIMITS.uploads);
   writeFileSync(f.input, '');
-  truncateSync(f.input, TASK_FILE_LIMITS.uploads);
-  expect((await f.store.stage(f.input)).bytes).toBe(TASK_FILE_LIMITS.uploads);
+  truncateSync(f.input, FILE_LIMITS.uploads);
+  expect((await f.store.stage(f.input)).bytes).toBe(FILE_LIMITS.uploads);
   truncateSync(f.input, 1);
   await expect(f.store.stage(f.input)).rejects.toMatchObject({
     code: 'file_limit',
@@ -243,7 +236,7 @@ test('competing processes share the file-count quota and reclaim interrupted par
     const line = await node.stdout.getReader().read();
     expect(Buffer.from(line.value!).toString()).toBe('locked\n');
     const storeUrl = new URL(
-      '../../src/profiles/task-files.ts',
+      '../../src/profiles/file-store.ts',
       import.meta.url,
     ).href;
     const workers = [1, 2].map(() =>
@@ -253,9 +246,9 @@ test('competing processes share the file-count quota and reclaim interrupted par
           '--no-env-file',
           '-e',
           `
-        const {createTaskFileStore} = await import(${JSON.stringify(storeUrl)});
+        const {createFileStore} = await import(${JSON.stringify(storeUrl)});
         try {
-          await createTaskFileStore(process.argv[1], 'work').stage(process.argv[2]);
+          await createFileStore(process.argv[1], 'work').stage(process.argv[2]);
           console.log('saved');
         } catch (error) {
           console.log(error.code);

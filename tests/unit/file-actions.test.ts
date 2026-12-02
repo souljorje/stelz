@@ -3,10 +3,11 @@ import { EventEmitter } from 'node:events';
 
 import {
   createDownloadCapture,
-  taskActionBudget,
+  fileActionBudget,
+  uploadInPage,
   webDownload,
-} from '../../src/browser/task-file-actions.ts';
-import { TaskFileError } from '../../src/profiles/task-file-contract.ts';
+} from '../../src/browser/file-actions.ts';
+import { FileError } from '../../src/profiles/file-contract.ts';
 import {
   fakeBrowserUpload,
   staged,
@@ -51,14 +52,23 @@ test('a sole unrelated input revealed by a click receives no staged bytes', asyn
   trigger.inputs.push(unrelated);
   const browser = fakeBrowserUpload(trigger);
   browser.shareDocument(unrelated);
+  const budget = fileActionBudget();
   browser.onClick(() => {
     unrelated.visible = true;
+    // End the chooser wait after the click returns.
+    setImmediate(budget.close);
   });
 
-  await expect(browser.upload(staged, 30)).rejects.toMatchObject({
-    code: 'invalid_upload_target',
-    actionState: 'sent',
-  });
+  try {
+    await expect(
+      uploadInPage(browser.page, browser.locator, staged, budget, () => {}),
+    ).rejects.toMatchObject({
+      code: 'invalid_upload_target',
+      actionState: 'sent',
+    });
+  } finally {
+    budget.close();
+  }
   expect(unrelated.visible).toBe(true);
   expect(unrelated.files).toEqual([]);
   expect(unrelated.events).toEqual([]);
@@ -216,7 +226,7 @@ test('upload checks the grant again after the chooser opens', async () => {
     browser.upload(staged, 200, {
       assertAllowed() {
         if (!allowed) {
-          throw new TaskFileError('file_access_disabled', 'Revoked');
+          throw new FileError('file_access_disabled', 'Revoked');
         }
       },
     }),
@@ -305,7 +315,7 @@ function captures() {
     activate: (start: () => void) => Promise<void>,
     ms = 200,
   ) {
-    const time = taskActionBudget(ms);
+    const time = fileActionBudget(ms);
     try {
       return await control.clickAndCapture(page, activate, time);
     } finally {
@@ -409,7 +419,7 @@ test('distinguishes denied source, spool failure, quota, and input failure', asy
     [fakeDownload('quota'), 'file_limit'],
   ] as const) {
     f.before(() => {
-      throw new TaskFileError('file_limit', 'Remove a file.');
+      throw new FileError('file_limit', 'Remove a file.');
     });
     await expect(
       f.run(page, async (start) => {

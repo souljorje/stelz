@@ -879,7 +879,7 @@ test('a failed job saves a snapshot and a screenshot only when artifactsDir is s
   expect(existsSync(clean)).toBe(false);
 });
 
-test('SDK forwards the right button and all three task-file methods through the catalog', async () => {
+test('SDK forwards the right button and all three file methods through the catalog', async () => {
   const f = fixture();
   const uploadId = crypto.randomUUID(),
     downloadId = crypto.randomUUID();

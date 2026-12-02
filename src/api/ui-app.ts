@@ -30,7 +30,7 @@ export type UiSessionState = {
     | 'save'
     | 'typing'
     | 'scripts'
-    | 'task-files'
+    | 'files'
     | 'rename'
     | 'delete'
     | 'show'
@@ -257,7 +257,7 @@ export function createUiApp(options: UiAppOptions = {}) {
       | 'save'
       | 'typing'
       | 'scripts'
-      | 'task-files'
+      | 'files'
       | 'rename'
       | 'delete'
       | 'show',
@@ -533,11 +533,11 @@ export function createUiApp(options: UiAppOptions = {}) {
       ),
     });
   });
-  app.put(`${profilePath}/task-files`, jsonObject, async (c) => {
+  app.put(`${profilePath}/files`, jsonObject, async (c) => {
     const id = c.req.param('id');
     return c.json({
-      profile: await exclusive(id, 'task-files', () =>
-        model.updateTaskFiles(id, c.var.body),
+      profile: await exclusive(id, 'files', () =>
+        model.updateFiles(id, c.var.body),
       ),
     });
   });

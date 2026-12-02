@@ -6,10 +6,10 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { entry, HOME_DIR } from '../src/profiles/config.ts';
 import { STELZ_VERSION } from '../src/versions.ts';
 import {
+  fileMcpArgs,
   redactControlHandles,
   requiresControl,
   routeProfileTools,
-  taskFileMcpArgs,
 } from '../tests/helpers/mcp-client.ts';
 const [id, name = 'profile_status', input = '{}'] = process.argv.slice(2);
 if (!id) {
@@ -23,7 +23,7 @@ try {
   await client.connect(
     new StdioClientTransport({
       command: process.execPath,
-      args: taskFileMcpArgs(process.env.STELZ_TEST_CLI || entry('cli')),
+      args: fileMcpArgs(process.env.STELZ_TEST_CLI || entry('cli')),
       env: {
         ...Object.fromEntries(
           Object.entries(process.env).filter(

@@ -80,7 +80,7 @@ export type Profile = {
   storage?: 'native';
   typingMode?: TypingMode;
   allowScripts?: boolean;
-  allowTaskFiles?: boolean;
+  allowFiles?: boolean;
 };
 export type Settings = { profiles: Profile[] };
 export function parseProfileName(value: unknown): string {
@@ -156,7 +156,7 @@ export function validateSettings(input: unknown): Settings {
             'storage',
             'typingMode',
             'allowScripts',
-            'allowTaskFiles',
+            'allowFiles',
           ].includes(key),
       )
     ) {
@@ -173,7 +173,7 @@ export function validateSettings(input: unknown): Settings {
     if (p.typingMode !== undefined && !isTypingMode(p.typingMode)) {
       throw Error('Typing mode must be balanced, keyboard, or instant.');
     }
-    for (const grant of ['allowScripts', 'allowTaskFiles'] as const) {
+    for (const grant of ['allowScripts', 'allowFiles'] as const) {
       if (p[grant] !== undefined && typeof p[grant] !== 'boolean') {
         throw Error(`${grant} must be true or false.`);
       }
@@ -285,7 +285,7 @@ export function configurationHash(p: Profile) {
     name: _name,
     typingMode: _typingMode,
     allowScripts: _allowScripts,
-    allowTaskFiles: _allowTaskFiles,
+    allowFiles: _allowFiles,
     ...launchProfile
   } = p;
   const interval = ipCheckIntervalMs(),

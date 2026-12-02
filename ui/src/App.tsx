@@ -200,9 +200,9 @@ export function App({ session }: { session: Promise<void> }) {
       service.mutate(id, 'typing', update),
     [service.mutate],
   );
-  const saveTaskFiles = useCallback(
+  const saveFiles = useCallback(
     (id: string, update: UiScriptsUpdate) =>
-      service.mutate(id, 'task-files', update),
+      service.mutate(id, 'files', update),
     [service.mutate],
   );
   const saveScripts = useCallback(
@@ -491,8 +491,8 @@ export function App({ session }: { session: Promise<void> }) {
                   ? 'save name'
                   : service.pending.action === 'typing'
                     ? 'save typing mode'
-                    : service.pending.action === 'task-files'
-                      ? 'save task files setting'
+                    : service.pending.action === 'files'
+                      ? 'save files setting'
                       : service.pending.action === 'scripts'
                         ? 'save scripts setting'
                         : service.pending.action === 'show'
@@ -542,7 +542,7 @@ export function App({ session }: { session: Promise<void> }) {
                       onSave={saveNetwork}
                       onTypingSave={saveTyping}
                       onScriptsSave={saveScripts}
-                      onTaskFilesSave={saveTaskFiles}
+                      onFilesSave={saveFiles}
                       onBack={() => navigate({ page: 'profiles' })}
                       onDirtyChange={setNetworkDirty}
                       onDelete={setDeletion}

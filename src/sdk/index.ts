@@ -26,10 +26,10 @@ export type {
   TimeoutOptions,
 } from './client.ts';
 export {
-  TaskFileError,
+  FileError,
   type DownloadFile,
   type UploadFile,
-} from '../profiles/task-file-contract.ts';
+} from '../profiles/file-contract.ts';
 export { LocationError } from '../browser/location.ts';
 
 const sdk = createSdk(connectLocal);

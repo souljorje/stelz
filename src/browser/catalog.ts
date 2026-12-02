@@ -1,7 +1,4 @@
-import {
-  TASK_FILE_COUNT,
-  TASK_FILE_ID,
-} from '../profiles/task-file-contract.ts';
+import { FILE_COUNT, FILE_ID } from '../profiles/file-contract.ts';
 import {
   ACTION_LIMIT_MS,
   EVALUATE_DEFAULT_MS,
@@ -253,7 +250,7 @@ const entry = (
   ...more,
 });
 
-const fileId = { type: 'string', pattern: TASK_FILE_ID.source };
+const fileId = { type: 'string', pattern: FILE_ID.source };
 const elementFileProperties = {
   tabId: { type: 'string', description: 'Tab ID.' },
   target: actionTarget,
@@ -264,7 +261,7 @@ const elementFileProperties = {
   selector: { type: 'string', description: 'Selector for one element.' },
   observe,
 };
-function taskFileTool(
+function fileTool(
   name: string,
   description: string,
   properties: Record<string, unknown>,
@@ -365,30 +362,30 @@ export const entries: readonly Entry[] = [
       'The result is {found, waitedMs}, and a reason (timeout, paused, or releasing) when found is false. That is not an error. ' +
       'reason paused means that a person paused the profile. reason releasing means that control is ending. Stop the work in both cases.',
   }),
-  taskFileTool(
+  fileTool(
     'tab_upload',
-    `Attach staged files to one enabled file input or the exact element that opens its native file chooser. Requires Allow task files.${observed}`,
+    `Attach staged files to one enabled file input or the exact element that opens its native file chooser. Pass file IDs from this profile. Requires Allow files.${observed}`,
     {
       ...elementFileProperties,
       uploadIds: {
         type: 'array',
         items: fileId,
         minItems: 1,
-        maxItems: TASK_FILE_COUNT,
+        maxItems: FILE_COUNT,
         uniqueItems: true,
       },
     },
     ['tabId', 'uploadIds'],
   ),
-  taskFileTool(
+  fileTool(
     'tab_download',
-    `Left-click one element and wait for the first download event from that tab after input starts. Return the file if it saves before the deadline. After a timeout with input sent or uncertain, use a new tab for another explicit download. Requires Allow task files.${observed}`,
+    `Left-click one element and wait for the first download event from that tab after input starts. Return the file if Stelz saves it in this profile before the deadline. After a timeout with input sent or uncertain, use a new tab for another explicit download. Requires Allow files.${observed}`,
     elementFileProperties,
     ['tabId'],
   ),
-  taskFileTool(
+  fileTool(
     'tab_read_download',
-    'Read a saved download as UTF-8 text. Return complete text up to 64 KiB. Requires Allow task files.',
+    'Read a saved download from this profile as UTF-8 text. Pass its download ID. Return complete text up to 64 KiB. Requires Allow files.',
     { downloadId: fileId },
     ['downloadId'],
   ),
@@ -619,11 +616,9 @@ function actionArguments(tool: Tool, args: Record<string, unknown>) {
     if (
       !Array.isArray(ids) ||
       ids.length < 1 ||
-      ids.length > TASK_FILE_COUNT ||
+      ids.length > FILE_COUNT ||
       new Set(ids).size !== ids.length ||
-      !Array.from(ids).every(
-        (id) => typeof id === 'string' && TASK_FILE_ID.test(id),
-      )
+      !Array.from(ids).every((id) => typeof id === 'string' && FILE_ID.test(id))
     ) {
       throw Error(
         'uploadIds must be a non-empty list of unique staged file IDs.',
@@ -632,7 +627,7 @@ function actionArguments(tool: Tool, args: Record<string, unknown>) {
   }
   if (
     tool.name === 'tab_read_download' &&
-    (typeof args.downloadId !== 'string' || !TASK_FILE_ID.test(args.downloadId))
+    (typeof args.downloadId !== 'string' || !FILE_ID.test(args.downloadId))
   ) {
     throw Error('downloadId must be a saved download ID.');
   }

@@ -8,7 +8,7 @@ import {
 import type { ToolResult } from '../browser/catalog.ts';
 import { LocationError } from '../browser/location.ts';
 import { settings } from '../profiles/config.ts';
-import { TaskFileError } from '../profiles/task-file-contract.ts';
+import { FileError } from '../profiles/file-contract.ts';
 import { STELZ_VERSION } from '../versions.ts';
 import { loadContracts } from './contracts.ts';
 import { createControlRegistry } from './control-registry.ts';
@@ -159,7 +159,7 @@ export async function runMcp(options: { tools?: string } = {}) {
                         },
                         location: error.location,
                       })
-                    : error instanceof TaskFileError
+                    : error instanceof FileError
                       ? JSON.stringify({ error: error.details() })
                       : (error as Error).message,
               },

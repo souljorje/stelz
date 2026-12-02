@@ -11,12 +11,12 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import type {
   DownloadFile,
   UploadFile,
-} from '../../src/profiles/task-file-contract.ts';
+} from '../../src/profiles/file-contract.ts';
 import { attachmentText, blobText, fixture } from '../helpers/fixture.ts';
 import {
+  fileMcpArgs,
   parseToolText,
   routeProfileTools,
-  taskFileMcpArgs,
 } from '../helpers/mcp-client.ts';
 import { compareObservations } from '../helpers/observations.ts';
 import { hasPngHeader } from '../helpers/png.ts';
@@ -76,7 +76,7 @@ async function connect(id: string, label: string) {
   clients.push(client);
   const transport = new StdioClientTransport({
     command: Bun.which('bun')!,
-    args: taskFileMcpArgs(cli),
+    args: fileMcpArgs(cli),
     env,
     stderr: 'inherit',
   });
@@ -230,16 +230,16 @@ function processTree(root: number) {
 }
 /** The fixture page posts what the browser shows of its device when the URL has a capture ID. */
 const fileProfile = 'profile-01';
-const listTaskFiles = async () =>
+const listFiles = async () =>
   (
     JSON.parse(
-      await command('profile', 'task-files', 'list', fileProfile, '--json'),
+      await command('profile', 'files', 'list', fileProfile, '--json'),
     ) as {
       files: (UploadFile | DownloadFile)[];
     }
   ).files;
 
-async function taskFileSmoke(client: Client, tabId: string, url: string) {
+async function fileSmoke(client: Client, tabId: string, url: string) {
   await call(client, 'tab_navigate', { tabId, url: `${url}/?files` });
   await call(client, 'tab_snapshot', { tabId });
   const stage = async (name: string, bytes: number[]) => {
@@ -247,14 +247,7 @@ async function taskFileSmoke(client: Client, tabId: string, url: string) {
     writeFileSync(path, Buffer.from(bytes), { mode: 0o600 });
     return (
       JSON.parse(
-        await command(
-          'profile',
-          'task-files',
-          'stage',
-          fileProfile,
-          path,
-          '--json',
-        ),
+        await command('profile', 'files', 'stage', fileProfile, path, '--json'),
       ) as UploadFile
     ).uploadId;
   };
@@ -267,7 +260,7 @@ async function taskFileSmoke(client: Client, tabId: string, url: string) {
   };
   await refused(client, 'tab_upload', attach, 'file_access_disabled');
   const lifetime = JSON.stringify(instance(fileProfile));
-  await command('profile', 'config', fileProfile, '--allow-task-files');
+  await command('profile', 'config', fileProfile, '--allow-files');
   await refused(
     client,
     'tab_upload',
@@ -277,7 +270,7 @@ async function taskFileSmoke(client: Client, tabId: string, url: string) {
   await refused(
     client,
     'tab_upload',
-    { ...attach, selector: '#disabled-task-file', uploadIds: [first] },
+    { ...attach, selector: '#disabled-file', uploadIds: [first] },
     'invalid_upload_target',
   );
   assert(
@@ -288,7 +281,7 @@ async function taskFileSmoke(client: Client, tabId: string, url: string) {
     (
       await call(client, 'tab_upload', {
         tabId,
-        target: { role: 'button', name: 'Choose task file' },
+        target: { role: 'button', name: 'Choose file' },
         uploadIds: [first],
       })
     ).ok,
@@ -299,7 +292,7 @@ async function taskFileSmoke(client: Client, tabId: string, url: string) {
     target: { role: 'button', name: 'Open file panel' },
   });
   assert(
-    String(panel.snapshot).includes('Task file panel'),
+    String(panel.snapshot).includes('File panel'),
     'The click observation did not show the file panel',
   );
   assert(
@@ -340,7 +333,7 @@ async function taskFileSmoke(client: Client, tabId: string, url: string) {
   );
 
   await call(client, 'tab_click', { tabId, selector: '#make-blob' });
-  let files = await listTaskFiles();
+  let files = await listFiles();
   for (
     let i = 0;
     !files.some((file) => file.name === 'fixture-blob.txt');
@@ -348,7 +341,7 @@ async function taskFileSmoke(client: Client, tabId: string, url: string) {
   ) {
     assert(i < 40, 'The automatic blob capture did not publish');
     await Bun.sleep(100);
-    files = await listTaskFiles();
+    files = await listFiles();
   }
   const passive = files.find(
     (file) => file.name === 'fixture-blob.txt',
@@ -357,7 +350,7 @@ async function taskFileSmoke(client: Client, tabId: string, url: string) {
     'path' in passive && readFileSync(passive.path, 'utf8') === blobText,
     'The blob bytes did not match',
   );
-  await command('profile', 'config', fileProfile, '--no-allow-task-files');
+  await command('profile', 'config', fileProfile, '--no-allow-files');
   await refused(
     client,
     'tab_read_download',
@@ -382,7 +375,7 @@ async function taskFileSmoke(client: Client, tabId: string, url: string) {
       .found,
     'A trusted right click did not open the page menu',
   );
-  await command('profile', 'config', fileProfile, '--allow-task-files');
+  await command('profile', 'config', fileProfile, '--allow-files');
   return downloadId;
 }
 
@@ -875,14 +868,10 @@ try {
     result: 'passed',
     evidence: { waitedMs: late.waitedMs },
   });
-  const retainedDownloadId = await taskFileSmoke(
-    a.client,
-    work,
-    pageServer.url,
-  );
+  const retainedDownloadId = await fileSmoke(a.client, work, pageServer.url);
   report.push({
     check:
-      'Live task-file grants, exact upload, downloads, and a trusted page context menu',
+      'Live file grants, exact upload, downloads, and a trusted page context menu',
     result: 'passed',
   });
   await call(a.client, 'tab_close', { tabId: work });

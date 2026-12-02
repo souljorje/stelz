@@ -50,7 +50,7 @@ export type UiProfile = {
   typing: UiTyping;
   /** Only a person sets this switch. MCP cannot change it. */
   allowScripts: boolean;
-  allowTaskFiles: boolean;
+  allowFiles: boolean;
   phase: UiPhase;
   /** The service runs an older runtime generation. */
   restartToUpdate: boolean;
@@ -79,7 +79,7 @@ export type UiProfile = {
     | 'save'
     | 'typing'
     | 'scripts'
-    | 'task-files'
+    | 'files'
     | 'rename'
     | 'delete'
     | 'show'
@@ -145,10 +145,7 @@ export type UiModel = {
     update: Record<string, unknown>,
   ): Promise<UiProfile>;
   updateTyping(id: string, update: Record<string, unknown>): Promise<UiProfile>;
-  updateTaskFiles(
-    id: string,
-    update: Record<string, unknown>,
-  ): Promise<UiProfile>;
+  updateFiles(id: string, update: Record<string, unknown>): Promise<UiProfile>;
   updateScripts(
     id: string,
     update: Record<string, unknown>,

@@ -5,29 +5,24 @@ import {
   ensureProfile,
   ProfileCatalogError,
   ProfileConfigurationError,
+  updateFiles,
   updateScripts,
-  updateTaskFiles,
 } from '../profiles/profile-configuration.ts';
+import { filesUsage, runFiles } from './files.ts';
 import { runProfileTransfer, transferUsage } from './profile-transfer.ts';
-import { runTaskFiles, taskFilesUsage } from './task-files.ts';
 
 const usage =
   'stelz profile create ID [--direct | --proxy-url URL | --proxy-env NAME] [--expected-ip IP | --expected-ip-env NAME] [--json]';
 const configUsage =
-  'stelz profile config ID --allow-scripts | --no-allow-scripts | --allow-task-files | --no-allow-task-files [--json]';
+  'stelz profile config ID --allow-scripts | --no-allow-scripts | --allow-files | --no-allow-files [--json]';
 function invalid(use = usage): never {
   throw new ProfileCatalogError(400, `Use: ${use}`);
 }
 const grants = {
   '--allow-scripts': ['allowScripts', true, updateScripts, 'Scripts'],
   '--no-allow-scripts': ['allowScripts', false, updateScripts, 'Scripts'],
-  '--allow-task-files': ['allowTaskFiles', true, updateTaskFiles, 'Task files'],
-  '--no-allow-task-files': [
-    'allowTaskFiles',
-    false,
-    updateTaskFiles,
-    'Task files',
-  ],
+  '--allow-files': ['allowFiles', true, updateFiles, 'Files'],
+  '--no-allow-files': ['allowFiles', false, updateFiles, 'Files'],
 } as const;
 
 function configOptions(args: string[]) {
@@ -99,8 +94,8 @@ export async function runProfile(args: string[]) {
   if (args[0] === 'import' || args[0] === 'export') {
     return runProfileTransfer(args);
   }
-  if (args[0] === 'task-files') {
-    return runTaskFiles(args.slice(1));
+  if (args[0] === 'files') {
+    return runFiles(args.slice(1));
   }
   if (args[0] === 'fingerprint') {
     return (await import('./profile-fingerprint.ts')).runProfileFingerprint(
@@ -122,7 +117,7 @@ export async function runProfile(args: string[]) {
           ? [
               usage,
               configUsage,
-              taskFilesUsage,
+              filesUsage,
               transferUsage,
               fingerprintUsage,
             ].join('\n')

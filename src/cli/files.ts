@@ -1,21 +1,21 @@
 import { existsSync } from 'node:fs';
 
 import { CONFIG_FILE, HOME_DIR, settings } from '../profiles/config.ts';
+import { FileError } from '../profiles/file-contract.ts';
+import { createFileStore } from '../profiles/file-store.ts';
 import { prepareProfileConfiguration } from '../profiles/profile-configuration.ts';
-import { TaskFileError } from '../profiles/task-file-contract.ts';
-import { createTaskFileStore } from '../profiles/task-files.ts';
 
-export const taskFilesUsage = [
-  'stelz profile task-files stage ID PATH [--json]',
-  'stelz profile task-files list ID [--json]',
-  'stelz profile task-files remove ID FILE_ID [--json]',
+export const filesUsage = [
+  'stelz profile files stage ID PATH [--json]',
+  'stelz profile files list ID [--json]',
+  'stelz profile files remove ID FILE_ID [--json]',
 ].join('\n');
 
-export async function runTaskFiles(args: string[]) {
+export async function runFiles(args: string[]) {
   const json = args.includes('--json');
   const [command, id, value, ...extra] = args.filter((arg) => arg !== '--json');
   if (args.length === 1 && command === '--help') {
-    console.log(taskFilesUsage);
+    console.log(filesUsage);
     return;
   }
   try {
@@ -30,19 +30,19 @@ export async function runTaskFiles(args: string[]) {
           !value ||
           value.startsWith('--'))
     ) {
-      throw new TaskFileError('invalid_input', `Use: ${taskFilesUsage}`);
+      throw new FileError('invalid_input', `Use: ${filesUsage}`);
     }
     if (!existsSync(CONFIG_FILE)) {
-      throw new TaskFileError(
+      throw new FileError(
         'not_initialized',
         'Run stelz setup first, using the same STELZ_HOME.',
       );
     }
     const result = await prepareProfileConfiguration(async () => {
       if (!settings().profiles.some((profile) => profile.id === id)) {
-        throw new TaskFileError('not_found', 'Unknown profile.');
+        throw new FileError('not_found', 'Unknown profile.');
       }
-      const store = createTaskFileStore(HOME_DIR, id);
+      const store = createFileStore(HOME_DIR, id);
       if (command === 'stage') {
         return await store.stage(value!);
       }
@@ -67,11 +67,11 @@ export async function runTaskFiles(args: string[]) {
     }
   } catch (error) {
     const safe =
-      error instanceof TaskFileError
+      error instanceof FileError
         ? error
-        : new TaskFileError(
+        : new FileError(
             'file_unavailable',
-            'Cannot access the profile task-file store.',
+            'Cannot access the profile file store.',
           );
     console.error(
       json

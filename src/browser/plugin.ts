@@ -14,11 +14,11 @@ import {
 import { createControllerLease } from '../mcp/controller.ts';
 import { assertScriptsAllowed } from '../profiles/allow-scripts.ts';
 import {
-  assertTaskFilesAllowed,
-  TaskFileError,
-  taskFilesAllowed,
-} from '../profiles/task-file-contract.ts';
-import { createTaskFileStore } from '../profiles/task-files.ts';
+  assertFilesAllowed,
+  FileError,
+  filesAllowed,
+} from '../profiles/file-contract.ts';
+import { createFileStore } from '../profiles/file-store.ts';
 import { profileTypingMode } from '../profiles/typing-mode.ts';
 import { loadAriaHelpers, parseAria } from './aria.ts';
 import {
@@ -36,6 +36,13 @@ import {
   WAIT_POLL_MS,
   waitDuration,
 } from './deadlines.ts';
+import {
+  createDownloadCapture,
+  downloadInPage,
+  type FileActionBudget,
+  fileActionBudget,
+  uploadInPage,
+} from './file-actions.ts';
 import {
   type FingerprintOwner,
   initializedFingerprint,
@@ -79,13 +86,6 @@ import {
   resolveTarget,
   type Target,
 } from './targets.ts';
-import {
-  createDownloadCapture,
-  downloadInPage,
-  type TaskActionBudget,
-  taskActionBudget,
-  uploadInPage,
-} from './task-file-actions.ts';
 import { parseTypingMode } from './typing.ts';
 import { activateProfileBrowser } from './window-activation.ts';
 export { prepareProfileLaunch } from './location-launch.ts';
@@ -303,8 +303,8 @@ export async function register(
     );
   }
   const home = process.env.STELZ_HOME;
-  const store = home && createTaskFileStore(home, id);
-  const assertFileAccess = () => assertTaskFilesAllowed(home, id);
+  const store = home && createFileStore(home, id);
+  const assertFileAccess = () => assertFilesAllowed(home, id);
   const file = join(stateDir, 'status.json');
   const proxied = !!process.env.PROXY_HOST;
   const location = launchLocation();
@@ -975,7 +975,7 @@ export async function register(
     createDownloadCapture({
       store,
       allowed: () =>
-        !!context && !invalidated && !stopping && taskFilesAllowed(home, id),
+        !!context && !invalidated && !stopping && filesAllowed(home, id),
     });
   ctx.events.on('session:created', async ({ userId, context: created }) => {
     if (
@@ -1218,7 +1218,7 @@ export async function register(
         tracker.check(controllerId, tabId, ref, refs);
       }
       // A fresh target lookup changes no view or shown ref.
-      async function targetRef(target: unknown, budget?: TaskActionBudget) {
+      async function targetRef(target: unknown, budget?: FileActionBudget) {
         const page = fetchPage(args.tabId as string, false, baseUrl, config);
         const { yaml } = await (budget ? budget.wait(page) : page);
         return resolveTarget(parseAria(yaml), target as Target, ariaHelpers);
@@ -1227,14 +1227,14 @@ export async function register(
         const tabId = args.tabId as string;
         const isAction = name !== 'tab_read_download';
         const isUpload = name === 'tab_upload';
-        const budget = taskActionBudget(
+        const budget = fileActionBudget(
           options.actionTimeoutMs ?? actionDeadline(name, args),
           retainFileInput,
         );
         try {
           assertFileAccess();
           if (!store || !downloadCapture) {
-            throw Error('Missing task-file store.');
+            throw Error('Missing file store.');
           }
           if (!isAction) {
             const payload = await budget.wait(
@@ -1263,7 +1263,7 @@ export async function register(
           }
           return { kind: 'json', payload } satisfies ToolResult;
         } catch (error) {
-          if (error instanceof TaskFileError) {
+          if (error instanceof FileError) {
             if (
               error.actionState === 'sent' ||
               error.actionState === 'uncertain'
@@ -1275,10 +1275,10 @@ export async function register(
             }
             throw error.actionState || !isAction
               ? error
-              : new TaskFileError(error.code, error.message, 'not_sent');
+              : new FileError(error.code, error.message, 'not_sent');
           }
           await recheckAfterNetworkFailure(error);
-          throw new TaskFileError(
+          throw new FileError(
             isUpload
               ? 'invalid_upload_target'
               : isAction
@@ -1399,7 +1399,7 @@ export async function register(
     } catch (error) {
       res.status(409).json({
         error:
-          error instanceof TaskFileError
+          error instanceof FileError
             ? error.details()
             : (error as Error).message,
       });

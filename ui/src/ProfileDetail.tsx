@@ -52,7 +52,7 @@ export function ProfileDetail({
   onSave,
   onTypingSave,
   onScriptsSave,
-  onTaskFilesSave,
+  onFilesSave,
   onBack,
   onDirtyChange,
   onDelete,
@@ -67,7 +67,7 @@ export function ProfileDetail({
   onAction: (profile: UiProfile, action: UiAction) => void;
   onSave: (id: string, update: UiNetworkUpdate) => Promise<UiProfile>;
   onTypingSave: (id: string, update: UiTypingUpdate) => Promise<UiProfile>;
-  onTaskFilesSave: (id: string, update: UiScriptsUpdate) => Promise<UiProfile>;
+  onFilesSave: (id: string, update: UiScriptsUpdate) => Promise<UiProfile>;
   onScriptsSave: (id: string, update: UiScriptsUpdate) => Promise<UiProfile>;
   onDelete: (profile: UiProfile) => void;
   onBack: () => void;
@@ -411,11 +411,11 @@ export function ProfileDetail({
           onSave={onScriptsSave}
         />
         <ProfileGrantForm
-          grant="task-files"
+          grant="files"
           profile={profile}
           connected={context.connected}
           busy={context.pending}
-          onSave={onTaskFilesSave}
+          onSave={onFilesSave}
         />
         {tab === 'Overview' &&
           ['ready', 'paused', 'verification_failed'].includes(

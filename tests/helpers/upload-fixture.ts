@@ -3,9 +3,9 @@ import { createContext, runInContext } from 'node:vm';
 import type { Locator, Page } from 'playwright-core';
 
 import {
-  taskActionBudget,
+  fileActionBudget,
   uploadInPage,
-} from '../../src/browser/task-file-actions.ts';
+} from '../../src/browser/file-actions.ts';
 
 export const staged = ['one', 'two'].map((name) => ({
   file: { uploadId: crypto.randomUUID(), name, bytes: 1 },
@@ -178,7 +178,7 @@ export function fakeBrowserUpload(target: TestElement) {
         retain?: (work: Promise<unknown>) => void;
       } = {},
     ) {
-      const budget = taskActionBudget(ms, retain);
+      const budget = fileActionBudget(ms, retain);
       try {
         return await uploadInPage(page, locator, files, budget, assertAllowed);
       } finally {

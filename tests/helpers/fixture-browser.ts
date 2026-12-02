@@ -280,7 +280,7 @@ if (capture) {
 }
 
 if (query.has('files')) {
-  Object.defineProperty(el('disabled-task-file'), 'matches', {
+  Object.defineProperty(el('disabled-file'), 'matches', {
     value: () => false,
   });
   el('choose-file').onclick = () => el<HTMLInputElement>('chosen-file').click();

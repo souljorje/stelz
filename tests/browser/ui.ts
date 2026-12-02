@@ -1262,7 +1262,7 @@ if (process.argv.includes('--serve')) {
       );
     }
     const filesSetting = page.getByRole('checkbox', {
-      name: 'Allow task files',
+      name: 'Allow files',
       exact: true,
     });
     const scriptsSetting = page.getByRole('checkbox', {
@@ -1270,12 +1270,12 @@ if (process.argv.includes('--serve')) {
       exact: true,
     });
     if (await filesSetting.isChecked()) {
-      throw Error('The task-file grant defaults to on.');
+      throw Error('The file grant defaults to on.');
     }
     for (const allow of [true, false]) {
       await filesSetting.setChecked(allow);
       await page
-        .getByText('Task files setting saved. Applies to the next call.', {
+        .getByText('Files setting saved. Applies to the next call.', {
           exact: true,
         })
         .waitFor();
@@ -1283,10 +1283,10 @@ if (process.argv.includes('--serve')) {
         (profile: { id: string }) => profile.id === 'profile-01',
       );
       if (
-        (saved.allowTaskFiles === true) !== allow ||
+        (saved.allowFiles === true) !== allow ||
         (await scriptsSetting.isChecked())
       ) {
-        throw Error('The UI did not save the independent task-file grant.');
+        throw Error('The UI did not save the independent file grant.');
       }
     }
     await captureScreen('browser-windows');

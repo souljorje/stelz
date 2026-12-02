@@ -61,9 +61,9 @@ Run `stelz setup` only in a terminal. MCP tools do not download prerequisites.
 
 Do not try to bypass an authentication challenge.
 
-## Task files and page context menus
+## Files and page context menus
 
-For file actions, follow [Task files in MCP](https://github.com/souljorje/stelz/blob/main/docs/mcp.md#task-files).
+Ask the operator to enable **Allow files** for uploads and downloads in the profile's own `files/` folder. Use only file IDs from the same profile. Follow [Files in MCP](https://github.com/souljorje/stelz/blob/main/docs/mcp.md#files).
 
 Pass `button: "right"` to `tab_click` for a page context menu. Read the diff or call `tab_wait` for its item. Use human takeover for native Firefox menus.
 

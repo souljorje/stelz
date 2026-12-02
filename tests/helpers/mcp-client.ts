@@ -1,14 +1,14 @@
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 
-import { TASK_FILE_TOOLS } from '../../src/profiles/task-file-contract.ts';
+import { FILE_TOOLS } from '../../src/profiles/file-contract.ts';
 
-export function taskFileMcpArgs(cli: string) {
+export function fileMcpArgs(cli: string) {
   return [
     '--no-env-file',
     cli,
     'mcp',
     '--tools',
-    ['core', ...TASK_FILE_TOOLS].join(','),
+    ['core', ...FILE_TOOLS].join(','),
   ];
 }
 

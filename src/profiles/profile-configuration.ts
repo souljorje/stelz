@@ -176,7 +176,7 @@ export function networkRevision(
               name: _name,
               typingMode: _typingMode,
               allowScripts: _allowScripts,
-              allowTaskFiles: _allowTaskFiles,
+              allowFiles: _allowFiles,
               ...profile
             }) => profile,
           ),
@@ -871,13 +871,13 @@ export async function updateTyping(id: string, input: unknown) {
 // The CLI and UI set explicit grants. They do not need a revision.
 export const updateScripts = (id: string, input: unknown) =>
   updateGrant(id, input, 'allowScripts');
-export const updateTaskFiles = (id: string, input: unknown) =>
-  updateGrant(id, input, 'allowTaskFiles');
+export const updateFiles = (id: string, input: unknown) =>
+  updateGrant(id, input, 'allowFiles');
 
 async function updateGrant(
   id: string,
   input: unknown,
-  grant: 'allowScripts' | 'allowTaskFiles',
+  grant: 'allowScripts' | 'allowFiles',
 ) {
   const value = data(input);
   const { allow } = value;

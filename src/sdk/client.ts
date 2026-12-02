@@ -13,10 +13,10 @@ import { createDispatch, type Dispatch } from '../mcp/dispatch.ts';
 import { assertScriptsAllowed } from '../profiles/allow-scripts.ts';
 import {
   type DownloadFile,
-  TASK_FILE_TOOLS,
-  TaskFileError,
+  FILE_TOOLS,
+  FileError,
   type UploadFile,
-} from '../profiles/task-file-contract.ts';
+} from '../profiles/file-contract.ts';
 
 // The script SDK. It calls the same dispatch as the MCP server and reads the raw payloads. It never parses formatted text.
 // src/sdk/index.ts connects it to the browser service. Tests connect it to a fake transport.
@@ -74,7 +74,7 @@ export function createLink<B extends Binding>(options: {
   const dispatch = createDispatch({
     defs: options.defs,
     registry,
-    tools: ['core', 'tab_evaluate', ...TASK_FILE_TOOLS].join(','),
+    tools: ['core', 'tab_evaluate', ...FILE_TOOLS].join(','),
     home: options.home,
     label: () => options.label,
   });
@@ -137,8 +137,8 @@ class Session {
         ...(owned ? { controlHandle: this.handle } : {}),
       });
     } catch (error) {
-      if (error instanceof TaskFileError) {
-        throw new TaskFileError(
+      if (error instanceof FileError) {
+        throw new FileError(
           error.code,
           this.clean(error.message),
           error.actionState,

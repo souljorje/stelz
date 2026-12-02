@@ -108,19 +108,19 @@ export async function fixture(port: number) {
       const files = url.searchParams.has('files')
         ? `
 <section>
-  <h2>Task files</h2>
+  <h2>Files</h2>
   <form id="files-form">
     <label>Unrelated file <input type="file" id="decoy" name="decoy" multiple></label>
-    <label>Disabled task file <input type="file" id="disabled-task-file" disabled></label>
+    <label>Disabled file <input type="file" id="disabled-file" disabled></label>
     <label>Exact files <input type="file" id="exact-files" name="direct" multiple></label>
-    <button type="button" id="choose-file">Choose task file</button>
+    <button type="button" id="choose-file">Choose file</button>
     <input type="file" id="chosen-file" name="chooser" hidden>
     <button type="button" id="show-panel">Open file panel</button>
-    <dialog id="file-panel" aria-label="Task file panel">
+    <dialog id="file-panel" aria-label="File panel">
       <label>Panel file <input type="file" id="panel-file" name="panel"></label>
       <button type="button" id="close-panel">Close file panel</button>
     </dialog>
-    <button id="submit-files">Submit task files</button>
+    <button id="submit-files">Submit files</button>
   </form>
   <p id="file-result" role="status">Awaiting files</p>
   <a id="download-attachment" href="/attachment">Download attachment</a>

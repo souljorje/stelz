@@ -36,7 +36,7 @@ import {
 } from '../../src/browser/fingerprint.ts';
 import { locationResult } from '../../src/browser/location.ts';
 import { register } from '../../src/browser/plugin.ts';
-import { createTaskFileStore } from '../../src/profiles/task-files.ts';
+import { createFileStore } from '../../src/profiles/file-store.ts';
 import { annotate, shop } from '../helpers/aria-fixtures.ts';
 import { mockLauncherResources } from '../helpers/launcher-resources.ts';
 import { fakeBrowserUpload, TestInput } from '../helpers/upload-fixture.ts';
@@ -4546,7 +4546,7 @@ test('a poll that fails ends tab_wait with the error, and a poll error that name
   }
 });
 
-test('queued task-file actions honor controller and live grant, and keep successful uploads when observe fails', async () => {
+test('queued file actions honor controller and live grant, and keep successful uploads when observe fails', async () => {
   const input = new TestInput();
   const { page, locator } = fakeBrowserUpload(input);
   const h = await harness('direct', undefined, {
@@ -4556,7 +4556,7 @@ test('queued task-file actions honor controller and live grant, and keep success
   try {
     const home = dirname(h.stateDir);
     mkdirSync(join(home, 'profiles'), { mode: 0o700 });
-    const store = createTaskFileStore(home, h.id);
+    const store = createFileStore(home, h.id);
     const source = join(home, 'sample');
     writeFileSync(source, 'value');
     const { uploadId } = await store.stage(source);
@@ -4566,10 +4566,10 @@ test('queued task-file actions honor controller and live grant, and keep success
       () => {},
       new AbortController().signal,
     );
-    const configure = (allowTaskFiles: boolean) =>
+    const configure = (allowFiles: boolean) =>
       writeFileSync(
         join(home, 'profiles.json'),
-        JSON.stringify({ profiles: [{ id: h.id, allowTaskFiles }] }),
+        JSON.stringify({ profiles: [{ id: h.id, allowFiles }] }),
       );
     const request = {
       controllerId: controller.id,

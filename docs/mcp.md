@@ -66,7 +66,7 @@ Run `bun scripts/mcp-tools.ts` to regenerate this table from the catalog. A unit
 | `tab_wait` | core | default | Wait for a Camoufox page. |
 | `tab_upload` | full | default | Attach staged files to one enabled file input or the exact element that opens its native file chooser. |
 | `tab_download` | full | default | Left-click one element and wait for the first download event from that tab after input starts. |
-| `tab_read_download` | full | default | Read a saved download as UTF-8 text. |
+| `tab_read_download` | full | default | Read a saved download from this profile as UTF-8 text. |
 | `tab_forward` | full | default | Go forward one entry in a Camoufox tab's history. |
 | `tab_refresh` | full | default | Reload the current page in a Camoufox tab. |
 | `tab_mouse_wheel` | full | default | Send a mouse wheel scroll over a specific element (by ref) or coordinate in a Camoufox tab. |
@@ -85,7 +85,7 @@ Run `bun scripts/mcp-tools.ts` to regenerate this table from the catalog. A unit
 - Policy: `default` tools are always listed. `scripts` tools follow the rules in [Scripts](#scripts).
 - `tab_list` reads the tabs that Stelz manages. Tabs that a person opens stay open but are not listed.
 - `tab_snapshot` has its own arguments. See [Snapshots](#snapshots).
-- Element actions accept a [`target`](#targets). Element actions and `tab_press` accept [`observe`](#observe). See [Task files](#task-files).
+- Element actions accept a [`target`](#targets). Element actions and `tab_press` accept [`observe`](#observe). See [Files](#files).
 - `tab_wait` accepts a `target` or `contains` condition. See [Wait](#wait).
 - `tab_screenshot` takes `fullPage`. The table ids for `tab_table_rows` come from `tab_snapshot` with `includeStructure`.
 - `tab_type` accepts `mode`. See [Typing](configuration/typing.md).
@@ -236,13 +236,15 @@ Run `bun scripts/mcp-tools.ts` to regenerate this table from the catalog. A unit
 
 ## Page input
 
-- `tab_click` accepts `button: "left" | "right"`. The default is left. To open a page context menu, use right and read the diff. Use `tab_wait` if the menu appears later.
+- `tab_click` accepts `button: "left" | "right"`. The default is left. To open a page context menu, use right and read the diff. Use `tab_wait` if the menu appears later. Right click works with **Allow files** off.
 - Use `profile_pause` and `profile_resume` for native Firefox menus.
 - `tab_press` accepts a focused-page key or chord such as `Control+Shift+Y`.
 
-## Task files
+## Files
 
-Select `full` or include each file tool by name in `--tools`. Ask the operator to enable the grant. Stelz checks the grant in the profile queue and again before input or readback. See [Allow task files](cli.md#allow-task-files).
+Select `full` or include each file tool by name in `--tools`. Ask the operator to enable **Allow files**. The grant covers both uploads and downloads in the profile's own `files/` folder. Stelz checks the grant in the profile queue and again before input or readback. See [Allow files](cli.md#allow-files).
+
+File tools accept only IDs from the same profile when they need a file. Only CLI staging accepts a local source path. See [Manage files](cli.md#manage-files).
 
 | Tool | Extra arguments | Result |
 | --- | --- | --- |
@@ -250,11 +252,11 @@ Select `full` or include each file tool by name in `--tools`. Ask the operator t
 | `tab_download` | `tabId`, one of `target`, `ref`, or `selector`, optional `observe` | `ok`, `downloadId`, `name`, `bytes`, and local `path` |
 | `tab_read_download` | `downloadId` | `downloadId`, `name`, `bytes`, local `path`, and complete UTF-8 `text` up to 64 KiB |
 
-The store allows 20 MiB per upload and 50 MiB per download. Each profile can store 100 files and 250 MiB total. Use IDs from the same profile. Keep local paths on the Stelz machine.
+The store allows 20 MiB per upload and 50 MiB per download. Each profile can store 100 files and 250 MiB total. Keep returned download paths on the Stelz machine.
 
 ### Upload
 
-1. Ask the operator to stage the files and give you their IDs. See [Manage task files](cli.md#manage-task-files).
+1. Ask the operator to stage the files and give you their IDs. See [Manage files](cli.md#manage-files).
 2. Read a fresh observation. Select one enabled file input or the exact element that opens its native file chooser.
 3. If the element only opens a panel, open it with `tab_click`. Read the diff. Select the file input in the panel.
 4. Call `tab_upload` with distinct staged IDs. If you pass multiple IDs, use an input that accepts multiple files.
@@ -274,7 +276,7 @@ File errors provide `code` and `message`. An action error can include `actionSta
 - `file_access_disabled`: ask the operator to enable the grant.
 - `file_not_found`: get a current ID from the profile's CLI list.
 - `invalid_upload_target`: check the input, file count, and trigger.
-- `file_limit`: remove a saved file or use a smaller file. See [Manage task files](cli.md#manage-task-files).
+- `file_limit`: remove a saved file or use a smaller file. See [Manage files](cli.md#manage-files).
 - `download_not_started`: the deadline passed before a download started on the tab.
 - `download_failed`, `download_source_denied`: check the page and whether the browser can download from it.
 - `inline_limit`, `invalid_utf8`: use the saved local file.

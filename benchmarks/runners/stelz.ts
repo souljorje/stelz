@@ -7,10 +7,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 
 import { entries } from '../../src/browser/catalog.ts';
 import { anyProfileAllowsScripts } from '../../src/profiles/allow-scripts.ts';
-import {
-  TASK_FILE_ID,
-  type UploadFile,
-} from '../../src/profiles/task-file-contract.ts';
+import { FILE_ID, type UploadFile } from '../../src/profiles/file-contract.ts';
 import {
   parseToolText,
   routeProfileTools,
@@ -205,14 +202,14 @@ export const createStelzStack: StackFactory = ({ workspace, signal }) => {
       if (upload || download) {
         const grant = await active<{
           ok: boolean;
-          profile: { id: string; allowTaskFiles: boolean };
-        }>('profile', 'config', profileId, '--allow-task-files', '--json');
+          profile: { id: string; allowFiles: boolean };
+        }>('profile', 'config', profileId, '--allow-files', '--json');
         if (
           grant.ok !== true ||
           grant.profile?.id !== profileId ||
-          grant.profile.allowTaskFiles !== true
+          grant.profile.allowFiles !== true
         ) {
-          throw Error('task_file_grant_unverified');
+          throw Error('file_grant_unverified');
         }
       }
       const fileReferences: Record<string, string> = Object.create(null);
@@ -224,7 +221,7 @@ export const createStelzStack: StackFactory = ({ workspace, signal }) => {
         writeFileSync(path, bytes, { flag: 'wx', mode: 0o600 });
         const staged = await active<UploadFile & { ok: boolean }>(
           'profile',
-          'task-files',
+          'files',
           'stage',
           profileId,
           path,
@@ -232,7 +229,7 @@ export const createStelzStack: StackFactory = ({ workspace, signal }) => {
         );
         if (
           staged.ok !== true ||
-          !TASK_FILE_ID.test(staged.uploadId) ||
+          !FILE_ID.test(staged.uploadId) ||
           staged.name !== name ||
           staged.bytes !== bytes.length
         ) {

@@ -36,8 +36,7 @@ Local UI for visible browsers. Setup first: [Getting started](getting-started.md
 - Browser windows show Camoufox's pink cursor marker. The marker can stop at the page boundary.
 - Overview shows the shared MCP command and the `profileId`. See [Connect your agent](clients.md).
 - **Allow scripts** (below the typing mode) lets an agent run JavaScript in this profile's pages. It is off by default. It applies at the next call, with no restart. See [Scripts](mcp.md#scripts).
-
-- **Allow task files** enables staged uploads, download capture, and readback. For grant changes, see [Allow task files](cli.md#allow-task-files).
+- **Allow files** permits uploads and downloads in the profile's own `files/` folder. It is off by default. See [Allow files](cli.md#allow-files).
 
 ## Manual work
 
