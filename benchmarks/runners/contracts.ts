@@ -73,7 +73,10 @@ export type BrowserStack = {
   readonly environment: Record<string, unknown>;
   readonly capabilities: readonly string[];
   prepare(): Promise<void>;
-  start(task: Task): Promise<McpConfig>;
+  /** Return file references by input key for the instruction templates. */
+  start(
+    task: Task,
+  ): Promise<McpConfig & { fileReferences?: Record<string, string> }>;
   capturePhaseScreenshot?(
     steps: readonly NumberedStep[],
   ): Promise<PhaseScreenshot | null>;

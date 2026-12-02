@@ -36,8 +36,10 @@ import {
 } from '../../src/browser/fingerprint.ts';
 import { locationResult } from '../../src/browser/location.ts';
 import { register } from '../../src/browser/plugin.ts';
+import { createFileStore } from '../../src/profiles/file-store.ts';
 import { annotate, shop } from '../helpers/aria-fixtures.ts';
 import { mockLauncherResources } from '../helpers/launcher-resources.ts';
+import { fakeBrowserUpload, TestInput } from '../helpers/upload-fixture.ts';
 import { upstreamTyping } from '../helpers/upstream-typing.ts';
 
 mockLauncherResources();
@@ -307,6 +309,7 @@ async function harness(
     observedTimezone?: string;
     fingerprintError?: string;
     observeTimeout?: number;
+    fileTarget?: NonNullable<Parameters<typeof register>[1]['stelzFileTarget']>;
   } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), 'stelz-plugin-')),
@@ -414,6 +417,7 @@ async function harness(
   const pages = new Set<EventEmitter>([
     Object.assign(new EventEmitter(), {
       url: () => 'about:blank',
+      isClosed: () => false,
       async evaluate() {
         return {
           timezone: fixture.observedTimezone ?? 'America/New_York',
@@ -432,7 +436,12 @@ async function harness(
   });
   await register(
     app,
-    { auth: () => () => {}, events, sessions },
+    {
+      auth: () => () => {},
+      events,
+      sessions,
+      stelzFileTarget: fixture.fileTarget,
+    },
     {
       actionTimeoutMs: fixture.timeout,
       observeTimeoutMs: fixture.observeTimeout,
@@ -598,7 +607,10 @@ async function harness(
       return shutdowns;
     },
     openPage() {
-      const page = new EventEmitter();
+      const page = Object.assign(new EventEmitter(), {
+        url: () => 'about:blank',
+        isClosed: () => false,
+      });
       pages.add(page);
       context.emit('page', page);
       return page;
@@ -2731,7 +2743,7 @@ test('service rejects held, excluded, upstream-named, and unknown tools', async 
       'tab_activate',
       'camofox_snapshot',
       'camofox_evaluate',
-      'tab_upload',
+      'camofox_upload',
       'tab_unknown',
       '',
     ]) {
@@ -3915,11 +3927,14 @@ test('observe diff returns the diff from the same queued action, and it is a vie
       return undefined;
     };
     const before = f.requests.length;
-    const result = raw(await f.read('tab_click', { selector: '#menu' }));
+    const result = raw(
+      await f.read('tab_click', { selector: '#menu', button: 'right' }),
+    );
     assert.deepEqual(f.requests.slice(before).map(route), [
       'POST /tabs/TAB/click',
       'GET /tabs/TAB/snapshot',
     ]);
+    assert.equal(f.requests[before]?.body?.button, 'right');
     assert.equal(
       new URL(f.requests.at(-1)!.url, 'http://localhost').searchParams.get(
         'includeScreenshot',
@@ -4528,5 +4543,101 @@ test('a poll that fails ends tab_wait with the error, and a poll error that name
     assert.equal(f.h.state().phase, 'blocked');
   } finally {
     await f.close();
+  }
+});
+
+test('queued file actions honor controller and live grant, and keep successful uploads when observe fails', async () => {
+  const input = new TestInput();
+  const { page, locator } = fakeBrowserUpload(input);
+  const h = await harness('direct', undefined, {
+    expected: '',
+    fileTarget: () => ({ page, locator }),
+  });
+  try {
+    const home = dirname(h.stateDir);
+    mkdirSync(join(home, 'profiles'), { mode: 0o700 });
+    const store = createFileStore(home, h.id);
+    const source = join(home, 'sample');
+    writeFileSync(source, 'value');
+    const { uploadId } = await store.stage(source);
+    const { downloadId } = await store.download(
+      source,
+      'readme',
+      () => {},
+      new AbortController().signal,
+    );
+    const configure = (allowFiles: boolean) =>
+      writeFileSync(
+        join(home, 'profiles.json'),
+        JSON.stringify({ profiles: [{ id: h.id, allowFiles }] }),
+      );
+    const request = {
+      controllerId: controller.id,
+      name: 'tab_upload',
+      args: { tabId, selector: '#exact', uploadIds: [uploadId] },
+    };
+    await h.launch();
+    await h.create();
+    assert.equal((await h.request('tool', request)).code, 409);
+    await h.request('acquire', controller);
+    configure(true);
+    const started = Promise.withResolvers<void>(),
+      unblock = Promise.withResolvers<void>();
+    h.setTool(async () => {
+      started.resolve();
+      await unblock.promise;
+      return { spec: {}, payload: { ok: true } };
+    });
+    const previous = h.request('tool', listTabs);
+    await started.promise;
+    const queued = h.request('tool', request);
+    configure(false);
+    unblock.resolve();
+    await previous;
+    const denied = await queued;
+    assert.equal(denied.code, 409);
+    assert.match(
+      JSON.stringify(denied.payload),
+      /file_access_disabled.*not_sent/,
+    );
+    assert.equal(input.files.length, 0);
+    configure(true);
+    await h.request('pause');
+    for (const tool of [
+      request,
+      { ...request, name: 'tab_download', args: { tabId, selector: '#link' } },
+      { ...request, name: 'tab_read_download', args: { downloadId } },
+    ]) {
+      assert.match(
+        JSON.stringify((await h.request('tool', tool)).payload),
+        /paused/,
+      );
+    }
+    await h.request('resume');
+    const read = await h.request('tool', {
+      ...request,
+      name: 'tab_read_download',
+      args: { downloadId },
+    });
+    assert.equal(read.code, 200);
+    assert.match(JSON.stringify(read.payload), /"text":"value"/);
+    const missing = await h.request('tool', {
+      ...request,
+      args: { ...request.args, uploadIds: [uploadId, crypto.randomUUID()] },
+    });
+    assert.match(JSON.stringify(missing.payload), /file_not_found.*not_sent/);
+    assert.equal(input.files.length, 0);
+    const complete = await h.request('tool', request);
+    assert.equal(complete.code, 200);
+    assert.match(
+      JSON.stringify(complete.payload),
+      /"ok":true.*"observation":\{"error":/,
+    );
+    assert.deepEqual(
+      input.files.map((file) => file.name),
+      ['sample'],
+    );
+  } finally {
+    await h.close();
   }
 });

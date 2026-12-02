@@ -102,6 +102,9 @@ test('full lists every listed tool, and core is a subset of full', () => {
   }
   expect(full).toEqual(
     expect.arrayContaining([
+      'tab_upload',
+      'tab_download',
+      'tab_read_download',
       'tab_forward',
       'tab_refresh',
       'tab_mouse_wheel',
@@ -118,7 +121,7 @@ test('full lists every listed tool, and core is a subset of full', () => {
   // Held and excluded tools are never listed.
   expect(full).not.toContain('tab_activate');
   expect(full.filter((name) => name.startsWith('camofox_'))).toEqual([]);
-  expect(full).toHaveLength(profileTools.length + 23 + scriptTools.length);
+  expect(full).toHaveLength(profileTools.length + 26 + scriptTools.length);
 });
 
 test('every owned tool takes profileId and controlHandle, and profile_list takes nothing', () => {
@@ -225,6 +228,7 @@ test('a tool that the connection does not list is unknown, so the tool list stay
     'tab_activate',
     'camofox_snapshot',
     'camofox_evaluate',
+    'camofox_upload',
   ]) {
     await expect(
       f.dispatch.call(name, { profileId: 'alpha', controlHandle, tabId }),
@@ -460,4 +464,19 @@ test('a profile without the switch can still use every other tool', async () => 
       }),
     ).toMatchObject({ completed: true });
   }
+});
+
+test('click and file tools are listed while the file grant is off', () => {
+  const { names } = fixture({
+    tools:
+      'profile_acquire,tab_click,tab_upload,tab_download,tab_read_download',
+    profiles: [{ id: 'alpha', port: 9401 }],
+  });
+  expect(names).toEqual([
+    'profile_acquire',
+    'tab_click',
+    'tab_upload',
+    'tab_download',
+    'tab_read_download',
+  ]);
 });

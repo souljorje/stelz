@@ -4,12 +4,27 @@ import type { UiProfile, UiScriptsUpdate } from '../../src/api/contracts.ts';
 import { errorMessage } from './api.ts';
 import { Notice } from './components';
 
-export function ScriptsForm({
+const grants = {
+  scripts: {
+    key: 'allowScripts',
+    title: 'Scripts',
+    help: 'Lets an agent run JavaScript with tab_evaluate and tab_init_script. A registered tab_init_script stays until its tab closes.',
+  },
+  files: {
+    key: 'allowFiles',
+    title: 'Files',
+    help: 'Allows uploads and downloads in this profile’s files/ folder. Stelz captures downloads while this setting is on. Turning it off keeps saved files.',
+  },
+} as const;
+
+export function ProfileGrantForm({
+  grant,
   profile,
   connected,
   busy,
   onSave,
 }: {
+  grant: keyof typeof grants;
   profile: UiProfile;
   connected: boolean;
   busy: boolean;
@@ -18,16 +33,13 @@ export function ScriptsForm({
   const [selection, setSelection] = useState<boolean | null>(null);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
-  const selected = selection ?? profile.allowScripts;
+  const { key, title, help } = grants[grant];
+  const setting = title.toLowerCase();
+  const selected = selection ?? profile[key];
   const pending = busy || !!profile.pendingAction;
-  const id = `scripts-${profile.id}`;
+  const id = `${grant}-${profile.id}`;
   const change = async (next: boolean) => {
-    if (
-      next === profile.allowScripts ||
-      !connected ||
-      pending ||
-      selection !== null
-    ) {
+    if (next === profile[key] || !connected || pending || selection !== null) {
       return;
     }
     setSelection(next);
@@ -48,7 +60,7 @@ export function ScriptsForm({
       aria-labelledby={`${id}-heading`}
     >
       <h2 className="sr-only" id={`${id}-heading`}>
-        Scripts
+        {title}
       </h2>
       <div className="form-field">
         <label className="check-label" htmlFor={id}>
@@ -60,23 +72,20 @@ export function ScriptsForm({
             aria-describedby={`${id}-help ${id}-status`}
             onChange={(event) => void change(event.target.checked)}
           />
-          Allow scripts
+          Allow {setting}
         </label>
         <p className="field-help" id={`${id}-help`}>
-          Lets an agent run JavaScript in pages of this profile with
-          tab_evaluate and tab_init_script. Only you can change this setting.
-          MCP cannot. Turning it off keeps scripts that tab_init_script already
-          registered until their tab closes.
+          {help} Only you can change this setting.
         </p>
         <p className="field-help" id={`${id}-status`} role="status">
           {selection !== null
-            ? 'Saving scripts setting…'
+            ? `Saving ${setting} setting…`
             : !connected
-              ? 'Reconnect to change the scripts setting.'
+              ? `Reconnect to change the ${setting} setting.`
               : pending
                 ? 'Wait for the current service action to finish.'
                 : saved
-                  ? 'Scripts setting saved. Applies to the next call.'
+                  ? `${title} setting saved. Applies to the next call.`
                   : ''}
         </p>
       </div>

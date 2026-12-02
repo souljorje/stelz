@@ -6,6 +6,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { entry, HOME_DIR } from '../src/profiles/config.ts';
 import { STELZ_VERSION } from '../src/versions.ts';
 import {
+  fileMcpArgs,
   redactControlHandles,
   requiresControl,
   routeProfileTools,
@@ -22,11 +23,7 @@ try {
   await client.connect(
     new StdioClientTransport({
       command: process.execPath,
-      args: [
-        '--no-env-file',
-        process.env.STELZ_TEST_CLI || entry('cli'),
-        'mcp',
-      ],
+      args: fileMcpArgs(process.env.STELZ_TEST_CLI || entry('cli')),
       env: {
         ...Object.fromEntries(
           Object.entries(process.env).filter(

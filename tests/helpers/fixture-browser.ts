@@ -278,3 +278,56 @@ void refresh();
 if (capture) {
   void observe(capture);
 }
+
+if (query.has('files')) {
+  Object.defineProperty(el('disabled-file'), 'matches', {
+    value: () => false,
+  });
+  el('choose-file').onclick = () => el<HTMLInputElement>('chosen-file').click();
+  el('show-panel').onclick = () =>
+    el<HTMLDialogElement>('file-panel').showModal();
+  el('close-panel').onclick = () => el<HTMLDialogElement>('file-panel').close();
+  el<HTMLFormElement>('files-form').onsubmit = async (event) => {
+    event.preventDefault();
+    const inputs = ['decoy', 'exact-files', 'chosen-file', 'panel-file'];
+    const uploads = await Promise.all(
+      inputs.map(async (id) => {
+        const files = Array.from(el<HTMLInputElement>(id).files ?? []);
+        return `${id}=${(
+          await Promise.all(
+            files.map(
+              async (file) =>
+                `${file.name}:${Array.from(new Uint8Array(await file.arrayBuffer())).join('.')}`,
+            ),
+          )
+        ).join(',')}`;
+      }),
+    );
+    el('file-result').textContent = uploads.join(' ');
+  };
+  el('make-blob').onclick = () => {
+    const blob = new Blob([el('make-blob').dataset.content!], {
+      type: 'text/plain',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'fixture-blob.txt';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  };
+  el('context-trigger').oncontextmenu = (event) => {
+    event.preventDefault();
+    if (event.isTrusted && event.button === 2) {
+      el('context-menu').hidden = false;
+    }
+  };
+  el('approve-sample').onclick = (event) => {
+    if (event.isTrusted) {
+      el('context-menu').hidden = true;
+      el('menu-status').textContent = 'Sample approved';
+    }
+  };
+}

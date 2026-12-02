@@ -30,6 +30,7 @@ export type UiSessionState = {
     | 'save'
     | 'typing'
     | 'scripts'
+    | 'files'
     | 'rename'
     | 'delete'
     | 'show'
@@ -252,7 +253,14 @@ export function createUiApp(options: UiAppOptions = {}) {
   async function exclusive<T>(
     id: string,
     action:
-      UiAction | 'save' | 'typing' | 'scripts' | 'rename' | 'delete' | 'show',
+      | UiAction
+      | 'save'
+      | 'typing'
+      | 'scripts'
+      | 'files'
+      | 'rename'
+      | 'delete'
+      | 'show',
     run: () => Promise<T>,
   ) {
     if (pending.has(id)) {
@@ -522,6 +530,14 @@ export function createUiApp(options: UiAppOptions = {}) {
     return c.json({
       profile: await exclusive(id, 'scripts', () =>
         model.updateScripts(id, c.var.body),
+      ),
+    });
+  });
+  app.put(`${profilePath}/files`, jsonObject, async (c) => {
+    const id = c.req.param('id');
+    return c.json({
+      profile: await exclusive(id, 'files', () =>
+        model.updateFiles(id, c.var.body),
       ),
     });
   });

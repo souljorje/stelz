@@ -1,5 +1,17 @@
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 
+import { FILE_TOOLS } from '../../src/profiles/file-contract.ts';
+
+export function fileMcpArgs(cli: string) {
+  return [
+    '--no-env-file',
+    cli,
+    'mcp',
+    '--tools',
+    ['core', ...FILE_TOOLS].join(','),
+  ];
+}
+
 const profileTools = new Set([
   'profile_create',
   'profile_start',
