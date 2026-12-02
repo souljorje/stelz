@@ -3,10 +3,9 @@ import { describe, expect, test } from 'bun:test';
 import {
   type Assessment,
   assessSite,
-  detectHumanChallenge,
   type SiteId,
-} from '../helpers/public-site-verdicts.ts';
-import { assessRebrowser } from '../helpers/rebrowser-verdict.ts';
+} from '../../benchmarks/public-site-verdicts.ts';
+import { assessRebrowser } from '../../benchmarks/rebrowser-verdict.ts';
 
 const signalNames = [
   'Incognito Mode',
@@ -421,7 +420,6 @@ describe('Pixelscan summary', () => {
     ['Location', 'Location is inconsistent', 'FAIL'],
     ['Proxy', 'Proxy detected', 'FAIL'],
     ['Proxy', 'VPN detected', 'FAIL'],
-    ['Fingerprint', 'Masking detected', 'FAIL'],
     ['Bot', 'Automated behavior detected', 'FAIL'],
     ['Bot', 'Bot detected', 'FAIL'],
     ['Browser', 'Loading...', 'INCONCLUSIVE'],
@@ -463,8 +461,50 @@ describe('Pixelscan summary', () => {
     }
   });
 
-  test('requires the consistent headline and completed loading state', () => {
-    expect(pixel(pixelscan({}, 'Scanning...'))).toBe('INCONCLUSIVE');
+  test('fails the captured masking result with an unverified Browser card', () => {
+    const masking = `- main:
+  - heading "Fingerprint Scan" [level=1]
+  - button "Restart"
+  - paragraph: Your Browser Fingerprint is inconsistent
+  - button "How to Fix it?"
+  - paragraph: Firefox 158.0 on Mac OS
+  - paragraph: Browser
+  - text: Firefox-11-22,Firefox-114-0
+  - button "Check Geo API"
+  - paragraph: Exampleland / Sample City
+  - paragraph: Location
+  - paragraph: No proxy detected
+  - paragraph: Proxy
+  - paragraph: Masking detected
+  - paragraph: Fingerprint
+  - link "Best antidetect browsers":
+    - text: Best antidetect browsers
+  - paragraph: No automated behavior detected
+  - paragraph: Bot check
+  - heading "What Websites See About You" [level=2]`;
+    expect(assessSite('pixelscan', masking)).toMatchObject({
+      verdict: 'FAIL',
+      reason: 'inconsistent; Browser card state unverified',
+      warnings: ['Fingerprint: Masking detected'],
+    });
+    expect(pixel(masking.replace('is inconsistent', 'is scanning…'))).toBe(
+      'INCONCLUSIVE',
+    );
+    expect(
+      pixel(
+        masking.replace('No automated behavior detected', 'Collecting Data…'),
+      ),
+    ).toBe('INCONCLUSIVE');
+    expect(
+      assessSite(
+        'pixelscan',
+        masking.replace('No proxy detected', 'Proxy detected'),
+      ),
+    ).toMatchObject({
+      verdict: 'FAIL',
+      reason: 'The native scan summary reports an adverse result.',
+      details: { warning: 'Proxy detected' },
+    });
     expect(
       pixel(
         pixelscan().replace(
@@ -515,9 +555,10 @@ describe('human challenges', () => {
       `${heading('Sign in')}\n- textbox "Email"\n- button "Continue"`,
       `- textbox "Verification code"\n- button "Verify"`,
     ]) {
-      expect(detectHumanChallenge(snapshot)).toBeString();
       for (const site of sites) {
-        expect(verdict(site, snapshot)).toBe('INCONCLUSIVE');
+        const result = assessSite(site, snapshot);
+        expect(result.verdict).toBe('INCONCLUSIVE');
+        expect(result.challenge).toBeString();
       }
     }
     const result = assessSite(
@@ -525,7 +566,7 @@ describe('human challenges', () => {
       `${playground()}\n- dialog "Verify you are human"`,
     );
     expect(result.verdict).toBe('INCONCLUSIVE');
-    expect(result.details.challenge).toContain('Verify you are human');
+    expect(result.challenge).toContain('Verify you are human');
   });
 
   test('ignores incidental challenge words and examples', () => {
@@ -539,7 +580,9 @@ describe('human challenges', () => {
       `- text: |\n    - heading "Verify you are human" [level=1]\n    - checkbox "I'm not a robot"`,
       heading('Sign in'),
     ]) {
-      expect(detectHumanChallenge(snapshot)).toBeUndefined();
+      expect(
+        assessSite('fingerprint-playground', snapshot).challenge,
+      ).toBeUndefined();
     }
   });
 });

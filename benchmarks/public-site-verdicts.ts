@@ -4,14 +4,20 @@ export type SiteId =
   | 'fingerprint-web-scraping'
   | 'fingerprint-playground'
   | 'pixelscan'
-  | 'rebrowser';
+  | 'rebrowser'
+  | 'recaptcha-demo'
+  | '2captcha-demo'
+  | 'turnstile-demo';
 export type Verdict =
   'PASS' | 'FAIL' | 'INCONCLUSIVE' | 'UNSUPPORTED' | 'ERROR';
 export type Assessment = {
   verdict: Verdict;
   reason: string;
   details: Record<string, string>;
+  challenge?: string;
   warnings?: string[];
+  score?: number;
+  tokenIssued?: boolean;
 };
 
 type Node = {
@@ -40,6 +46,7 @@ const SIGNALS = [
   'Rare Device',
 ];
 const CHECKS = ['Browser', 'Location', 'Proxy', 'Fingerprint', 'Bot'];
+const PIXELSCAN_INCONSISTENT = 'your browser fingerprint is inconsistent';
 const FLIGHT_FIELDS = ['Departure', 'Arrival', 'Price per adult', 'Total'];
 const VALUE_ROLES = new Set([
   'text',
@@ -414,10 +421,6 @@ function humanChallenge(nodes: Node[]): string | undefined {
   }
 }
 
-export function detectHumanChallenge(snapshot: string): string | undefined {
-  return humanChallenge(parse(snapshot));
-}
-
 function binary(field: Field): 'clear' | 'detected' | 'unknown' {
   if (field.busy) {
     return 'unknown';
@@ -592,14 +595,30 @@ function pixelscan(nodes: Node[]): Assessment {
     label: field.label === 'Bot check' ? 'Bot' : field.label,
   }));
   const details = detailsFor(observed);
-  const headlines = scope.filter(
-    (node) =>
-      VALUE_ROLES.has(node.role) &&
-      /^your browser fingerprint is /.test(key(node.text)),
+  const headline = values.find(
+    ({ text }) =>
+      /^your browser fingerprint is /.test(key(text)) &&
+      (key(text) === 'your browser fingerprint is consistent' || adverse(text)),
   );
-  const warning = observed.find((field) => adverse(field.value));
-  const negative = scope.find(
-    (node) => VALUE_ROLES.has(node.role) && adverse(node.text),
+  if (
+    !headline ||
+    values.some(({ text }) => /\b(?:scanning|collecting data)\b/i.test(text))
+  ) {
+    return assessment('INCONCLUSIVE', 'The scan is incomplete.', details);
+  }
+  const masking = observed.find(
+    (field) =>
+      field.label === 'Fingerprint' && key(field.value) === 'masking detected',
+  );
+  const warnings = masking ? [`Fingerprint: ${masking.value}`] : [];
+  const advisories = masking
+    ? ['masking detected', PIXELSCAN_INCONSISTENT]
+    : [];
+  const warning = observed.find(
+    (field) => field !== masking && adverse(field.value),
+  );
+  const negative = values.find(
+    ({ text }) => adverse(text) && !advisories.includes(key(text)),
   );
   if (warning || negative) {
     details.warning = warning?.value ?? negative!.text;
@@ -607,12 +626,10 @@ function pixelscan(nodes: Node[]): Assessment {
       'FAIL',
       'The native scan summary reports an adverse result.',
       details,
+      warnings,
     );
   }
-  const consistent = headlines.some(
-    (node) => key(node.text) === 'your browser fingerprint is consistent',
-  );
-  if (consistent) {
+  if (key(headline.text) === 'your browser fingerprint is consistent') {
     details.headline = 'Your Browser Fingerprint is consistent';
   }
   const clear = (field: Field): boolean => {
@@ -642,7 +659,7 @@ function pixelscan(nodes: Node[]): Assessment {
       case 'Proxy':
         return key(value) === 'no proxy detected';
       case 'Fingerprint':
-        return key(value) === 'no masking detected';
+        return field === masking || key(value) === 'no masking detected';
       case 'Bot':
         return key(value) === 'no automated behavior detected';
       default:
@@ -656,7 +673,6 @@ function pixelscan(nodes: Node[]): Assessment {
     details.missingChecks = missing.join(', ');
   }
   if (
-    !consistent ||
     missing.length ||
     observed.some((field) => !clear(field)) ||
     scope.some((node) => node.busy || pending(node.text))
@@ -665,6 +681,18 @@ function pixelscan(nodes: Node[]): Assessment {
       'INCONCLUSIVE',
       'The scan summary is incomplete or unknown.',
       details,
+      warnings,
+    );
+  }
+  if (masking) {
+    // A browser name and version do not show the Browser card state.
+    return assessment(
+      'FAIL',
+      key(headline.text) === PIXELSCAN_INCONSISTENT
+        ? 'inconsistent; Browser card state unverified'
+        : 'Browser card state unverified',
+      details,
+      warnings,
     );
   }
   return assessment(
@@ -798,11 +826,78 @@ function flights(nodes: Node[]): Assessment {
   );
 }
 
-export function assessSite(site: SiteId, snapshot: string): Assessment {
-  const nodes = parse(snapshot);
+export const RECAPTCHA_RESPONSE = 'Received response from our backend:';
+export const TURNSTILE_SUCCESS = 'Success!';
+export const TWO_CAPTCHA_SUCCESS = 'Captcha is passed successfully!';
+
+function scoreResult(json: string, tokenIssued: boolean): Assessment {
+  try {
+    const result = JSON.parse(json);
+    if (Number.isFinite(result?.score)) {
+      return {
+        ...assessment('PASS', 'The demo published a numeric score.'),
+        score: result.score,
+        tokenIssued,
+      };
+    }
+  } catch {
+    // An unfamiliar response supplies no score.
+  }
+  return {
+    ...assessment('INCONCLUSIVE', 'The demo published no numeric score.'),
+    tokenIssued,
+  };
+}
+
+function recaptchaDemo(nodes: Node[]): Assessment {
+  const log = nodes.filter(
+    (node) =>
+      !node.ignored && node.role === 'listitem' && node.parent?.role === 'list',
+  );
+  const response = log.find((node) => node.text.startsWith(RECAPTCHA_RESPONSE));
+  const tokenIssued = log.some(
+    (node) =>
+      (!response || node.parent === response.parent) &&
+      /^Received token from reCAPTCHA service, sending to our backend with: fetch\('\/recaptcha-v3-verify\.php\?action=examples%2Fv3scores&token=[\w-]{100,}'\)$/.test(
+        node.text,
+      ),
+  );
+  return scoreResult(
+    response?.text.slice(RECAPTCHA_RESPONSE.length) ?? '',
+    tokenIssued,
+  );
+}
+
+function twoCaptchaDemo(nodes: Node[]): Assessment {
+  const result = nodes.find((node, index) => {
+    const previous = nodes[index - 1];
+    return (
+      node.role === 'code' &&
+      node.parent?.role === 'main' &&
+      previous?.parent === node.parent &&
+      previous.role === 'paragraph' &&
+      previous.text === TWO_CAPTCHA_SUCCESS
+    );
+  });
+  return scoreResult(result?.text ?? '', false);
+}
+
+export function assessSite(
+  site: SiteId,
+  snapshot: string,
+  expectedPage = true,
+): Assessment {
+  const nodes = parse(
+    site === 'recaptcha-demo'
+      ? snapshot.replace(/^(\s*- listitem) \[e\d+\]:/gm, '$1:')
+      : snapshot,
+  );
   const challenge = humanChallenge(nodes);
   if (challenge) {
-    return assessment('INCONCLUSIVE', challenge, { challenge });
+    return { ...assessment('INCONCLUSIVE', challenge), challenge };
+  }
+  if (!expectedPage) {
+    return assessment('INCONCLUSIVE', 'Unexpected final URL.');
   }
   switch (site) {
     case 'fingerprint-web-scraping':
@@ -813,5 +908,28 @@ export function assessSite(site: SiteId, snapshot: string): Assessment {
       return pixelscan(nodes);
     case 'rebrowser':
       return assessRebrowser(snapshot);
+    case 'recaptcha-demo':
+      return recaptchaDemo(nodes);
+    case '2captcha-demo':
+      return twoCaptchaDemo(nodes);
+    case 'turnstile-demo': {
+      const headings = nodes
+        .filter((node) => !node.ignored && node.role === 'heading')
+        .map((node) => node.text);
+      if (
+        headings.includes('Cloudflare turnstile demo') &&
+        headings.includes('Non-interactive challenge') &&
+        nodes.some(
+          ({ ignored, role, text }) =>
+            !ignored && VALUE_ROLES.has(role) && text === TURNSTILE_SUCCESS,
+        )
+      ) {
+        return assessment('PASS', 'The Turnstile widget reports success.');
+      }
+      return assessment(
+        'INCONCLUSIVE',
+        'No widget result is visible in the demo snapshot.',
+      );
+    }
   }
 }

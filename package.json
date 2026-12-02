@@ -64,7 +64,7 @@
     "test:package": "bun --no-env-file tests/qa/package.ts",
     "test:setup": "bun --no-env-file tests/qa/setup.ts",
     "test:proxy": "bun --no-env-file tests/qa/proxy.ts",
-    "test:public": "bun --no-env-file tests/qa/public-sites.ts",
+    "test:public": "bun --no-env-file benchmarks/public-sites.ts",
     "test:human": "bun tests/qa/human.ts",
     "release": "changeset publish --from-pack-dir release-artifacts",
     "format": "bun fmt --no-script",
