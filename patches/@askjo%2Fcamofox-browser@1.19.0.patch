@@ -1,6 +1,18 @@
 diff --git a/lib/camoufox-download.js b/lib/camoufox-download.js
 deleted file mode 100644
 index 68d8da7c60fbe50bf33113ed619bcc1183e4ed3a..0000000000000000000000000000000000000000
+diff --git a/lib/downloads.js b/lib/downloads.js
+index f7509dc31058ab8613ad8d0f9c62225e6491c6bb..d4318105b11120d1ff31dd481529c527c45c2919 100644
+--- a/lib/downloads.js
++++ b/lib/downloads.js
+@@ -120,6 +120,7 @@ function attachDownloadListener(tabState, tabId, log, pluginEvents, userId) {
+ 
+   tabState.page.on('download', async (download) => {
+     tabState.downloadEventSequence = (tabState.downloadEventSequence || 0) + 1;
++    if (process.env.STELZ_MANAGED_ACTIONS === '1') return;
+     const downloadId = crypto.randomUUID();
+     const suggestedFilename = sanitizeFilename(download.suggestedFilename?.() || `download-${downloadId}.bin`);
+     const url = String(download.url?.() || '').trim();
 diff --git a/package.json b/package.json
 index e7062aab755e0f284c9ac1b7a7656bda2279e0cf..dea432d7a3f3b7f1d1c2128108b7f80194dfb01d 100644
 --- a/package.json
@@ -43,7 +55,7 @@ diff --git a/postinstall.js b/postinstall.js
 deleted file mode 100644
 index 488077bfa09b23c4d6ad68a946a5a16be12d7c2d..0000000000000000000000000000000000000000
 diff --git a/server.js b/server.js
-index cc235fe718ffb68d4a462c9f9cb358994000aea1..b6e42f9679760ac77be54a2a2b8a2909abeebde8 100644
+index cc235fe718ffb68d4a462c9f9cb358994000aea1..9251900a65d1c7d0f7dee7ab3690b5e708e1f360 100644
 --- a/server.js
 +++ b/server.js
 @@ -1,5 +1,4 @@
@@ -57,11 +69,27 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..b6e42f9679760ac77be54a2a2b8a2909
    isTabLockQueueTimeout, isTabDestroyedError,
    browserErrorStatus, browserErrorCode, browserErrorRecovery, isRetryableBrowserError,
  } from './lib/browser-errors.js';
-+import { clickWithFallback, isOrphanPage, ownPage } from './plugins/local-profile/index.js';
++import { clickRightElement, clickWithFallback, isOrphanPage, ownPage } from './plugins/local-profile/index.js';
  
  const CONFIG = loadConfig();
  
-@@ -283,9 +283,9 @@ async function assertLocatorFillable(locator) {
+@@ -196,6 +196,15 @@ app.use('/tabs/:tabId', fly.replayMiddleware(log));
+ // dedicated keys (cookie import -> CAMOFOX_API_KEY, /stop -> CAMOFOX_ADMIN_KEY)
+ // so each key gates a distinct surface. When unset, behavior is unchanged.
+ app.use(accessKeyMiddleware(CONFIG));
++const STELZ_MANAGED_ACTIONS = process.env.STELZ_MANAGED_ACTIONS === '1';
++if (STELZ_MANAGED_ACTIONS) {
++  app.use((req, res, next) => {
++    if (/^[/]tabs[/][^/]+[/](?:upload|downloads|fetch-current-resource)(?:[/]|$)/i.test(req.path)) {
++      return res.status(404).json({ error: 'Use the Stelz file tools.' });
++    }
++    next();
++  });
++}
+ 
+ const ALLOWED_URL_SCHEMES = ['http:', 'https:'];
+ 
+@@ -283,9 +292,9 @@ async function assertLocatorFillable(locator) {
    });
  }
  
@@ -73,7 +101,7 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..b6e42f9679760ac77be54a2a2b8a2909
  }
  
  function safeError(err) {
-@@ -759,7 +759,8 @@ async function withTabLock(tabId, operation, timeoutMs = HANDLER_TIMEOUT_MS, onT
+@@ -759,7 +768,8 @@ async function withTabLock(tabId, operation, timeoutMs = HANDLER_TIMEOUT_MS, onT
    const operationPromise = Promise.resolve().then(operation);
    let releaseOnSettlement = false;
    try {
@@ -83,7 +111,7 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..b6e42f9679760ac77be54a2a2b8a2909
    } catch (err) {
      if (isTimeoutError(err)) {
        // Do not release until the real operation finishes; let it drain the lock.
-@@ -884,6 +885,7 @@ async function withUserLimit(userId, operation) {
+@@ -884,6 +894,7 @@ async function withUserLimit(userId, operation) {
  
  async function safePageClose(page) {
    if (!page || page.isClosed()) return;
@@ -91,7 +119,7 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..b6e42f9679760ac77be54a2a2b8a2909
    try {
      await Promise.race([
        page.close({ runBeforeUnload: false }),
-@@ -1099,27 +1101,8 @@ function getTotalTabCount() {
+@@ -1099,27 +1110,8 @@ function getTotalTabCount() {
  const DEFAULT_VIRTUAL_DISPLAY_RESOLUTION = '1280x720x24';
  
  class DefaultVirtualDisplay extends VirtualDisplay {
@@ -121,7 +149,7 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..b6e42f9679760ac77be54a2a2b8a2909
  }
  
  let virtualDisplay = null;
-@@ -1320,18 +1303,10 @@ function isCamoufoxGeoipError(err) {
+@@ -1320,18 +1312,10 @@ function isCamoufoxGeoipError(err) {
  const virtualDisplayRegistry = createVirtualDisplayRegistry(() => new DefaultVirtualDisplay());
  
  async function buildLaunchOptionsWithGeoipFallback(baseOptions, attemptMeta) {
@@ -144,7 +172,7 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..b6e42f9679760ac77be54a2a2b8a2909
  }
  
  async function launchBrowserInstance() {
-@@ -1408,7 +1383,7 @@ async function launchBrowserInstance() {
+@@ -1408,7 +1392,7 @@ async function launchBrowserInstance() {
        options.handleSIGHUP = false;
        await pluginEvents.emitAsync('browser:launching', { options });
  
@@ -153,7 +181,7 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..b6e42f9679760ac77be54a2a2b8a2909
  
        // Browser startup must remain site-agnostic. Google-specific blocking is
        // handled by the Google navigation/snapshot rotation paths below; gating
-@@ -1651,7 +1626,7 @@ async function getSession(userId, { trace = false } = {}) {
+@@ -1651,7 +1635,7 @@ async function getSession(userId, { trace = false } = {}) {
          log('info', 'session proxy assigned', { userId: key, proxy: sessionProxy.server });
        }
        await pluginEvents.emitAsync('session:creating', { userId: key, contextOptions });
@@ -162,7 +190,7 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..b6e42f9679760ac77be54a2a2b8a2909
  
        let tracePath = null;
        if (trace) {
-@@ -1667,6 +1642,7 @@ async function getSession(userId, { trace = false } = {}) {
+@@ -1667,6 +1651,7 @@ async function getSession(userId, { trace = false } = {}) {
        }
  
        const created = { context, tabGroups: new Map(), pageLeases: new Set(), lastAccess: Date.now(), proxySessionId: sessionProxy?.sessionId || null, tracePath };
@@ -170,7 +198,7 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..b6e42f9679760ac77be54a2a2b8a2909
        sessions.set(key, created);
        await pluginEvents.emitAsync('session:created', { userId: key, context });
        log('info', 'session created', {
-@@ -2104,6 +2080,7 @@ function deregisterClosedTab(tabState, page) {
+@@ -2104,6 +2089,7 @@ function deregisterClosedTab(tabState, page) {
  }
  
  function createTabState(page) {
@@ -178,7 +206,7 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..b6e42f9679760ac77be54a2a2b8a2909
    const healthTracker = createTabHealthTracker(page);
    const tabState = {
      page,
-@@ -2194,10 +2171,7 @@ function attachPopupHandler(page, userId, sessionKey) {
+@@ -2194,10 +2180,7 @@ function attachPopupHandler(page, userId, sessionKey) {
      refreshActiveTabsGauge();
      log('info', 'popup registered as managed tab', { userId: key, tabId: popupTabId, url: safePageUrl(popupPage) });
      pluginEvents.emit('tab:created', { userId: key, tabId: popupTabId, page: popupPage, url: safePageUrl(popupPage) });
@@ -190,7 +218,28 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..b6e42f9679760ac77be54a2a2b8a2909
      // Recursively handle popups from the popup
      attachPopupHandler(popupPage, userId, sessionKey);
    });
-@@ -3562,6 +3536,7 @@ app.post('/pressure/cleanup', async (req, res) => {
+@@ -2964,7 +2947,7 @@ async function semanticTargetMismatchResult(tabState, ref, expectedRole, expecte
+   };
+ }
+ 
+-function refToLocator(page, ref, refs) {
++function refToLocator(page, ref, refs, strictFrame = false) {
+   const info = refs.get(ref);
+   if (!info) return null;
+   
+@@ -2972,6 +2955,11 @@ function refToLocator(page, ref, refs) {
+   
+   // If ref belongs to an iframe, resolve via frame locator
+   if (frameName || frameUrl) {
++    if (strictFrame) {
++      const matches = page.frames().filter(frame => frame !== page.mainFrame() &&
++        frame.name() === (frameName ?? '') && (!frameUrl || frame.url() === frameUrl));
++      return matches.length === 1 ? matches[0].getByRole(role, { name, exact: true }).nth(nth) : null;
++    }
+     let frame = null;
+     if (frameName) {
+       frame = page.frame({ name: frameName });
+@@ -3562,6 +3550,7 @@ app.post('/pressure/cleanup', async (req, res) => {
   *             schema:
   *               $ref: '#/components/schemas/Error'
   */
@@ -198,7 +247,7 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..b6e42f9679760ac77be54a2a2b8a2909
  app.post('/tabs', async (req, res) => {
    // The tab is registered before it navigates, and the route deadline can pass
    // while navigation is still in flight. An error response carries no tabId, so
-@@ -3569,8 +3544,9 @@ app.post('/tabs', async (req, res) => {
+@@ -3569,8 +3558,9 @@ app.post('/tabs', async (req, res) => {
    // completed after abandonment attempts its own cleanup.
    let createdTabId = null;
    let abandoned = false;
@@ -209,7 +258,7 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..b6e42f9679760ac77be54a2a2b8a2909
      const session = sessions.get(normalizeUserId(req.body.userId));
      if (session) await destroyTimedOutTab(session, createdTabId, 'tab_create_failed', req.body.userId);
      createdTabId = null;
-@@ -3583,6 +3559,18 @@ app.post('/tabs', async (req, res) => {
+@@ -3583,6 +3573,18 @@ app.post('/tabs', async (req, res) => {
        return res.status(400).json({ error: 'userId and sessionKey required' });
      }
  
@@ -228,7 +277,7 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..b6e42f9679760ac77be54a2a2b8a2909
      // Session overflow redirect (Fly.io only) — if this machine is above its
      // fair share of sessions and the user doesn't already have one here,
      // bounce back through the Fly Proxy to land on a less-loaded machine.
-@@ -3638,6 +3626,8 @@ app.post('/tabs', async (req, res) => {
+@@ -3638,6 +3640,8 @@ app.post('/tabs', async (req, res) => {
        attachDownloadListener(tabState, tabId, log, pluginEvents, userId);
        group.set(tabId, tabState);
        createdTabId = tabId;
@@ -237,7 +286,26 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..b6e42f9679760ac77be54a2a2b8a2909
        releasePageLease(session, lease);
        attachPopupHandler(page, userId, resolvedSessionKey);
        refreshActiveTabsGauge();
-@@ -4821,6 +4811,11 @@ app.post('/tabs/:tabId/click', async (req, res) => {
+@@ -4785,6 +4789,7 @@ app.post('/tabs/:tabId/click', async (req, res) => {
+   
+   try {
+     const { userId, ref, selector, coordinates, expected_role: expectedRoleInput, expected_accessible_name: expectedAccessibleNameInput } = req.body;
++    const { button = 'left' } = STELZ_MANAGED_ACTIONS ? req.body : {};
+     const expectedRole = typeof expectedRoleInput === 'string' && expectedRoleInput.trim()
+       ? expectedRoleInput.trim().toLowerCase()
+       : undefined;
+@@ -4801,6 +4806,10 @@ app.post('/tabs/:tabId/click', async (req, res) => {
+     tabState.toolCalls++; tabState.consecutiveTimeouts = 0; tabState.consecutiveFailures = 0;
+     
+     const hasCoordinates = coordinates && Number.isFinite(Number(coordinates.x)) && Number.isFinite(Number(coordinates.y));
++    if (!['left', 'right'].includes(button) ||
++        (button === 'right' && (coordinates !== undefined || Number(Boolean(ref)) + Number(Boolean(selector)) !== 1))) {
++      return res.status(400).json({ error: 'Use left or right and one element for a right click.' });
++    }
+     if (!ref && !selector && !hasCoordinates) {
+       return res.status(400).json({ error: 'ref, selector, or coordinates {x, y} required' });
+     }
+@@ -4821,6 +4830,11 @@ app.post('/tabs/:tabId/click', async (req, res) => {
        };
  
        const dispatchMouseSequence = async (locator) => {
@@ -249,7 +317,7 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..b6e42f9679760ac77be54a2a2b8a2909
          // boundingBox() with no timeout inherits Playwright's 30s default, which
          // silently eats the entire handler budget when the element detached after
          // the failed click attempt (the page changed under us). Bound it to the
-@@ -4829,10 +4824,10 @@ app.post('/tabs/:tabId/click', async (req, res) => {
+@@ -4829,10 +4843,10 @@ app.post('/tabs/:tabId/click', async (req, res) => {
          // NOTE: the message deliberately avoids the 'timed out after' phrase so
          // isTimeoutError() doesn't classify a detached element as a navigation
          // timeout and destroy the whole session in handleRouteError().
@@ -262,7 +330,7 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..b6e42f9679760ac77be54a2a2b8a2909
          } catch (e) {
            const detachedErr = new Error(`Element not actionable: no bounding box within ${bboxTimeout}ms (element likely detached after page change). Call snapshot to refresh refs and retry.`);
            detachedErr.statusCode = 422;
-@@ -4844,26 +4839,17 @@ app.post('/tabs/:tabId/click', async (req, res) => {
+@@ -4844,32 +4858,24 @@ app.post('/tabs/:tabId/click', async (req, res) => {
          const y = box.y + box.height / 2;
          
          // Move mouse to element (triggers mouseover/mouseenter)
@@ -292,7 +360,14 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..b6e42f9679760ac77be54a2a2b8a2909
        // On Google SERPs, skip the normal click attempt (always intercepted by overlays)
        // and go directly to force click -- saves 5s timeout per click
        const onGoogleSerp = isGoogleSerp(tabState.page.url());
-@@ -4884,41 +4870,13 @@ app.post('/tabs/:tabId/click', async (req, res) => {
+       
+       const doClick = async (locatorOrSelector, isLocator) => {
+         let locator = isLocator ? locatorOrSelector : tabState.page.locator(locatorOrSelector);
++        if (button === 'right') return clickRightElement(locator, remainingBudget);
+         // CSS selectors supplied by callers can match both the visible menu and
+         // inactive template copies. Prefer one visible match when that is
+         // unambiguous, while leaving selector lists untouched because appending
+@@ -4884,41 +4890,13 @@ app.post('/tabs/:tabId/click', async (req, res) => {
          }
          const click = async (options) => clickWithDownloadGuard(tabState, () => locator.click(options));
          
@@ -341,7 +416,40 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..b6e42f9679760ac77be54a2a2b8a2909
        };
        
        if (hasCoordinates) {
-@@ -5481,7 +5439,7 @@ app.post('/tabs/:tabId/type', async (req, res) => {
+@@ -4940,8 +4918,8 @@ app.post('/tabs/:tabId/click', async (req, res) => {
+         tabState.visitedUrls.add(clickedUrl);
+         return { ok: true, url: clickedUrl, refsAvailable: false };
+       } else if (ref) {
+-        let locator = refToLocator(tabState.page, ref, tabState.refs);
+-        if (!locator) {
++        let locator = refToLocator(tabState.page, ref, tabState.refs, button === 'right');
++        if (!locator && button === 'left') {
+           // Use tight timeout (4s max) to leave budget for click + post-click buildRefs
+           log('info', 'auto-refreshing refs before click', { ref, hadRefs: tabState.refs.size });
+           try {
+@@ -4966,7 +4944,7 @@ app.post('/tabs/:tabId/click', async (req, res) => {
+         if (expectedRole || expectedAccessibleName !== undefined) {
+           const mismatch = await semanticTargetMismatchResult(tabState, ref, expectedRole, expectedAccessibleName);
+           if (mismatch) return mismatch;
+-          locator = refToLocator(tabState.page, ref, tabState.refs);
++          locator = refToLocator(tabState.page, ref, tabState.refs, button === 'right');
+           if (!locator) throw new StaleRefsError(ref, 'none', tabState.refs.size);
+         }
+         await doClick(locator, true);
+@@ -4974,6 +4952,12 @@ app.post('/tabs/:tabId/click', async (req, res) => {
+         await doClick(selector, false);
+       }
+       
++      if (button === 'right') {
++        tabState.lastSnapshot = null;
++        tabState.refs = new Map();
++        return { ok: true, url: tabState.page.url(), refsAvailable: false };
++      }
++
+       // If clicking on a Google SERP, wait for potential navigation to complete
+       if (onGoogleSerp) {
+         try {
+@@ -5481,7 +5465,7 @@ app.post('/tabs/:tabId/type', async (req, res) => {
    const tabId = req.params.tabId;
    
    try {
@@ -350,7 +458,7 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..b6e42f9679760ac77be54a2a2b8a2909
      const session = sessions.get(normalizeUserId(userId));
      const found = session && findTab(session, tabId);
      if (!found) return tabNotFoundResponse(res, req.params.tabId || req.body?.tabId);
-@@ -5519,9 +5477,9 @@ app.post('/tabs/:tabId/type', async (req, res) => {
+@@ -5519,9 +5503,9 @@ app.post('/tabs/:tabId/type', async (req, res) => {
        
        if (mode === 'fill') {
          if (locator) {
@@ -362,7 +470,7 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..b6e42f9679760ac77be54a2a2b8a2909
          }
        } else {
          // keyboard mode -- char-by-char real key events (required for Ember/contenteditable)
-@@ -5533,12 +5491,19 @@ app.post('/tabs/:tabId/type', async (req, res) => {
+@@ -5533,12 +5517,19 @@ app.post('/tabs/:tabId/type', async (req, res) => {
          await tabState.page.keyboard.type(text, { delay });
        }
        if (shouldSubmit) await tabState.page.keyboard.press('Enter');
@@ -383,7 +491,7 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..b6e42f9679760ac77be54a2a2b8a2909
      if (err.message?.includes('timed out') || err.message?.includes('not an <input>')) {
        try {
          const session = sessions.get(normalizeUserId(req.body.userId));
-@@ -5780,6 +5745,10 @@ app.post('/tabs/:tabId/scroll', async (req, res) => {
+@@ -5780,6 +5771,10 @@ app.post('/tabs/:tabId/scroll', async (req, res) => {
      await withTabLock(req.params.tabId, async () => {
        const isVertical = direction === 'up' || direction === 'down';
        const delta = (direction === 'up' || direction === 'left') ? -amount : amount;
@@ -394,7 +502,7 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..b6e42f9679760ac77be54a2a2b8a2909
        await tabState.page.mouse.wheel(isVertical ? 0 : delta, isVertical ? delta : 0);
        await tabState.page.waitForTimeout(300);
      });
-@@ -7720,7 +7689,8 @@ setInterval(() => {
+@@ -7720,7 +7715,8 @@ setInterval(() => {
            // the leak. Reap crashed tabs after a short quiet period instead —
            // long enough that an in-flight call which just surfaced the crash
            // (and will retry on a new tab) has time to finish.
@@ -404,7 +512,7 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..b6e42f9679760ac77be54a2a2b8a2909
            if (idleMs >= reapAfterMs) {
              tabsReapedTotal.inc();
              log('info', 'tab reaped (inactive)', { userId, tabId, listItemId, idleMs, toolCalls: tabState.toolCalls, crashed: !!tabState.crashed });
-@@ -7768,7 +7738,8 @@ setInterval(() => {
+@@ -7768,7 +7764,8 @@ setInterval(() => {
        for (const tabState of group.values()) registered.add(tabState.page);
      }
      for (const page of contextPages) {
@@ -414,7 +522,7 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..b6e42f9679760ac77be54a2a2b8a2909
          reaped++;
          page.removeAllListeners();
          page.close({ runBeforeUnload: false }).catch(() => {});
-@@ -8698,6 +8669,9 @@ setInterval(() => {
+@@ -8698,6 +8695,9 @@ setInterval(() => {
  
  // Active health probe -- detect hung browser even when isConnected() lies
  setInterval(async () => {
@@ -424,3 +532,24 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..b6e42f9679760ac77be54a2a2b8a2909
    if (!browser || healthState.isRecovering) return;
    const timeSinceSuccess = Date.now() - healthState.lastSuccessfulNav;
    // Skip probe if operations are in flight AND last success was recent.
+@@ -8788,6 +8788,20 @@ pluginEvents.emit('server:starting', { port: PORT });
+ // Load plugins before starting the server
+ const pluginCtx = {
+   sessions,
++  // The Stelz plugin calls this in its profile queue.
++  stelzFileTarget(userId, tabId, { ref, selector }) {
++    const session = sessions.get(normalizeUserId(userId));
++    const found = session && findTab(session, tabId);
++    if (!found || found.tabState.page.isClosed()) throw new Error('The tab is unavailable');
++    const { page, refs } = found.tabState;
++    const selectorErr = selectorValidationError(selector);
++    if (selectorErr) throw invalidSelectorError(selectorErr);
++    const locator = ref ? refToLocator(page, ref, refs, true) : page.locator(selector);
++    if (!locator) throw new Error('The ref no longer resolves');
++    session.lastAccess = Date.now();
++    found.tabState.toolCalls++;
++    return { page, locator };
++  },
+   config: CONFIG,
+   log,
+   events: pluginEvents,

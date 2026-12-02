@@ -394,3 +394,80 @@ test('an exhausted mouse budget never invokes boundingBox', async () => {
   expect(f.calls).toEqual([]);
   expect(f.timeouts).toEqual([]);
 });
+
+test.each(['success', 'trial failure', 'input failure', 'expired budget'])(
+  'right click uses one element handle and disposes it after %s',
+  async (outcome) => {
+    const calls: unknown[] = [];
+    const failure = Error('refused');
+    const budgets = [100, 80, outcome === 'expired budget' ? 0 : 60];
+    const locator: Parameters<typeof guard.clickRightElement>[0] = {
+      async count() {
+        return 1;
+      },
+      async elementHandle(options) {
+        calls.push(['handle', options]);
+        return {
+          async click(options) {
+            calls.push(['click', options]);
+            if (
+              outcome === (options?.trial ? 'trial failure' : 'input failure')
+            ) {
+              throw failure;
+            }
+          },
+          async dispose() {
+            calls.push('dispose');
+          },
+        };
+      },
+    };
+    const work = guard.clickRightElement(locator, () => budgets.shift()!);
+    switch (outcome) {
+      case 'trial failure':
+        await expect(work).rejects.toBe(failure);
+        break;
+      case 'input failure':
+        await expect(work).rejects.toMatchObject({
+          message: guard.UNCERTAIN_CLICK,
+          statusCode: 409,
+          cause: failure,
+        });
+        break;
+      case 'expired budget':
+        await expect(work).rejects.toThrow('Click budget exhausted');
+        break;
+      default:
+        await work;
+    }
+    const input = [
+      'click',
+      { timeout: 60, button: 'right', delay: 1, noWaitAfter: true },
+    ];
+    expect(calls).toEqual([
+      ['handle', { timeout: 100 }],
+      ['click', { timeout: 80, button: 'right', trial: true }],
+      ...(outcome === 'success' || outcome === 'input failure' ? [input] : []),
+      'dispose',
+    ]);
+  },
+);
+
+test.each([0, 2])(
+  'right click rejects %i matches before resolving a handle',
+  async (count) => {
+    const locator = {
+      async count() {
+        return count;
+      },
+      async elementHandle() {
+        throw Error('Unexpected element handle');
+      },
+    };
+    await expect(
+      guard.clickRightElement(locator, () => 100),
+    ).rejects.toMatchObject({
+      statusCode: 422,
+    });
+  },
+);

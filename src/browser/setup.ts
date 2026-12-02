@@ -259,7 +259,7 @@ function validate(upstream: string) {
       throw Error("Invalid Camofox tool contracts.");
     }
     for (const name of ["register", "launchProfileBrowser", "claimProfileContext", "protectProfileStartup", "prepareProfileLaunch", "typeIntoLocator",
-      "clickWithFallback", "ownPage", "isOrphanPage"]) {
+      "clickRightElement", "clickWithFallback", "ownPage", "isOrphanPage"]) {
       if (typeof plugin[name] !== "function") throw Error("Missing local-profile export: " + name);
     }
   `;
@@ -272,6 +272,7 @@ function validate(upstream: string) {
   ]);
   for (const file of [
     'server.js',
+    'lib/downloads.js',
     'node_modules/camoufox/dist/index.js',
     'plugins/local-profile/index.js',
   ]) {
