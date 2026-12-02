@@ -53,22 +53,17 @@ export function readReportRuntime(home: string) {
   };
 }
 
-export function writeReportJson(
-  path: string,
-  value: unknown,
-  write = writeFileSync,
-) {
-  write(path, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
+export function writeReportJson(path: string, value: unknown) {
+  writeFileSync(path, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
 }
 
 export function writeReportPair(
   base: string,
   report: unknown,
   markdown: string,
-  write = writeFileSync,
 ) {
   const paths = { json: base + '.json', markdown: base + '.md' };
-  writeReportJson(paths.json, report, write);
-  write(paths.markdown, markdown, { mode: 0o600 });
+  writeReportJson(paths.json, report);
+  writeFileSync(paths.markdown, markdown, { mode: 0o600 });
   return paths;
 }

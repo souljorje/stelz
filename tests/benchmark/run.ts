@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { loadTasks, runBatch } from './core.ts';
+import { startFixture } from './fixtures/local.ts';
 import { bbOpenCode } from './runners/bb-opencode.ts';
 import { command } from './runners/contracts.ts';
 import { createStelzStack } from './runners/stelz.ts';
@@ -111,6 +112,7 @@ async function main(args: string[]) {
       agent: adapters.agents[config.agent as keyof typeof adapters.agents](),
       createStack:
         adapters.stacks[config.stack as keyof typeof adapters.stacks],
+      createFixture: config.suite === 'local' ? startFixture : undefined,
       runner: {
         agent: config.agent,
         stack: config.stack,

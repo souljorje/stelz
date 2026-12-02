@@ -18,14 +18,16 @@ import {
   type RunOutcome,
   writeReportPair,
 } from '../helpers/run-report.ts';
-import { type Evaluator, fixtureState } from './evaluators/fixture-state.ts';
-import { startFixture } from './fixtures/local.ts';
+import { evaluate } from './evaluators/fixture-state.ts';
 import { redactArguments, textRedactor } from './recorder/redactions.ts';
 import {
   type AgentAdapter,
   type AgentRun,
+  type Fixture,
+  type FixtureFactory,
   LifecycleFailure,
   type McpConfig,
+  type PhaseScreenshot,
   type RunStatus,
   type StackFactory,
   type Task,
@@ -36,9 +38,6 @@ import taskSchema from './schema/task.schema.json';
 import { Ajv2020 } from './schema/validator.ts';
 
 const schemaVersion = 2;
-const evaluators: Record<string, Evaluator> = {
-  'fixture-state': fixtureState,
-};
 const recorder = join(import.meta.dir, 'recorder/mcp-proxy.ts');
 const ajv = new Ajv2020();
 const validTask = ajv.compile<Task>(taskSchema);
@@ -102,6 +101,7 @@ export type BatchInput = {
   timeoutMs: number;
   agent: AgentAdapter;
   createStack: StackFactory;
+  createFixture?: FixtureFactory;
   runner: { agent: string; stack: string; model: string; effort: string };
   gitCommit: string | null;
   signal: AbortSignal;
@@ -214,25 +214,6 @@ function readTrajectory(file: string, issues: string[]): TrajectoryStep[] {
   });
 }
 
-function appendTrajectory(
-  history: Result['action_history'],
-  phase: number,
-  steps: TrajectoryStep[],
-) {
-  for (const step of steps) {
-    history.push({
-      step: history.length,
-      phase,
-      tool: step.tool,
-      arguments: step.arguments,
-      action_status: step.status === 'success' ? 'SUCCESS' : 'FAILED',
-      durationMs: step.durationMs,
-      observationBytes: step.observationBytes,
-      screenshot: null,
-    });
-  }
-}
-
 async function attempt(
   task: Task,
   repetition: number,
@@ -252,9 +233,9 @@ async function attempt(
   const recordings: {
     file: string;
     status: string;
-    read?: true;
+    steps?: TrajectoryStep[];
+    screenshot?: PhaseScreenshot;
   }[] = [];
-  const history: Result['action_history'] = [];
   const phases: Result['phases'] = task.phases.map(() => ({
     status: 'not_run',
     harnessRef: null,
@@ -268,11 +249,11 @@ async function attempt(
     agentCleanedUp: null,
     workspaceRemoved: null,
   };
-  let environment: Result['environment'] = {
+  const environment: Result['environment'] = {
     ...reportEnvironment(input.gitCommit),
     capabilities: null,
   };
-  let fixture: ReturnType<typeof startFixture> | null = null;
+  let fixture: Fixture | undefined;
   let instructions = task.phases.map(({ instruction }) => instruction);
   const renderPhases = (url: string) => {
     const values = placeholders(task, url, workspace);
@@ -284,33 +265,36 @@ async function attempt(
     phaseIndex = 0;
   let stack: ReturnType<StackFactory> | undefined;
   try {
-    stack = input.createStack({ workspace, signal });
-    const files = Object.values(task.inputFiles ?? {});
-    if (files.length) {
-      const inputs = join(workspace, 'inputs');
-      mkdirSync(inputs, { mode: 0o700 });
-      for (const { name, base64 } of files) {
-        writeFileSync(join(inputs, name), Buffer.from(base64, 'base64'), {
-          flag: 'wx',
-          mode: 0o600,
-        });
+    let capabilities: string[] | null = null;
+    try {
+      stack = input.createStack({ workspace, signal });
+      const files = Object.values(task.inputFiles ?? {});
+      if (files.length) {
+        const inputs = join(workspace, 'inputs');
+        mkdirSync(inputs, { mode: 0o700 });
+        for (const { name, base64 } of files) {
+          writeFileSync(join(inputs, name), Buffer.from(base64, 'base64'), {
+            flag: 'wx',
+            mode: 0o600,
+          });
+        }
       }
+      writeFileSync(redactions, '', { flag: 'wx', mode: 0o600 });
+      instructions = renderPhases(task.startUrl ?? '[fixture URL unavailable]');
+      signal.throwIfAborted();
+      capabilities = await stack.prepare();
+    } finally {
+      Object.assign(environment, stack?.environment, { capabilities });
     }
-    writeFileSync(redactions, '', { flag: 'wx', mode: 0o600 });
-    instructions = renderPhases(task.startUrl ?? '[fixture URL unavailable]');
-    signal.throwIfAborted();
-    const prepared = await stack.prepare();
-    environment = {
-      ...environment,
-      ...prepared.environment,
-      capabilities: prepared.capabilities,
-    };
     signal.throwIfAborted();
     // An attempt without a required capability is recorded, not started.
-    if (task.requires.every((name) => prepared.capabilities.includes(name))) {
+    if (task.requires.every((name) => capabilities.includes(name))) {
       stage = 'start';
-      fixture = task.fixture ? startFixture(task) : null;
-      if (fixture) {
+      if (task.fixture) {
+        if (!input.createFixture) {
+          throw Error(`No fixture factory for task ${task.id}.`);
+        }
+        fixture = input.createFixture(task);
         instructions = renderPhases(fixture.url);
       }
       started = true;
@@ -327,7 +311,7 @@ async function attempt(
         if (phase.lifecycle === 'restart-browser') {
           stage = 'restart';
           lifecycle.push(await stack.restart());
-          fixture?.afterRestart();
+          fixture?.afterRestart?.();
           signal.throwIfAborted();
         }
         const remaining = Math.ceil(deadline - performance.now());
@@ -379,9 +363,7 @@ async function attempt(
         }
         if (stack.capturePhaseScreenshot) {
           const steps = readTrajectory(recording.file, issues);
-          const offset = history.length;
-          appendTrajectory(history, index, steps);
-          recording.read = true;
+          recording.steps = steps;
           if (steps.length) {
             try {
               const shot = await stack.capturePhaseScreenshot(steps);
@@ -389,13 +371,7 @@ async function attempt(
                 if (!steps[shot.step]) {
                   throw Error('Invalid screenshot step');
                 }
-                const action = history[offset + shot.step]!;
-                const file = String(action.step).padStart(4, '0') + '.png';
-                writeFileSync(join(trajectory, file), shot.png, {
-                  flag: 'wx',
-                  mode: 0o600,
-                });
-                action.screenshot = file;
+                recording.screenshot = shot;
               }
             } catch (error) {
               if (error instanceof LifecycleFailure) {
@@ -417,13 +393,6 @@ async function attempt(
       }
     }
   } catch (error) {
-    if (stage === 'prepare') {
-      environment = {
-        ...environment,
-        ...stack?.environment,
-        capabilities: environment.capabilities,
-      };
-    }
     if (error instanceof LifecycleFailure) {
       lifecycle.push(error.evidence);
     }
@@ -451,9 +420,33 @@ async function attempt(
       issues.push('browser_stop_unverified');
     }
   }
+  const history: Result['action_history'] = [];
   for (const [phase, recording] of recordings.entries()) {
-    if (!recording.read) {
-      appendTrajectory(history, phase, readTrajectory(recording.file, issues));
+    const steps = recording.steps ?? readTrajectory(recording.file, issues);
+    for (const [localStep, step] of steps.entries()) {
+      let screenshot: string | null = null;
+      if (recording.screenshot?.step === localStep) {
+        const file = String(history.length).padStart(4, '0') + '.png';
+        try {
+          writeFileSync(join(trajectory, file), recording.screenshot.png, {
+            flag: 'wx',
+            mode: 0o600,
+          });
+          screenshot = file;
+        } catch {
+          issues.push('phase_screenshot_failed');
+        }
+      }
+      history.push({
+        step: history.length,
+        phase,
+        tool: step.tool,
+        arguments: step.arguments,
+        action_status: step.status === 'success' ? 'SUCCESS' : 'FAILED',
+        durationMs: step.durationMs,
+        observationBytes: step.observationBytes,
+        screenshot,
+      });
     }
     try {
       const status = readFileSync(recording.status, 'utf8');
@@ -561,11 +554,7 @@ async function attempt(
     issues: [...new Set(issues)],
     cleanup,
   };
-  const evaluate = evaluators[task.evaluation.type];
-  if (!evaluate) {
-    throw Error(`Unknown evaluation type: ${task.evaluation.type}.`);
-  }
-  const { outcome, reason, checks } = await evaluate(task, result);
+  const { outcome, reason, checks } = evaluate(task, result);
   Object.assign(result, { outcome, reason });
   result.evaluation.checks = checks;
   const paths = writeReportPair(

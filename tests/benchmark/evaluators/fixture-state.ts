@@ -1,19 +1,21 @@
-// Evaluators read only the task and the attempt result.
+// Evaluate the task against the recorded result.
 import { classifyOutcome, type RunOutcome } from '../../helpers/run-report.ts';
 import type { Result } from '../core.ts';
 import type { Task } from '../runners/contracts.ts';
 
-export type Evaluation = {
+type Evaluation = {
   outcome: RunOutcome;
   reason: string | null;
   checks: Record<string, boolean>;
 };
-export type Evaluator = (
-  task: Task,
-  result: Result,
-) => Evaluation | Promise<Evaluation>;
+export function evaluate(task: Task, result: Result): Evaluation {
+  switch (task.evaluation.type) {
+    case 'fixture-state':
+      return fixtureState(task, result);
+  }
+}
 
-export const fixtureState: Evaluator = (task, result) => {
+function fixtureState(task: Task, result: Result): Evaluation {
   const checks = Object.fromEntries(
     task.evaluation.checks.map((key) => [
       key,
@@ -44,4 +46,4 @@ export const fixtureState: Evaluator = (task, result) => {
     reason: null,
     checks,
   };
-};
+}

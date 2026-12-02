@@ -12,6 +12,7 @@ import {
   type AgentRun,
   command,
   type CommandOptions,
+  type RunStatus,
   type Usage,
 } from './contracts.ts';
 
@@ -73,7 +74,11 @@ function threadEvents(bb: BbClient) {
       return sessionIds.size === 1 ? sessionIds.values().next().value! : null;
     },
     collect,
-    async wait(id: string, deadline: number, signal: AbortSignal) {
+    async wait(
+      id: string,
+      deadline: number,
+      signal: AbortSignal,
+    ): Promise<RunStatus> {
       const remaining = () => Math.ceil(deadline - performance.now());
       while (remaining() > 0) {
         try {
@@ -89,10 +94,10 @@ function threadEvents(bb: BbClient) {
           throw error;
         }
         if (turnFailed) {
-          return 'bb_turn_failed';
+          return 'failed';
         }
         if (turnCompleted) {
-          return null;
+          return 'completed';
         }
         await sleep(Math.min(1_000, Math.max(0, remaining())), undefined, {
           signal,
@@ -196,23 +201,16 @@ type NativeTotals = {
   cost: number;
 };
 
-export function usageOf(
-  totals: NativeTotals | null,
-  reported: boolean,
-  provider: string,
-): Usage {
+export function usageOf(totals: NativeTotals, provider: string): Usage {
   const value = (number: number | undefined) =>
-    reported &&
-    typeof number === 'number' &&
-    Number.isFinite(number) &&
-    number >= 0
+    typeof number === 'number' && Number.isFinite(number) && number >= 0
       ? number
       : null;
-  const inputTokens = value(totals?.tokens_input),
-    outputTokens = value(totals?.tokens_output),
-    reasoningTokens = value(totals?.tokens_reasoning),
-    cacheReadTokens = value(totals?.tokens_cache_read),
-    cacheWriteTokens = value(totals?.tokens_cache_write);
+  const inputTokens = value(totals.tokens_input),
+    outputTokens = value(totals.tokens_output),
+    reasoningTokens = value(totals.tokens_reasoning),
+    cacheReadTokens = value(totals.tokens_cache_read),
+    cacheWriteTokens = value(totals.tokens_cache_write);
   const tokens = [
     inputTokens,
     outputTokens,
@@ -230,9 +228,7 @@ export function usageOf(
       ? tokens.reduce((sum, n) => sum + n, 0)
       : null,
     costUsd:
-      provider !== 'opencode-go' && (totals?.cost ?? 0) > 0
-        ? value(totals?.cost)
-        : null,
+      provider !== 'opencode-go' && totals.cost > 0 ? value(totals.cost) : null,
   };
 }
 
@@ -335,9 +331,7 @@ function readNative(
         assistants.every((entry) =>
           modelMatches(JSON.parse(entry.model ?? 'null'), selection),
         ),
-      usage: reported
-        ? usageOf(totals, true, selection.model.split('/')[0]!)
-        : null,
+      usage: reported ? usageOf(totals, selection.model.split('/')[0]!) : null,
       outsideScope: outOfScope(
         tools.map(({ name, nested }) => ({
           name,
@@ -513,13 +507,7 @@ export function bbOpenCode({
         if (!threadId) {
           throw Error('thread_id_unavailable');
         }
-        const reason = await events.wait(threadId, deadline, signal);
-        status =
-          reason === null
-            ? 'completed'
-            : reason === 'timeout'
-              ? 'timeout'
-              : 'failed';
+        status = await events.wait(threadId, deadline, signal);
       } catch {
         status = signal.aborted
           ? 'interrupted'

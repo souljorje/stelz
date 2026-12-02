@@ -40,24 +40,17 @@ export type Catalog = readonly {
 
 /** Map the live tool catalog to benchmark capability names. Lifecycle commands provide browser-restart. */
 export function capabilities(catalog: Catalog): string[] {
-  const has = (pattern: RegExp) =>
-    catalog.some(({ name }) => pattern.test(name));
   const takes = (tool: string, property: string) =>
     catalog.some(
       ({ name, inputSchema }) =>
-        name === tool && property in (inputSchema.properties ?? {}),
+        name === tool && Object.hasOwn(inputSchema.properties ?? {}, property),
     );
   const dragButton = catalog.find(({ name }) => name === 'tab_drag')
     ?.inputSchema.properties?.button as { enum?: unknown } | undefined;
   return [
     'browser-restart',
-    ...(has(/upload|set_input_files|file_chooser/) ? ['file-upload'] : []),
-    ...(has(/download/) ? ['file-download'] : []),
-    ...(takes('tab_press', 'key') || has(/shortcut|key_combination/)
-      ? ['key-combination']
-      : []),
-    ...(has(/right_click|context_click|context_menu/) ||
-    takes('tab_click', 'button') ||
+    ...(takes('tab_press', 'key') ? ['key-combination'] : []),
+    ...(takes('tab_click', 'button') ||
     (Array.isArray(dragButton?.enum) && dragButton.enum.includes('right'))
       ? ['context-click']
       : []),
@@ -220,7 +213,7 @@ export const createStelzStack: StackFactory = ({ workspace, signal }) => {
       for (const { name } of tools) {
         toolNames.add(name);
       }
-      return { capabilities: capabilities(tools), environment };
+      return capabilities(tools);
     },
 
     async start() {

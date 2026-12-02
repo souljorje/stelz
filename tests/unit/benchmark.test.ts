@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 
 import {
   loadTasks,
@@ -19,7 +19,7 @@ import {
   runBatch,
   summarize,
 } from '../benchmark/core.ts';
-import { fixtureState } from '../benchmark/evaluators/fixture-state.ts';
+import { evaluate } from '../benchmark/evaluators/fixture-state.ts';
 import { startFixture } from '../benchmark/fixtures/local.ts';
 import {
   bbOpenCode,
@@ -29,7 +29,6 @@ import {
 } from '../benchmark/runners/bb-opencode.ts';
 import type {
   AgentAdapter,
-  AgentRun,
   StackFactory,
   Task,
 } from '../benchmark/runners/contracts.ts';
@@ -38,16 +37,14 @@ import { Ajv2020 } from '../benchmark/schema/validator.ts';
 
 const benchmark = join(import.meta.dir, '../benchmark');
 const taskDirectory = join(benchmark, 'tasks/local');
-const tasks = Object.fromEntries(
-  loadTasks(taskDirectory).map((t) => [t.id, t]),
-);
+const loadedTasks = loadTasks(taskDirectory);
+const tasks = Object.fromEntries(loadedTasks.map((task) => [task.id, task]));
 const ajv = new Ajv2020({ allErrors: true, allowUnionTypes: true });
-const schema = (name: string) =>
-  ajv.compile(
-    JSON.parse(readFileSync(join(benchmark, 'schema', name), 'utf8')),
-  );
-const validTask = schema('task.schema.json');
-const validResult = schema('result.schema.json');
+const validResult = ajv.compile(
+  JSON.parse(
+    readFileSync(join(benchmark, 'schema/result.schema.json'), 'utf8'),
+  ),
+);
 
 type Site = ReturnType<typeof startFixture>;
 const visit = (site: Site, path = '') =>
@@ -70,7 +67,7 @@ function withFixture(id: string, check: (site: Site, task: Task) => unknown) {
     try {
       await check(site, tasks[id]!);
     } finally {
-      site.stop();
+      await site.stop();
     }
   };
 }
@@ -79,28 +76,29 @@ const login = (task: Task) => ({
   password: task.params!.password!,
 });
 
-test('task files validate, render fully, and name no stack or harness', () => {
-  const files = readdirSync(taskDirectory).sort();
-  expect(files).toEqual(
-    [
-      'context-menu',
-      'download',
-      'dynamic-tabs',
-      'long-form',
-      'session-restart',
-      'shortcut',
-      'upload',
-    ].map((id) => `${id}.json`),
-  );
-  for (const file of files) {
-    const task = tasks[basename(file, '.json')]!;
-    expect(validTask(task), JSON.stringify(validTask.errors)).toBe(true);
-    expect(task.id).toBe(basename(file, '.json'));
+test('task files validate, render fully, and name no stack or harness', async () => {
+  expect(loadedTasks.map(({ id }) => id)).toEqual([
+    'context-menu',
+    'download',
+    'dynamic-tabs',
+    'long-form',
+    'session-restart',
+    'shortcut',
+    'upload',
+  ]);
+  for (const task of loadedTasks) {
     const site = startFixture(task);
     try {
       const state = Object.keys(site.state());
       expect(state).toEqual(expect.arrayContaining(task.evaluation.checks));
-      const values = placeholders(task, site.url, '/tmp/benchmark-work');
+      expect(typeof site.afterRestart === 'function').toBe(
+        task.fixture === 'session-restart',
+      );
+      const values = placeholders(
+        task,
+        site.url,
+        join(tmpdir(), 'benchmark-work'),
+      );
       for (const { instruction } of task.phases) {
         const text = render(instruction, values);
         expect(text).not.toContain('{{');
@@ -109,7 +107,7 @@ test('task files validate, render fully, and name no stack or harness', () => {
         );
       }
     } finally {
-      site.stop();
+      await site.stop();
     }
   }
   expect(() => render('Open {{link}}.', {})).toThrow('{{link}}');
@@ -158,7 +156,7 @@ test(
     await post(site, 'save', {}, { cookie });
     await fetch(site.url + 'checkpoint', { headers: { cookie } });
     expect(site.state().sameSessionAfterRestart).toBe(false);
-    site.afterRestart();
+    site.afterRestart!();
     expect((await visit(site, 'checkpoint')).status).toBe(401);
     expect(site.state().sameSessionAfterRestart).toBe(false);
     expect(
@@ -265,7 +263,7 @@ test(
       await post(first, '', { value });
       expect(first.state().attachmentMatched).toBe(true);
     } finally {
-      second.stop();
+      await second.stop();
     }
   }),
 );
@@ -322,7 +320,7 @@ const evaluated = (
     humanInterventions?: number | null;
   } = {},
 ) =>
-  fixtureState(tasks.shortcut!, {
+  evaluate(tasks.shortcut!, {
     environment: {
       capabilities: overrides.capabilities ?? ['key-combination'],
     },
@@ -350,12 +348,9 @@ test.each([
     'incomplete',
     'unsupported_capability',
   ],
-] as const)(
-  'fixture-state evaluator: %s',
-  async (_, overrides, outcome, reason) => {
-    expect(await evaluated(overrides)).toMatchObject({ outcome, reason });
-  },
-);
+] as const)('fixture-state evaluator: %s', (_, overrides, outcome, reason) => {
+  expect(evaluated(overrides)).toMatchObject({ outcome, reason });
+});
 
 const handle = 'private-test-handle';
 const responseHandle = 'private-test-response-handle';
@@ -372,10 +367,8 @@ const usage = {
 
 function fakeStack(calls: string[]): StackFactory {
   return () => ({
-    prepare: async () => ({
-      capabilities: ['browser-restart', 'key-combination'],
-      environment: { stackVersion: 'test' },
-    }),
+    environment: { stackVersion: 'test' },
+    prepare: async () => ['browser-restart', 'key-combination'],
     start: async () => {
       calls.push('start');
       return {
@@ -452,6 +445,7 @@ function batch(
     repetitions: 1,
     signal: new AbortController().signal,
     createStack: fakeStack(calls),
+    createFixture: startFixture,
     ...input,
     timeoutMs: 30_000,
     agent,
@@ -483,6 +477,10 @@ test('core records unsupported tasks and drives a two-phase task through its lif
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
     'base64',
   );
+  const phaseMetrics: Pick<
+    Result['action_history'][number],
+    'durationMs' | 'observationBytes'
+  >[][] = [];
   let cookie = '';
   const agent: AgentAdapter = {
     harness: 'fake-harness',
@@ -529,6 +527,12 @@ test('core records unsupported tasks and drives a two-phase task through its lif
             'tab_click',
             '[redacted]',
           ]);
+          phaseMetrics.push(
+            steps.map(({ durationMs, observationBytes }) => ({
+              durationMs,
+              observationBytes,
+            })),
+          );
           return { step: 0, png };
         },
       };
@@ -584,12 +588,33 @@ test('core records unsupported tasks and drives a two-phase task through its lif
     });
     expect(session.task).toContain(`\n\nThe browser restarted`);
     expect(session.task).not.toContain('Fake stack notes.');
-    expect(session.action_history).toMatchObject([
-      { step: 0, phase: 0, tool: 'tab_click', screenshot: '0000.png' },
-      { step: 1, phase: 0, tool: '[redacted]', screenshot: null },
-      { step: 2, phase: 1, tool: 'tab_click', screenshot: '0002.png' },
-      { step: 3, phase: 1, tool: '[redacted]', screenshot: null },
-    ]);
+    const redactedArgs = {
+      profileId: 'p',
+      controlHandle: '[redacted]',
+      text: 'Copied [redacted] and [redacted].',
+    };
+    expect(session.action_history).toEqual(
+      phaseMetrics.flatMap(([first, second], phase) => [
+        {
+          ...first,
+          step: 2 * phase,
+          phase,
+          tool: 'tab_click',
+          arguments: { ...redactedArgs, tabId: 'echo-answer' },
+          action_status: 'SUCCESS',
+          screenshot: ['0000.png', '0002.png'][phase],
+        },
+        {
+          ...second,
+          step: 2 * phase + 1,
+          phase,
+          tool: '[redacted]',
+          arguments: { ...redactedArgs, tabId: 'bad-name' },
+          action_status: 'FAILED',
+          screenshot: null,
+        },
+      ]),
+    );
     expect(session.metrics.observationBytes).toBeGreaterThan(0);
     for (const { screenshot } of session.action_history) {
       if (screenshot) {
@@ -684,10 +709,15 @@ test.each(['failed', 'interrupted'] as const)(
       tasks: [tasks.shortcut!],
       signal: controller.signal,
       createStack(input) {
+        const environment = {
+          ...createStelzStack(input).environment,
+          stackVersion: null as string | null,
+        };
         return {
           ...fakeStack(calls)(input),
-          environment: createStelzStack(input).environment,
+          environment,
           async prepare() {
+            environment.stackVersion = 'partially prepared';
             if (status === 'interrupted') {
               controller.abort('interrupted_prepare');
             }
@@ -715,6 +745,7 @@ test.each(['failed', 'interrupted'] as const)(
           profileSetup: null,
           networkMode: null,
           allowScripts: null,
+          stackVersion: 'partially prepared',
         },
       });
     } finally {
@@ -729,10 +760,16 @@ test('an abort during a run stops the stack and writes a partial summary', async
   const agent: AgentAdapter = {
     harness: 'fake',
     provider: null,
-    async run() {
+    async run({ mcp }) {
       calls.push('run');
+      await callTool(mcp.command);
       controller.abort('interrupted_test');
-      return { status: 'interrupted', finalAnswer: null, cleanedUp: true };
+      return {
+        status: 'interrupted',
+        finalAnswer: null,
+        usage,
+        cleanedUp: true,
+      };
     },
   };
   const { directory, summaryPath, exitCode } = await batch(agent, calls, {
@@ -748,7 +785,29 @@ test('an abort during a run stops the stack and writes a partial summary', async
       interruption: 'interrupted_test',
       plannedAttempts: 2,
       attempted: 1,
+      complete: 0,
+      tasks: [
+        { excluded: 1, completionRate: null, tokens: { observations: 0 } },
+      ],
+      mostExpensive: null,
       attempts: [{ outcome: 'incomplete', reason: 'interrupted' }],
+    });
+    expect(
+      JSON.parse(
+        readFileSync(join(directory, 'shortcut-1/result.json'), 'utf8'),
+      ),
+    ).toMatchObject({
+      phases: [{ status: 'interrupted' }],
+      action_history: [
+        { step: 0, phase: 0, tool: 'tab_click', screenshot: null },
+      ],
+      usage: { totalTokens: 20 },
+      rankingExclusions: ['interrupted'],
+      cleanup: {
+        agentCleanedUp: true,
+        browserStopped: true,
+        workspaceRemoved: true,
+      },
     });
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -816,134 +875,70 @@ test.each(['start', 'agent'] as const)(
   },
 );
 
-test('a failed bb turn returns failed and archives the thread', async () => {
-  const workspace = mkdtempSync(join(tmpdir(), 'stelz-test-bb-'));
-  const calls: string[] = [];
-  const thread = {
-    providerId: 'acp-opencode',
-    visibility: 'hidden',
-    title: 'bench: shortcut #1 phase 1',
-  };
-  const fake = async (args: string[]) => {
-    const [, area, action, id] = args;
-    calls.push(`${area} ${action ?? ''}`.trim());
-    const reply = {
-      status: {
-        project: { id: 'p' },
-        thread: { environment: { hostId: 'h' } },
-      },
-      spawn: { id: 'thr_test' },
-      log:
-        args[args.indexOf('--after-seq') + 1] === '0'
-          ? [{ seq: 1, type: 'turn/failed', data: {} }]
-          : [],
-      show: { thread, environment: { path: workspace, hostId: 'h' } },
-      interactions: [],
-      archive: { threadId: id, archivedAt: 1 },
-    }[(area === 'status' ? area : action)!];
-    return JSON.stringify(reply ?? {});
-  };
-  try {
-    const run: AgentRun = await bbOpenCode({
-      run: fake,
-      database: join(workspace, 'missing.db'),
-    }).run({
-      instruction: 'Do the task.',
-      mcp: { name: 'fake', command: ['true'], instructions: '' },
-      model: 'm',
-      effort: 'low',
-      timeoutMs: 10_000,
-      workspace,
-      title: thread.title.slice(7),
-      signal: new AbortController().signal,
-    });
-    expect(run).toMatchObject({
-      status: 'failed',
-      harnessRef: 'thr_test',
-      cleanedUp: true,
-    });
-    expect(calls).toContain('thread stop');
-    expect(calls.at(-1)).toBe('thread archive');
-  } finally {
-    rmSync(workspace, { recursive: true, force: true });
-  }
-});
-
-test('an abort during BB output retains cleanup and excludes the phase from rankings', async () => {
-  const calls: string[] = [];
-  const controller = new AbortController();
-  const id = 'thr_test';
-  const bb = bbOpenCode({
-    async run([, area, action]) {
-      switch (area === 'status' ? area : action) {
-        case 'status':
-          return JSON.stringify({
+test.each(['failed', 'interrupted'] as const)(
+  'BB returns %s and archives the thread',
+  async (status) => {
+    const workspace = mkdtempSync(join(tmpdir(), 'stelz-test-bb-'));
+    const calls: string[] = [];
+    const controller = new AbortController();
+    const title = 'shortcut #1 phase 1';
+    const thread = {
+      providerId: 'acp-opencode',
+      visibility: 'hidden',
+      title: 'bench: ' + title,
+    };
+    const event =
+      status === 'failed'
+        ? { seq: 1, type: 'turn/failed', data: {} }
+        : { seq: 1, type: 'turn/completed', data: { status: 'completed' } };
+    const agent = bbOpenCode({
+      async run(args) {
+        const [, area, action, id] = args;
+        calls.push(area === 'status' ? area : action!);
+        if (action === 'output') {
+          controller.abort('SIGTERM');
+        }
+        const reply = {
+          status: {
             project: { id: 'p' },
             thread: { environment: { hostId: 'h' } },
-          });
-        case 'spawn':
-          return JSON.stringify({ id });
-        case 'log':
-          return JSON.stringify([
-            { seq: 1, type: 'turn/completed', data: { status: 'completed' } },
-          ]);
-        case 'output':
-          calls.push('output');
-          controller.abort('SIGTERM');
-          return JSON.stringify({ output: 'Done.' });
-        case 'archive':
-          calls.push('archive');
-          return JSON.stringify({ threadId: id, archivedAt: 1 });
-        case 'interactions':
-          return '[]';
-        default:
-          return '{}';
-      }
-    },
-  });
-  const agent: AgentAdapter = {
-    ...bb,
-    async run(input) {
-      const run = await bb.run(input);
-      expect(run).toMatchObject({ status: 'interrupted', cleanedUp: true });
-      return { ...run, usage };
-    },
-  };
-  const { directory, summaryPath, exitCode } = await batch(agent, calls, {
-    tasks: [tasks.shortcut!],
-    signal: controller.signal,
-  });
-  try {
-    expect(calls).toEqual(['start', 'output', 'archive', 'stop']);
-    expect(exitCode).toBe(1);
-    expect(
-      JSON.parse(
-        readFileSync(join(directory, 'shortcut-1/result.json'), 'utf8'),
-      ),
-    ).toMatchObject({
-      outcome: 'incomplete',
-      reason: 'interrupted',
-      phases: [{ status: 'interrupted' }],
-      usage: { totalTokens: 20 },
-      rankingExclusions: ['interrupted'],
-      cleanup: {
-        agentCleanedUp: true,
-        browserStopped: true,
-        workspaceRemoved: true,
+          },
+          spawn: { id: 'thr_test' },
+          log: args[args.indexOf('--after-seq') + 1] === '0' ? [event] : [],
+          show: { thread, environment: { path: workspace, hostId: 'h' } },
+          output: { output: 'Done.' },
+          interactions: [],
+          archive: { threadId: id, archivedAt: 1 },
+        }[area === 'status' ? area : action!];
+        return JSON.stringify(reply ?? {});
       },
+      database: join(workspace, 'missing.db'),
     });
-    expect(JSON.parse(readFileSync(summaryPath, 'utf8'))).toMatchObject({
-      aborted: true,
-      complete: 0,
-      tasks: [{ completionRate: null, tokens: { observations: 0 } }],
-      mostExpensive: null,
-    });
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
+    try {
+      const run = await agent.run({
+        instruction: 'Do the task.',
+        mcp: { name: 'fake', command: ['true'], instructions: '' },
+        model: 'm',
+        effort: 'low',
+        timeoutMs: 10_000,
+        workspace,
+        title,
+        signal: controller.signal,
+      });
+      expect(run).toMatchObject({
+        status,
+        harnessRef: 'thr_test',
+        cleanedUp: true,
+      });
+      expect(calls).toContain(status === 'failed' ? 'stop' : 'output');
+      expect(calls.at(-1)).toBe('archive');
+    } finally {
+      rmSync(workspace, { recursive: true, force: true });
+    }
+  },
+);
 
-test('usage needs a native report and counts cache and reasoning once', () => {
+test('usage counts cache and reasoning once and reports only metered cost', () => {
   const native = {
     model: null,
     tokens_input: 100,
@@ -953,8 +948,7 @@ test('usage needs a native report and counts cache and reasoning once', () => {
     tokens_cache_write: 0,
     cost: 0.25,
   };
-  expect(usageOf(native, false, 'metered').totalTokens).toBeNull();
-  expect(usageOf(native, true, 'opencode-go')).toEqual({
+  expect(usageOf(native, 'opencode-go')).toEqual({
     inputTokens: 100,
     outputTokens: 20,
     reasoningTokens: 7,
@@ -963,7 +957,7 @@ test('usage needs a native report and counts cache and reasoning once', () => {
     totalTokens: 177,
     costUsd: null,
   });
-  expect(usageOf(native, true, 'metered').costUsd).toBe(0.25);
+  expect(usageOf(native, 'metered').costUsd).toBe(0.25);
 });
 
 test('interventions count resolved approval decisions and user answers', () => {
@@ -1029,14 +1023,18 @@ test('capabilities come from the live tool catalog', () => {
       tool('tab_press', 'key'),
       tool('tab_upload'),
       tool('tab_download'),
+      tool('tab_read_download'),
     ]),
-  ).toEqual([
-    'browser-restart',
-    'file-upload',
-    'file-download',
-    'key-combination',
-    'context-click',
-  ]);
+  ).toEqual(['browser-restart', 'key-combination', 'context-click']);
+  expect(
+    capabilities([
+      tool('tab_press', 'shortcut'),
+      tool('tab_click', 'mouseButton'),
+      tool('tab_shortcut', 'key'),
+      tool('tab_right_click', 'button'),
+      { ...drag('right'), name: 'tab_drag_alias' },
+    ]),
+  ).toEqual(['browser-restart']);
 });
 
 const sample = (

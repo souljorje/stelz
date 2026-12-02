@@ -1,5 +1,5 @@
 // One loopback fixture per local task. Expected values come from the task file, so data and checks cannot drift.
-import type { Task } from '../runners/contracts.ts';
+import type { Fixture, FixtureFactory, Task } from '../runners/contracts.ts';
 
 const token = () => crypto.randomUUID();
 const escape = (text: string) =>
@@ -21,82 +21,43 @@ const redirect = (location: string, headers: Record<string, string> = {}) =>
   new Response(null, { status: 303, headers: { location, ...headers } });
 const confirmed = (title: string) => page(title, '<p>Checkpoint reached.</p>');
 
-export function startFixture(task: Task) {
-  const id = task.fixture;
-  const param = (key: string) => {
-    const value = task.params?.[key];
-    if (value === undefined) {
-      throw Error(`Task ${task.id} needs params.${key}.`);
-    }
-    return value;
-  };
-  const account = { name: '', password: '' },
-    upload = { name: '', bytes: Buffer.alloc(0) },
-    keys = { key: '', ctrl: false, shift: false, alt: false, meta: false };
-  let section = '',
-    longText = '',
-    downloadName = '';
-  switch (id) {
-    case 'session-restart':
-      account.name = param('username');
-      account.password = param('password');
-      break;
-    case 'long-form':
-      section = param('section');
-      longText = param('report');
-      break;
-    case 'upload': {
-      const sample = task.inputFiles?.sample;
-      if (!sample) {
-        throw Error(`Task ${task.id} needs inputFiles.sample.`);
-      }
-      upload.name = sample.name;
-      upload.bytes = Buffer.from(sample.base64, 'base64');
-      break;
-    }
-    case 'download':
-      downloadName = param('attachment');
-      break;
-    case 'shortcut': {
-      const parts = param('shortcut').split('+');
-      const modifiers = new Set(parts.slice(0, -1));
-      Object.assign(keys, {
-        key: parts.at(-1)!.toLowerCase(),
-        ctrl: modifiers.has('Control'),
-        shift: modifiers.has('Shift'),
-        alt: modifiers.has('Alt'),
-        meta: modifiers.has('Meta'),
-      });
-      break;
-    }
-    case 'dynamic-tabs':
-    case 'context-menu':
-      break;
-    default:
-      throw Error(`Unknown local fixture: ${id}.`);
+function param(task: Task, key: string) {
+  const value = task.params?.[key];
+  if (value === undefined) {
+    throw Error(`Task ${task.id} needs params.${key}.`);
   }
-  const session = token(),
-    attachment = token(),
-    channel = token();
-  let visited = false,
-    loginCount = 0,
+  return value;
+}
+
+function serve(
+  handler: (request: Request, path: string) => Response | Promise<Response>,
+  state: () => Record<string, boolean>,
+): Fixture {
+  let visited = false;
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch(request) {
+      const path = new URL(request.url).pathname;
+      visited ||= request.method === 'GET' && path === '/';
+      return handler(request, path);
+    },
+  });
+  return {
+    url: server.url.href,
+    stop: () => server.stop(true),
+    state: () => ({ visited, ...state() }),
+  };
+}
+
+function sessionFixture(task: Task): Fixture {
+  const username = param(task, 'username');
+  const password = param(task, 'password');
+  const session = token();
+  let loginCount = 0,
     firstCheckpoint = false;
   let restarted = false,
     secondCheckpoint = false;
-  let formStage: 'section' | 'report' | 'confirm' | 'done' = 'section';
-  let firstDocument = '',
-    secondDocument = '',
-    delayUntil = 0;
-  let delayedDocument = '';
-  let delayedAction = false,
-    secondAction = false,
-    tabsFinished = false;
-  let uploadExact = false,
-    attachmentServed = false,
-    attachmentMatched = false;
-  let shortcutMatched = false,
-    menuOpened = false,
-    menuAction = false;
 
   async function sessionPage(request: Request, path: string) {
     const authenticated = request.headers
@@ -106,8 +67,8 @@ export function startFixture(task: Task) {
     if (path === '/login' && request.method === 'POST') {
       const fields = await request.formData();
       if (
-        fields.get('name') !== account.name ||
-        fields.get('password') !== account.password
+        fields.get('name') !== username ||
+        fields.get('password') !== password
       ) {
         return new Response('Invalid test account', { status: 403 });
       }
@@ -145,6 +106,24 @@ export function startFixture(task: Task) {
       ),
     );
   }
+
+  return {
+    ...serve(sessionPage, () => ({
+      signedInOnce: loginCount === 1,
+      firstCheckpoint,
+      browserRestarted: restarted,
+      sameSessionAfterRestart: secondCheckpoint && loginCount === 1,
+    })),
+    afterRestart() {
+      restarted = true;
+    },
+  };
+}
+
+function formFixture(task: Task): Fixture {
+  const section = param(task, 'section');
+  const longText = param(task, 'report');
+  let formStage: 'section' | 'report' | 'confirm' | 'done' = 'section';
 
   async function formPage(request: Request) {
     if (request.method === 'POST') {
@@ -193,6 +172,25 @@ export function startFixture(task: Task) {
     }
     return confirmed('Report confirmed');
   }
+
+  return serve(
+    (request, path) => (path === '/' ? formPage(request) : missing()),
+    () => ({
+      orderedSteps: formStage === 'done',
+      formTextExact: formStage === 'confirm' || formStage === 'done',
+    }),
+  );
+}
+
+function tabsFixture(): Fixture {
+  const channel = token();
+  let firstDocument = '',
+    secondDocument = '',
+    delayUntil = 0;
+  let delayedDocument = '';
+  let delayedAction = false,
+    secondAction = false,
+    tabsFinished = false;
 
   async function tabsPage(request: Request, path: string) {
     if (request.method === 'POST') {
@@ -291,13 +289,25 @@ export function startFixture(task: Task) {
     );
   }
 
+  return serve(tabsPage, () => ({ delayedAction, secondAction, tabsFinished }));
+}
+
+function uploadFixture(task: Task): Fixture {
+  const sample = task.inputFiles?.sample;
+  if (!sample) {
+    throw Error(`Task ${task.id} needs inputFiles.sample.`);
+  }
+  const { name, base64 } = sample;
+  const bytes = Buffer.from(base64, 'base64');
+  let uploadExact = false;
+
   async function uploadPage(request: Request) {
     if (request.method === 'POST') {
       const file = (await request.formData()).get('sample');
       uploadExact ||=
         file instanceof File &&
-        file.name === upload.name &&
-        upload.bytes.equals(Buffer.from(await file.arrayBuffer()));
+        file.name === name &&
+        bytes.equals(Buffer.from(await file.arrayBuffer()));
       if (uploadExact) {
         return confirmed('Upload verified');
       }
@@ -307,6 +317,18 @@ export function startFixture(task: Task) {
       `<form method="post" enctype="multipart/form-data"><label>Sample file <input name="sample" type="file" required></label><button>Submit sample</button></form>`,
     );
   }
+
+  return serve(
+    (request, path) => (path === '/' ? uploadPage(request) : missing()),
+    () => ({ uploadExact }),
+  );
+}
+
+function downloadFixture(task: Task): Fixture {
+  const downloadName = param(task, 'attachment');
+  const attachment = token();
+  let attachmentServed = false,
+    attachmentMatched = false;
 
   async function downloadPage(request: Request, path: string) {
     if (path === '/attachment' && request.method === 'GET') {
@@ -339,6 +361,21 @@ export function startFixture(task: Task) {
         ),
     );
   }
+
+  return serve(downloadPage, () => ({ attachmentServed, attachmentMatched }));
+}
+
+function shortcutFixture(task: Task): Fixture {
+  const parts = param(task, 'shortcut').split('+');
+  const modifiers = new Set(parts.slice(0, -1));
+  const keys = {
+    key: parts.at(-1)!.toLowerCase(),
+    ctrl: modifiers.has('Control'),
+    shift: modifiers.has('Shift'),
+    alt: modifiers.has('Alt'),
+    meta: modifiers.has('Meta'),
+  };
+  let shortcutMatched = false;
 
   async function shortcutPage(request: Request, path: string) {
     if (path === '/shortcut' && request.method === 'POST') {
@@ -373,6 +410,13 @@ export function startFixture(task: Task) {
     `,
     );
   }
+
+  return serve(shortcutPage, () => ({ shortcutMatched }));
+}
+
+function menuFixture(): Fixture {
+  let menuOpened = false,
+    menuAction = false;
 
   async function menuPage(request: Request, path: string) {
     if (request.method === 'POST') {
@@ -419,56 +463,23 @@ export function startFixture(task: Task) {
     );
   }
 
-  const server = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    fetch(request) {
-      const path = new URL(request.url).pathname;
-      visited ||= request.method === 'GET' && path === '/';
-      switch (id) {
-        case 'session-restart':
-          return sessionPage(request, path);
-        case 'long-form':
-          return path === '/' ? formPage(request) : missing();
-        case 'dynamic-tabs':
-          return tabsPage(request, path);
-        case 'upload':
-          return path === '/' ? uploadPage(request) : missing();
-        case 'download':
-          return downloadPage(request, path);
-        case 'shortcut':
-          return shortcutPage(request, path);
-        default:
-          return menuPage(request, path);
-      }
-    },
-  });
-
-  return {
-    url: server.url.href,
-    stop: () => server.stop(true),
-    afterRestart: () => {
-      restarted = true;
-    },
-    state(): Record<string, boolean> {
-      const byFixture: Record<string, Record<string, boolean>> = {
-        'session-restart': {
-          signedInOnce: loginCount === 1,
-          firstCheckpoint,
-          browserRestarted: restarted,
-          sameSessionAfterRestart: secondCheckpoint && loginCount === 1,
-        },
-        'long-form': {
-          orderedSteps: formStage === 'done',
-          formTextExact: formStage === 'confirm' || formStage === 'done',
-        },
-        'dynamic-tabs': { delayedAction, secondAction, tabsFinished },
-        upload: { uploadExact },
-        download: { attachmentServed, attachmentMatched },
-        shortcut: { shortcutMatched },
-        'context-menu': { menuOpened, menuAction },
-      };
-      return { visited, ...byFixture[id!] };
-    },
-  };
+  return serve(menuPage, () => ({ menuOpened, menuAction }));
 }
+
+const factories: Record<string, FixtureFactory> = {
+  'session-restart': sessionFixture,
+  'long-form': formFixture,
+  'dynamic-tabs': tabsFixture,
+  upload: uploadFixture,
+  download: downloadFixture,
+  shortcut: shortcutFixture,
+  'context-menu': menuFixture,
+};
+
+export const startFixture: FixtureFactory = (task) => {
+  const id = task.fixture;
+  if (!id || !Object.hasOwn(factories, id)) {
+    throw Error(`Unknown local fixture: ${id}.`);
+  }
+  return factories[id]!(task);
+};

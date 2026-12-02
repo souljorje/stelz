@@ -11,8 +11,17 @@ export type Task = {
   inputFiles?: Record<string, { name: string; base64: string }>;
   requires: string[];
   phases: { instruction: string; lifecycle?: 'restart-browser' }[];
-  evaluation: { type: string; checks: string[]; description: string };
+  evaluation: { type: 'fixture-state'; checks: string[]; description: string };
 };
+
+export type Fixture = {
+  url: string;
+  afterRestart?(): void;
+  state(): Record<string, boolean>;
+  stop(): void | Promise<void>;
+};
+
+export type FixtureFactory = (task: Task) => Fixture;
 
 export type McpConfig = {
   name: string;
@@ -59,19 +68,18 @@ export type AgentAdapter = {
 };
 
 export type BrowserStack = {
-  /** Metadata available when preparation cannot return. Use null for unknown fields. */
-  readonly environment?: Record<string, unknown>;
-  prepare(): Promise<{
-    capabilities: string[];
-    environment: Record<string, unknown>;
-  }>;
+  /** Metadata from preparation. Use null for unknown fields. */
+  readonly environment: Record<string, unknown>;
+  prepare(): Promise<string[]>;
   start(task: Task): Promise<McpConfig>;
   capturePhaseScreenshot?(
     steps: readonly TrajectoryStep[],
-  ): Promise<{ step: number; png: Uint8Array } | null>;
+  ): Promise<PhaseScreenshot | null>;
   restart(): Promise<Record<string, unknown>>;
   stop(): Promise<void>;
 };
+
+export type PhaseScreenshot = { step: number; png: Uint8Array };
 
 export type StackFactory = (input: {
   workspace: string;
