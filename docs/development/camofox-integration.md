@@ -34,6 +34,13 @@ Camofox and Camoufox: see [Technology](architecture.md#technology). Request path
 | Browser start | Persistent profile and saved device handling. |
 | Context claim | Reuses the selected persistent profile context. |
 | Initial page claim | Original blank page becomes the first managed tab. Page leases and a separate initialization deadline protect startup. |
+| Strict frame refs | Requires one frame that matches every stored frame field. Managed upload, download, and right-click use this check. |
+| File target lookup | Gives the plugin access to the page and target locator for managed upload and download. |
+| Right-click option | Sends one trusted right-click after an actionability check. Clears the snapshot and refs after success. |
+| Download storage | Increments the event sequence before it checks which component stores the download. |
+| Raw file routes | Blocks direct upload, download, and resource fetch routes during managed file handling. |
+
+Camofox activates the right-click option, managed download storage, and raw route block only when its process receives `STELZ_MANAGED_ACTIONS=1`. The supervisor omits this marker.
 
 Stelz does these without a patch:
 

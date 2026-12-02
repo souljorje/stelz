@@ -54,7 +54,7 @@ fs.writeFileSync(path.join(dir, 'launch-environment.json'), JSON.stringify(Objec
     'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy'].filter(name => process.env[name] !== undefined).map(name => [name, process.env[name]]))));
 fs.writeFileSync(path.join(dir, 'upstream-environment.json'), JSON.stringify(Object.fromEntries(
   ['CAMOUFOX_EXECUTABLE', 'CAMOUFOX_EXECUTABLE_PATH', 'CAMOFOX_EXECUTABLE_PATH', 'STELZ_CAMOUFOX_EXECUTABLE',
-    'BROWSER_RSS_RESTART_THRESHOLD_MB', 'NATIVE_MEM_RESTART_THRESHOLD_MB'].filter(name => process.env[name] !== undefined).map(name => [name, process.env[name]]))));
+    'BROWSER_RSS_RESTART_THRESHOLD_MB', 'NATIVE_MEM_RESTART_THRESHOLD_MB', 'STELZ_MANAGED_ACTIONS'].filter(name => process.env[name] !== undefined).map(name => [name, process.env[name]]))));
 fs.appendFileSync(path.join(process.env.STELZ_HOME, 'launches.jsonl'), JSON.stringify({ id, server: process.pid, supervisor: process.ppid, instanceId: running.instanceId }) + '\\n');
 const save = () => {
   const file = path.join(dir, 'status.json'), stage = file + '.' + process.pid + '.tmp';
@@ -340,6 +340,7 @@ test('supervisors discard ambient proxy variables and forward only validated pro
       ].map((name) => [name, 'untrusted-value']),
     );
     ambient.CAMOUFOX_EXECUTABLE = join(f.home, 'browser');
+    ambient.STELZ_MANAGED_ACTIONS = '1';
     ambient.CAMOUFOX_EXECUTABLE_PATH = ambient.CAMOFOX_EXECUTABLE_PATH =
       'untrusted-value';
     ambient.NO_PROXY = ambient.no_proxy = '127.0.0.1,localhost';

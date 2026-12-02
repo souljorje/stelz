@@ -1,4 +1,6 @@
-// Camofox imports clickWithFallback from the built plugin. These checks prevent repeated input.
+import type { ElementHandle } from 'playwright-core';
+
+// Camofox imports the click helpers from the built plugin.
 const message = (error: unknown) =>
   String((error as Error | undefined)?.message || '');
 
@@ -112,5 +114,70 @@ export async function clickWithFallback({
     await mouseClick();
   } catch (error) {
     throw uncertainClickError(error);
+  }
+}
+
+/** Trial and click on the same element handle. A failed input is never retried. */
+export async function clickOnce(
+  click: (options: {
+    timeout: number;
+    button: 'left' | 'right';
+    delay?: number;
+    trial?: boolean;
+    noWaitAfter?: boolean;
+  }) => Promise<unknown>,
+  remaining: () => number,
+  button: 'left' | 'right',
+  beforeInput: () => void = () => {},
+) {
+  const budget = () => {
+    const timeout = remaining();
+    if (timeout <= 0) {
+      throw Error('Click budget exhausted before input.');
+    }
+    return timeout;
+  };
+  await click({ timeout: budget(), button, trial: true });
+  const timeout = budget();
+  beforeInput();
+  await click({ timeout, button, delay: 1, noWaitAfter: true });
+}
+
+export async function clickRightElement(
+  locator: {
+    count(): Promise<number>;
+    elementHandle(options: {
+      timeout: number;
+    }): Promise<Pick<ElementHandle, 'click' | 'dispose'>>;
+  },
+  remainingBudget: () => number,
+) {
+  if ((await locator.count()) !== 1) {
+    throw Object.assign(new Error('Right click requires exactly one element'), {
+      statusCode: 422,
+    });
+  }
+  const timeout = remainingBudget();
+  if (timeout <= 0) {
+    throw Error('Click budget exhausted before input.');
+  }
+  const element = await locator.elementHandle({ timeout });
+  let started = false;
+  try {
+    await clickOnce(
+      (options) => element.click(options),
+      remainingBudget,
+      'right',
+      () => {
+        started = true;
+      },
+    );
+  } catch (error) {
+    if (started) {
+      throw uncertainClickError(error);
+    }
+    throw error;
+  } finally {
+    void element.dispose().catch(() => {});
   }
 }

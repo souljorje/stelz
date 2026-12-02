@@ -41,6 +41,7 @@ test('package inspection records exact bytes and detects replacement after accep
     const files = [
       'node_modules/@askjo/camofox-browser/package.json',
       'node_modules/@askjo/camofox-browser/server.js',
+      'node_modules/@askjo/camofox-browser/lib/downloads.js',
       'node_modules/@askjo/camofox-browser/plugins/persistence/index.js',
     ];
     for (const path of files) {

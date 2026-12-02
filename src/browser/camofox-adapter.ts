@@ -61,6 +61,65 @@ function assertClickPatches(upstream: string) {
   }
 }
 
+function assertManagedActionPatches(upstream: string) {
+  const server = join(upstream, 'server.js');
+  check(
+    server,
+    'Use the Stelz file tools.',
+    `app.use(accessKeyMiddleware(CONFIG));
+const STELZ_MANAGED_ACTIONS = process.env.STELZ_MANAGED_ACTIONS === '1';
+if (STELZ_MANAGED_ACTIONS) {
+  app.use((req, res, next) => {
+    if (/^[/]tabs[/][^/]+[/](?:upload|downloads|fetch-current-resource)(?:[/]|$)/i.test(req.path)) {
+      return res.status(404).json({ error: 'Use the Stelz file tools.' });
+    }
+    next();
+  });
+}`,
+  );
+  check(
+    server,
+    "const { button = 'left' }",
+    "const { button = 'left' } = STELZ_MANAGED_ACTIONS ? req.body : {};",
+  );
+  check(
+    server,
+    'clickRightElement(locator, remainingBudget)',
+    "if (button === 'right') return clickRightElement(locator, remainingBudget);",
+  );
+  check(
+    server,
+    'function refToLocator(page, ref, refs) {',
+    `    if (strictFrame) {
+      const matches = page.frames().filter(frame => frame !== page.mainFrame() &&
+        frame.name() === (frameName ?? '') && (!frameUrl || frame.url() === frameUrl));
+      return matches.length === 1 ? matches[0].getByRole(role, { name, exact: true }).nth(nth) : null;
+    }`,
+  );
+  check(
+    server,
+    'stelzFileTarget(',
+    `const pluginCtx = {
+  sessions,
+  // The Stelz plugin calls this in its profile queue.
+  stelzFileTarget(userId, tabId, { ref, selector }) {
+    const session = sessions.get(normalizeUserId(userId));
+    const found = session && findTab(session, tabId);
+    if (!found || found.tabState.page.isClosed()) throw new Error('The tab is unavailable');
+    const { page, refs } = found.tabState;
+    const selectorErr = selectorValidationError(selector);
+    if (selectorErr) throw invalidSelectorError(selectorErr);
+    const locator = ref ? refToLocator(page, ref, refs, true) : page.locator(selector);`,
+  );
+  check(
+    join(upstream, 'lib/downloads.js'),
+    '    tabState.downloadEventSequence = (tabState.downloadEventSequence || 0) + 1;',
+    '    tabState.downloadEventSequence = (tabState.downloadEventSequence || 0) + 1;\n' +
+      "    if (process.env.STELZ_MANAGED_ACTIONS === '1') return;\n" +
+      '    const downloadId = crypto.randomUUID();',
+  );
+}
+
 // The orphan page reaper closes only pages that Camofox owned. Pages that a person or a website opens stay open.
 function assertReaperPatches(upstream: string) {
   const server = join(upstream, 'server.js');
@@ -102,10 +161,11 @@ export function assertBundledPatches(upstream: string) {
   check(
     join(upstream, 'server.js'),
     "} from './lib/browser-errors.js';\n\nconst CONFIG",
-    "} from './lib/browser-errors.js';\nimport { clickWithFallback, isOrphanPage, ownPage } from './plugins/local-profile/index.js';\n",
+    "} from './lib/browser-errors.js';\nimport { clickRightElement, clickWithFallback, isOrphanPage, ownPage } from './plugins/local-profile/index.js';\n",
   );
   assertLocationPatches(upstream);
   assertClickPatches(upstream);
+  assertManagedActionPatches(upstream);
   assertReaperPatches(upstream);
   assertNativeWindowPatches(upstream);
   // The health probe opens a visible window and can only end in a refused replacement browser.

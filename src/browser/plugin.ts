@@ -76,7 +76,7 @@ import { activateProfileBrowser } from './window-activation.ts';
 export { prepareProfileLaunch } from './location-launch.ts';
 export { typeIntoLocator } from './typing.ts';
 export { initializedFingerprint } from './fingerprint-transaction.ts';
-export { clickWithFallback } from './click-guard.ts';
+export { clickRightElement, clickWithFallback } from './click-guard.ts';
 export { ownPage, isOrphanPage } from './page-ownership.ts';
 
 type Page = ProfilePage;

@@ -9,6 +9,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { runInNewContext } from 'node:vm';
 
 import {
   checkBundledArchive,
@@ -22,17 +23,21 @@ import {
 const required = [
   'node_modules/@askjo/camofox-browser/package.json',
   'node_modules/@askjo/camofox-browser/server.js',
+  'node_modules/@askjo/camofox-browser/lib/downloads.js',
   'node_modules/@askjo/camofox-browser/plugins/persistence/index.js',
 ].map((path) => ({ path }));
 
 test('the installed Camofox contains the committed patches', () => {
   const files = inspectBundledDependencies(resolve(import.meta.dir, '../..'));
-  expect(Object.keys(files)).toEqual(['@askjo/camofox-browser/server.js']);
+  expect(Object.keys(files)).toEqual([
+    '@askjo/camofox-browser/server.js',
+    '@askjo/camofox-browser/lib/downloads.js',
+  ]);
   expect(files['@askjo/camofox-browser/server.js']).toContain(
     "from 'camoufox';",
   );
   expect(files['@askjo/camofox-browser/server.js']).toContain(
-    "clickWithFallback, isOrphanPage, ownPage } from './plugins/local-profile/index.js';",
+    "clickRightElement, clickWithFallback, isOrphanPage, ownPage } from './plugins/local-profile/index.js';",
   );
   expect(files['@askjo/camofox-browser/server.js'])
     .toContain(`await clickWithFallback({
@@ -47,6 +52,41 @@ test('the installed Camofox contains the committed patches', () => {
   );
 });
 
+test('strict iframe refs exclude the main frame and named siblings that share the iframe URL', () => {
+  const server = readFileSync(
+    resolve(
+      import.meta.dir,
+      '../../node_modules/@askjo/camofox-browser/server.js',
+    ),
+    'utf8',
+  );
+  const resolver = server.match(/^function refToLocator\([\s\S]*?^}/m)?.[0];
+  const refToLocator = runInNewContext(`(${resolver})`);
+  const url = 'https://same.test/';
+  const frame = (target: string, name = '') => ({
+    name: () => name,
+    url: () => url,
+    getByRole: () => ({ nth: () => target }),
+  });
+  const main = frame('main target');
+  const frames = [
+    main,
+    frame('sibling target', 'sibling'),
+    frame('iframe target'),
+  ];
+  const page = { frames: () => frames, mainFrame: () => main };
+  const refs = new Map([
+    [
+      'e1',
+      { role: 'button', name: 'Open', nth: 0, frameName: null, frameUrl: url },
+    ],
+  ]);
+
+  expect(refToLocator(page, 'e1', refs, true)).toBe('iframe target');
+  frames.pop();
+  expect(refToLocator(page, 'e1', refs, true)).toBeNull();
+});
+
 test('bundled dependency sources and notices are permitted', () => {
   expect(() =>
     checkBundledArchive([
@@ -58,9 +98,11 @@ test('bundled dependency sources and notices are permitted', () => {
 });
 
 test('the archive must contain patched Camofox and no camoufox-js', () => {
-  expect(() => checkBundledArchive(required.slice(0, -1))).toThrow(
-    'missing bundled',
-  );
+  expect(() =>
+    checkBundledArchive(
+      required.filter(({ path }) => !path.endsWith('/downloads.js')),
+    ),
+  ).toThrow('missing bundled');
   expect(() =>
     checkBundledArchive([
       ...required,

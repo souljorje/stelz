@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { assertBundledPatches } from '../src/browser/camofox-adapter.ts';
 
 const serverName = '@askjo/camofox-browser';
-const serverFiles = ['server.js'];
+const serverFiles = ['server.js', 'lib/downloads.js'];
 
 function packageDirectory(name: string, from: string): string {
   const require = createRequire(join(from, 'package.json'));
@@ -81,7 +81,7 @@ export function checkBundledArchive(files: readonly { path: string }[]): void {
   }
   for (const required of [
     `node_modules/${serverName}/package.json`,
-    `node_modules/${serverName}/server.js`,
+    ...serverFiles.map((file) => `node_modules/${serverName}/${file}`),
     `node_modules/${serverName}/plugins/persistence/index.js`,
   ]) {
     if (!paths.includes(required)) {

@@ -83,7 +83,7 @@ else await start(process.argv[3]!);
   );
   file(
     join(project, 'dist/plugin.js'),
-    'export function register() {}\nexport function launchProfileBrowser() {}\nexport function claimProfileContext() {}\nexport function protectProfileStartup() {}\nexport function prepareProfileLaunch() {}\nexport function typeIntoLocator() {}\nexport function clickWithFallback() {}\nexport function ownPage() {}\nexport function isOrphanPage() {}\n',
+    'export function register() {}\nexport function launchProfileBrowser() {}\nexport function claimProfileContext() {}\nexport function protectProfileStartup() {}\nexport function prepareProfileLaunch() {}\nexport function typeIntoLocator() {}\nexport function clickRightElement() {}\nexport function clickWithFallback() {}\nexport function ownPage() {}\nexport function isOrphanPage() {}\n',
   );
   const upstream = join(project, 'node_modules/@askjo/camofox-browser');
   file(
@@ -96,12 +96,57 @@ else await start(process.argv[3]!);
     }),
   );
   file(
+    join(upstream, 'lib/downloads.js'),
+    `function trackDownload(tabState) {
+  tabState.page.on('download', async (download) => {
+    tabState.downloadEventSequence = (tabState.downloadEventSequence || 0) + 1;
+    if (process.env.STELZ_MANAGED_ACTIONS === '1') return;
+    const downloadId = crypto.randomUUID();
+  });
+}
+`,
+  );
+  file(
     join(upstream, 'server.js'),
     `import { Camoufox, launchOptions, VirtualDisplay } from 'camoufox';
 import {
   isTimeoutError,
 } from './lib/browser-errors.js';
-import { clickWithFallback, isOrphanPage, ownPage } from './plugins/local-profile/index.js';
+import { clickRightElement, clickWithFallback, isOrphanPage, ownPage } from './plugins/local-profile/index.js';
+app.use(accessKeyMiddleware(CONFIG));
+const STELZ_MANAGED_ACTIONS = process.env.STELZ_MANAGED_ACTIONS === '1';
+if (STELZ_MANAGED_ACTIONS) {
+  app.use((req, res, next) => {
+    if (/^[/]tabs[/][^/]+[/](?:upload|downloads|fetch-current-resource)(?:[/]|$)/i.test(req.path)) {
+      return res.status(404).json({ error: 'Use the Stelz file tools.' });
+    }
+    next();
+  });
+}
+function refToLocator(page, ref, refs, strictFrame = false) {
+  const { role, name, nth, frameName, frameUrl } = refs.get(ref);
+  if (frameName || frameUrl) {
+    if (strictFrame) {
+      const matches = page.frames().filter(frame => frame !== page.mainFrame() &&
+        frame.name() === (frameName ?? '') && (!frameUrl || frame.url() === frameUrl));
+      return matches.length === 1 ? matches[0].getByRole(role, { name, exact: true }).nth(nth) : null;
+    }
+  }
+}
+const pluginCtx = {
+  sessions,
+  // The Stelz plugin calls this in its profile queue.
+  stelzFileTarget(userId, tabId, { ref, selector }) {
+    const session = sessions.get(normalizeUserId(userId));
+    const found = session && findTab(session, tabId);
+    if (!found || found.tabState.page.isClosed()) throw new Error('The tab is unavailable');
+    const { page, refs } = found.tabState;
+    const selectorErr = selectorValidationError(selector);
+    if (selectorErr) throw invalidSelectorError(selectorErr);
+    const locator = ref ? refToLocator(page, ref, refs, true) : page.locator(selector);
+    return { page, locator };
+  },
+};
 async function safePageClose(page) {
   if (!page || page.isClosed()) return;
   ownPage(page);
@@ -140,7 +185,9 @@ const dispatchMouseSequence = async (locator) => {
         await tabState.page.waitForTimeout(50);
         await inputStep(() => tabState.page.mouse.up(), 'native mouse up');
 };
-async function clickRoute(click, dispatchDomClick, dispatchMouseSequence, locator, remainingBudget, onGoogleSerp) {
+async function clickRoute(req, click, dispatchDomClick, dispatchMouseSequence, locator, remainingBudget, onGoogleSerp) {
+    const { button = 'left' } = STELZ_MANAGED_ACTIONS ? req.body : {};
+        if (button === 'right') return clickRightElement(locator, remainingBudget);
         await clickWithFallback({
           click,
           domClick: () => dispatchDomClick(locator),
@@ -444,9 +491,6 @@ test('activates a complete runtime generation, replacing the installed runtime, 
     'utf8',
   );
   expect(server).toContain('launchProfileBrowser');
-  expect(server).toContain(
-    "clickWithFallback, isOrphanPage, ownPage } from './plugins/local-profile/index.js';",
-  );
   expect(server).toContain('typeIntoLocator(locator, text, typingMode)');
   // The native profile owns browser data, so Camofox loads only the local-profile plugin.
   expect(
@@ -619,6 +663,7 @@ test('missing contract modules or required exports cannot replace the runtime', 
     'protectProfileStartup',
     'prepareProfileLaunch',
     'typeIntoLocator',
+    'clickRightElement',
     'clickWithFallback',
     'ownPage',
     'isOrphanPage',
@@ -627,6 +672,7 @@ test('missing contract modules or required exports cannot replace the runtime', 
     'missing-contract',
     'contract:runTool',
     'plugin:launchProfileBrowser',
+    'plugin:clickRightElement',
   ];
   for (const item of cases) {
     const f = fixture();
@@ -914,6 +960,10 @@ for (const [before, after] of [
     'await locator.fill(text, { timeout: 10000 });',
   ],
   ['await clickWithFallback({', 'await oldClickFlow({'],
+  [
+    "const { button = 'left' } = STELZ_MANAGED_ACTIONS ? req.body : {};",
+    "const { button = 'left' } = req.body;",
+  ],
 ]) {
   test(`setup rejects an unpatched dependency without rewriting the installed package or old runtime: ${after}`, async () => {
     const f = fixture();
