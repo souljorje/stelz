@@ -25,7 +25,19 @@ const home = lent
 const cli = process.env.STELZ_TEST_CLI || join(root, 'src/cli/cli.ts');
 // Child processes receive runtime paths and browser configuration, not model credentials.
 const env: Record<string, string> = { STELZ_HOME: home };
-for (const key of ['PATH', 'HOME', 'LANG', 'TMPDIR', 'CAMOUFOX_EXECUTABLE']) {
+// A Linux desktop browser also needs the display session.
+const linuxDisplay =
+  process.platform === 'linux'
+    ? ['DISPLAY', 'XAUTHORITY', 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS']
+    : [];
+for (const key of [
+  'PATH',
+  'HOME',
+  'LANG',
+  'TMPDIR',
+  'CAMOUFOX_EXECUTABLE',
+  ...linuxDisplay,
+]) {
   if (process.env[key]) {
     env[key] = process.env[key]!;
   }
