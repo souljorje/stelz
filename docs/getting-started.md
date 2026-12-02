@@ -14,6 +14,9 @@ Install Stelz, run setup, and open a `work` browser.
 ## What you need
 
 - Local macOS. Browser Start needs it to verify native window geometry. Tested on Apple Silicon with a native ARM64 terminal.
+- Or local Linux with a desktop session on X11 or XWayland, and `xprop` (Debian and Ubuntu package `x11-utils`).
+  The browser uses X11, because a Wayland client cannot read or set its window position.
+  Tested on Ubuntu 26.04 x86-64, GNOME Wayland session with XWayland.
 - [Node.js](https://nodejs.org/en/download) 24 or later, including npm.
 - [Bun](https://bun.sh/docs/installation) 1.4.5.
 

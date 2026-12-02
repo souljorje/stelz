@@ -44,7 +44,7 @@ Persistent browser profiles that a coding agent controls and a person can work i
 
 - Not an agent. It does not decide what to do.
 - Not a promise that websites cannot detect automation.
-- Not a remote or multi-machine service. Browsers run on the local desktop. Browser Start requires macOS.
+- Not a remote or multi-machine service. Browsers run on the local desktop. Browser Start requires macOS, or Linux with an X11 display (XWayland in a Wayland session).
 
 ## Related
 
