@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test';
 
+import { type Result, summarize } from '../../benchmarks/core.ts';
 import { projectBenchmark } from '../../scripts/benchmark-summary.ts';
 
-function fixture(host = {}, runner = {}) {
+function fixture(host = {}, runnerOverrides: Partial<Result['runner']> = {}) {
   const secret = 'private-fixture';
   const privateFields = { snapshot: secret, token: secret, profileId: secret };
   const environment = {
@@ -19,71 +20,121 @@ function fixture(host = {}, runner = {}) {
     ...host,
   };
   const startedAt = '2026-11-30T13:00:00.000Z';
-  const selection = {
+  const runner = {
+    agent: 'bb-opencode',
     harness: 'bb',
     provider: 'acp-opencode',
     model: 'opencode-go/deepseek-v4.1-flash',
-    reasoning: 'low',
-    apiKey: secret,
-    ...runner,
+    effort: 'low',
+    stack: 'stelz',
+    ...runnerOverrides,
   };
-  const workflows = [
-    'session-restart',
-    'long-form',
-    'dynamic-tabs',
-    'upload',
-    'download',
-    'shortcut',
-    'context-menu',
-  ] as const;
-  const rows = workflows.map((workflow) => ({
-    workflow,
-    attempted: 3,
-    excluded: 1,
-    complete: 1,
-    incomplete: 2,
-  }));
-  const attempts = rows.flatMap(({ workflow }) =>
-    [1, 2, 3].map((repetition) => ({
-      schemaVersion: 1,
-      startedAt,
-      selection,
-      workflow,
-      repetition,
-      rankingExclusions: repetition === 3 ? ['out_of_scope_tool'] : [],
-      outcome: repetition === 1 ? 'auto' : 'incomplete',
-      reason: secret,
-      environment: {
-        ...environment,
-        browserBuild: { release: 'v158.0.1-beta.41', executableSha256: secret },
-      },
-      metrics: {
-        elapsedMs: repetition * 1000,
-        toolCalls: repetition * 2,
-        ...privateFields,
-      },
-    })),
+  const capabilities = ['edit'];
+  const tasks = [
+    { id: 'edit-task', requires: ['edit'] },
+    { id: 'transfer-task', requires: ['transfer'] },
+  ];
+  const attempts = tasks.toReversed().flatMap(({ id, requires }) =>
+    [1, 2, 3].map((repetition): Result => {
+      const supported = requires.every((capability) =>
+        capabilities.includes(capability),
+      );
+      return {
+        schemaVersion: 2,
+        task_id: id,
+        task: secret,
+        agent_final_answer: supported ? secret : null,
+        action_history: Array.from(
+          { length: supported ? repetition * 2 : 0 },
+          (_, index) => ({
+            step: index + 1,
+            phase: 0,
+            tool: 'tab_click',
+            arguments: { text: secret },
+            action_status: 'SUCCESS',
+            durationMs: 1,
+            observationBytes: 1,
+            observationImages: 0,
+            screenshot: null,
+          }),
+        ),
+        repetition,
+        runner,
+        environment: {
+          ...environment,
+          capabilities,
+          browserBuild: {
+            release: 'v158.0.1-beta.41',
+            executableSha256: secret,
+          },
+        },
+        outcome: supported && repetition === 1 ? 'auto' : 'incomplete',
+        reason: supported
+          ? repetition === 1
+            ? null
+            : secret
+          : 'unsupported_capability',
+        evaluation: { type: 'fixture-state', checks: { [secret]: false } },
+        timing: {
+          startedAt: supported ? startedAt : '2026-12-01T00:00:00.000Z',
+          elapsedMs: repetition * 1000,
+        },
+        ...(supported && {
+          usage: {
+            inputTokens: repetition * 100,
+            outputTokens: repetition * 100,
+            reasoningTokens: 0,
+            cacheReadTokens: repetition * 800,
+            cacheWriteTokens: 0,
+            totalTokens: repetition * 1000,
+            costUsd: null,
+          },
+        }),
+        metrics: {
+          observationBytes: 0,
+          observationImages: 0,
+          humanInterventions: null,
+        },
+        phases: [
+          {
+            status: supported
+              ? repetition === 2
+                ? 'failed'
+                : 'completed'
+              : 'not_run',
+            harnessRef: supported ? secret : null,
+            durationMs: supported ? 1000 : null,
+          },
+        ],
+        lifecycle: [],
+        rankingExclusions:
+          supported && repetition === 3 ? ['out_of_scope_tool'] : [],
+        issues: [secret],
+        cleanup: {
+          browserStopped: true,
+          agentCleanedUp: true,
+          workspaceRemoved: true,
+        },
+      };
+    }),
   );
   const summary = {
-    schemaVersion: 1,
-    selection,
-    plannedAttempts: rows.length * 3,
-    attempted: attempts.length,
-    excluded: rows.length,
-    complete: rows.length,
-    incomplete: rows.length * 2,
-    workflows: rows,
-    attempts: attempts.map(({ workflow, repetition, rankingExclusions }) => ({
-      workflow,
+    schemaVersion: 2,
+    aborted: false,
+    runner,
+    plannedAttempts: tasks.length * 3,
+    ...summarize(attempts),
+    attempts: attempts.map(({ task_id, repetition, outcome, reason }) => ({
+      task_id,
       repetition,
-      rankingExclusions,
-      json: `${workflow}-${repetition}.json`,
-      markdown: secret,
+      outcome,
+      reason,
+      result: `${task_id}-${repetition}/result.json`,
     })),
   };
-  const readAttempt = (name: string) =>
+  const readAttempt = (taskId: string, repetition: number) =>
     attempts.find(
-      ({ workflow, repetition }) => `${workflow}-${repetition}.json` === name,
+      (result) => result.task_id === taskId && result.repetition === repetition,
     );
   const timing = { count: 1, min: 100, median: 100, max: 100 };
   const privateTiming = { ...timing, trace: secret };
@@ -190,7 +241,8 @@ function fixture(host = {}, runner = {}) {
   };
   return {
     secret,
-    selection,
+    tasks,
+    attempts,
     summary,
     readAttempt,
     timing,
@@ -200,31 +252,26 @@ function fixture(host = {}, runner = {}) {
   };
 }
 
-test('Part A rejects a missing workflow with reconciled actual totals', () => {
-  const { summary, readAttempt } = fixture();
-  const { workflow, attempted, excluded, complete, incomplete } =
-    summary.workflows[0];
+test('Part A rejects a missing task with reconciled actual totals', () => {
+  const { summary, readAttempt, tasks, attempts } = fixture();
+  const { id } = tasks[0];
   const truncated = {
     ...summary,
-    attempts: summary.attempts.filter((entry) => entry.workflow !== workflow),
-    attempted: summary.attempted - attempted,
-    excluded: summary.excluded - excluded,
-    complete: summary.complete - complete,
-    incomplete: summary.incomplete - incomplete,
+    ...summarize(attempts.filter(({ task_id }) => task_id !== id)),
+    attempts: summary.attempts.filter(({ task_id }) => task_id !== id),
   };
   expect(() =>
-    projectBenchmark(truncated, readAttempt, undefined, undefined),
-  ).toThrow(
-    `Invalid benchmark data for Part A coverage (${workflow} repetitions).`,
-  );
+    projectBenchmark(truncated, readAttempt, tasks, undefined, undefined),
+  ).toThrow(`Invalid benchmark data for Part A coverage (${id} repetitions).`);
 });
 
 test('benchmark projection publishes only the allowed fields across all three suites', () => {
-  const { secret, selection, summary, readAttempt, timing, otherChecks, b, c } =
+  const { secret, tasks, summary, readAttempt, timing, otherChecks, b, c } =
     fixture();
   const data = projectBenchmark(
     summary,
     readAttempt,
+    tasks,
     b,
     c,
     new Date('2026-12-01T00:00:00Z'),
@@ -232,9 +279,9 @@ test('benchmark projection publishes only the allowed fields across all three su
   const serialized = JSON.stringify(data);
   expect(serialized).not.toContain(secret);
   expect(serialized).not.toMatch(
-    /"(?:token|tokenIssued|reason|profileId|profiles|executableSha256)"\s*:/,
+    /"(?:token|tokenIssued|reason|profileId|profiles|executableSha256|harnessRef|task|agent_final_answer|action_history|arguments|issues|evaluation)"\s*:/,
   );
-  expect(data.schemaVersion).toBe(1);
+  expect(data.schemaVersion).toBe(2);
   expect(data.generatedDateUtc).toBe('2026-12-01');
   expect(data.a.provenance).toEqual({
     runDateUtc: '2026-11-30',
@@ -248,22 +295,46 @@ test('benchmark projection publishes only the allowed fields across all three su
     memoryBytes: 32 * 2 ** 30,
     networkMode: 'direct',
     runner: {
+      agent: 'bb-opencode',
       harness: 'bb',
       provider: 'acp-opencode',
       model: 'opencode-go/deepseek-v4.1-flash',
-      reasoning: 'low',
+      effort: 'low',
+      stack: 'stelz',
     },
   });
-  expect(data.a.workflows).toEqual(
-    summary.workflows.map(({ workflow }) => ({
-      id: workflow,
-      attempted: 3,
-      rankingExclusions: 1,
-      outcomes: { auto: 1, 'human-assisted': 0, incomplete: 2 },
-      elapsedMs: { count: 2, min: 1000, median: 1500, max: 2000 },
-      toolCalls: { count: 2, min: 2, median: 3, max: 4 },
-    })),
-  );
+  const noSamples = { count: 0, min: null, median: null, max: null };
+  const supported = {
+    attempted: 3,
+    unsupported: 0,
+    rankingExclusions: 1,
+    outcomes: { auto: 1, 'human-assisted': 0, incomplete: 2 },
+    elapsedMs: { count: 2, min: 1000, median: 1500, max: 2000 },
+    toolCalls: { count: 2, min: 2, median: 3, max: 4 },
+    totalTokens: { count: 1, min: 1000, median: 1000, max: 1000 },
+    cacheReadTokens: { count: 1, min: 800, median: 800, max: 800 },
+  };
+  expect(data.a).toMatchObject({
+    ...supported,
+    unsupported: 3,
+    capabilities: ['edit'],
+    outcomes: { auto: 1, 'human-assisted': 0, incomplete: 5 },
+  });
+  expect(data.a.tasks).toEqual([
+    { id: 'edit-task', requires: ['edit'], ...supported },
+    {
+      id: 'transfer-task',
+      requires: ['transfer'],
+      attempted: 0,
+      unsupported: 3,
+      rankingExclusions: 0,
+      outcomes: { auto: 0, 'human-assisted': 0, incomplete: 3 },
+      elapsedMs: noSamples,
+      toolCalls: noSamples,
+      totalTokens: noSamples,
+      cacheReadTokens: noSamples,
+    },
+  ]);
   expect(data.b.provenance.runner).toEqual({
     harness: 'Stelz SDK',
     bunVersion: '1.4.5',
@@ -291,32 +362,11 @@ test('benchmark projection publishes only the allowed fields across all three su
   ]);
   expect(data.d).toEqual({ status: 'pending' });
 
-  const privateSelection = {
-    ...selection,
-    model: 'opencode-go/model-192.0.2.1',
-  };
-  expect(() =>
-    projectBenchmark(
-      { ...summary, selection: privateSelection },
-      readAttempt,
-      b,
-      c,
-    ),
-  ).toThrow('Invalid benchmark data for model.');
-  expect(() =>
-    projectBenchmark(
-      summary,
-      (name) => ({ ...readAttempt(name), selection: privateSelection }),
-      b,
-      c,
-    ),
-  ).toThrow('Invalid benchmark data for model.');
-
-  const noSamples = { count: 0, min: null, median: null, max: null };
   expect(() =>
     projectBenchmark(
       summary,
       readAttempt,
+      tasks,
       {
         ...b,
         statistics: {
@@ -331,6 +381,7 @@ test('benchmark projection publishes only the allowed fields across all three su
     projectBenchmark(
       summary,
       readAttempt,
+      tasks,
       {
         ...b,
         tiers: [{ ...b.tiers[0], actualProfiles: 0 }],
@@ -342,6 +393,7 @@ test('benchmark projection publishes only the allowed fields across all three su
     projectBenchmark(
       summary,
       readAttempt,
+      tasks,
       {
         ...b,
         statistics: {
@@ -368,12 +420,12 @@ test('benchmark projection accepts a Linux host and another model', () => {
   };
   const runner = {
     harness: 'opencode',
-    provider: 'openrouter',
+    provider: null,
     model: 'openrouter/anthropic/claude-sonnet-4.5',
-    reasoning: 'high',
+    effort: 'high',
   };
-  const { summary, readAttempt, b, c } = fixture(host, runner);
-  const data = projectBenchmark(summary, readAttempt, b, c);
+  const { summary, readAttempt, tasks, b, c } = fixture(host, runner);
+  const data = projectBenchmark(summary, readAttempt, tasks, b, c);
   expect(data.a.provenance).toMatchObject({ ...host, runner });
   expect(data.c.provenance).toMatchObject(host);
 });
@@ -381,11 +433,12 @@ test('benchmark projection accepts a Linux host and another model', () => {
 test('benchmark projection rejects a path or an IP address in a string field', () => {
   for (const [host, runner, field] of [
     [{}, { model: '/Users/someone/model' }, 'model'],
+    [{}, { model: 'opencode-go/model-192.0.2.1' }, 'model'],
     [{ cpuModel: '10.0.0.1' }, {}, 'cpuModel'],
   ] as const) {
-    const { summary, readAttempt } = fixture(host, runner);
+    const { summary, readAttempt, tasks } = fixture(host, runner);
     expect(() =>
-      projectBenchmark(summary, readAttempt, undefined, undefined),
+      projectBenchmark(summary, readAttempt, tasks, undefined, undefined),
     ).toThrow(`Invalid benchmark data for ${field}.`);
   }
 });

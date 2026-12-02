@@ -4,7 +4,7 @@ description: "Measured Stelz workflows, runtime performance, public diagnostics,
 tags: [development, testing, benchmarks]
 sources: []
 created: 2026-11-30T18:00:00Z
-modified: 2026-12-01T00:00:00Z
+modified: 2026-12-02T00:00:00Z
 ---
 
 # M1 benchmark baseline
@@ -17,22 +17,27 @@ For public diagnostics, the execution outcome describes the check procedure. The
 
 ## Regenerate the results
 
-Run this command from the repository root. Replace the three paths with the private schema-version-1 inputs.
+Run this command from the repository root. Replace the three paths with the private inputs.
 
 ```sh
 bun --no-env-file scripts/benchmark-summary.ts /path/to/A/summary.json /path/to/B/runtime-performance.json /path/to/C/report.json
 ```
 
-Keep the named attempt files beside the A summary. The script updates the results JSON and the README benchmark section.
-It publishes measured versions and environments, aggregate counts and measurements, and public check IDs, outcomes, verdicts, and scores.
+A uses the schema-2 summary from [`benchmarks/run.ts`](../../benchmarks/run.ts). Keep the `<task>-<n>/result.json` files beside the summary. B and C use schema 1.
 
-## A. Agent workflows
+The script reads the task files in [`benchmarks/tasks/local/`](https://github.com/souljorje/stelz/tree/main/benchmarks/tasks/local). It checks each result against the [result schema](../../benchmarks/schema/result.schema.json).
+It calculates counts with the benchmark summary rules and compares them with the input summary. It updates the results JSON and the README benchmark section. See the [benchmark README](../../benchmarks/README.md).
 
-Each attempt used one agent thread and a fresh native profile with page scripts disabled.
-The agent used Stelz MCP on fixed local fixtures. The runner checked the resulting state and restarted the browser between the stages of the restart workflow.
+## A. Agent tasks
 
-The suite ran three attempts per workflow. One download attempt used an out-of-scope tool. It counts as incomplete, and the timing and tool-call aggregates exclude it.
-The aggregates include eligible incomplete attempts. Elapsed time includes setup and agent work up to cleanup. Tool calls count native dispatches.
+The suite scheduled one attempt per local task on 2 December 2026. The `bb-opencode` adapter used OpenCode in BB with `opencode-go/deepseek-v4.1-flash` at low effort.
+The Stelz stack used a new direct native profile with scripts off and a local loopback fixture for each attempt that ran.
+
+When the stack lacks a capability in a task's `requires`, the runner skips the task. It records `unsupported_capability` as incomplete and excludes it from the attempted count.
+Upload needs `file-upload`. Download needs `file-download`. The Stelz stack did not report either capability. The change that adds file transfer is [PR #32](https://github.com/souljorje/stelz/pull/32).
+
+Token totals include cache reads. Cost is unavailable. See the [agent benchmark rules](testing.md#agent-benchmark).
+The schema-1 run from 30 November, with three attempts per workflow, remains in Git history.
 
 ## B. Runtime performance
 
@@ -112,8 +117,8 @@ Mark an absent capability **unsupported**. Mark results **non-comparable** when 
 
 ## M2 reliability priorities
 
-1. **File transfer.** Upload and download each completed zero of three attempts. The ranking excludes one download attempt.
-2. **Page context menu.** One of three attempts stopped with unsupported capability. Two completed.
+1. **File transfer.** The current run skipped upload and download because the stack did not report their required capabilities. The schema-1 run completed zero of three attempts for each task. See [PR #32](https://github.com/souljorje/stelz/pull/32).
+2. **Page context menu.** The current run completed one of one attempt automatically. The schema-1 run completed two of three attempts. One attempt gives insufficient evidence of a fix. Keep this priority until a repeated run shows that the fix works.
 3. **Profile closure after an uncertain action.** An earlier four-profile trial lost a profile after an uncertain click. The baseline run completed all tiers.
 4. **Profile coherence.** The red Browser card distinguished completed Stelz and stock scans in M2-P. Task impact remains unknown.
 
@@ -121,7 +126,7 @@ Mark an absent capability **unsupported**. Mark results **non-comparable** when 
 
 1. **Type and click latency.** The slowest measured actions took median 2.286 s and 1.828 s. Repeated actions add latency within a workflow.
 2. **Browser startup.** Cold and warm medians were 3.816 s and 3.826 s. In three pairs, restart took about as long as first start.
-3. **Cache reads.** Restart ranked highest in total reported tokens. Its three attempts recorded 430.6k–778.9k cache-read tokens each. Inference cost and cause remain unknown.
+3. **Cache reads.** Cache reads accounted for 1,788,416 of 2,000,242 tokens (89.4%) across the five tasks that ran. `context-menu` had the highest median at 711,308 total tokens, including 648,832 cache-read tokens.
 4. **Memory under load.** Median summed RSS reached 26.08 GiB at 20 active profiles on the 32 GiB host. Longer runs and other workloads remain unmeasured.
 
 ## Publication

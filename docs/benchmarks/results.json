@@ -1,11 +1,11 @@
 {
-  "schemaVersion": 1,
-  "generatedDateUtc": "2026-12-01",
+  "schemaVersion": 2,
+  "generatedDateUtc": "2026-12-02",
   "a": {
     "provenance": {
-      "runDateUtc": "2026-11-30",
+      "runDateUtc": "2026-12-02",
       "stelzVersion": "0.6.2",
-      "gitCommit": "356cf4cfb95a6922ddbde68981544d27244799ae",
+      "gitCommit": "241b6b9eacb0c65b2656e06805614d4b0d73decf",
       "browserBuild": "v158.0.1-beta.41",
       "architecture": "arm64",
       "cpuModel": "Apple M1 Max",
@@ -14,184 +14,312 @@
       "os": "darwin",
       "osRelease": "25.5.0",
       "runner": {
+        "agent": "bb-opencode",
         "harness": "bb",
         "provider": "acp-opencode",
         "model": "opencode-go/deepseek-v4.1-flash",
-        "reasoning": "low"
+        "effort": "low",
+        "stack": "stelz"
       }
     },
-    "attempted": 21,
-    "rankingExclusions": 1,
+    "capabilities": [
+      "browser-restart",
+      "key-combination",
+      "context-click"
+    ],
+    "attempted": 5,
+    "unsupported": 2,
+    "rankingExclusions": 0,
     "outcomes": {
-      "auto": 14,
+      "auto": 5,
       "human-assisted": 0,
-      "incomplete": 7
+      "incomplete": 2
     },
     "elapsedMs": {
-      "count": 20,
-      "median": 76489.5,
-      "min": 48389,
-      "max": 123663
+      "count": 5,
+      "median": 70601,
+      "min": 49291,
+      "max": 127539
     },
     "toolCalls": {
-      "count": 20,
-      "median": 14,
-      "min": 6,
-      "max": 26
+      "count": 5,
+      "median": 12,
+      "min": 8,
+      "max": 20
     },
-    "workflows": [
+    "totalTokens": {
+      "count": 5,
+      "median": 348565,
+      "min": 241294,
+      "max": 711308
+    },
+    "cacheReadTokens": {
+      "count": 5,
+      "median": 311552,
+      "min": 212352,
+      "max": 648832
+    },
+    "tasks": [
       {
-        "id": "session-restart",
-        "attempted": 3,
+        "id": "context-menu",
+        "requires": [
+          "context-click"
+        ],
+        "attempted": 1,
+        "unsupported": 0,
         "rankingExclusions": 0,
         "outcomes": {
-          "auto": 3,
+          "auto": 1,
           "human-assisted": 0,
           "incomplete": 0
         },
         "elapsedMs": {
-          "count": 3,
-          "median": 103533,
-          "min": 72664,
-          "max": 108945
+          "count": 1,
+          "median": 127539,
+          "min": 127539,
+          "max": 127539
         },
         "toolCalls": {
-          "count": 3,
-          "median": 19,
-          "min": 17,
-          "max": 26
-        }
-      },
-      {
-        "id": "long-form",
-        "attempted": 3,
-        "rankingExclusions": 0,
-        "outcomes": {
-          "auto": 3,
-          "human-assisted": 0,
-          "incomplete": 0
+          "count": 1,
+          "median": 20,
+          "min": 20,
+          "max": 20
         },
-        "elapsedMs": {
-          "count": 3,
-          "median": 72078,
-          "min": 52418,
-          "max": 79125
+        "totalTokens": {
+          "count": 1,
+          "median": 711308,
+          "min": 711308,
+          "max": 711308
         },
-        "toolCalls": {
-          "count": 3,
-          "median": 15,
-          "min": 11,
-          "max": 16
-        }
-      },
-      {
-        "id": "dynamic-tabs",
-        "attempted": 3,
-        "rankingExclusions": 0,
-        "outcomes": {
-          "auto": 3,
-          "human-assisted": 0,
-          "incomplete": 0
-        },
-        "elapsedMs": {
-          "count": 3,
-          "median": 86794,
-          "min": 78306,
-          "max": 89012
-        },
-        "toolCalls": {
-          "count": 3,
-          "median": 14,
-          "min": 14,
-          "max": 15
-        }
-      },
-      {
-        "id": "upload",
-        "attempted": 3,
-        "rankingExclusions": 0,
-        "outcomes": {
-          "auto": 0,
-          "human-assisted": 0,
-          "incomplete": 3
-        },
-        "elapsedMs": {
-          "count": 3,
-          "median": 74673,
-          "min": 54389,
-          "max": 80494
-        },
-        "toolCalls": {
-          "count": 3,
-          "median": 10,
-          "min": 9,
-          "max": 11
+        "cacheReadTokens": {
+          "count": 1,
+          "median": 648832,
+          "min": 648832,
+          "max": 648832
         }
       },
       {
         "id": "download",
-        "attempted": 3,
-        "rankingExclusions": 1,
+        "requires": [
+          "file-download"
+        ],
+        "attempted": 0,
+        "unsupported": 1,
+        "rankingExclusions": 0,
         "outcomes": {
           "auto": 0,
-          "human-assisted": 0,
-          "incomplete": 3
-        },
-        "elapsedMs": {
-          "count": 2,
-          "median": 83053.5,
-          "min": 69433,
-          "max": 96674
-        },
-        "toolCalls": {
-          "count": 2,
-          "median": 14,
-          "min": 14,
-          "max": 14
-        }
-      },
-      {
-        "id": "shortcut",
-        "attempted": 3,
-        "rankingExclusions": 0,
-        "outcomes": {
-          "auto": 3,
-          "human-assisted": 0,
-          "incomplete": 0
-        },
-        "elapsedMs": {
-          "count": 3,
-          "median": 52243,
-          "min": 48389,
-          "max": 56826
-        },
-        "toolCalls": {
-          "count": 3,
-          "median": 7,
-          "min": 6,
-          "max": 11
-        }
-      },
-      {
-        "id": "context-menu",
-        "attempted": 3,
-        "rankingExclusions": 0,
-        "outcomes": {
-          "auto": 2,
           "human-assisted": 0,
           "incomplete": 1
         },
         "elapsedMs": {
-          "count": 3,
-          "median": 112135,
-          "min": 59854,
-          "max": 123663
+          "count": 0,
+          "median": null,
+          "min": null,
+          "max": null
         },
         "toolCalls": {
-          "count": 3,
-          "median": 22,
+          "count": 0,
+          "median": null,
+          "min": null,
+          "max": null
+        },
+        "totalTokens": {
+          "count": 0,
+          "median": null,
+          "min": null,
+          "max": null
+        },
+        "cacheReadTokens": {
+          "count": 0,
+          "median": null,
+          "min": null,
+          "max": null
+        }
+      },
+      {
+        "id": "dynamic-tabs",
+        "requires": [],
+        "attempted": 1,
+        "unsupported": 0,
+        "rankingExclusions": 0,
+        "outcomes": {
+          "auto": 1,
+          "human-assisted": 0,
+          "incomplete": 0
+        },
+        "elapsedMs": {
+          "count": 1,
+          "median": 54010,
+          "min": 54010,
+          "max": 54010
+        },
+        "toolCalls": {
+          "count": 1,
+          "median": 12,
+          "min": 12,
+          "max": 12
+        },
+        "totalTokens": {
+          "count": 1,
+          "median": 348565,
+          "min": 348565,
+          "max": 348565
+        },
+        "cacheReadTokens": {
+          "count": 1,
+          "median": 311552,
+          "min": 311552,
+          "max": 311552
+        }
+      },
+      {
+        "id": "long-form",
+        "requires": [],
+        "attempted": 1,
+        "unsupported": 0,
+        "rankingExclusions": 0,
+        "outcomes": {
+          "auto": 1,
+          "human-assisted": 0,
+          "incomplete": 0
+        },
+        "elapsedMs": {
+          "count": 1,
+          "median": 72436,
+          "min": 72436,
+          "max": 72436
+        },
+        "toolCalls": {
+          "count": 1,
+          "median": 11,
           "min": 11,
-          "max": 22
+          "max": 11
+        },
+        "totalTokens": {
+          "count": 1,
+          "median": 353094,
+          "min": 353094,
+          "max": 353094
+        },
+        "cacheReadTokens": {
+          "count": 1,
+          "median": 316416,
+          "min": 316416,
+          "max": 316416
+        }
+      },
+      {
+        "id": "session-restart",
+        "requires": [
+          "browser-restart"
+        ],
+        "attempted": 1,
+        "unsupported": 0,
+        "rankingExclusions": 0,
+        "outcomes": {
+          "auto": 1,
+          "human-assisted": 0,
+          "incomplete": 0
+        },
+        "elapsedMs": {
+          "count": 1,
+          "median": 70601,
+          "min": 70601,
+          "max": 70601
+        },
+        "toolCalls": {
+          "count": 1,
+          "median": 17,
+          "min": 17,
+          "max": 17
+        },
+        "totalTokens": {
+          "count": 1,
+          "median": 345981,
+          "min": 345981,
+          "max": 345981
+        },
+        "cacheReadTokens": {
+          "count": 1,
+          "median": 299264,
+          "min": 299264,
+          "max": 299264
+        }
+      },
+      {
+        "id": "shortcut",
+        "requires": [
+          "key-combination"
+        ],
+        "attempted": 1,
+        "unsupported": 0,
+        "rankingExclusions": 0,
+        "outcomes": {
+          "auto": 1,
+          "human-assisted": 0,
+          "incomplete": 0
+        },
+        "elapsedMs": {
+          "count": 1,
+          "median": 49291,
+          "min": 49291,
+          "max": 49291
+        },
+        "toolCalls": {
+          "count": 1,
+          "median": 8,
+          "min": 8,
+          "max": 8
+        },
+        "totalTokens": {
+          "count": 1,
+          "median": 241294,
+          "min": 241294,
+          "max": 241294
+        },
+        "cacheReadTokens": {
+          "count": 1,
+          "median": 212352,
+          "min": 212352,
+          "max": 212352
+        }
+      },
+      {
+        "id": "upload",
+        "requires": [
+          "file-upload"
+        ],
+        "attempted": 0,
+        "unsupported": 1,
+        "rankingExclusions": 0,
+        "outcomes": {
+          "auto": 0,
+          "human-assisted": 0,
+          "incomplete": 1
+        },
+        "elapsedMs": {
+          "count": 0,
+          "median": null,
+          "min": null,
+          "max": null
+        },
+        "toolCalls": {
+          "count": 0,
+          "median": null,
+          "min": null,
+          "max": null
+        },
+        "totalTokens": {
+          "count": 0,
+          "median": null,
+          "min": null,
+          "max": null
+        },
+        "cacheReadTokens": {
+          "count": 0,
+          "median": null,
+          "min": null,
+          "max": null
         }
       }
     ]
