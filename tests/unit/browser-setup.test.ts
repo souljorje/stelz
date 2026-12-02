@@ -284,55 +284,53 @@ test('aborting cache preparation interrupts the download stream and removes the 
   const [name, digest] = Object.entries(releaseSources.browser.sha256).find(
     ([name]) => pattern.test(name),
   )!;
-  const server = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    fetch: () =>
-      new Response(
-        new ReadableStream({
-          start(controller) {
-            controller.enqueue(Uint8Array.of(0));
-          },
-        }),
-      ),
-  });
   const abort = new AbortController();
   const reason = Error('Cancelled cache preparation');
-  const watch = setInterval(() => {
-    const stage = existsSync(browsers) && readdirSync(browsers)[0];
-    if (
-      stage &&
-      statSync(join(browsers, stage, 'browser.zip'), { throwIfNoEntry: false })
-        ?.size
-    ) {
-      abort.abort(reason);
-    }
-  }, 10);
-  // Close a stuck stream if cancellation fails, so the test can clean up.
-  let timedOut = false;
-  const timeout = setTimeout(() => {
-    timedOut = true;
-    server.stop(true);
-  }, 4000);
-  try {
-    await expect(
-      prepareCachedBrowser(home, abort.signal, {
-        installed: () => [],
-        progress: () => {},
-        request: pinnedReleaseRequest(
-          { name, digest, size: 2 },
-          (init) => fetch(server.url, init),
-          true,
-        ),
-      }),
-    ).rejects.toBe(reason);
-    expect(timedOut).toBe(false);
-    expect(readdirSync(browsers)).toEqual([]);
-  } finally {
-    clearInterval(watch);
-    clearTimeout(timeout);
-    server.stop(true);
-  }
+  let observedAbort = false;
+  await expect(
+    prepareCachedBrowser(home, abort.signal, {
+      installed: () => [],
+      progress: () => {},
+      request: pinnedReleaseRequest(
+        { name, digest, size: 2 },
+        (init) => {
+          const signal = init!.signal!;
+          let sent = false;
+          return new Response(
+            new ReadableStream(
+              {
+                start(controller) {
+                  signal.addEventListener(
+                    'abort',
+                    () => {
+                      observedAbort = true;
+                      controller.error(signal.reason);
+                    },
+                    { once: true },
+                  );
+                },
+                pull(controller) {
+                  if (!sent) {
+                    sent = true;
+                    controller.enqueue(Uint8Array.of(0));
+                    return;
+                  }
+                  abort.abort(reason);
+                  if (!signal.aborted) {
+                    controller.close();
+                  }
+                },
+              },
+              { highWaterMark: 0 },
+            ),
+          );
+        },
+        true,
+      ),
+    }),
+  ).rejects.toBe(reason);
+  expect(observedAbort).toBe(true);
+  expect(readdirSync(browsers)).toEqual([]);
 });
 
 test.each(['restored', 'archive', 'bad-digest'] as const)(
