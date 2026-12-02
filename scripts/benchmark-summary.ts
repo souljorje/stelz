@@ -590,7 +590,6 @@ export function updateReadme(
     ms === null ? 'unavailable' : `${(ms / 1000).toFixed(3)} s`;
   const unsupported = a.tasks
     .filter(({ unsupported }) => unsupported > 0)
-    .reverse()
     .flatMap(({ id, requires }) => {
       const missing = requires.filter((name) => !a.capabilities.includes(name));
       if (missing.length === 0) {
