@@ -49,11 +49,15 @@ Set `PUBLIC_TEST_HOME` to use a different marked home.
 - The home keeps cookies and device settings. Proxy mode binds the home to the proxy protocol, host, port, and IP pin.
 - A credential rotation keeps the profile. A route or IP pin change needs a new `PUBLIC_TEST_HOME`.
 - Use one run per home. After a crash, make sure the browser and suite stopped before you remove `.public-check.lock`.
+- When the run includes Pixelscan, the runner uses `profile config public-check --allow-scripts` in the locked test home.
+- The setting persists in that profile. To disable it, use `profile config public-check --no-allow-scripts` with `STELZ_HOME` set to the test home.
 - No direct-connection fallback. No shell proxy URL fallback.
 
 ## Run behavior
 
 - Authentication pauses the profile. Complete it in the same Camoufox window. Type `done` in the terminal to resume. Press Enter to end the run.
+- On the expected Pixelscan page, the runner repeats one fixed, read-only DOM query for up to 150 seconds.
+- Each query reads the scan headline and each card's label, value, and failed state.
 - A service deadline blocks further actions. See [Browser action or IP check timed out](../troubleshooting/lifetime-and-state.md#browser-action-or-ip-check-timed-out).
 - A timeout on a demo other than Pixelscan can report `ERROR`.
 
@@ -68,5 +72,10 @@ Set `PUBLIC_TEST_HOME` to use a different marked home.
 - Site results: `PASS`, `FAIL`, `INCONCLUSIVE`, `UNSUPPORTED`, `ERROR`. Loading pages, missing signals, and unfamiliar results cannot pass.
 - Each check records an outcome of `auto`, `human-assisted`, or `incomplete`. Any nonpassing status or run error gives a nonzero exit code.
 - The two reCAPTCHA demos report visible numeric scores. Scores have no threshold. The reports record token visibility as a boolean.
-- Pixelscan reports `Masking detected` in the Fingerprint card as an advisory. A complete scan with masking fails if Stelz cannot verify the Browser card state. Other adverse cards also give a `FAIL` result.
+- Both reports record that the dedicated profile enables scripts for the read-only Pixelscan DOM checks. They also list the failed cards.
+- A complete scan has one card for each of Browser, Location, Proxy, Fingerprint, and Bot check.
+- The headline ends in `consistent` or `inconsistent`. Each card shows a nonempty value after it stops loading.
+- A failed Fingerprint card gives a `Masking detected` advisory. A failed Browser, Location, Proxy, or Bot check card gives a `FAIL` result.
+- A complete scan passes if all cards other than Fingerprint pass.
+- A failed or invalid read gives an `INCONCLUSIVE` result. A scan that is incomplete at the deadline also gives an `INCONCLUSIVE` result.
 - The non-interactive Turnstile demo requires visible widget result text in the snapshot.
