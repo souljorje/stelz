@@ -12,7 +12,12 @@ function fixture(host = {}, runnerOverrides: Partial<Result['runner']> = {}) {
   const environment = {
     stelzVersion: '0.6.2',
     gitCommit: 'a'.repeat(40),
-    browserBuild: '158.0.1-beta.41',
+    browserBuild: {
+      version: '158.0.1',
+      build: 'beta.41',
+      release: 'v158.0.1-beta.41',
+      executableSha256: secret,
+    },
     os: 'darwin',
     osRelease: '25.5.0',
     architecture: 'arm64',
@@ -66,10 +71,6 @@ function fixture(host = {}, runnerOverrides: Partial<Result['runner']> = {}) {
         environment: {
           ...environment,
           capabilities,
-          browserBuild: {
-            release: 'v158.0.1-beta.41',
-            executableSha256: secret,
-          },
         },
         outcome: supported && repetition === 1 ? 'auto' : 'incomplete',
         reason: supported
@@ -142,13 +143,11 @@ function fixture(host = {}, runnerOverrides: Partial<Result['runner']> = {}) {
   const timing = { count: 1, min: 100, median: 100, max: 100 };
   const privateTiming = { ...timing, trace: secret };
   const b = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     startedAt,
     environment: {
       ...environment,
-      totalMemoryBytes: environment.memoryBytes,
       osVersion: '26.5.2',
-      darwinRelease: '25.5.0',
       bun: '1.4.5',
       logicalCores: 10,
     },
@@ -209,11 +208,10 @@ function fixture(host = {}, runnerOverrides: Partial<Result['runner']> = {}) {
     'turnstile-demo',
   ] as const;
   const c = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     startedAt,
     environment: {
       ...environment,
-      os: `${environment.os} ${environment.osRelease}`,
       gitCommit: 'c'.repeat(40),
     },
     results: [
@@ -276,7 +274,7 @@ test('benchmark projection publishes only the allowed fields across all three su
     readAttempt,
     tasks,
     b,
-    c,
+    { ...c, environment: { ...c.environment, browserBuild: null } },
     new Date('2026-12-01T00:00:00Z'),
   );
   const serialized = JSON.stringify(data);
@@ -338,9 +336,11 @@ test('benchmark projection publishes only the allowed fields across all three su
       cacheReadTokens: noSamples,
     },
   ]);
-  expect(data.b.provenance.runner).toEqual({
-    harness: 'Stelz SDK',
-    bunVersion: '1.4.5',
+  expect(data.b.provenance).toMatchObject({
+    browserBuild: 'v158.0.1-beta.41',
+    osVersion: '26.5.2',
+    logicalCores: 10,
+    runner: { harness: 'Stelz SDK', bunVersion: '1.4.5' },
   });
   expect(data.b.repetitions.outcomes).toEqual({ auto: 1, incomplete: 0 });
   expect(data.b.startupMs.cold).toEqual(timing);
@@ -356,6 +356,7 @@ test('benchmark projection publishes only the allowed fields across all three su
     },
   ]);
   expect(data.c.provenance.gitCommit).toBe('c'.repeat(40));
+  expect(data.c.provenance.browserBuild).toBeNull();
   expect(data.c.checks).toEqual([
     { id: '2captcha-demo', verdict: 'PASS', outcome: 'auto', score: 0.1 },
     { id: 'pixelscan', verdict: 'INCONCLUSIVE', outcome: 'incomplete' },
@@ -430,6 +431,7 @@ test('benchmark projection accepts a Linux host and another model', () => {
   const { summary, readAttempt, tasks, b, c } = fixture(host, runner);
   const data = projectBenchmark(summary, readAttempt, tasks, b, c);
   expect(data.a.provenance).toMatchObject({ ...host, runner });
+  expect(data.b.provenance).toMatchObject(host);
   expect(data.c.provenance).toMatchObject(host);
 });
 
@@ -437,7 +439,7 @@ test('benchmark projection rejects a path or an IP address in a string field', (
   for (const [host, runner, field] of [
     [{}, { model: '/Users/someone/model' }, 'model'],
     [{}, { model: 'opencode-go/model-192.0.2.1' }, 'model'],
-    [{ cpuModel: '10.0.0.1' }, {}, 'cpuModel'],
+    [{ cpuModel: '10.0.0.1' }, {}, 'A cpuModel'],
   ] as const) {
     const { summary, readAttempt, tasks } = fixture(host, runner);
     expect(() =>

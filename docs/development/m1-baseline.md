@@ -4,7 +4,7 @@ description: "Measured Stelz workflows, runtime performance, public diagnostics,
 tags: [development, testing, benchmarks]
 sources: []
 created: 2026-11-30T18:00:00Z
-modified: 2026-12-02T00:00:00Z
+modified: 2026-12-02T19:49:16Z
 ---
 
 # M1 benchmark baseline
@@ -23,7 +23,7 @@ Run this command from the repository root. Replace the three paths with the priv
 bun --no-env-file scripts/benchmark-summary.ts /path/to/A/summary.json /path/to/B/runtime-performance.json /path/to/C/report.json
 ```
 
-A uses the schema-2 summary from [`benchmarks/run.ts`](../../benchmarks/run.ts). Keep the `<task>-<n>/result.json` files beside the summary. B and C use schema 1.
+A uses the schema-2 summary from [`benchmarks/run.ts`](../../benchmarks/run.ts). Keep the `<task>-<n>/result.json` files beside the summary. B and C use schema-2 reports from [`benchmarks/runtime-performance.ts`](../../benchmarks/runtime-performance.ts) and [`benchmarks/public-sites.ts`](../../benchmarks/public-sites.ts).
 
 The script reads the task files in [`benchmarks/tasks/local/`](https://github.com/souljorje/stelz/tree/main/benchmarks/tasks/local). It checks each result against the [result schema](../../benchmarks/schema/result.schema.json).
 It calculates counts with the benchmark summary rules and compares them with the input summary. It updates the results JSON and the README benchmark section. See the [benchmark README](../../benchmarks/README.md).

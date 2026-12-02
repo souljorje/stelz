@@ -46,7 +46,7 @@ function object(value: unknown, field: string) {
 
 function report(value: unknown, field: string) {
   const data = object(value, field);
-  check(data.schemaVersion === 1, field + ' schemaVersion');
+  check(data.schemaVersion === 2, field + ' schemaVersion');
   return data;
 }
 
@@ -125,22 +125,46 @@ function date(value: unknown) {
   return stamp.slice(0, 10);
 }
 
-function environment(
-  raw: Record<string, unknown>,
-  browserBuild: unknown,
-  memoryBytes: unknown,
-) {
-  const memory = count(memoryBytes, 'memoryBytes');
-  check(memory > 0, 'memoryBytes');
+function nullable<T>(value: unknown, project: (value: unknown) => T): T | null {
+  return value === null ? null : project(value);
+}
+
+function projectEnvironment(raw: unknown, field: string) {
+  const host = object(raw, `${field} environment`);
+  const browserField = `${field} browserBuild`;
+  const release = nullable(
+    host.browserBuild,
+    (value) => object(value, browserField).release,
+  );
   return {
-    stelzVersion: match(raw.stelzVersion, version, 'stelzVersion'),
-    gitCommit: match(raw.gitCommit, /^[a-f0-9]{40}$/, 'gitCommit'),
-    browserBuild:
-      'v' + match(browserBuild, build, 'browserBuild').replace(/^v/, ''),
-    architecture: oneOf(raw.architecture, ['arm64', 'x64'], 'architecture'),
-    cpuModel: plain(raw.cpuModel, 'cpuModel'),
-    memoryBytes: memory,
-    networkMode: oneOf(raw.networkMode, ['direct', 'proxy'], 'networkMode'),
+    stelzVersion: match(host.stelzVersion, version, `${field} stelzVersion`),
+    gitCommit: nullable(host.gitCommit, (value) =>
+      match(value, /^[a-f0-9]{40}$/i, `${field} gitCommit`),
+    ),
+    browserBuild: nullable(
+      release,
+      (value) => 'v' + match(value, build, browserField).replace(/^v/, ''),
+    ),
+    architecture: nullable(host.architecture, (value) =>
+      oneOf(value, ['arm64', 'x64'], `${field} architecture`),
+    ),
+    cpuModel: nullable(host.cpuModel, (value) =>
+      plain(value, `${field} cpuModel`),
+    ),
+    memoryBytes: nullable(host.memoryBytes, (value) => {
+      const memory = count(value, `${field} memoryBytes`);
+      check(memory > 0, `${field} memoryBytes`);
+      return memory;
+    }),
+    networkMode: oneOf(
+      host.networkMode,
+      ['direct', 'proxy'],
+      `${field} networkMode`,
+    ),
+    os: nullable(host.os, (value) => osFamily(value, `${field} os`)),
+    osRelease: nullable(host.osRelease, (value) =>
+      osRelease(value, `${field} osRelease`),
+    ),
   };
 }
 
@@ -231,8 +255,7 @@ function projectA(
   readAttempt: ReadAttempt,
   catalog: BenchmarkTask[],
 ) {
-  const summary = object(source, 'A summary');
-  check(summary.schemaVersion === 2, 'A summary schemaVersion');
+  const summary = report(source, 'A summary');
   check(summary.aborted === false, 'A summary (batch aborted)');
   const coverage = 'Part A coverage';
   const planned = count(summary.plannedAttempts, `${coverage} plannedAttempts`);
@@ -321,14 +344,9 @@ function projectA(
     );
     capabilities ??= ids;
   }
-  const provenance = attempts.map(({ environment: host }) => {
-    const browser = object(host.browserBuild, 'A browser build');
-    return {
-      ...environment(host, browser.release, host.memoryBytes),
-      os: osFamily(host.os, 'A OS'),
-      osRelease: osRelease(host.osRelease, 'A OS release'),
-    };
-  });
+  const provenance = attempts.map((result) =>
+    projectEnvironment(result.environment, 'A'),
+  );
   check(
     provenance.every((host) => isDeepStrictEqual(host, provenance[0])),
     'A attempt environment (result mismatch)',
@@ -423,14 +441,9 @@ function projectB(source: unknown) {
   return {
     provenance: {
       runDateUtc: date(raw.startedAt),
-      ...environment(host, host.browserBuild, host.totalMemoryBytes),
-      // The B report schema is macOS-only and has no OS-family field.
-      os: 'darwin',
-      osRelease: osRelease(host.darwinRelease, 'B Darwin release'),
-      macosVersion: match(
-        host.osVersion,
-        /^\d{1,5}\.\d{1,5}(?:\.\d{1,5})?$/,
-        'B macOS version',
+      ...projectEnvironment(raw.environment, 'B'),
+      osVersion: nullable(host.osVersion, (value) =>
+        match(value, /^\d{1,5}\.\d{1,5}(?:\.\d{1,5})?$/, 'B osVersion'),
       ),
       logicalCores: count(host.logicalCores, 'logicalCores'),
       runner: {
@@ -502,10 +515,6 @@ function projectB(source: unknown) {
 
 function projectC(source: unknown) {
   const raw = report(source, 'C report');
-  const host = object(raw.environment, 'C environment');
-  const os = typeof host.os === 'string' ? host.os : '';
-  const space = os.indexOf(' ');
-  check(space > 0, 'C OS');
   const checks = list(raw.results, 'C results').map((value) => {
     const entry = object(value, 'C check');
     return {
@@ -525,9 +534,7 @@ function projectC(source: unknown) {
   return {
     provenance: {
       runDateUtc: date(raw.startedAt),
-      ...environment(host, host.browserBuild, host.memoryBytes),
-      os: osFamily(os.slice(0, space), 'C OS'),
-      osRelease: osRelease(os.slice(space + 1), 'C OS release'),
+      ...projectEnvironment(raw.environment, 'C'),
       runner: { harness: 'Bun public-site runner', interface: 'Stelz MCP' },
     },
     outcomes: tally(
