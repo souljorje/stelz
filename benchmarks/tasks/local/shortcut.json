@@ -1,0 +1,15 @@
+{
+  "$schema": "../../schema/task.schema.json",
+  "id": "shortcut",
+  "fixture": "shortcut",
+  "params": {
+    "shortcut": "Control+Shift+Y"
+  },
+  "requires": ["key-combination"],
+  "instruction": "Open {{url}} in the startup tab.\nFocus the Shortcut target. Send the keyboard shortcut as one key combination.\nPress {{params.shortcut}}. Read the result on the page.",
+  "evaluation": {
+    "type": "fixture-state",
+    "checks": ["visited", "shortcutMatched"],
+    "description": "The focused page control receives the specified key and exact modifiers."
+  }
+}

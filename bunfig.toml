@@ -9,6 +9,7 @@ ignorePatterns = [
   "!/ui/",
   "!/scripts/",
   "!/tests/",
+  "!/benchmarks/",
   "!/vite.config.ts",
   "!/package.json",
   "!/bunfig.toml",

@@ -16,6 +16,7 @@
     "ui/**/*.ts",
     "ui/**/*.tsx",
     "tests/**/*.ts",
+    "benchmarks/**/*.ts",
     "scripts/**/*.ts",
     "vite.config.ts"
   ]

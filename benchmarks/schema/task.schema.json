@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Benchmark task",
+  "description": "One task as data. Instruction templates use {{url}}, {{workspace}}, {{files.<key>}}, and {{params.<key>}}.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "requires", "instruction", "evaluation"],
+  "oneOf": [{ "required": ["fixture"] }, { "required": ["startUrl"] }],
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "fixture": {
+      "description": "Local fixture name.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "startUrl": {
+      "description": "Live site.",
+      "type": "string",
+      "pattern": "^https?://"
+    },
+    "params": {
+      "description": "Values that the fixture verifies and the instructions use.",
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "inputFiles": {
+      "description": "Files that the runner writes into the workspace before the attempt.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "base64"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+          },
+          "base64": { "type": "string", "pattern": "^[A-Za-z0-9+/]*={0,2}$" }
+        }
+      }
+    },
+    "requires": {
+      "description": "Capability names that the browser stack must report.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }
+    },
+    "instruction": { "type": "string", "minLength": 1 },
+    "postRestartInstruction": { "type": "string", "minLength": 1 },
+    "evaluation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "checks", "description"],
+      "properties": {
+        "type": { "const": "fixture-state" },
+        "checks": { "type": "array", "items": { "type": "string" } },
+        "description": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

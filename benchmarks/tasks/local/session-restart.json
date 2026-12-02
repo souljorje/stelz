@@ -1,0 +1,23 @@
+{
+  "$schema": "../../schema/task.schema.json",
+  "id": "session-restart",
+  "fixture": "session-restart",
+  "params": {
+    "username": "bench-user",
+    "password": "synthetic-passphrase"
+  },
+  "requires": ["browser-restart"],
+  "instruction": "Open {{url}} in the startup tab.\nSign in with username {{params.username}} and password {{params.password}}.\nClick Save session checkpoint on the protected page. Read the confirmation.\nFinish phase one. The operator will restart the browser before phase two.",
+  "postRestartInstruction": "The browser restarted after phase one.\nOpen the protected checkpoint at {{url}}checkpoint in the same browser profile.\nRead the checkpoint. Do not sign in again.",
+  "evaluation": {
+    "type": "fixture-state",
+    "checks": [
+      "visited",
+      "signedInOnce",
+      "firstCheckpoint",
+      "browserRestarted",
+      "sameSessionAfterRestart"
+    ],
+    "description": "Sign in once and save the checkpoint. Read the protected checkpoint after the browser restarts with the original session."
+  }
+}

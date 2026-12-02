@@ -87,6 +87,47 @@ One run does these checks in the same browsers:
 - Release workflow: see [Releasing](releasing.md).
 - Baseline, measurements, and limits: [CI audit](ci-audit.md).
 
+## Agent benchmark
+
+See the [benchmark README](../../benchmarks/README.md) for the layout, adapter contracts, and result format.
+
+Run `bun run build` first. The default adapters need a desktop session, the paired Camoufox build, and BB with the Stelz project.
+Configure an authenticated OpenCode 2 provider in BB. Setup uses the [browser suite cache](#browser-suite).
+
+```sh
+bun --no-env-file benchmarks/run.ts --list
+lockf -k /tmp/stelz-browser.lock bun --no-env-file benchmarks/run.ts
+lockf -k /tmp/stelz-browser.lock bun --no-env-file benchmarks/run.ts \
+  --task session-restart --task shortcut --repetitions 2
+```
+
+- `--suite` selects a task directory. The default is `local`. Repeat `--task` to select tasks. Tasks run in file-name order.
+- `--repetitions` defaults to 1. `--timeout-seconds` gives all phases in one attempt a shared 300-second budget by default.
+- The adapter flags default to `--agent bb-opencode --stack stelz --model opencode-go/deepseek-v4.1-flash --effort low`.
+- Each local attempt uses a temporary workspace, a loopback fixture, and a new direct profile with scripts off.
+- Set `STELZ_BENCH_OPENCODE_DB` if BB uses a different OpenCode database. The adapter opens the database read-only.
+
+The command prints the [report](#shared-run-reports) paths. SIGINT and SIGTERM stop the attempt and save a partial summary.
+A cleanup failure stops the batch. The command keeps the workspace and prints its path.
+The command exits with status 1 if an attempt is incomplete or has issues, or if the batch stops early.
+
+If a capability is missing, the runner skips the attempt and records `unsupported_capability`. If a phase does not complete, its status gives the reason.
+Otherwise, a failed fixture check gives `fixture_incomplete`. If all checks pass, the outcome is `human-assisted` after a recorded intervention and `auto` otherwise.
+
+The action history gives the tool call count. Observation size measures UTF-8 bytes in decoded MCP text blocks. The recorder counts image blocks separately.
+BB counts resolved approvals and user answers as human interventions.
+OpenCode reports input, output, reasoning, cache read, and cache write tokens separately. Their sum gives total tokens. The USD field uses positive cost estimates where available.
+Completion rankings exclude skipped attempts and attempts with ranking exclusions. Mean usage also requires completed phases and a known token total.
+
+## Shared run reports
+
+Each run writes reports in a private directory in `$TMPDIR` and prints their paths.
+A report pair uses the same base name for the versioned `.json` file and its `.md` summary.
+The files use mode `0600`. Reports include IDs, counts, and safe metadata. Keep credentials, control handles, and raw page or tool content out of reports.
+Unknown metadata and unavailable measurements use JSON `null`.
+
+The outcome names are `auto` for independent completion, `human-assisted` for assisted completion, and `incomplete` when the attempt fails to meet completion criteria.
+
 ## Diagnostics
 
 Start the profile first. Use the same `STELZ_HOME` as the lifecycle commands.

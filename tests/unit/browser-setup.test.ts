@@ -31,6 +31,7 @@ import {
   withReleaseFallback,
 } from '../../src/browser/release-asset.ts';
 import releaseSources from '../../src/browser/release-sources.json' with { type: 'json' };
+import { prepareCachedBrowser } from '../helpers/runtime-cache.ts';
 
 const { ZipFile } = createRequire(
   new URL('../../package.json', import.meta.url),
@@ -84,6 +85,48 @@ function zipFixture() {
   );
   zip.end();
   return bytes;
+}
+
+function pinnedReleaseRequest(
+  asset: { name: string; digest: string | null; size: number },
+  download: (init?: RequestInit) => Response | Promise<Response>,
+  unavailableFallback = false,
+) {
+  const { repo, tag } = browserPin();
+  const url = `https://github.com/${repo}/releases/download/${tag}/${asset.name}`;
+  return (async (target: string, init?: RequestInit) => {
+    if (
+      target === `https://api.github.com/repos/${repo}/releases/tags/${tag}`
+    ) {
+      return Response.json({
+        tag_name: tag,
+        assets: [
+          {
+            name: 'other.zip',
+            digest: `sha256:${'1'.repeat(64)}`,
+            size: 1,
+            browser_download_url: 'https://example.test/other',
+          },
+          {
+            name: asset.name,
+            ...(asset.digest ? { digest: `sha256:${asset.digest}` } : {}),
+            size: asset.size,
+            browser_download_url: url,
+          },
+        ],
+      });
+    }
+    if (target === url) {
+      return download(init);
+    }
+    if (
+      unavailableFallback &&
+      target.startsWith('https://api.github.com/repos/')
+    ) {
+      return new Response(null, { status: 404 });
+    }
+    throw Error(`Unexpected request: ${target}`);
+  }) as unknown as typeof fetch;
 }
 
 test('a configured browser must be the paired build', async () => {
@@ -160,35 +203,10 @@ test.skipIf(process.platform !== 'darwin' || process.arch !== 'arm64')(
         drop = false,
         corrupt = false,
       ) =>
-        (async (url: string) => {
-          if (
-            url ===
-            `https://api.github.com/repos/${pin.repo}/releases/tags/${pin.tag}`
-          ) {
-            return Response.json({
-              tag_name: pin.tag,
-              assets: [
-                {
-                  name: `camoufox-${pin.version}-${pin.build}-lin.x86_64.zip`,
-                  digest: `sha256:${'1'.repeat(64)}`,
-                  size: 1,
-                  browser_download_url: 'https://example.test/other',
-                },
-                {
-                  name: asset,
-                  ...(digest ? { digest: `sha256:${digest}` } : {}),
-                  size: bytes.length,
-                  browser_download_url: `https://github.com/${pin.repo}/releases/download/${pin.tag}/${asset}`,
-                },
-              ],
-            });
-          }
-          // A dropped connection ends the body after its first bytes.
-          if (
-            url ===
-            `https://github.com/${pin.repo}/releases/download/${pin.tag}/${asset}`
-          ) {
-            return new Response(
+        pinnedReleaseRequest(
+          { name: asset, digest, size: bytes.length },
+          () =>
+            new Response(
               drop
                 ? new ReadableStream({
                     start(controller) {
@@ -201,13 +219,9 @@ test.skipIf(process.platform !== 'darwin' || process.arch !== 'arm64')(
                       ? [...bytes.subarray(0, -1), bytes.at(-1)! ^ 1]
                       : bytes,
                   ),
-            );
-          }
-          if (drop && url.startsWith('https://api.github.com/repos/')) {
-            return new Response(null, { status: 404 });
-          }
-          throw Error(`Unexpected request: ${url}`);
-        }) as unknown as typeof fetch;
+            ),
+          drop,
+        );
       const failure = async (
         digest: string | null,
         drop = false,
@@ -262,6 +276,62 @@ test.skipIf(process.platform !== 'darwin' || process.arch !== 'arm64')(
     }
   },
 );
+
+test('aborting cache preparation interrupts the download stream and removes the partial archive', async () => {
+  const home = temp();
+  const browsers = join(home, 'browsers');
+  const pattern = browserAssetPattern();
+  const [name, digest] = Object.entries(releaseSources.browser.sha256).find(
+    ([name]) => pattern.test(name),
+  )!;
+  const abort = new AbortController();
+  const reason = Error('Cancelled cache preparation');
+  let observedAbort = false;
+  await expect(
+    prepareCachedBrowser(home, abort.signal, {
+      installed: () => [],
+      progress: () => {},
+      request: pinnedReleaseRequest(
+        { name, digest, size: 2 },
+        (init) => {
+          const signal = init!.signal!;
+          let sent = false;
+          return new Response(
+            new ReadableStream(
+              {
+                start(controller) {
+                  signal.addEventListener(
+                    'abort',
+                    () => {
+                      observedAbort = true;
+                      controller.error(signal.reason);
+                    },
+                    { once: true },
+                  );
+                },
+                pull(controller) {
+                  if (!sent) {
+                    sent = true;
+                    controller.enqueue(Uint8Array.of(0));
+                    return;
+                  }
+                  abort.abort(reason);
+                  if (!signal.aborted) {
+                    controller.close();
+                  }
+                },
+              },
+              { highWaterMark: 0 },
+            ),
+          );
+        },
+        true,
+      ),
+    }),
+  ).rejects.toBe(reason);
+  expect(observedAbort).toBe(true);
+  expect(readdirSync(browsers)).toEqual([]);
+});
 
 test.each(['restored', 'archive', 'bad-digest'] as const)(
   'browser release fallback handles %s',

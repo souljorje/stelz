@@ -20,17 +20,56 @@ import {
 import { browserExecutable } from '../../src/browser/camoufox.ts';
 import { assertTestHome } from './test-home.ts';
 
-/** `.cache/` in the main checkout. Git ignores it, and all worktrees of the project share it, so each download happens once. */
-function projectCache() {
-  const root = resolve(import.meta.dir, '../..');
+const root = resolve(import.meta.dir, '../..');
+
+/** Locate the main Git checkout for this source tree, including from a worktree. */
+export function sourceCheckout(): string | null {
   const git = spawnSync(
     'git',
     ['rev-parse', '--path-format=absolute', '--git-common-dir'],
-    { cwd: root, encoding: 'utf8' },
+    { cwd: root, encoding: 'utf8', timeout: 5000 },
   );
-  return join(git.status === 0 ? dirname(git.stdout.trim()) : root, '.cache');
+  const gitDir = git.status === 0 ? git.stdout.trim() : '';
+  try {
+    return gitDir ? realpathSync(dirname(gitDir)) : null;
+  } catch {
+    return null;
+  }
 }
+
+/** Return the cache shared by worktrees of this project. */
+export function projectCache() {
+  return join(sourceCheckout() ?? root, '.cache');
+}
+
 const cache = projectCache();
+
+export async function prepareCachedBrowser(
+  directory: string,
+  signal?: AbortSignal,
+  dependencies: Parameters<typeof prepareBrowser>[2] = {},
+) {
+  if (!signal) {
+    return prepareBrowser(directory, undefined, dependencies);
+  }
+  const request = dependencies.request ?? fetch;
+  try {
+    return await prepareBrowser(directory, undefined, {
+      ...dependencies,
+      request: (async (input, init) => {
+        signal.throwIfAborted();
+        return request(input, {
+          ...init,
+          signal: init?.signal
+            ? AbortSignal.any([signal, init.signal])
+            : signal,
+        });
+      }) as typeof fetch,
+    });
+  } finally {
+    signal.throwIfAborted();
+  }
+}
 
 /**
  * Return the environment for `stelz setup` in a test home: the browser to use, and the cached location data.
@@ -40,7 +79,9 @@ const cache = projectCache();
  */
 export async function useRuntimeCache(
   home: string,
+  signal?: AbortSignal,
 ): Promise<Record<string, string>> {
+  signal?.throwIfAborted();
   assertTestHome(home);
   if (process.env.STELZ_TEST_SEED_HOME) {
     const source = assertTestHome(process.env.STELZ_TEST_SEED_HOME);
@@ -58,7 +99,7 @@ export async function useRuntimeCache(
     .map((directory) => browserPlan(directory, process.env.CAMOUFOX_EXECUTABLE))
     .find((plan) => plan.source !== 'downloaded');
   const executable = !plan
-    ? (await prepareBrowser(cache)).executable
+    ? (await prepareCachedBrowser(cache, signal)).executable
     : plan.source === 'upstream-cache'
       ? browserExecutable(plan.cached)
       : plan.executable;
