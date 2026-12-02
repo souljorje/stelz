@@ -133,10 +133,15 @@ export function loadTasks(directory: string): Task[] {
     });
 }
 
-export function placeholders(task: Task, url: string, workspace: string) {
+function placeholders(
+  task: Task,
+  url: string,
+  workspace: string,
+  fileReferences: Record<string, string> = {},
+) {
   const values: Record<string, string> = { url, workspace };
-  for (const [key, { name }] of Object.entries(task.inputFiles ?? {})) {
-    values[`files.${key}`] = join(workspace, 'inputs', name);
+  for (const [key, reference] of Object.entries(fileReferences)) {
+    values[`files.${key}`] = reference;
   }
   for (const [key, value] of Object.entries(task.params ?? {})) {
     values[`params.${key}`] = value;
@@ -252,10 +257,6 @@ async function attempt(
     ...reportEnvironment(input.gitCommit),
     capabilities: null,
   };
-  const renderInstructions = (url: string) => {
-    const values = placeholders(task, url, workspace);
-    return templates.map((template) => render(template, values));
-  };
   let instructions = templates;
   let fixture: Fixture | undefined;
   let stack: ReturnType<StackFactory> | undefined;
@@ -268,22 +269,8 @@ async function attempt(
 
   try {
     stack = input.createStack({ workspace, signal });
-    const files = Object.values(task.inputFiles ?? {});
-    if (files.length) {
-      const inputs = join(workspace, 'inputs');
-      mkdirSync(inputs, { mode: 0o700 });
-      for (const { name, base64 } of files) {
-        writeFileSync(join(inputs, name), Buffer.from(base64, 'base64'), {
-          flag: 'wx',
-          mode: 0o600,
-        });
-      }
-    }
     journal = openSync(hashes, 'wx+', 0o600);
     journalId = journalIdentity(fstatSync(journal, { bigint: true }));
-    instructions = renderInstructions(
-      task.startUrl ?? '[fixture URL unavailable]',
-    );
     signal.throwIfAborted();
     await stack.prepare();
     const capabilities = [...stack.capabilities];
@@ -296,10 +283,16 @@ async function attempt(
           throw Error(`No fixture factory for task ${task.id}.`);
         }
         fixture = input.createFixture(task);
-        instructions = renderInstructions(fixture.url);
       }
       started = true;
-      const mcp = await stack.start(task);
+      const { fileReferences, ...mcp } = await stack.start(task);
+      const values = placeholders(
+        task,
+        fixture?.url ?? task.startUrl!,
+        workspace,
+        fileReferences,
+      );
+      instructions = templates.map((template) => render(template, values));
       const deadline = performance.now() + input.timeoutMs;
       for (const [index, phase] of phases.entries()) {
         current = phase;

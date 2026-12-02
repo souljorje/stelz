@@ -340,7 +340,7 @@ test('supervisors discard ambient proxy variables and forward only validated pro
       ].map((name) => [name, 'untrusted-value']),
     );
     ambient.CAMOUFOX_EXECUTABLE = join(f.home, 'browser');
-    ambient.STELZ_MANAGED_ACTIONS = '1';
+    ambient.STELZ_MANAGED_ACTIONS = '0';
     ambient.CAMOUFOX_EXECUTABLE_PATH = ambient.CAMOFOX_EXECUTABLE_PATH =
       'untrusted-value';
     ambient.NO_PROXY = ambient.no_proxy = '127.0.0.1,localhost';
@@ -366,6 +366,7 @@ test('supervisors discard ambient proxy variables and forward only validated pro
     for (const p of [direct!, proxy!]) {
       expect(upstream(p.id)).toEqual({
         STELZ_CAMOUFOX_EXECUTABLE: join(f.home, 'browser'),
+        STELZ_MANAGED_ACTIONS: '1',
         ...NO_MEMORY_RESTART,
       });
     }

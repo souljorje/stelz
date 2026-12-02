@@ -92,6 +92,32 @@ stelz profile config work --no-allow-scripts --json
 - Without `--json`: `Scripts are allowed for profile work.` or `Scripts are off for profile work.`.
 - With `--json`: `{ "ok": true, "home": "...", "profile": { "id": "work", "allowScripts": true } }`.
 
+### Allow files
+
+```sh
+stelz profile config work --allow-files
+stelz profile config work --no-allow-files
+```
+
+- The `allowFiles` grant is off by default. Use these commands or **Allow files** in the UI to change it. The scripts setting is independent.
+- The grant covers both uploads and downloads in the profile's own `files/` folder. MCP and SDK file tools identify files only by ID.
+- The saved setting applies to the next file call and capture. Turn it off to stop access and new captures. The browser stays open.
+- Stelz keeps files in `$STELZ_HOME/profiles/<id>/files/` through revocation, release, stop, and restart. Profile archives omit the files and the grant.
+
+### Manage files
+
+```sh
+stelz profile files stage ID PATH [--json]
+stelz profile files list ID [--json]
+stelz profile files remove ID FILE_ID [--json]
+```
+
+1. Pass a local source path to `stage`. It copies one regular file with one link. Use the returned `uploadId` with `tab_upload`.
+2. List the profile's files to find their IDs, names, and byte counts. Downloads also include a local `path`.
+3. Remove a file with its `uploadId` or `downloadId`. Use this command to free quota.
+
+These commands work when the grant is off and when the browser is stopped. A staged copy stays available after the source changes. See [Files in MCP](mcp.md#files).
+
 ### Check a saved fingerprint
 
 `stelz profile fingerprint check work --json`: inspects the saved pin and configured engine without a browser.

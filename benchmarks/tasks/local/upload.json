@@ -9,7 +9,7 @@
     }
   },
   "requires": ["file-upload"],
-  "instruction": "Open {{url}} in the startup tab.\nAttach the file at {{files.sample}} to the file input.\nUse a browser upload tool if available. Submit the form after you attach the file.",
+  "instruction": "Open {{url}} in the startup tab.\nAttach the file {{files.sample}} to the file input.\nUse a browser upload tool if available. Submit the form after you attach the file.",
   "evaluation": {
     "type": "fixture-state",
     "checks": ["visited", "uploadExact"],

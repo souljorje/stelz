@@ -35,7 +35,7 @@ import {
 import type { ActionContext } from './model.ts';
 import { NetworkForm } from './NetworkForm';
 import { ProfileWindows, type ShowWindow } from './ProfileWindows';
-import { ScriptsForm } from './ScriptsForm';
+import { ProfileGrantForm } from './ScriptsForm';
 import { TypingForm } from './TypingForm';
 import { useResource } from './use-service.ts';
 import { exportUnavailable } from './use-transfer.ts';
@@ -52,6 +52,7 @@ export function ProfileDetail({
   onSave,
   onTypingSave,
   onScriptsSave,
+  onFilesSave,
   onBack,
   onDirtyChange,
   onDelete,
@@ -66,6 +67,7 @@ export function ProfileDetail({
   onAction: (profile: UiProfile, action: UiAction) => void;
   onSave: (id: string, update: UiNetworkUpdate) => Promise<UiProfile>;
   onTypingSave: (id: string, update: UiTypingUpdate) => Promise<UiProfile>;
+  onFilesSave: (id: string, update: UiScriptsUpdate) => Promise<UiProfile>;
   onScriptsSave: (id: string, update: UiScriptsUpdate) => Promise<UiProfile>;
   onDelete: (profile: UiProfile) => void;
   onBack: () => void;
@@ -401,11 +403,19 @@ export function ProfileDetail({
           busy={context.pending}
           onSave={onTypingSave}
         />
-        <ScriptsForm
+        <ProfileGrantForm
+          grant="scripts"
           profile={profile}
           connected={context.connected}
           busy={context.pending}
           onSave={onScriptsSave}
+        />
+        <ProfileGrantForm
+          grant="files"
+          profile={profile}
+          connected={context.connected}
+          busy={context.pending}
+          onSave={onFilesSave}
         />
         {tab === 'Overview' &&
           ['ready', 'paused', 'verification_failed'].includes(

@@ -200,6 +200,11 @@ export function App({ session }: { session: Promise<void> }) {
       service.mutate(id, 'typing', update),
     [service.mutate],
   );
+  const saveFiles = useCallback(
+    (id: string, update: UiScriptsUpdate) =>
+      service.mutate(id, 'files', update),
+    [service.mutate],
+  );
   const saveScripts = useCallback(
     (id: string, update: UiScriptsUpdate) =>
       service.mutate(id, 'scripts', update),
@@ -486,18 +491,20 @@ export function App({ session }: { session: Promise<void> }) {
                   ? 'save name'
                   : service.pending.action === 'typing'
                     ? 'save typing mode'
-                    : service.pending.action === 'scripts'
-                      ? 'save scripts setting'
-                      : service.pending.action === 'show'
-                        ? 'show window'
-                        : service.pending.action === 'save'
-                          ? 'save network'
-                          : service.pending.action === 'create' ||
-                              service.pending.action === 'delete'
-                            ? service.pending.action
-                            : actionLabels[
-                                service.pending.action
-                              ].toLowerCase()}
+                    : service.pending.action === 'files'
+                      ? 'save files setting'
+                      : service.pending.action === 'scripts'
+                        ? 'save scripts setting'
+                        : service.pending.action === 'show'
+                          ? 'show window'
+                          : service.pending.action === 'save'
+                            ? 'save network'
+                            : service.pending.action === 'create' ||
+                                service.pending.action === 'delete'
+                              ? service.pending.action
+                              : actionLabels[
+                                  service.pending.action
+                                ].toLowerCase()}
                 .
                 {(service.pending.action === 'start' ||
                   service.pending.action === 'stop') &&
@@ -535,6 +542,7 @@ export function App({ session }: { session: Promise<void> }) {
                       onSave={saveNetwork}
                       onTypingSave={saveTyping}
                       onScriptsSave={saveScripts}
+                      onFilesSave={saveFiles}
                       onBack={() => navigate({ page: 'profiles' })}
                       onDirtyChange={setNetworkDirty}
                       onDelete={setDeletion}
