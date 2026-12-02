@@ -17,7 +17,7 @@ import {
   reportEnvironment,
   type RunOutcome,
   writeReportPair,
-} from '../helpers/run-report.ts';
+} from '../tests/helpers/run-report.ts';
 import { evaluate } from './evaluators/fixture-state.ts';
 import { redactArguments, textRedactor } from './recorder/redactions.ts';
 import {

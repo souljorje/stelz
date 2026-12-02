@@ -18,24 +18,27 @@ import {
   type Result,
   runBatch,
   summarize,
-} from '../benchmark/core.ts';
-import { evaluate } from '../benchmark/evaluators/fixture-state.ts';
-import { startFixture } from '../benchmark/fixtures/local.ts';
+} from '../../benchmarks/core.ts';
+import { evaluate } from '../../benchmarks/evaluators/fixture-state.ts';
+import { startFixture } from '../../benchmarks/fixtures/local.ts';
 import {
   bbOpenCode,
   countInterventions,
   outOfScope,
   usageOf,
-} from '../benchmark/runners/bb-opencode.ts';
+} from '../../benchmarks/runners/bb-opencode.ts';
 import type {
   AgentAdapter,
   StackFactory,
   Task,
-} from '../benchmark/runners/contracts.ts';
-import { capabilities, createStelzStack } from '../benchmark/runners/stelz.ts';
-import { Ajv2020 } from '../benchmark/schema/validator.ts';
+} from '../../benchmarks/runners/contracts.ts';
+import {
+  capabilities,
+  createStelzStack,
+} from '../../benchmarks/runners/stelz.ts';
+import { Ajv2020 } from '../../benchmarks/schema/validator.ts';
 
-const benchmark = join(import.meta.dir, '../benchmark');
+const benchmark = join(import.meta.dir, '../../benchmarks');
 const taskDirectory = join(benchmark, 'tasks/local');
 const loadedTasks = loadTasks(taskDirectory);
 const tasks = Object.fromEntries(loadedTasks.map((task) => [task.id, task]));
@@ -354,7 +357,10 @@ test.each([
 
 const handle = 'private-test-handle';
 const responseHandle = 'private-test-response-handle';
-const fakeServer = join(import.meta.dir, '../helpers/fake-mcp-server.ts');
+const fakeServer = join(
+  import.meta.dir,
+  '../../benchmarks/fixtures/fake-mcp-server.ts',
+);
 const usage = {
   inputTokens: 10,
   outputTokens: 5,

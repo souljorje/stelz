@@ -6,9 +6,9 @@ import { join } from 'node:path';
 const server = [
   process.execPath,
   '--no-env-file',
-  join(import.meta.dir, '../helpers/fake-mcp-server.ts'),
+  join(import.meta.dir, '../../benchmarks/fixtures/fake-mcp-server.ts'),
 ];
-const proxy = join(import.meta.dir, '../benchmark/recorder/mcp-proxy.ts');
+const proxy = join(import.meta.dir, '../../benchmarks/recorder/mcp-proxy.ts');
 const handle = 'private-test-response-handle';
 const frame = (message: object) =>
   JSON.stringify({ jsonrpc: '2.0', ...message });

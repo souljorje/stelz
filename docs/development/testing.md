@@ -89,15 +89,15 @@ One run does these checks in the same browsers:
 
 ## Agent benchmark
 
-See the [benchmark README](../../tests/benchmark/README.md) for the layout, adapter contracts, and result format.
+See the [benchmark README](../../benchmarks/README.md) for the layout, adapter contracts, and result format.
 
 Run `bun run build` first. The default adapters need a desktop session, the paired Camoufox build, and BB with the Stelz project.
 Configure an authenticated OpenCode 2 provider in BB. Setup uses the [browser suite cache](#browser-suite).
 
 ```sh
-bun --no-env-file tests/benchmark/run.ts --list
-lockf -k /tmp/stelz-browser.lock bun --no-env-file tests/benchmark/run.ts
-lockf -k /tmp/stelz-browser.lock bun --no-env-file tests/benchmark/run.ts \
+bun --no-env-file benchmarks/run.ts --list
+lockf -k /tmp/stelz-browser.lock bun --no-env-file benchmarks/run.ts
+lockf -k /tmp/stelz-browser.lock bun --no-env-file benchmarks/run.ts \
   --task session-restart --task shortcut --repetitions 2
 ```
 

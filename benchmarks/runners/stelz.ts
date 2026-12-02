@@ -5,11 +5,17 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
-import { anyProfileAllowsScripts } from '../../../src/profiles/allow-scripts.ts';
-import { parseToolText, routeProfileTools } from '../../helpers/mcp-client.ts';
-import { readReportRuntime } from '../../helpers/run-report.ts';
-import { useRuntimeCache } from '../../helpers/runtime-cache.ts';
-import { assertTestHome, createTestHome } from '../../helpers/test-home.ts';
+import { anyProfileAllowsScripts } from '../../src/profiles/allow-scripts.ts';
+import {
+  parseToolText,
+  routeProfileTools,
+} from '../../tests/helpers/mcp-client.ts';
+import { readReportRuntime } from '../../tests/helpers/run-report.ts';
+import { useRuntimeCache } from '../../tests/helpers/runtime-cache.ts';
+import {
+  assertTestHome,
+  createTestHome,
+} from '../../tests/helpers/test-home.ts';
 import {
   command,
   LifecycleFailure,

@@ -1,5 +1,8 @@
 // Evaluate the task against the recorded result.
-import { classifyOutcome, type RunOutcome } from '../../helpers/run-report.ts';
+import {
+  classifyOutcome,
+  type RunOutcome,
+} from '../../tests/helpers/run-report.ts';
 import type { Result } from '../core.ts';
 import type { Task } from '../runners/contracts.ts';
 

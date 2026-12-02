@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { writeReportJson } from '../../helpers/run-report.ts';
+import { writeReportJson } from '../../tests/helpers/run-report.ts';
 import {
   type AgentAdapter,
   type AgentRun,
