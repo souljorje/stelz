@@ -23,7 +23,9 @@ import {
   writeInitialized,
 } from '../../src/browser/fingerprint-transaction.ts';
 import { applyFingerprint } from '../../src/browser/fingerprint.ts';
+import { mockLauncherResources } from '../helpers/launcher-resources.ts';
 
+mockLauncherResources();
 const engine = 'a'.repeat(64);
 const pin = (width = 1440) => ({
   version: 2,
