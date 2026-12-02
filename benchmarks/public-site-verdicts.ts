@@ -45,8 +45,29 @@ const SIGNALS = [
   'High-Activity Device',
   'Rare Device',
 ];
-const CHECKS = ['Browser', 'Location', 'Proxy', 'Fingerprint', 'Bot'];
-const PIXELSCAN_INCONSISTENT = 'your browser fingerprint is inconsistent';
+const PIXELSCAN_CARDS = [
+  'Browser',
+  'Location',
+  'Proxy',
+  'Fingerprint',
+  'Bot check',
+];
+export const PIXELSCAN_DOM_READ = `(() => {
+  const scan = document.querySelector('pxlscn-consistency-check');
+  const text = (root, selector) => root?.querySelector(selector)?.innerText.trim() ?? '';
+  return {
+    headline: text(scan, '.status-text'),
+    cards: Array.from(
+      scan?.querySelectorAll('.checks-grid[aria-label="Fingerprint checks"] .checker-card') ?? [],
+      (card) => ({
+        label: text(card, '.checker-card__label'),
+        value: text(card, '.checker-card__value-wrapper'),
+        failed: card.classList.contains('checker-card--failed'),
+      }),
+    ),
+  };
+})()`;
+type PixelscanCard = { label: string; value: string; failed: boolean };
 const FLIGHT_FIELDS = ['Departure', 'Arrival', 'Price per adult', 'Total'];
 const VALUE_ROLES = new Set([
   'text',
@@ -182,16 +203,13 @@ function section(
   nodes: Node[],
   start: string,
   stop: RegExp,
-  textMarker = false,
 ): Node[] | undefined {
   let first = -1;
   for (const node of nodes) {
     if (
       !node.ignored &&
       key(node.text) === key(start) &&
-      (node.role === 'heading' ||
-        node.role === 'region' ||
-        (textMarker && /^(?:text|generic)$/.test(node.role)))
+      (node.role === 'heading' || node.role === 'region')
     ) {
       first = node.index;
     }
@@ -261,7 +279,6 @@ function fields(
   labels: string[],
   options: {
     rowsOnly?: boolean;
-    valueFirst?: boolean;
     spaceSeparator?: boolean;
   } = {},
 ): Field[] {
@@ -306,8 +323,7 @@ function fields(
     let value = label.value;
     let busy = node.busy;
     if (!value) {
-      const step = options.valueFirst ? -1 : 1;
-      for (let j = i + step; j >= 0 && j < nodes.length; j += step) {
+      for (let j = i + 1; j < nodes.length; j++) {
         const next = nodes[j]!;
         if (
           splitField(next.text, labels, options.spaceSeparator ?? false) ||
@@ -548,157 +564,64 @@ function pending(text: string): boolean {
   );
 }
 
-function adverse(text: string): boolean {
-  const value = key(text);
-  return /^(?:(?:your )?browser fingerprint is (?:inconsistent|not consistent|suspicious|masked)|(?:browser |location |fingerprint )?(?:mismatch|masking|tampering|inconsistency|automation|automated behavior|bot(?:-like)?(?: behavior)?) detected|(?:vpn(?: or proxy)?|proxy) detected|(?:browser|location|fingerprint) (?:is )?(?:inconsistent|suspicious)|you are (?:a bot|using a (?:proxy|vpn))|warning(?:[!:] .*)?|headless(?:chrome| browser).*)$/.test(
-    value,
+function isPixelscanCard(card: unknown): card is PixelscanCard {
+  return (
+    !!card &&
+    typeof card === 'object' &&
+    'label' in card &&
+    typeof card.label === 'string' &&
+    'value' in card &&
+    typeof card.value === 'string' &&
+    'failed' in card &&
+    typeof card.failed === 'boolean'
   );
 }
 
-function pixelscan(nodes: Node[]): Assessment {
-  const scope = section(
-    nodes,
-    'Fingerprint Scan',
-    /^(?:what websites see about you|faq|faqs|frequently asked questions(?: \(faq\))?)$/,
-    true,
-  );
-  if (!scope) {
-    return assessment(
-      'INCONCLUSIVE',
-      'The Fingerprint Scan summary is absent.',
-    );
-  }
-  const labels = [
-    'Browser',
-    'Location',
-    'Proxy',
-    'Fingerprint',
-    'Bot check',
-    'Bot',
-  ];
-  const values = scope.filter(
-    (node) => VALUE_ROLES.has(node.role) && node.text,
-  );
-  const firstLabel = values.findIndex((node) => {
-    const field = splitField(node.text, labels, false);
-    return field && !field.value;
-  });
-  const previous = values[firstLabel - 1];
-  // The native cards can put each value before its label.
-  const valueFirst =
-    !!previous &&
-    !splitField(previous.text, labels, false) &&
-    !/^your browser fingerprint is /.test(key(previous.text)) &&
-    key(previous.text) !== 'fingerprint checks';
-  const observed = fields(scope, labels, { valueFirst }).map((field) => ({
-    ...field,
-    label: field.label === 'Bot check' ? 'Bot' : field.label,
-  }));
-  const details = detailsFor(observed);
-  const headline = values.find(
-    ({ text }) =>
-      /^your browser fingerprint is /.test(key(text)) &&
-      (key(text) === 'your browser fingerprint is consistent' || adverse(text)),
-  );
+export function assessPixelscanCards({
+  ok,
+  result,
+}: Record<string, unknown>): Assessment {
   if (
-    !headline ||
-    values.some(({ text }) => /\b(?:scanning|collecting data)\b/i.test(text))
+    ok !== true ||
+    !result ||
+    typeof result !== 'object' ||
+    !('headline' in result) ||
+    typeof result.headline !== 'string' ||
+    !('cards' in result) ||
+    !Array.isArray(result.cards) ||
+    !result.cards.every(isPixelscanCard)
   ) {
-    return assessment('INCONCLUSIVE', 'The scan is incomplete.', details);
+    throw Error('MCP returned an invalid Pixelscan DOM result.');
   }
-  const masking = observed.find(
-    (field) =>
-      field.label === 'Fingerprint' && key(field.value) === 'masking detected',
-  );
-  const warnings = masking ? [`Fingerprint: ${masking.value}`] : [];
-  const advisories = masking
-    ? ['masking detected', PIXELSCAN_INCONSISTENT]
-    : [];
-  const warning = observed.find(
-    (field) => field !== masking && adverse(field.value),
-  );
-  const negative = values.find(
-    ({ text }) => adverse(text) && !advisories.includes(key(text)),
-  );
-  if (warning || negative) {
-    details.warning = warning?.value ?? negative!.text;
-    return assessment(
-      'FAIL',
-      'The native scan summary reports an adverse result.',
-      details,
-      warnings,
-    );
-  }
-  if (key(headline.text) === 'your browser fingerprint is consistent') {
-    details.headline = 'Your Browser Fingerprint is consistent';
-  }
-  const clear = (field: Field): boolean => {
-    const value = clean(field.value);
-    if (
-      field.busy ||
-      /\b(?:unknown|unavailable|undefined|null|error|loading)\b|n\/a/i.test(
-        value,
-      )
-    ) {
-      return false;
-    }
-    switch (field.label) {
-      case 'Browser':
-        return /^(?:(?:google|microsoft) )?(?:chrome|chromium|firefox|safari|edge|opera|brave|vivaldi|samsung internet)\s+\d[\d.]*\s+on\s+\S.+$/i.test(
-          value,
-        );
-      case 'Location': {
-        const places = value.split('/').map((part) => part.trim());
-        return (
-          places.length === 2 &&
-          places.every((place) =>
-            /^[\p{L}\p{N}][\p{L}\p{M}\p{N}\p{P} ]*$/u.test(place),
-          )
-        );
-      }
-      case 'Proxy':
-        return key(value) === 'no proxy detected';
-      case 'Fingerprint':
-        return field === masking || key(value) === 'no masking detected';
-      case 'Bot':
-        return key(value) === 'no automated behavior detected';
-      default:
-        return false;
-    }
-  };
-  const missing = CHECKS.filter(
-    (label) => !observed.some((field) => field.label === label),
-  );
-  if (missing.length) {
-    details.missingChecks = missing.join(', ');
-  }
+  const { headline, cards } = result;
+  const labels = new Set(cards.map(({ label }) => label));
   if (
-    missing.length ||
-    observed.some((field) => !clear(field)) ||
-    scope.some((node) => node.busy || pending(node.text))
+    !/(?:^|\s)(?:consistent|inconsistent)$/i.test(headline.trim()) ||
+    cards.length !== PIXELSCAN_CARDS.length ||
+    !PIXELSCAN_CARDS.every((label) => labels.has(label)) ||
+    cards.some(
+      ({ value }) =>
+        !value.trim() ||
+        pending(value) ||
+        /^collecting data[\s.!…]*$/i.test(value.trim()),
+    )
   ) {
-    return assessment(
-      'INCONCLUSIVE',
-      'The scan summary is incomplete or unknown.',
-      details,
-      warnings,
-    );
+    return assessment('INCONCLUSIVE', 'The scan is incomplete.');
   }
-  if (masking) {
-    // A browser name and version do not show the Browser card state.
-    return assessment(
-      'FAIL',
-      key(headline.text) === PIXELSCAN_INCONSISTENT
-        ? 'inconsistent; Browser card state unverified'
-        : 'Browser card state unverified',
-      details,
-      warnings,
-    );
-  }
+  const failedCards = cards
+    .filter(({ failed }) => failed)
+    .map(({ label }) => label);
+  const masking = failedCards.includes('Fingerprint');
+  const failed = failedCards.filter((label) => label !== 'Fingerprint');
   return assessment(
-    'PASS',
-    'The fingerprint is consistent and all five native checks are clear.',
-    details,
+    failed.length ? 'FAIL' : 'PASS',
+    failed.length
+      ? 'Pixelscan reports failed checks: ' + failed.join(', ') + '.'
+      : masking
+        ? 'Pixelscan passes with a masking advisory.'
+        : 'Pixelscan reports no failed checks.',
+    { failedCards: failedCards.join(', ') || 'None' },
+    masking ? ['Fingerprint: Masking detected'] : [],
   );
 }
 
@@ -905,7 +828,10 @@ export function assessSite(
     case 'fingerprint-playground':
       return playground(nodes);
     case 'pixelscan':
-      return pixelscan(nodes);
+      return assessment(
+        'INCONCLUSIVE',
+        'Waiting for the Pixelscan DOM result.',
+      );
     case 'rebrowser':
       return assessRebrowser(snapshot);
     case 'recaptcha-demo':

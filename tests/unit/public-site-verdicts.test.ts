@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import {
   type Assessment,
+  assessPixelscanCards,
   assessSite,
   type SiteId,
 } from '../../benchmarks/public-site-verdicts.ts';
@@ -52,43 +53,6 @@ const flights = (content = flight) =>
   `${heading('Search for today’s flights')}\n${content}\n${heading('Learn more')}`;
 const scraping = (snapshot: string) =>
   verdict('fingerprint-web-scraping', snapshot);
-const pixelValues: Record<string, string> = {
-  Browser: 'Chrome 156.0.0.0 on Mac OS',
-  Location: 'Georgia / Okroq’ana',
-  Proxy: 'No proxy detected',
-  Fingerprint: 'No masking detected',
-  Bot: 'No automated behavior detected',
-};
-function pixelscan(
-  overrides: Record<string, string> = {},
-  headline = 'Your Browser Fingerprint is consistent',
-  omit: string[] = [],
-): string {
-  return [
-    heading('Fingerprint Scan'),
-    heading(headline, 3),
-    ...Object.entries({ ...pixelValues, ...overrides })
-      .filter(([name]) => !omit.includes(name))
-      .map(([name, value]) => `- generic: ${name}\n- generic: ${value}`),
-    heading('What Websites See About You'),
-  ].join('\n');
-}
-// The native page lists each value before its label.
-function nativePixelscan(overrides: Record<string, string> = {}): string {
-  return [
-    heading('Fingerprint Scan', 1),
-    '- text: Your Browser Fingerprint is consistent',
-    '- generic "Fingerprint checks":',
-    ...Object.entries({ ...pixelValues, ...overrides }).flatMap(
-      ([label, value]) => [
-        `  - text: ${value}`,
-        `  - text: ${label === 'Bot' ? 'Bot check' : label}`,
-      ],
-    ),
-    heading('What Websites See About You'),
-  ].join('\n');
-}
-const pixel = (snapshot: string) => verdict('pixelscan', snapshot);
 const sites: SiteId[] = [
   'fingerprint-web-scraping',
   'fingerprint-playground',
@@ -377,169 +341,77 @@ describe('desktop SMART SIGNALS', () => {
   });
 });
 
-describe('Pixelscan summary', () => {
-  test('accepts the native completed summary in every layout', () => {
-    const result = assessSite('pixelscan', pixelscan());
-    expect(result.verdict).toBe('PASS');
-    expect(result.details.Location).toBe("Georgia / Okroq'ana");
-    expect(assessSite('pixelscan', nativePixelscan()).details.Bot).toBe(
-      'No automated behavior detected',
-    );
-    const summaryRows = `${heading('Fingerprint Scan')}\n- status: Your Browser Fingerprint is consistent\n${Object.entries(
-      pixelValues,
-    )
-      .map(([label, value]) => row(label, value))
-      .join('\n')}\n${heading('FAQ')}`;
-    for (const snapshot of [
-      summaryRows,
-      pixelscan().replace('- generic: Bot\n', '- generic: Bot check\n'),
-      pixelscan().replace(
-        '- generic: Browser\n- generic:',
-        '- generic: Browser:',
-      ),
-    ]) {
-      expect(pixel(snapshot)).toBe('PASS');
-    }
-    for (const Location of [
-      'Georgia / Okroqʼana',
-      'Georgia / თბილისი · ოქროყანა',
-    ]) {
-      expect(pixel(nativePixelscan({ Location }))).toBe('PASS');
-    }
-    for (const Browser of [
-      'Firefox 144.0 on Linux',
-      'Safari 18.1 on iOS',
-      'Microsoft Edge 156.0.0.0 on Windows 11',
-    ]) {
-      expect(pixel(pixelscan({ Browser }))).toBe('PASS');
-    }
-  });
+describe('Pixelscan DOM result', () => {
+  const cards = [
+    { label: 'Browser', value: 'Firefox on Mac OS', failed: false },
+    { label: 'Location', value: 'Exampleland / Sample City', failed: false },
+    { label: 'Proxy', value: 'No proxy detected', failed: false },
+    { label: 'Fingerprint', value: 'No masking detected', failed: false },
+    {
+      label: 'Bot check',
+      value: 'No automated behavior detected',
+      failed: false,
+    },
+  ];
+  const withValue = (label: string, value: string) =>
+    cards.map((card) => (card.label === label ? { ...card, value } : card));
+  const masking = withValue('Fingerprint', 'Masking detected').map((card) => ({
+    ...card,
+    failed: card.label === 'Fingerprint',
+  }));
+  const advisory = ['Fingerprint: Masking detected'];
 
   test.each([
-    ['Browser', 'Browser mismatch detected', 'FAIL'],
-    ['Location', 'Location is inconsistent', 'FAIL'],
-    ['Proxy', 'Proxy detected', 'FAIL'],
-    ['Proxy', 'VPN detected', 'FAIL'],
-    ['Bot', 'Automated behavior detected', 'FAIL'],
-    ['Bot', 'Bot detected', 'FAIL'],
-    ['Browser', 'Loading...', 'INCONCLUSIVE'],
-    ['Browser', 'Unknown browser', 'INCONCLUSIVE'],
-    ['Browser', 'Chrome 156.0.0.0 on Unknown', 'INCONCLUSIVE'],
-    ['Location', 'Unknown / Unknown', 'INCONCLUSIVE'],
-    ['Location', 'Georgia /', 'INCONCLUSIVE'],
-    ['Proxy', 'Loading...', 'INCONCLUSIVE'],
-    ['Fingerprint', 'Checking...', 'INCONCLUSIVE'],
-    ['Bot', 'Unknown', 'INCONCLUSIVE'],
-    ['Bot', 'Maybe human', 'INCONCLUSIVE'],
-    ['Bot', '', 'INCONCLUSIVE'],
-  ] as const)(
-    'assesses %s value %j as %s in both layouts',
-    (label, value, expected) => {
-      expect(pixel(pixelscan({ [label]: value }))).toBe(expected);
-      expect(pixel(nativePixelscan({ [label]: value }))).toBe(expected);
+    { name: 'missing card', cards: cards.slice(1), verdict: 'INCONCLUSIVE' },
+    {
+      name: 'duplicate card',
+      cards: [...cards.slice(1), cards[1]!],
+      verdict: 'INCONCLUSIVE',
     },
-  );
-
-  test('fails a negative headline or summary warning and requires every check', () => {
-    for (const headline of [
-      'Your Browser Fingerprint is inconsistent',
-      'Your Browser Fingerprint is not consistent',
-      'Your Browser Fingerprint is suspicious',
-    ]) {
-      expect(pixel(pixelscan({}, headline))).toBe('FAIL');
-    }
-    expect(
-      pixel(
-        pixelscan().replace(
-          heading('What Websites See About You'),
-          `- alert: Warning: fingerprint mismatch\n${heading('What Websites See About You')}`,
-        ),
+    {
+      name: 'empty value',
+      cards: withValue('Browser', ' '),
+      verdict: 'INCONCLUSIVE',
+    },
+    {
+      name: 'loading value',
+      cards: withValue('Bot check', 'Collecting Data…'),
+      verdict: 'INCONCLUSIVE',
+    },
+    { name: 'scanning headline', suffix: 'scanning…', verdict: 'INCONCLUSIVE' },
+    {
+      name: 'Browser and Fingerprint failed',
+      cards: masking.map((card) =>
+        card.label === 'Browser' ? { ...card, failed: true } : card,
       ),
-    ).toBe('FAIL');
-    for (const label of Object.keys(pixelValues)) {
-      expect(pixel(pixelscan({}, undefined, [label]))).toBe('INCONCLUSIVE');
-    }
-  });
-
-  test('fails the captured masking result with an unverified Browser card', () => {
-    const masking = `- main:
-  - heading "Fingerprint Scan" [level=1]
-  - button "Restart"
-  - paragraph: Your Browser Fingerprint is inconsistent
-  - button "How to Fix it?"
-  - paragraph: Firefox 158.0 on Mac OS
-  - paragraph: Browser
-  - text: Firefox-11-22,Firefox-114-0
-  - button "Check Geo API"
-  - paragraph: Exampleland / Sample City
-  - paragraph: Location
-  - paragraph: No proxy detected
-  - paragraph: Proxy
-  - paragraph: Masking detected
-  - paragraph: Fingerprint
-  - link "Best antidetect browsers":
-    - text: Best antidetect browsers
-  - paragraph: No automated behavior detected
-  - paragraph: Bot check
-  - heading "What Websites See About You" [level=2]`;
-    expect(assessSite('pixelscan', masking)).toMatchObject({
+      suffix: 'inconsistent',
       verdict: 'FAIL',
-      reason: 'inconsistent; Browser card state unverified',
-      warnings: ['Fingerprint: Masking detected'],
+      failedCards: 'Browser, Fingerprint',
+      warnings: advisory,
+    },
+    {
+      name: 'only Fingerprint failed',
+      cards: masking,
+      suffix: 'inconsistent',
+      verdict: 'PASS',
+      failedCards: 'Fingerprint',
+      warnings: advisory,
+    },
+    { name: 'all clear', verdict: 'PASS', failedCards: 'None' },
+  ])('$name yields $verdict', (fixture) => {
+    const result = assessPixelscanCards({
+      ok: true,
+      result: {
+        headline:
+          'Your Browser Fingerprint is ' + (fixture.suffix ?? 'consistent'),
+        cards: fixture.cards ?? cards,
+      },
     });
-    expect(pixel(masking.replace('is inconsistent', 'is scanning…'))).toBe(
-      'INCONCLUSIVE',
+    expect(result.verdict).toBe(fixture.verdict);
+    expect(result.details).toEqual(
+      fixture.failedCards ? { failedCards: fixture.failedCards } : {},
     );
-    expect(
-      pixel(
-        masking.replace('No automated behavior detected', 'Collecting Data…'),
-      ),
-    ).toBe('INCONCLUSIVE');
-    expect(
-      assessSite(
-        'pixelscan',
-        masking.replace('No proxy detected', 'Proxy detected'),
-      ),
-    ).toMatchObject({
-      verdict: 'FAIL',
-      reason: 'The native scan summary reports an adverse result.',
-      details: { warning: 'Proxy detected' },
-    });
-    expect(
-      pixel(
-        pixelscan().replace(
-          heading('Fingerprint Scan'),
-          `${heading('Fingerprint Scan')}\n- status: Scanning...`,
-        ),
-      ),
-    ).toBe('INCONCLUSIVE');
-    expect(
-      pixel(
-        `${pixelscan()}\n${heading('Fingerprint Scan')}\n- status: Loading...`,
-      ),
-    ).toBe('INCONCLUSIVE');
-  });
-
-  test('ignores help, FAQ, and sample JSON verdicts', () => {
-    const help = `\n- paragraph: Your Browser Fingerprint is inconsistent\n- paragraph: Proxy detected\n- code: '{"Bot":"Automated behavior detected"}'`;
-    expect(pixel(pixelscan() + help)).toBe('PASS');
-    expect(
-      pixel(
-        `${heading('Fingerprint Scan')}\n- code:\n  - text: Your Browser Fingerprint is consistent\n${heading('FAQ')}\n${Object.entries(
-          pixelValues,
-        )
-          .map(([label, value]) => row(label, value))
-          .join('\n')}`,
-      ),
-    ).toBe('INCONCLUSIVE');
-    expect(
-      pixel(
-        pixelscan().replace(
-          '- generic: No proxy detected',
-          '- paragraph: The phrase No proxy detected means a direct connection.',
-        ),
-      ),
-    ).toBe('INCONCLUSIVE');
+    expect(result.warnings).toEqual(fixture.warnings);
   });
 });
 

@@ -37,7 +37,9 @@ import {
   PUBLIC_PROFILE,
 } from './public-profile.ts';
 import {
+  assessPixelscanCards,
   assessSite,
+  PIXELSCAN_DOM_READ,
   RECAPTCHA_RESPONSE,
   type SiteId,
   TURNSTILE_SUCCESS,
@@ -137,7 +139,7 @@ export type SiteResult = {
 };
 export type PublicReport = {
   schemaVersion: 2;
-  environment: ReturnType<typeof publicEnvironment>;
+  environment: ReturnType<typeof publicEnvironment> & { scriptsOptIn?: string };
   limitation: string;
   browser: 'Camoufox';
   profile: string;
@@ -163,6 +165,7 @@ type RunOptions = {
   launch?: (
     environment: PublicReport['environment'],
     markStart: () => void,
+    includesPixelscan: boolean,
   ) => Promise<string>;
   redact?: (text: string) => string;
   outputDir?: string;
@@ -327,6 +330,12 @@ function persist(report: PublicReport) {
   }
   for (const site of report.results) {
     lines.push('', '## ' + md(site.name));
+    if (site.details.failedCards !== undefined) {
+      lines.push(
+        '',
+        '- Pixelscan failed cards: ' + md(site.details.failedCards),
+      );
+    }
     if (site.score !== undefined) {
       lines.push('', '- Score: ' + site.score);
     }
@@ -436,6 +445,7 @@ async function stopProfile(profile: string, home: string): Promise<void> {
 async function connectMcp(
   profile: string,
   home: string,
+  includesPixelscan: boolean,
 ): Promise<PublicConnection> {
   const client = routeProfileTools(
     new Client({ name: 'stelz-public-sites', version: STELZ_VERSION }),
@@ -445,7 +455,12 @@ async function connectMcp(
     await client.connect(
       new StdioClientTransport({
         command: process.execPath,
-        args: ['--no-env-file', cli, 'mcp'],
+        args: [
+          '--no-env-file',
+          cli,
+          'mcp',
+          ...(includesPixelscan ? ['--tools', 'core,tab_evaluate'] : []),
+        ],
         env: serviceEnvironment(home),
         stderr: 'inherit',
       }),
@@ -533,6 +548,7 @@ export async function runPublicSites(
   if (!sites.length) {
     throw Error('Unknown public site ID.');
   }
+  const includesPixelscan = sites.some(({ id }) => id === 'pixelscan');
   const now = options.now ?? Date.now,
     stamp = () => new Date(now()).toISOString();
   const poll = options.pollMs ?? 2_000;
@@ -753,11 +769,13 @@ export async function runPublicSites(
         () => {
           startAttempted = true;
         },
+        includesPixelscan,
       );
     }
     stage = '';
     const client = await (
-      options.connect ?? (() => connectMcp(options.profile, home))
+      options.connect ??
+      (() => connectMcp(options.profile, home, includesPixelscan))
     )();
     connection = {
       close: () => client.close(),
@@ -948,7 +966,7 @@ export async function runPublicSites(
             framePending = false;
           }
           const expectedPage = samePage(site.url, previousUrl!);
-          const assessment = assessSite(site.id, snapshot, expectedPage);
+          let assessment = assessSite(site.id, snapshot, expectedPage);
           const { challenge } = assessment;
           if (challenge) {
             site.status = 'INCONCLUSIVE';
@@ -991,6 +1009,18 @@ export async function runPublicSites(
               deadline = now() + timeout;
             }
             continue;
+          }
+          if (site.id === 'pixelscan' && expectedPage) {
+            try {
+              const result = await call('tab_evaluate', {
+                tabId: site.tabId,
+                expression: PIXELSCAN_DOM_READ,
+                timeoutMs: 1_000,
+              });
+              assessment = assessPixelscanCards(result);
+            } catch (error) {
+              throw Error('Pixelscan DOM read: ' + errorMessage(error));
+            }
           }
           if (
             site.screenshotControl &&
@@ -1072,8 +1102,12 @@ export async function runPublicSites(
               site.reason;
             break;
           }
-          if (expectedPage && nativeWait && (await waitForPage(nativeWait))) {
-            continue;
+          if (expectedPage && nativeWait) {
+            const found = await waitForPage(nativeWait);
+            // Restart can appear while the Pixelscan result is incomplete.
+            if (found && site.id !== 'pixelscan') {
+              continue;
+            }
           }
           if (
             expectedPage &&
@@ -1101,7 +1135,7 @@ export async function runPublicSites(
           report.errors.push(message(error));
         }
       }
-      // The snapshot's native image is preferred: it shows the same observation as the verdict.
+      // Prefer the image captured with the snapshot.
       if (
         !withholdEvidence &&
         !site.screenshot &&
@@ -1228,7 +1262,7 @@ if (import.meta.main) {
           site: args.site,
           redact,
           signal: abort.signal,
-          launch: async (environment, markStart) => {
+          launch: async (environment, markStart, includesPixelscan) => {
             if (proxy) {
               writePrivate(
                 secrets,
@@ -1248,6 +1282,11 @@ if (import.meta.main) {
               throw Error(
                 'The public test profile must be stopped before launch.',
               );
+            }
+            if (includesPixelscan) {
+              await command('profile', 'config', profile, '--allow-scripts');
+              environment.scriptsOptIn =
+                'The dedicated public-check profile enables scripts for read-only Pixelscan DOM checks. The runner repeats one fixed query until the result is complete, the read fails, or the 150-second deadline expires.';
             }
             markStart();
             mayBeRunning = true;
