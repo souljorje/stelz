@@ -3,16 +3,16 @@
 import { Database } from 'bun:sqlite';
 import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { writeReportJson } from '../../tests/helpers/run-report.ts';
+import { sourceCheckout } from '../../tests/helpers/runtime-cache.ts';
 import {
   type AgentAdapter,
   type AgentRun,
   command,
   type CommandOptions,
-  type RunStatus,
   type Usage,
 } from './contracts.ts';
 
@@ -26,6 +26,7 @@ function bbClient(run: Run) {
 type BbClient = ReturnType<typeof bbClient>;
 type Event = {
   seq: number;
+  createdAt: number;
   type: string;
   data: {
     providerThreadId?: string;
@@ -38,74 +39,60 @@ type Event = {
   };
 };
 
-function threadEvents(bb: BbClient) {
-  const requested: Event['data']['execution'][] = [];
-  const sessionIds = new Set<string>();
-  let after = 0;
-  let turnFailed = false;
-  let turnCompleted = false;
-  async function collect(id: string, config?: CommandOptions) {
-    const observed = await bb<Event[]>(
-      ['thread', 'log', id, '--all', '--after-seq', String(after)],
-      config,
-    );
-    for (const { seq, type, data } of observed) {
-      after = seq;
-      if (type === 'client/turn/requested') {
-        requested.push(data.execution);
-      }
-      turnFailed ||= type === 'turn/failed';
-      turnCompleted ||=
-        type === 'turn/completed' && data.status === 'completed';
-      if (
-        typeof data.providerThreadId === 'string' &&
-        /^ses_[A-Za-z0-9]+$/.test(data.providerThreadId)
-      ) {
-        sessionIds.add(data.providerThreadId);
-      }
-    }
+const terminalEvents = ['turn/completed', 'turn/failed'] as const;
+
+async function waitForTurn(
+  bb: BbClient,
+  id: string,
+  deadline: number,
+  signal: AbortSignal,
+) {
+  const remaining = Math.ceil(deadline - performance.now());
+  signal.throwIfAborted();
+  if (remaining <= 0) {
+    return false;
   }
-  return {
-    requested,
-    get turnFailed() {
-      return turnFailed;
-    },
-    get sessionId() {
-      return sessionIds.size === 1 ? sessionIds.values().next().value! : null;
-    },
-    collect,
-    async wait(
-      id: string,
-      deadline: number,
-      signal: AbortSignal,
-    ): Promise<RunStatus> {
-      const remaining = () => Math.ceil(deadline - performance.now());
-      while (remaining() > 0) {
-        try {
-          await collect(id, {
-            signal,
-            timeout: Math.max(1, Math.min(15_000, remaining())),
-          });
-        } catch (error) {
-          signal.throwIfAborted();
-          if (remaining() <= 0) {
-            break;
-          }
-          throw error;
-        }
-        if (turnFailed) {
-          return 'failed';
-        }
-        if (turnCompleted) {
-          return 'completed';
-        }
-        await sleep(Math.min(1_000, Math.max(0, remaining())), undefined, {
-          signal,
-        });
-      }
-      return 'timeout';
-    },
-  };
+  const cancel = new AbortController();
+  const waitSignal = AbortSignal.any([signal, cancel.signal]);
+  const waits = terminalEvents.map(async (eventType) => {
+    const reply = await bb<{
+      threadId: string;
+      matched: boolean;
+      target: { kind: string; eventType: string };
+    }>(
+      [
+        'thread',
+        'wait',
+        id,
+        '--event',
+        eventType,
+        '--timeout',
+        `${remaining}ms`,
+      ],
+      { timeout: remaining, signal: waitSignal },
+    );
+    if (
+      reply.threadId !== id ||
+      reply.matched !== true ||
+      reply.target?.kind !== 'event' ||
+      reply.target.eventType !== eventType
+    ) {
+      throw Error('Invalid BB event match');
+    }
+  });
+  try {
+    await Promise.any(waits);
+    return true;
+  } catch (error) {
+    signal.throwIfAborted();
+    if (performance.now() < deadline) {
+      throw error;
+    }
+    return false;
+  } finally {
+    cancel.abort();
+    await Promise.allSettled(waits);
+  }
 }
 
 type ThreadOwner = {
@@ -117,7 +104,7 @@ type ThreadOwner = {
 };
 type ThreadSummary = { providerId: string; visibility: string; title: string };
 type Thread = {
-  thread: ThreadSummary;
+  thread: ThreadSummary & { id: string; projectId: string; status: string };
   environment: { path: string; hostId: string } | null;
 };
 
@@ -129,7 +116,7 @@ function matchesThread(thread: ThreadSummary, owner: ThreadOwner) {
   );
 }
 
-async function ownsThread(
+async function ownedThread(
   bb: BbClient,
   id: string,
   owner: ThreadOwner,
@@ -137,39 +124,37 @@ async function ownsThread(
 ) {
   const detail = await bb<Thread>(['thread', 'show', id], { timeout });
   try {
-    return (
+    return detail.thread.id === id &&
+      detail.thread.projectId === owner.projectId &&
       matchesThread(detail.thread, owner) &&
       detail.environment?.hostId === owner.hostId &&
       realpathSync(detail.environment.path) === owner.workspace
-    );
+      ? detail.thread
+      : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
 async function findOwnedThread(bb: BbClient, owner: ThreadOwner) {
-  const matches = await bb<Array<ThreadSummary & { id: string }>>(
-    [
-      'thread',
-      'list',
-      '--include-hidden',
-      '--project',
-      owner.projectId,
-      '--machine',
-      owner.hostId,
-    ],
-    { timeout: 5000 },
-  );
-  const owned = [];
-  for (const match of matches) {
-    if (
-      matchesThread(match, owner) &&
-      (await ownsThread(bb, match.id, owner, 5000).catch(() => false))
-    ) {
-      owned.push(match.id);
-    }
-  }
-  return owned.length === 1 ? owned[0]! : null;
+  const matches = (
+    await bb<Array<ThreadSummary & { id: string }>>(
+      [
+        'thread',
+        'list',
+        '--include-hidden',
+        '--project',
+        owner.projectId,
+        '--machine',
+        owner.hostId,
+      ],
+      { timeout: 5000 },
+    )
+  ).filter((thread) => matchesThread(thread, owner));
+  const match = matches.length === 1 ? matches[0] : undefined;
+  return match && (await ownedThread(bb, match.id, owner, 5000))
+    ? match.id
+    : null;
 }
 
 async function recoverOwnedThread(bb: BbClient, owner: ThreadOwner) {
@@ -184,11 +169,6 @@ async function recoverOwnedThread(bb: BbClient, owner: ThreadOwner) {
     }
   }
   return null;
-}
-
-async function stopAndWaitForThread(bb: BbClient, id: string) {
-  await bb(['thread', 'stop', id], { timeout: 15_000 });
-  await bb(['thread', 'wait', id, '--timeout', '15s'], { timeout: 18_000 });
 }
 
 type NativeTotals = {
@@ -345,25 +325,23 @@ function readNative(
   }
 }
 
-async function resolveContext(bb: BbClient, run: Run, signal: AbortSignal) {
+async function resolveContext(bb: BbClient, signal: AbortSignal) {
   try {
     const options = { signal, timeout: 15_000 };
     const status = await bb<{
       project?: { id: string };
       thread?: { environment?: { hostId: string } };
-    }>(['status'], options);
-    const projectId = process.env.STELZ_BENCH_PROJECT || status.project?.id,
-      hostId = status.thread?.environment?.hostId;
-    if (projectId && hostId) {
+    }>(['status'], options).catch(() => null);
+    signal.throwIfAborted();
+    const projectId = process.env.STELZ_BENCH_PROJECT || status?.project?.id,
+      hostId = status?.thread?.environment?.hostId;
+    if (projectId && hostId && projectId === status?.project?.id) {
       return { projectId, hostId };
     }
-    const gitDir = (
-      await run(
-        ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'],
-        options,
-      )
-    ).trim();
-    const sourceRoot = realpathSync(dirname(gitDir));
+    const checkout = sourceCheckout();
+    if (!checkout) {
+      return null;
+    }
     const projects = await bb<
       {
         id: string;
@@ -371,14 +349,22 @@ async function resolveContext(bb: BbClient, run: Run, signal: AbortSignal) {
       }[]
     >(['project', 'list'], options);
     const matches = projects.flatMap((project) =>
-      project.sources
-        .filter(
-          (source) =>
-            source.type === 'local_path' &&
-            source.path === sourceRoot &&
-            (!projectId || projectId === project.id),
-        )
-        .map((source) => ({ projectId: project.id, hostId: source.hostId })),
+      project.sources.flatMap((source) => {
+        if (
+          source.type !== 'local_path' ||
+          (projectId && projectId !== project.id) ||
+          (hostId && hostId !== source.hostId)
+        ) {
+          return [];
+        }
+        try {
+          return realpathSync(source.path) === checkout
+            ? [{ projectId: project.id, hostId: source.hostId }]
+            : [];
+        } catch {
+          return [];
+        }
+      }),
     );
     return matches.length === 1 ? matches[0]! : null;
   } catch {
@@ -420,6 +406,7 @@ export function bbOpenCode({
       signal,
     }) {
       const deadline = performance.now() + timeoutMs;
+      const eventDeadline = Date.now() + timeoutMs;
       const noThread = (status: AgentRun['status']): AgentRun => ({
         status,
         finalAnswer: null,
@@ -429,7 +416,7 @@ export function bbOpenCode({
         return noThread('interrupted');
       }
       const issues: string[] = [];
-      context ??= resolveContext(bb, run, signal);
+      context ??= resolveContext(bb, signal);
       const bbContext = await context;
       if (signal.aborted) {
         return noThread('interrupted');
@@ -456,10 +443,10 @@ export function bbOpenCode({
       const owner: ThreadOwner = {
         ...bbContext,
         providerId: provider,
-        title: `bench: ${title}`,
+        title: `bench: ${title} (${crypto.randomUUID()})`,
         workspace,
       };
-      const events = threadEvents(bb);
+      let matched = false;
       let status: AgentRun['status'] = 'failed',
         threadId: string | null = null;
       if (signal.aborted) {
@@ -507,7 +494,10 @@ export function bbOpenCode({
         if (!threadId) {
           throw Error('thread_id_unavailable');
         }
-        status = await events.wait(threadId, deadline, signal);
+        matched =
+          (await waitForTurn(bb, threadId, deadline, signal)) &&
+          performance.now() < deadline;
+        status = matched ? 'failed' : 'timeout';
       } catch {
         status = signal.aborted
           ? 'interrupted'
@@ -521,22 +511,50 @@ export function bbOpenCode({
         }
       }
 
-      let stopped = true;
-      if (status !== 'completed') {
-        try {
-          await stopAndWaitForThread(bb, threadId);
-        } catch {
-          stopped = false;
-          issues.push('thread_stop_failed');
+      if (!(await ownedThread(bb, threadId, owner).catch(() => null))) {
+        issues.push('thread_ownership_unverified');
+        return { status, finalAnswer: null, issues, cleanedUp: false };
+      }
+      let stopped = false;
+      let ownedAfterStop = false;
+      // With no wait match, a terminal event from stop cannot decide the turn.
+      const terminalCutoff = Math.min(eventDeadline, Date.now());
+      try {
+        await bb(['thread', 'stop', threadId], { timeout: 15_000 });
+        const detail = await ownedThread(bb, threadId, owner);
+        ownedAfterStop = detail !== null;
+        stopped = detail?.status === 'idle' || detail?.status === 'error';
+      } catch {
+        /* Reported below. */
+      }
+      if (!stopped) {
+        issues.push('thread_stop_failed');
+      }
+      if (!ownedAfterStop) {
+        issues.push('thread_ownership_unverified');
+      }
+      let events: Event[] = [];
+      try {
+        events = await bb<Event[]>(['thread', 'log', threadId, '--all'], {
+          timeout: 15_000,
+        });
+        const terminal = events
+          .toSorted((a, b) => a.seq - b.seq)
+          .find(
+            ({ type }) => type === 'turn/completed' || type === 'turn/failed',
+          );
+        if (matched && !terminal) {
+          throw Error('Terminal event missing');
         }
-        try {
-          await events.collect(threadId, { timeout: 15_000 });
-          if (events.turnFailed && !signal.aborted) {
-            status = 'failed';
-          }
-        } catch {
-          issues.push('bb_events_unavailable');
+        if (terminal && (matched || terminal.createdAt < terminalCutoff)) {
+          status =
+            terminal.type === 'turn/completed' &&
+            terminal.data.status === 'completed'
+              ? 'completed'
+              : 'failed';
         }
+      } catch {
+        issues.push('bb_events_unavailable');
       }
       let finalAnswer: string | null = null;
       if (status === 'completed') {
@@ -554,34 +572,42 @@ export function bbOpenCode({
           issues.push('final_answer_unavailable');
         }
       }
+      const sessionIds = new Set(
+        events.flatMap(({ data }) =>
+          typeof data.providerThreadId === 'string' &&
+          /^ses_[A-Za-z0-9]+$/.test(data.providerThreadId)
+            ? [data.providerThreadId]
+            : [],
+        ),
+      );
+      const [sessionId] = sessionIds;
       let native: ReturnType<typeof readNative> = null;
       try {
-        native = events.sessionId
-          ? readNative(database, events.sessionId, workspace, mcp.name, {
-              model,
-              effort,
-            })
-          : null;
+        native =
+          sessionIds.size === 1 && sessionId
+            ? readNative(database, sessionId, workspace, mcp.name, {
+                model,
+                effort,
+              })
+            : null;
         if (!native) {
           issues.push('opencode_session_unavailable');
         }
       } catch {
         issues.push('opencode_evidence_unavailable');
       }
-      try {
-        const [execution] = events.requested;
-        const verified =
-          (await ownsThread(bb, threadId, owner)) &&
-          events.requested.length === 1 &&
-          execution?.model === model &&
-          execution.reasoningLevel === effort &&
-          execution.permissionMode === 'accept-edits' &&
-          !!native?.selectionVerified;
-        if (!verified) {
-          issues.push('selection_unverified');
-        }
-      } catch {
-        issues.push('bb_selection_unavailable');
+      const requested = events.filter(
+        ({ type }) => type === 'client/turn/requested',
+      );
+      const execution = requested[0]?.data.execution;
+      if (
+        requested.length !== 1 ||
+        execution?.model !== model ||
+        execution.reasoningLevel !== effort ||
+        execution.permissionMode !== 'accept-edits' ||
+        !native?.selectionVerified
+      ) {
+        issues.push('selection_unverified');
       }
       let humanInterventions: number | null = null;
       try {
@@ -597,17 +623,19 @@ export function bbOpenCode({
         issues.push('bb_interactions_unavailable');
       }
       let archived = false;
-      try {
-        const result = await bb<{ threadId: string; archivedAt: number }>(
-          ['thread', 'archive', threadId],
-          { timeout: 15_000 },
-        );
-        archived = result.threadId === threadId && !!result.archivedAt;
-      } catch {
-        /* Reported below. */
-      }
-      if (!archived) {
-        issues.push('thread_archive_failed');
+      if (ownedAfterStop) {
+        try {
+          const result = await bb<{ threadId: string; archivedAt: number }>(
+            ['thread', 'archive', threadId],
+            { timeout: 15_000 },
+          );
+          archived = result.threadId === threadId && !!result.archivedAt;
+        } catch {
+          /* Reported below. */
+        }
+        if (!archived) {
+          issues.push('thread_archive_failed');
+        }
       }
       return {
         status: signal.aborted ? 'interrupted' : status,

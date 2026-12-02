@@ -10,7 +10,8 @@ export type Task = {
   params?: Record<string, string>;
   inputFiles?: Record<string, { name: string; base64: string }>;
   requires: string[];
-  phases: { instruction: string; lifecycle?: 'restart-browser' }[];
+  instruction: string;
+  postRestartInstruction?: string;
   evaluation: { type: 'fixture-state'; checks: string[]; description: string };
 };
 
@@ -70,10 +71,11 @@ export type AgentAdapter = {
 export type BrowserStack = {
   /** Metadata from preparation. Use null for unknown fields. */
   readonly environment: Record<string, unknown>;
-  prepare(): Promise<string[]>;
+  readonly capabilities: readonly string[];
+  prepare(): Promise<void>;
   start(task: Task): Promise<McpConfig>;
   capturePhaseScreenshot?(
-    steps: readonly TrajectoryStep[],
+    steps: readonly NumberedStep[],
   ): Promise<PhaseScreenshot | null>;
   restart(): Promise<Record<string, unknown>>;
   stop(): Promise<void>;
@@ -91,10 +93,12 @@ export type TrajectoryStep = {
   tool: string;
   arguments: Record<string, unknown>;
   status: 'success' | 'error';
-  startedAt: string;
   durationMs: number;
   observationBytes: number;
+  observationImages: number;
 };
+
+export type NumberedStep = TrajectoryStep & { step: number };
 
 /** A lifecycle step failed its checks. The evidence goes into the result. */
 export class LifecycleFailure extends Error {

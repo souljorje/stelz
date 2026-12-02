@@ -1,12 +1,15 @@
 // Generic runner core. Adapters supply the agent and the browser stack. See README.md.
 import {
-  existsSync,
+  closeSync,
+  fstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,7 +22,8 @@ import {
   writeReportPair,
 } from '../tests/helpers/run-report.ts';
 import { evaluate } from './evaluators/fixture-state.ts';
-import { redactArguments, textRedactor } from './recorder/redactions.ts';
+import { journalIdentity, recordingPaths } from './recorder/mcp-proxy.ts';
+import { fingerprintIndex, redactArguments } from './recorder/redactions.ts';
 import {
   type AgentAdapter,
   type AgentRun,
@@ -27,13 +31,14 @@ import {
   type FixtureFactory,
   LifecycleFailure,
   type McpConfig,
-  type PhaseScreenshot,
+  type NumberedStep,
   type RunStatus,
   type StackFactory,
   type Task,
   type TrajectoryStep,
   type Usage,
 } from './runners/contracts.ts';
+import resultSchema from './schema/result.schema.json';
 import taskSchema from './schema/task.schema.json';
 import { Ajv2020 } from './schema/validator.ts';
 
@@ -41,6 +46,7 @@ const schemaVersion = 2;
 const recorder = join(import.meta.dir, 'recorder/mcp-proxy.ts');
 const ajv = new Ajv2020();
 const validTask = ajv.compile<Task>(taskSchema);
+const validResult = ajv.compile<Result>(resultSchema);
 
 function assertTask(task: unknown, label: string): asserts task is Task {
   if (!validTask(task)) {
@@ -61,6 +67,7 @@ export type Result = {
     action_status: 'SUCCESS' | 'FAILED';
     durationMs: number;
     observationBytes: number;
+    observationImages: number;
     screenshot: string | null;
   }[];
   repetition: number;
@@ -72,11 +79,11 @@ export type Result = {
   outcome: RunOutcome;
   reason: string | null;
   evaluation: { type: string; checks: Record<string, boolean> };
-  timing: { startedAt: string; elapsedMs: number; agentMs: number };
-  usage: Usage | null;
+  timing: { startedAt: string; elapsedMs: number };
+  usage?: Usage;
   metrics: {
-    toolCalls: number;
     observationBytes: number;
+    observationImages: number;
     humanInterventions: number | null;
   };
   phases: {
@@ -85,7 +92,6 @@ export type Result = {
     durationMs: number | null;
   }[];
   lifecycle: Record<string, unknown>[];
-  fixtureState: Record<string, boolean> | null;
   rankingExclusions: string[];
   issues: string[];
   cleanup: {
@@ -154,21 +160,11 @@ const preamble = (name: string) =>
     'End with a short final answer that states the result read on the page.',
   ].join('\n');
 
-const recorded = (
-  mcp: McpConfig,
-  out: string,
-  redactions: string,
-  status: string,
-) => [
+const recorded = (mcp: McpConfig, prefix: string) => [
   process.execPath,
   '--no-env-file',
   recorder,
-  '--out',
-  out,
-  '--redactions',
-  redactions,
-  '--status',
-  status,
+  prefix,
   '--',
   ...mcp.command,
 ];
@@ -191,14 +187,13 @@ function sum<T>(runs: T[], value: (run: T) => number | null | undefined) {
 }
 
 function readTrajectory(file: string, issues: string[]): TrajectoryStep[] {
-  if (!existsSync(file)) {
-    return [];
-  }
   let lines: string[];
   try {
     lines = readFileSync(file, 'utf8').split('\n');
-  } catch {
-    issues.push('trajectory_unavailable');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      issues.push('trajectory_unavailable');
+    }
     return [];
   }
   return lines.flatMap((line) => {
@@ -214,6 +209,13 @@ function readTrajectory(file: string, issues: string[]): TrajectoryStep[] {
   });
 }
 
+type Phase = {
+  status: Result['phases'][number]['status'];
+  durationMs: number | null;
+  run?: AgentRun;
+  recording?: (NumberedStep & { screenshot: string | null })[];
+};
+
 async function attempt(
   task: Task,
   repetition: number,
@@ -221,27 +223,24 @@ async function attempt(
   input: BatchInput,
 ): Promise<Result> {
   const { agent, signal } = input;
-  const startedAt = new Date().toISOString(),
-    begin = performance.now();
+  const startedAt = new Date().toISOString();
+  const begin = performance.now();
   const base = join(directory, `${task.id}-${repetition}`);
   const trajectory = join(base, 'trajectory');
   mkdirSync(trajectory, { recursive: true, mode: 0o700 });
   const workspace = realpathSync(
     mkdtempSync(join(tmpdir(), 'benchmark-work-')),
   );
-  const redactions = join(workspace, 'redactions');
-  const recordings: {
-    file: string;
-    status: string;
-    steps?: TrajectoryStep[];
-    screenshot?: PhaseScreenshot;
-  }[] = [];
-  const phases: Result['phases'] = task.phases.map(() => ({
+  const prefix = join(workspace, 'phase-');
+  const { hashes } = recordingPaths(prefix);
+  const templates = [task.instruction];
+  if (task.postRestartInstruction !== undefined) {
+    templates.push(task.postRestartInstruction);
+  }
+  const phases: Phase[] = templates.map(() => ({
     status: 'not_run',
-    harnessRef: null,
     durationMs: null,
   }));
-  const runs: AgentRun[] = [];
   const lifecycle: Record<string, unknown>[] = [];
   const issues: string[] = [];
   const cleanup: Result['cleanup'] = {
@@ -253,41 +252,43 @@ async function attempt(
     ...reportEnvironment(input.gitCommit),
     capabilities: null,
   };
-  let fixture: Fixture | undefined;
-  let instructions = task.phases.map(({ instruction }) => instruction);
-  const renderPhases = (url: string) => {
+  const renderInstructions = (url: string) => {
     const values = placeholders(task, url, workspace);
-    return task.phases.map(({ instruction }) => render(instruction, values));
+    return templates.map((template) => render(template, values));
   };
-  let started = false,
-    stage = 'prepare',
-    agentMs = 0,
-    phaseIndex = 0;
+  let instructions = templates;
+  let fixture: Fixture | undefined;
   let stack: ReturnType<StackFactory> | undefined;
+  let started = false;
+  let stage = 'prepare';
+  let current = phases[0]!;
+  let nextStep = 0;
+  let journal: number | undefined;
+  let journalId: string | undefined;
+
   try {
-    let capabilities: string[] | null = null;
-    try {
-      stack = input.createStack({ workspace, signal });
-      const files = Object.values(task.inputFiles ?? {});
-      if (files.length) {
-        const inputs = join(workspace, 'inputs');
-        mkdirSync(inputs, { mode: 0o700 });
-        for (const { name, base64 } of files) {
-          writeFileSync(join(inputs, name), Buffer.from(base64, 'base64'), {
-            flag: 'wx',
-            mode: 0o600,
-          });
-        }
+    stack = input.createStack({ workspace, signal });
+    const files = Object.values(task.inputFiles ?? {});
+    if (files.length) {
+      const inputs = join(workspace, 'inputs');
+      mkdirSync(inputs, { mode: 0o700 });
+      for (const { name, base64 } of files) {
+        writeFileSync(join(inputs, name), Buffer.from(base64, 'base64'), {
+          flag: 'wx',
+          mode: 0o600,
+        });
       }
-      writeFileSync(redactions, '', { flag: 'wx', mode: 0o600 });
-      instructions = renderPhases(task.startUrl ?? '[fixture URL unavailable]');
-      signal.throwIfAborted();
-      capabilities = await stack.prepare();
-    } finally {
-      Object.assign(environment, stack?.environment, { capabilities });
     }
+    journal = openSync(hashes, 'wx+', 0o600);
+    journalId = journalIdentity(fstatSync(journal, { bigint: true }));
+    instructions = renderInstructions(
+      task.startUrl ?? '[fixture URL unavailable]',
+    );
     signal.throwIfAborted();
-    // An attempt without a required capability is recorded, not started.
+    await stack.prepare();
+    const capabilities = [...stack.capabilities];
+    environment.capabilities = capabilities;
+    signal.throwIfAborted();
     if (task.requires.every((name) => capabilities.includes(name))) {
       stage = 'start';
       if (task.fixture) {
@@ -295,20 +296,20 @@ async function attempt(
           throw Error(`No fixture factory for task ${task.id}.`);
         }
         fixture = input.createFixture(task);
-        instructions = renderPhases(fixture.url);
+        instructions = renderInstructions(fixture.url);
       }
       started = true;
       const mcp = await stack.start(task);
       const deadline = performance.now() + input.timeoutMs;
-      for (const [index, phase] of task.phases.entries()) {
-        phaseIndex = index;
+      for (const [index, phase] of phases.entries()) {
+        current = phase;
         stage = 'phase';
         signal.throwIfAborted();
         if (performance.now() >= deadline) {
-          phases[index]!.status = 'timeout';
+          phase.status = 'timeout';
           break;
         }
-        if (phase.lifecycle === 'restart-browser') {
+        if (index === 1) {
           stage = 'restart';
           lifecycle.push(await stack.restart());
           fixture?.afterRestart?.();
@@ -316,80 +317,110 @@ async function attempt(
         }
         const remaining = Math.ceil(deadline - performance.now());
         if (remaining <= 0) {
-          phases[index]!.status = 'timeout';
+          phase.status = 'timeout';
           break;
         }
-        const status = join(workspace, `recorder-${index}.status`);
-        const recording: (typeof recordings)[number] = {
-          file: join(workspace, `trajectory-${index}.jsonl`),
-          status,
-        };
-        // Reserve one byte each for trajectory and redaction write failures.
         stage = 'recorder';
-        writeFileSync(status, '00', { flag: 'wx', mode: 0o600 });
-        recordings.push(recording);
+        const recording = prefix + index;
+        const paths = recordingPaths(recording);
+        // Reserve one byte each for trajectory and hash journal write failures.
+        writeFileSync(paths.status, '00\n', { flag: 'wx', mode: 0o600 });
         stage = 'agent';
         const runBegin = performance.now();
-        const run = await agent.run({
-          instruction: [
-            preamble(mcp.name),
-            mcp.instructions,
-            instructions[index],
-          ].join('\n'),
-          mcp: {
-            ...mcp,
-            command: recorded(mcp, recording.file, redactions, status),
-          },
-          model: input.runner.model,
-          effort: input.runner.effort,
-          timeoutMs: remaining,
-          workspace,
-          title: `${task.id} #${repetition} phase ${index + 1}`,
-          signal,
-        });
-        const durationMs = Math.round(performance.now() - runBegin);
-        agentMs += durationMs;
-        runs.push(run);
-        phases[index] = {
-          status: signal.aborted ? 'interrupted' : run.status,
-          harnessRef: run.harnessRef ?? null,
-          durationMs,
-        };
+        try {
+          phase.run = await agent.run({
+            instruction: [
+              preamble(mcp.name),
+              mcp.instructions,
+              instructions[index],
+            ].join('\n'),
+            mcp: { ...mcp, command: recorded(mcp, recording) },
+            model: input.runner.model,
+            effort: input.runner.effort,
+            timeoutMs: remaining,
+            workspace,
+            title: `${task.id} #${repetition} phase ${index + 1}`,
+            signal,
+          });
+        } finally {
+          phase.durationMs = Math.round(performance.now() - runBegin);
+          phase.recording = readTrajectory(paths.trajectory, issues).map(
+            (step) => ({
+              ...step,
+              step: nextStep++,
+              screenshot: null,
+            }),
+          );
+          try {
+            const [status = '', ...receipts] = readFileSync(
+              paths.status,
+              'utf8',
+            )
+              .trimEnd()
+              .split('\n');
+            if (/^[01]{2}$/.test(status)) {
+              if (status[0] === '1') {
+                issues.push('trajectory_write_failed');
+              }
+              const starts = receipts.filter((mark) => mark === '+').length;
+              const ends = receipts.filter(
+                (mark) => mark === `-${journalId}`,
+              ).length;
+              if (
+                status[1] === '1' ||
+                starts !== ends ||
+                starts + ends !== receipts.length ||
+                (!starts &&
+                  (phase.recording.length || phase.run?.finalAnswer != null))
+              ) {
+                issues.push('answer_redaction_unavailable');
+              }
+            } else {
+              issues.push('recorder_status_unavailable');
+            }
+          } catch {
+            issues.push('recorder_status_unavailable');
+          }
+        }
+        const { run } = phase;
+        phase.status = signal.aborted ? 'interrupted' : run.status;
         issues.push(...(run.issues ?? []));
         cleanup.agentCleanedUp =
           (cleanup.agentCleanedUp ?? true) && run.cleanedUp;
-        if (phases[index]!.status !== 'completed' || !run.cleanedUp) {
+        if (phase.status !== 'completed' || !run.cleanedUp) {
           break;
         }
-        if (stack.capturePhaseScreenshot) {
-          const steps = readTrajectory(recording.file, issues);
-          recording.steps = steps;
-          if (steps.length) {
-            try {
-              const shot = await stack.capturePhaseScreenshot(steps);
-              if (shot && !signal.aborted) {
-                if (!steps[shot.step]) {
-                  throw Error('Invalid screenshot step');
-                }
-                recording.screenshot = shot;
+        stage = 'capture';
+        if (stack.capturePhaseScreenshot && phase.recording.length) {
+          try {
+            const shot = await stack.capturePhaseScreenshot(phase.recording);
+            if (shot && !signal.aborted) {
+              const step = phase.recording.find(
+                (entry) => entry.step === shot.step,
+              );
+              if (!step) {
+                throw Error('Invalid screenshot step');
               }
-            } catch (error) {
-              if (error instanceof LifecycleFailure) {
-                lifecycle.push(error.evidence);
-                issues.push('phase_control_unverified');
-                phases[index]!.status = 'failed';
-                break;
-              }
-              if (!signal.aborted) {
-                issues.push('phase_screenshot_failed');
-              }
+              const file = String(step.step).padStart(4, '0') + '.png';
+              writeFileSync(join(trajectory, file), shot.png, {
+                flag: 'wx',
+                mode: 0o600,
+              });
+              step.screenshot = file;
+            }
+          } catch (error) {
+            if (error instanceof LifecycleFailure) {
+              lifecycle.push(error.evidence);
+              issues.push('phase_control_unverified');
+              phase.status = 'failed';
+              break;
+            }
+            if (!signal.aborted) {
+              issues.push('phase_screenshot_failed');
             }
           }
         }
-        if (signal.aborted) {
-          phases[index]!.status = 'interrupted';
-          break;
-        }
+        signal.throwIfAborted();
       }
     }
   } catch (error) {
@@ -399,13 +430,20 @@ async function attempt(
     if (stage === 'agent') {
       cleanup.agentCleanedUp = false;
     }
-    phases[phaseIndex]!.status = signal.aborted ? 'interrupted' : 'failed';
+    current.status = signal.aborted ? 'interrupted' : 'failed';
     if (!signal.aborted) {
       issues.push(`${stage}_failed`);
     }
+  } finally {
+    Object.assign(environment, stack?.environment);
   }
   const elapsedMs = Math.round(performance.now() - begin);
-  const state = fixture?.state() ?? null;
+  let state: Record<string, boolean> = {};
+  try {
+    state = fixture?.state() ?? {};
+  } catch {
+    issues.push('fixture_state_failed');
+  }
   try {
     await fixture?.stop();
   } catch {
@@ -420,49 +458,7 @@ async function attempt(
       issues.push('browser_stop_unverified');
     }
   }
-  const history: Result['action_history'] = [];
-  for (const [phase, recording] of recordings.entries()) {
-    const steps = recording.steps ?? readTrajectory(recording.file, issues);
-    for (const [localStep, step] of steps.entries()) {
-      let screenshot: string | null = null;
-      if (recording.screenshot?.step === localStep) {
-        const file = String(history.length).padStart(4, '0') + '.png';
-        try {
-          writeFileSync(join(trajectory, file), recording.screenshot.png, {
-            flag: 'wx',
-            mode: 0o600,
-          });
-          screenshot = file;
-        } catch {
-          issues.push('phase_screenshot_failed');
-        }
-      }
-      history.push({
-        step: history.length,
-        phase,
-        tool: step.tool,
-        arguments: step.arguments,
-        action_status: step.status === 'success' ? 'SUCCESS' : 'FAILED',
-        durationMs: step.durationMs,
-        observationBytes: step.observationBytes,
-        screenshot,
-      });
-    }
-    try {
-      const status = readFileSync(recording.status, 'utf8');
-      if (!/^[01]{2}$/.test(status)) {
-        throw Error('Invalid recorder status');
-      }
-      if (status[0] === '1') {
-        issues.push('trajectory_write_failed');
-      }
-      if (status[1] === '1') {
-        issues.push('answer_redaction_unavailable');
-      }
-    } catch {
-      issues.push('recorder_status_unavailable');
-    }
-  }
+  const runs = phases.flatMap(({ run }) => (run ? [run] : []));
   const usage = runs.some((run) => run.usage)
     ? (Object.fromEntries(
         usageKeys.map((key) => [
@@ -473,29 +469,42 @@ async function attempt(
         ]),
       ) as Usage)
     : null;
-  let answer: string | null = null;
-  const finalAnswer = runs.at(-1)?.finalAnswer ?? null;
-  if (history.length || finalAnswer !== null) {
+  let redactText: ((text: string) => string) | undefined;
+  if (journal !== undefined) {
     try {
-      const redactText = textRedactor(
-        readFileSync(redactions, 'utf8').split('\n'),
-      );
-      for (const step of history) {
-        step.tool = redactText(step.tool);
-        step.arguments = redactArguments(step.arguments, redactText);
-      }
       if (
-        finalAnswer !== null &&
-        runs.length === task.phases.length &&
+        phases.some(({ recording }) => recording) &&
+        cleanup.agentCleanedUp !== false &&
         !issues.includes('answer_redaction_unavailable') &&
         !issues.includes('recorder_status_unavailable')
       ) {
-        answer = redactText(finalAnswer);
+        if (journalIdentity(statSync(hashes, { bigint: true })) !== journalId) {
+          throw Error('Recorder journal changed');
+        }
+        redactText = fingerprintIndex(
+          readFileSync(journal, 'utf8').split('\n'),
+        ).redactText;
       }
     } catch {
       issues.push('answer_redaction_unavailable');
+    } finally {
+      closeSync(journal);
     }
   }
+  const history = phases.flatMap(({ recording }, phase) =>
+    (recording ?? []).map(({ status, tool, arguments: args, ...step }) => ({
+      ...step,
+      phase,
+      tool: redactText ? redactText(tool) : '[redacted]',
+      arguments: redactText ? redactArguments(args, redactText) : {},
+      action_status:
+        status === 'success' ? ('SUCCESS' as const) : ('FAILED' as const),
+    })),
+  );
+  const finalAnswer = phases.at(-1)?.run?.finalAnswer ?? null;
+  const answer =
+    redactText && finalAnswer !== null ? redactText(finalAnswer) : null;
+
   if (cleanup.browserStopped !== false && cleanup.agentCleanedUp !== false) {
     try {
       rmSync(workspace, { recursive: true, force: true });
@@ -510,7 +519,7 @@ async function attempt(
   }
   await setImmediate();
   if (started && signal.aborted) {
-    phases[phaseIndex]!.status = 'interrupted';
+    current.status = 'interrupted';
   }
   const exclusions = new Set(
     runs.flatMap((run) => run.rankingExclusions ?? []),
@@ -518,6 +527,22 @@ async function attempt(
   if (phases.some(({ status }) => status === 'interrupted')) {
     exclusions.add('interrupted');
   }
+  const metrics = {
+    observationBytes: history.reduce(
+      (total, step) => total + step.observationBytes,
+      0,
+    ),
+    observationImages: history.reduce(
+      (total, step) => total + step.observationImages,
+      0,
+    ),
+    humanInterventions: sum(runs, (run) => run.humanInterventions),
+  };
+  const { outcome, reason, checks } = evaluate(
+    task,
+    { environment, phases, metrics },
+    state,
+  );
   const result: Result = {
     schemaVersion,
     task_id: task.id,
@@ -526,37 +551,32 @@ async function attempt(
     action_history: history,
     repetition,
     runner: {
-      agent: input.runner.agent,
+      ...input.runner,
       harness: agent.harness,
       provider: agent.provider,
-      model: input.runner.model,
-      effort: input.runner.effort,
-      stack: input.runner.stack,
     },
     environment,
-    outcome: 'incomplete',
-    reason: null,
-    evaluation: { type: task.evaluation.type, checks: {} },
-    timing: { startedAt, elapsedMs, agentMs },
-    usage,
-    metrics: {
-      toolCalls: history.length,
-      observationBytes: history.reduce(
-        (total, step) => total + step.observationBytes,
-        0,
-      ),
-      humanInterventions: sum(runs, (run) => run.humanInterventions),
-    },
-    phases,
+    outcome,
+    reason,
+    evaluation: { type: task.evaluation.type, checks },
+    timing: { startedAt, elapsedMs },
+    ...(usage && { usage }),
+    metrics,
+    phases: phases.map(({ status, durationMs, run }) => ({
+      status,
+      durationMs,
+      harnessRef: run?.harnessRef ?? null,
+    })),
     lifecycle,
-    fixtureState: state,
     rankingExclusions: [...exclusions],
     issues: [...new Set(issues)],
     cleanup,
   };
-  const { outcome, reason, checks } = evaluate(task, result);
-  Object.assign(result, { outcome, reason });
-  result.evaluation.checks = checks;
+  if (!validResult(result)) {
+    throw Error(
+      `Invalid result for ${task.id}: ${ajv.errorsText(validResult.errors)}.`,
+    );
+  }
   const paths = writeReportPair(
     join(base, 'result'),
     result,
@@ -564,7 +584,7 @@ async function attempt(
       `# ${task.id} #${repetition}`,
       '',
       `Outcome **${outcome}**${reason ? ` (${reason})` : ''}.`,
-      `Steps ${history.length}. Observation bytes ${result.metrics.observationBytes}. ` +
+      `Steps ${history.length}. Observation bytes ${result.metrics.observationBytes}. Images ${result.metrics.observationImages}. ` +
         `Tokens ${usage?.totalTokens ?? 'unavailable'}. Elapsed ${(elapsedMs / 1000).toFixed(1)} s.`,
       ...(result.issues.length ? [`Issues ${result.issues.join(', ')}.`] : []),
       ...(result.rankingExclusions.length
@@ -635,19 +655,6 @@ export function summarize(attempts: Sample[]) {
       };
     },
   );
-  const ranked = tasks.filter((entry) => entry.completionRate !== null);
-  const entries = ranked.filter(
-    (entry) => entry.tokens.mean !== null || entry.costUsd.mean !== null,
-  );
-  const basis =
-    ranked.every((entry) => entry.costUsd.mean !== null) ||
-    entries.every((entry) => entry.tokens.mean === null)
-      ? 'costUsd'
-      : 'tokens';
-  const costs = entries.flatMap((entry) => entry[basis].mean ?? []);
-  const highest = costs.length ? Math.max(...costs) : null;
-  const rates = ranked.flatMap((entry) => entry.completionRate ?? []);
-  const lowest = rates.length ? Math.min(...rates) : null;
   const complete = tasks.reduce((total, entry) => total + entry.complete, 0);
   return {
     attempted: tasks.reduce((total, entry) => total + entry.attempted, 0),
@@ -655,19 +662,6 @@ export function summarize(attempts: Sample[]) {
     complete,
     incomplete: attempts.length - complete,
     tasks,
-    leastReliable: ranked
-      .filter((entry) => entry.completionRate === lowest)
-      .map(({ task_id }) => task_id),
-    mostExpensive:
-      highest !== null
-        ? {
-            basis,
-            mean: highest,
-            tasks: entries
-              .filter((entry) => entry[basis].mean === highest)
-              .map(({ task_id }) => task_id),
-          }
-        : null,
   };
 }
 

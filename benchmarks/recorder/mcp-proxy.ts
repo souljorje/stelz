@@ -3,17 +3,27 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import {
   appendFileSync,
+  type BigIntStats,
   closeSync,
+  constants as fsConstants,
   createWriteStream,
+  fstatSync,
   openSync,
   readFileSync,
+  statSync,
+  writeFileSync,
   writeSync,
 } from 'node:fs';
 import { constants } from 'node:os';
+import { dirname, join } from 'node:path';
 import { finished } from 'node:stream/promises';
 
 import type { TrajectoryStep } from '../runners/contracts.ts';
-import { fingerprints, redactArguments, textRedactor } from './redactions.ts';
+import {
+  fingerprintIndex,
+  fingerprints,
+  redactArguments,
+} from './redactions.ts';
 
 type Message = {
   id?: string | number | null;
@@ -26,7 +36,6 @@ type Id = NonNullable<Message['id']>;
 type Call = {
   tool: string;
   arguments: Record<string, unknown>;
-  startedAt: string;
   began: number;
 };
 
@@ -67,37 +76,33 @@ function parse(line: Buffer | string): Message | null {
   }
 }
 
-function options(argv: string[]) {
-  const split = argv.indexOf('--');
-  const flags = argv.slice(0, split);
-  const value = (flag: string) => {
-    const index = flags.indexOf(flag);
-    return index === -1 ? undefined : flags[index + 1];
-  };
-  const out = value('--out');
-  const server = argv.slice(split + 1);
-  if (split === -1 || !out || !server.length) {
-    throw Error('Usage: mcp-proxy.ts --out <file> -- <command...>');
-  }
-  return {
-    out,
-    redactions: value('--redactions'),
-    status: value('--status'),
-    server,
-  };
-}
+export const recordingPaths = (prefix: string) => ({
+  trajectory: prefix + '.jsonl',
+  status: prefix + '.status',
+  hashes: join(dirname(prefix), 'recording.hashes'),
+});
 
-async function main() {
-  const {
-    out,
-    redactions,
-    status,
-    server: [executable, ...args],
-  } = options(process.argv.slice(2));
+export const journalIdentity = ({ dev, ino }: BigIntStats) => `${dev}:${ino}`;
+
+async function main([prefix, separator, executable, ...args]: string[]) {
+  if (!prefix || separator !== '--' || !executable) {
+    throw Error('Usage: mcp-proxy.ts <prefix> -- <command...>');
+  }
+  const { trajectory, status, hashes } = recordingPaths(prefix);
   const requests = new Map<Id, Call>();
-  const remembered = new Set<string>();
   const failures = new Set<number>();
-  let redactText = textRedactor(remembered);
+  let journal: number | undefined;
+  let index = fingerprintIndex();
+  function receipt(mark: string) {
+    const fd = openSync(status, fsConstants.O_WRONLY | fsConstants.O_APPEND);
+    try {
+      writeFileSync(fd, mark + '\n');
+    } finally {
+      closeSync(fd);
+    }
+  }
+  // Record each start before forwarding bytes. A missing end leaves redaction unverified.
+  receipt('+');
   function writeFailed(kind: 'trajectory' | 'redaction') {
     const offset = kind === 'trajectory' ? 0 : 1;
     if (failures.has(offset)) {
@@ -105,45 +110,33 @@ async function main() {
     }
     failures.add(offset);
     process.stderr.write(`Benchmark recorder ${kind} write failed.\n`);
-    if (status) {
+    try {
+      const fd = openSync(status, 'r+');
       try {
-        const fd = openSync(status, 'r+');
-        try {
-          writeSync(fd, '1', offset, 'utf8');
-        } finally {
-          closeSync(fd);
-        }
-      } catch {
-        process.stderr.write(
-          'Benchmark recorder could not update its status.\n',
-        );
+        writeSync(fd, '1', offset, 'utf8');
+      } finally {
+        closeSync(fd);
       }
-    }
-  }
-  if (redactions) {
-    try {
-      for (const entry of readFileSync(redactions, 'utf8').split('\n')) {
-        if (entry) {
-          remembered.add(entry);
-        }
-      }
-      redactText = textRedactor(remembered);
     } catch {
-      remembered.clear();
-      writeFailed('redaction');
+      process.stderr.write('Benchmark recorder could not update its status.\n');
     }
   }
-  function remember(...values: unknown[]) {
+  try {
+    journal = openSync(hashes, fsConstants.O_RDWR | fsConstants.O_APPEND);
+    index = fingerprintIndex(readFileSync(journal, 'utf8').split('\n'));
+  } catch {
+    writeFailed('redaction');
+  }
+  function remember(values: unknown[]) {
+    if (journal === undefined || failures.has(1)) {
+      return;
+    }
     try {
-      const entries = new Set(values.flatMap((value) => fingerprints(value)));
-      const fresh = [...entries].filter((entry) => !remembered.has(entry));
-      if (!fresh.length) {
-        return;
-      }
-      fresh.forEach((entry) => remembered.add(entry));
-      redactText = textRedactor(remembered);
-      if (redactions) {
-        appendFileSync(redactions, fresh.join('\n') + '\n', { mode: 0o600 });
+      const fresh = values
+        .flatMap((value) => fingerprints(value))
+        .filter(index.add);
+      if (fresh.length) {
+        writeFileSync(journal, fresh.join('\n') + '\n');
       }
     } catch {
       writeFailed('redaction');
@@ -160,14 +153,13 @@ async function main() {
       return;
     }
     const args = message.params.arguments;
-    remember(args);
+    remember([args]);
     requests.set(message.id, {
       tool: message.params.name,
       arguments:
         args && typeof args === 'object' && !Array.isArray(args)
           ? (args as Record<string, unknown>)
           : {},
-      startedAt: new Date().toISOString(),
       began: performance.now(),
     });
   }
@@ -187,26 +179,31 @@ async function main() {
     }
     requests.delete(message.id);
     const durationMs = Math.round(performance.now() - call.began);
-    const content = message.result?.content;
-    const textPayloads = Array.isArray(content)
-      ? content.flatMap((block) =>
-          block?.type === 'text' && typeof block.text === 'string'
-            ? [parse(block.text)]
-            : [],
-        )
-      : [];
-    remember(message.result, message.error, ...textPayloads);
+    const blocks = message.result?.content;
+    const content = Array.isArray(blocks) ? blocks : [];
+    const texts = content.flatMap((block) =>
+      block?.type === 'text' && typeof block.text === 'string'
+        ? [block.text]
+        : [],
+    );
+    remember([message.result, message.error, ...texts.map(parse)]);
     try {
+      const { redactText } = index;
+      const safe = !failures.has(1);
       const step: TrajectoryStep = {
-        tool: redactText(call.tool),
-        arguments: redactArguments(call.arguments, redactText),
+        tool: safe ? redactText(call.tool) : '[redacted]',
+        arguments: safe ? redactArguments(call.arguments, redactText) : {},
         status:
           'error' in message || message.result?.isError ? 'error' : 'success',
-        startedAt: call.startedAt,
         durationMs,
-        observationBytes: line.byteLength,
+        observationBytes: texts.reduce(
+          (total, text) => total + Buffer.byteLength(text),
+          0,
+        ),
+        observationImages: content.filter((block) => block?.type === 'image')
+          .length,
       };
-      appendFileSync(out, JSON.stringify(step) + '\n', { mode: 0o600 });
+      appendFileSync(trajectory, JSON.stringify(step) + '\n', { mode: 0o600 });
     } catch {
       writeFailed('trajectory');
     }
@@ -241,15 +238,29 @@ async function main() {
       NodeJS.Signals | null,
     ];
     await outputClosed;
+    if (journal !== undefined && !failures.has(1)) {
+      try {
+        const id = journalIdentity(fstatSync(journal, { bigint: true }));
+        if (journalIdentity(statSync(hashes, { bigint: true })) !== id) {
+          throw Error('Recorder journal changed');
+        }
+        receipt(`-${id}`);
+      } catch {
+        writeFailed('redaction');
+      }
+    }
     return (
       code || (signal ? 128 + constants.signals[signal] : failures.size ? 1 : 0)
     );
   } finally {
+    if (journal !== undefined) {
+      closeSync(journal);
+    }
     process.stdin.unpipe(server.stdin);
     process.stdin.pause();
   }
 }
 
 if (import.meta.main) {
-  process.exit(await main());
+  process.exit(await main(process.argv.slice(2)));
 }

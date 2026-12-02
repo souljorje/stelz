@@ -16,39 +16,51 @@ export function fingerprints(value: unknown, sensitive = false): string[] {
   return [];
 }
 
-export function textRedactor(fingerprints: Iterable<string>) {
+export function fingerprintIndex(entries: Iterable<string> = []) {
   const byLength = new Map<number, Set<string>>();
-  for (const entry of fingerprints) {
-    if (!entry) {
-      continue;
-    }
+  let lengths: number[] = [];
+  function add(entry: string) {
     const match = /^([1-9]\d*):([a-f0-9]{64})$/.exec(entry);
-    if (!match) {
+    if (!match || !Number.isSafeInteger(Number(match[1]))) {
       throw Error('Invalid redaction fingerprint.');
     }
     const length = Number(match[1]);
-    const hashes = byLength.get(length) ?? new Set();
-    hashes.add(match[2]!);
-    byLength.set(length, hashes);
+    const hash = match[2]!;
+    let hashes = byLength.get(length);
+    if (!hashes) {
+      hashes = new Set();
+      byLength.set(length, hashes);
+      lengths = [...byLength.keys()].sort((a, b) => b - a);
+    }
+    if (hashes.has(hash)) {
+      return false;
+    }
+    hashes.add(hash);
+    return true;
   }
-  const groups = [...byLength].sort(([a], [b]) => b - a);
-  return (text: string) => {
+  for (const entry of entries) {
+    if (entry) {
+      add(entry);
+    }
+  }
+  function redactText(text: string) {
     let sanitized = '',
       start = 0;
-    for (let i = 0; groups.length && i < text.length; i++) {
-      const match = groups.find(
-        ([length, hashes]) =>
+    for (let i = 0; lengths.length && i < text.length; i++) {
+      const match = lengths.find(
+        (length) =>
           i + length <= text.length &&
-          hashes.has(digest(text.slice(i, i + length))),
+          byLength.get(length)!.has(digest(text.slice(i, i + length))),
       );
-      if (match) {
+      if (match !== undefined) {
         sanitized += text.slice(start, i) + '[redacted]';
-        start = i + match[0];
+        start = i + match;
         i = start - 1;
       }
     }
     return sanitized + text.slice(start);
-  };
+  }
+  return { add, redactText };
 }
 
 export function redactArguments(

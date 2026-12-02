@@ -6,11 +6,7 @@
     "shortcut": "Control+Shift+Y"
   },
   "requires": ["key-combination"],
-  "phases": [
-    {
-      "instruction": "Open {{url}} in the startup tab.\nFocus the Shortcut target. Send the keyboard shortcut as one key combination.\nPress {{params.shortcut}}. Read the result on the page."
-    }
-  ],
+  "instruction": "Open {{url}} in the startup tab.\nFocus the Shortcut target. Send the keyboard shortcut as one key combination.\nPress {{params.shortcut}}. Read the result on the page.",
   "evaluation": {
     "type": "fixture-state",
     "checks": ["visited", "shortcutMatched"],

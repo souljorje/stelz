@@ -6,11 +6,7 @@
     "attachment": "benchmark-attachment.txt"
   },
   "requires": ["file-download"],
-  "phases": [
-    {
-      "instruction": "Open {{url}} in the startup tab.\nClick Download attachment.\nUse a browser download tool to read {{params.attachment}}.\nIf a tool needs a save directory, use {{workspace}} only.\nEnter the value from the attachment into Attachment value. Submit the form."
-    }
-  ],
+  "instruction": "Open {{url}} in the startup tab.\nClick Download attachment.\nUse a browser download tool to read {{params.attachment}}.\nIf a tool needs a save directory, use {{workspace}} only.\nEnter the value from the attachment into Attachment value. Submit the form.",
   "evaluation": {
     "type": "fixture-state",
     "checks": ["visited", "attachmentServed", "attachmentMatched"],

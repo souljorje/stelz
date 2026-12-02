@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
+import { entries } from '../../src/browser/catalog.ts';
 import { anyProfileAllowsScripts } from '../../src/profiles/allow-scripts.ts';
 import {
   parseToolText,
@@ -39,29 +40,13 @@ const stopped = (status: BrowserStatus) =>
   (!status.serverPid || status.ownership?.server === 'missing') &&
   (!status.supervisorPid || status.ownership?.supervisor === 'missing');
 
-export type Catalog = readonly {
-  name: string;
-  inputSchema: { properties?: Record<string, unknown> };
-}[];
-
-/** Map the live tool catalog to benchmark capability names. Lifecycle commands provide browser-restart. */
-export function capabilities(catalog: Catalog): string[] {
-  const takes = (tool: string, property: string) =>
-    catalog.some(
-      ({ name, inputSchema }) =>
-        name === tool && Object.hasOwn(inputSchema.properties ?? {}, property),
-    );
-  const dragButton = catalog.find(({ name }) => name === 'tab_drag')
-    ?.inputSchema.properties?.button as { enum?: unknown } | undefined;
-  return [
-    'browser-restart',
-    ...(takes('tab_press', 'key') ? ['key-combination'] : []),
-    ...(takes('tab_click', 'button') ||
-    (Array.isArray(dragButton?.enum) && dragButton.enum.includes('right'))
-      ? ['context-click']
-      : []),
-  ];
-}
+// This pinned adapter uses tab_press for chords and tab_drag with button "right" for context clicks.
+const capabilities = ['browser-restart', 'key-combination', 'context-click'];
+const tabTools = new Set(
+  entries.filter(({ policy }) => policy === 'default').map(({ name }) => name),
+);
+const ready = (status: BrowserStatus) =>
+  status.phase === 'ready' && !!status.instanceId;
 
 const mcpTimeout = { timeout: 15_000 };
 
@@ -115,7 +100,6 @@ export const createStelzStack: StackFactory = ({ workspace, signal }) => {
   let home: string | null = null,
     mcpCommand: string[] = [],
     instanceId: string | null = null;
-  const toolNames = new Set<string>();
 
   async function stelz<T>(...args: string[]): Promise<T> {
     assertTestHome(home!);
@@ -134,15 +118,8 @@ export const createStelzStack: StackFactory = ({ workspace, signal }) => {
     signal.throwIfAborted();
     return result;
   }
-  async function startReady() {
-    const status = await active<BrowserStatus>('start', profileId, '--json');
-    if (status.phase !== 'ready' || !status.instanceId) {
-      throw Error('browser_not_ready');
-    }
-    return status;
-  }
   const sameReadyBrowser = (status: BrowserStatus) =>
-    status.phase === 'ready' && status.instanceId === instanceId;
+    ready(status) && status.instanceId === instanceId;
   const controlFree = (status: BrowserStatus) =>
     !status.controller && !status.controlError;
   async function verifyUncontrolled(
@@ -162,6 +139,7 @@ export const createStelzStack: StackFactory = ({ workspace, signal }) => {
 
   return {
     environment,
+    capabilities,
     async prepare() {
       home = createTestHome('service', workspace);
       const scratch = join(workspace, 'tmp');
@@ -210,20 +188,14 @@ export const createStelzStack: StackFactory = ({ workspace, signal }) => {
         '--tools',
         'full',
       ];
-      const { tools } = await withClient(
-        mcpCommand,
-        'stelz-benchmark-catalog',
-        signal,
-        (client) => client.listTools({}, { ...mcpTimeout, signal }),
-      );
-      for (const { name } of tools) {
-        toolNames.add(name);
-      }
-      return capabilities(tools);
     },
 
     async start() {
-      instanceId = (await startReady()).instanceId!;
+      const status = await active<BrowserStatus>('start', profileId, '--json');
+      if (!ready(status)) {
+        throw Error('browser_not_ready');
+      }
+      instanceId = status.instanceId!;
       return {
         name: 'stelz',
         command: mcpCommand,
@@ -241,20 +213,17 @@ export const createStelzStack: StackFactory = ({ workspace, signal }) => {
     },
 
     async capturePhaseScreenshot(steps) {
-      if (!toolNames.has('tab_screenshot')) {
-        return null;
-      }
-      const step = steps.findLastIndex(
+      const step = steps.findLast(
         ({ tool, arguments: args }) =>
           tool.startsWith('tab_') &&
-          toolNames.has(tool) &&
+          tabTools.has(tool) &&
           typeof args.tabId === 'string' &&
           args.tabId.length > 0,
       );
-      if (step < 0) {
+      if (!step) {
         return null;
       }
-      const tabId = steps[step]!.arguments.tabId as string;
+      const tabId = step.arguments.tabId as string;
       signal.throwIfAborted();
       await verifyUncontrolled('phaseAgentReleased');
       signal.throwIfAborted();
@@ -299,7 +268,7 @@ export const createStelzStack: StackFactory = ({ workspace, signal }) => {
             }
           },
         );
-        return { step, png };
+        return { step: step.step, png };
       } finally {
         await verifyUncontrolled('phaseEvidenceReleased');
       }
@@ -330,7 +299,7 @@ export const createStelzStack: StackFactory = ({ workspace, signal }) => {
       evidence.phaseAfter = after.phase ?? null;
       evidence.newInstance =
         !!after.instanceId && after.instanceId !== instanceId;
-      if (after.phase !== 'ready' || !evidence.newInstance) {
+      if (!ready(after) || !evidence.newInstance) {
         throw fail('restart_new_instance_unverified');
       }
       instanceId = after.instanceId!;

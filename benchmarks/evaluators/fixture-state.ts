@@ -1,4 +1,4 @@
-// Evaluate the task against the recorded result.
+// Evaluate fixture state before writing the report.
 import {
   classifyOutcome,
   type RunOutcome,
@@ -11,19 +11,28 @@ type Evaluation = {
   reason: string | null;
   checks: Record<string, boolean>;
 };
-export function evaluate(task: Task, result: Result): Evaluation {
+type Evidence = Pick<Result, 'environment' | 'metrics'> & {
+  phases: Pick<Result['phases'][number], 'status'>[];
+};
+
+export function evaluate(
+  task: Task,
+  result: Evidence,
+  state: Record<string, boolean>,
+): Evaluation {
   switch (task.evaluation.type) {
     case 'fixture-state':
-      return fixtureState(task, result);
+      return fixtureState(task, result, state);
   }
 }
 
-function fixtureState(task: Task, result: Result): Evaluation {
+function fixtureState(
+  task: Task,
+  result: Evidence,
+  state: Record<string, boolean>,
+): Evaluation {
   const checks = Object.fromEntries(
-    task.evaluation.checks.map((key) => [
-      key,
-      result.fixtureState?.[key] === true,
-    ]),
+    task.evaluation.checks.map((key) => [key, state[key] === true]),
   );
   const incomplete = (reason: string) => ({
     outcome: classifyOutcome(false),

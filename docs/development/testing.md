@@ -114,7 +114,8 @@ The command exits with status 1 if an attempt is incomplete or has issues, or if
 If a capability is missing, the runner skips the attempt and records `unsupported_capability`. If a phase does not complete, its status gives the reason.
 Otherwise, a failed fixture check gives `fixture_incomplete`. If all checks pass, the outcome is `human-assisted` after a recorded intervention and `auto` otherwise.
 
-The recorder counts calls and measures response bytes without newlines. BB counts resolved approvals and user answers as human interventions.
+The action history gives the tool call count. Observation size measures UTF-8 bytes in decoded MCP text blocks. The recorder counts image blocks separately.
+BB counts resolved approvals and user answers as human interventions.
 OpenCode reports input, output, reasoning, cache read, and cache write tokens separately. Their sum gives total tokens. The USD field uses positive cost estimates where available.
 Completion rankings exclude skipped attempts and attempts with ranking exclusions. Mean usage also requires completed phases and a known token total.
 

@@ -1,15 +1,34 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
+import {
+  journalIdentity,
+  recordingPaths,
+} from '../../benchmarks/recorder/mcp-proxy.ts';
+import {
+  errorText,
+  goldenReplies,
+  handle,
+  handleText,
+  mixedText,
+} from '../helpers/benchmark-mcp.ts';
 
 const server = [
   process.execPath,
   '--no-env-file',
-  join(import.meta.dir, '../../benchmarks/fixtures/fake-mcp-server.ts'),
+  join(import.meta.dir, '../helpers/benchmark-mcp.ts'),
 ];
 const proxy = join(import.meta.dir, '../../benchmarks/recorder/mcp-proxy.ts');
-const handle = 'private-test-response-handle';
 const frame = (message: object) =>
   JSON.stringify({ jsonrpc: '2.0', ...message });
 const request = (id: number, name: string, args: object = {}) =>
@@ -40,6 +59,7 @@ async function transcript(
   command: string[],
   trace: string,
   eofOrder: EofOrder,
+  afterHandshake?: () => void,
 ) {
   const child = Bun.spawn([...command, trace, eofOrder], {
     stdin: 'pipe',
@@ -61,6 +81,7 @@ async function transcript(
     child.stdin.write(handshake);
     child.stdin.flush();
     await readUntil('"method":"roots/list"');
+    afterHandshake?.();
     child.stdin.write(calls);
     child.stdin.flush();
     await readUntil('"id":6,');
@@ -82,8 +103,11 @@ async function transcript(
       child.stdin.write(afterServerEof);
       child.stdin.end();
     }
-    expect(await child.exited).toBe(0);
-    return { sent: readFileSync(trace), received: Buffer.concat(chunks) };
+    return {
+      code: await child.exited,
+      sent: readFileSync(trace),
+      received: Buffer.concat(chunks),
+    };
   } finally {
     child.kill();
   }
@@ -93,41 +117,31 @@ test.each(['client', 'server'] as const)(
   'the recorder preserves raw MCP traffic and completed calls (%s closes first)',
   async (eofOrder) => {
     const directory = mkdtempSync(join(tmpdir(), 'stelz-test-recorder-'));
-    const out = join(directory, 'trajectory.jsonl');
+    const prefix = join(directory, 'phase-0');
+    const { trajectory, status, hashes } = recordingPaths(prefix);
     try {
-      const direct = await transcript(
-        server,
-        join(directory, 'direct'),
-        eofOrder,
-      );
-      const proxied = await transcript(
-        [
-          process.execPath,
-          '--no-env-file',
-          proxy,
-          '--out',
-          out,
-          '--',
-          ...server,
-        ],
+      writeFileSync(status, '00\n');
+      writeFileSync(hashes, '');
+      const { code, sent, received } = await transcript(
+        [process.execPath, '--no-env-file', proxy, prefix, '--', ...server],
         join(directory, 'proxied'),
         eofOrder,
       );
-      const sent =
+      const goldenRequests =
         handshake +
         calls +
         tail +
         (eofOrder === 'server' ? '\n' + afterServerEof : '');
-      expect(direct.sent.equals(Buffer.from(sent))).toBe(true);
-      expect(proxied.sent.equals(direct.sent)).toBe(true);
-      expect(proxied.received.equals(direct.received)).toBe(true);
-      const responses = direct.received.toString('utf8').split(/\r?\n/);
-      expect(responses).toHaveLength(9);
-      expect(responses[1]).toContain('日本語');
-      expect(responses[2]).toContain('Independent notification');
-      expect(responses[3]).toContain('roots/list');
-      const jsonl = readFileSync(out, 'utf8');
+      expect(sent).toEqual(Buffer.from(goldenRequests));
+      expect(received).toEqual(Buffer.from(goldenReplies));
+      expect(code).toBe(0);
+      const jsonl = readFileSync(trajectory, 'utf8');
       expect(jsonl).not.toContain(handle);
+      expect(jsonl).not.toContain('AAAA');
+      expect(jsonl).not.toContain('Résultat');
+      const id = journalIdentity(statSync(hashes, { bigint: true }));
+      expect(readFileSync(status, 'utf8')).toBe(`00\n+\n-${id}\n`);
+      expect(readFileSync(hashes, 'utf8')).toMatch(/^\d+:[a-f0-9]{64}\n$/);
       const steps = jsonl
         .trimEnd()
         .split('\n')
@@ -141,24 +155,30 @@ test.each(['client', 'server'] as const)(
             text: ['Copy [redacted]'],
           },
           status: 'success',
-          observationBytes: Buffer.byteLength(responses[4]!),
+          observationBytes: Buffer.byteLength(handleText + mixedText),
+          observationImages: 1,
         },
         {
           tool: '[redacted]',
           status: 'error',
-          observationBytes: Buffer.byteLength(responses[5]!),
+          observationBytes: Buffer.byteLength(errorText),
+          observationImages: 0,
         },
         {
           tool: 'profile_status',
-          observationBytes: Buffer.byteLength(responses[6]!),
+          observationBytes: 0,
+          observationImages: 0,
+          status: 'error',
         },
         {
           tool: 'profile_status',
-          observationBytes: Buffer.byteLength(responses[7]!),
+          observationBytes: 0,
+          observationImages: 0,
         },
         {
           tool: 'wait_for_eof',
-          observationBytes: Buffer.byteLength(responses[8]!),
+          observationBytes: 3,
+          observationImages: 0,
         },
       ]);
       for (const step of steps) {
@@ -169,3 +189,55 @@ test.each(['client', 'server'] as const)(
     }
   },
 );
+
+test('an undelivered journal failure flag leaves an unfinished recorder receipt', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'stelz-test-recorder-'));
+  const prefix = join(directory, 'phase-0');
+  const { status, hashes } = recordingPaths(prefix);
+  const pending = join(directory, 'pending-status');
+  try {
+    writeFileSync(status, '00\n');
+    writeFileSync(hashes, '');
+    const { code, received } = await transcript(
+      [process.execPath, '--no-env-file', proxy, prefix, '--', ...server],
+      join(directory, 'proxied'),
+      'client',
+      () => {
+        rmSync(hashes);
+        mkdirSync(hashes);
+        renameSync(status, pending);
+        mkdirSync(status);
+      },
+    );
+    expect(code).toBe(1);
+    expect(received).toEqual(Buffer.from(goldenReplies));
+    expect(readFileSync(pending, 'utf8')).toBe('00\n+\n');
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('the recorder leaves replacement journals empty and forwards every frame', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'stelz-test-recorder-'));
+  const prefix = join(directory, 'phase-0');
+  const { status, hashes } = recordingPaths(prefix);
+  try {
+    writeFileSync(status, '00\n');
+    writeFileSync(hashes, '');
+    const { code, received } = await transcript(
+      [process.execPath, '--no-env-file', proxy, prefix, '--', ...server],
+      join(directory, 'proxied'),
+      'client',
+      () => {
+        rmSync(hashes);
+        writeFileSync(hashes, '', { flag: 'wx' });
+      },
+    );
+    expect(code).toBe(1);
+    expect(received).toEqual(Buffer.from(goldenReplies));
+    expect(readFileSync(hashes, 'utf8')).toBe('');
+    expect(readFileSync(status, 'utf8')).toBe('01\n+\n');
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

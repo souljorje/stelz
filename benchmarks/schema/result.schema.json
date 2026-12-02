@@ -17,11 +17,9 @@
     "reason",
     "evaluation",
     "timing",
-    "usage",
     "metrics",
     "phases",
     "lifecycle",
-    "fixtureState",
     "rankingExclusions",
     "issues",
     "cleanup"
@@ -50,6 +48,7 @@
           "action_status",
           "durationMs",
           "observationBytes",
+          "observationImages",
           "screenshot"
         ],
         "properties": {
@@ -60,6 +59,7 @@
           "action_status": { "enum": ["SUCCESS", "FAILED"] },
           "durationMs": { "$ref": "#/$defs/count" },
           "observationBytes": { "$ref": "#/$defs/count" },
+          "observationImages": { "$ref": "#/$defs/count" },
           "screenshot": {
             "type": ["string", "null"],
             "pattern": "^[0-9]{4,}\\.(png|jpg|webp)$"
@@ -116,47 +116,45 @@
     "timing": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["startedAt", "elapsedMs", "agentMs"],
+      "required": ["startedAt", "elapsedMs"],
       "properties": {
         "startedAt": { "type": "string" },
-        "elapsedMs": { "$ref": "#/$defs/count" },
-        "agentMs": { "$ref": "#/$defs/count" }
+        "elapsedMs": { "$ref": "#/$defs/count" }
       }
     },
     "usage": {
-      "oneOf": [
-        { "type": "null" },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "inputTokens",
-            "outputTokens",
-            "reasoningTokens",
-            "cacheReadTokens",
-            "cacheWriteTokens",
-            "totalTokens",
-            "costUsd"
-          ],
-          "properties": {
-            "inputTokens": { "$ref": "#/$defs/nullableCount" },
-            "outputTokens": { "$ref": "#/$defs/nullableCount" },
-            "reasoningTokens": { "$ref": "#/$defs/nullableCount" },
-            "cacheReadTokens": { "$ref": "#/$defs/nullableCount" },
-            "cacheWriteTokens": { "$ref": "#/$defs/nullableCount" },
-            "totalTokens": { "$ref": "#/$defs/nullableCount" },
-            "costUsd": { "type": ["number", "null"], "minimum": 0 }
-          }
-        }
-      ]
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "inputTokens",
+        "outputTokens",
+        "reasoningTokens",
+        "cacheReadTokens",
+        "cacheWriteTokens",
+        "totalTokens",
+        "costUsd"
+      ],
+      "properties": {
+        "inputTokens": { "$ref": "#/$defs/nullableCount" },
+        "outputTokens": { "$ref": "#/$defs/nullableCount" },
+        "reasoningTokens": { "$ref": "#/$defs/nullableCount" },
+        "cacheReadTokens": { "$ref": "#/$defs/nullableCount" },
+        "cacheWriteTokens": { "$ref": "#/$defs/nullableCount" },
+        "totalTokens": { "$ref": "#/$defs/nullableCount" },
+        "costUsd": { "type": ["number", "null"], "minimum": 0 }
+      }
     },
     "metrics": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["toolCalls", "observationBytes", "humanInterventions"],
+      "required": [
+        "observationBytes",
+        "observationImages",
+        "humanInterventions"
+      ],
       "properties": {
-        "toolCalls": { "$ref": "#/$defs/count" },
         "observationBytes": { "$ref": "#/$defs/count" },
+        "observationImages": { "$ref": "#/$defs/count" },
         "humanInterventions": { "$ref": "#/$defs/nullableCount" }
       }
     },
@@ -177,10 +175,6 @@
       }
     },
     "lifecycle": { "type": "array", "items": { "type": "object" } },
-    "fixtureState": {
-      "type": ["object", "null"],
-      "additionalProperties": { "type": "boolean" }
-    },
     "rankingExclusions": { "type": "array", "items": { "type": "string" } },
     "issues": { "type": "array", "items": { "type": "string" } },
     "cleanup": {

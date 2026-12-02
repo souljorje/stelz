@@ -1,6 +1,7 @@
 // Benchmark CLI. See docs/development/testing.md#agent-benchmark.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { parseArgs } from 'node:util';
 
 import { loadTasks, runBatch } from './core.ts';
 import { startFixture } from './fixtures/local.ts';
@@ -14,52 +15,38 @@ const adapters = {
 };
 
 function options(args: string[]) {
-  const selected = {
-    suite: 'local',
-    agent: 'bb-opencode',
-    model: 'opencode-go/deepseek-v4.1-flash',
-    effort: 'low',
-    stack: 'stelz',
-  };
-  const tasks: string[] = [];
-  let repetitions = 1,
-    timeoutSeconds = 300,
-    list = false;
-  for (let index = 0; index < args.length; index++) {
-    const flag = args[index]!;
-    if (flag === '--list') {
-      list = true;
-      continue;
-    }
-    const key = flag.slice(2) as keyof typeof selected;
-    const numeric = flag === '--repetitions' || flag === '--timeout-seconds';
-    if (
-      flag !== '--task' &&
-      !numeric &&
-      (!flag.startsWith('--') || !Object.hasOwn(selected, key))
-    ) {
-      throw Error(`Unknown benchmark option: ${flag}.`);
-    }
-    const value = args[++index];
-    if (!value || value.startsWith('--')) {
-      throw Error(`Expected a value for ${flag}.`);
-    }
-    if (flag === '--task') {
-      tasks.push(value);
-    } else if (numeric) {
-      const n = Number(value);
-      if (!/^\d+$/.test(value) || !Number.isSafeInteger(n) || n < 1) {
-        throw Error(`Use a positive integer for ${flag}.`);
-      }
-      if (flag === '--repetitions') {
-        repetitions = n;
-      } else {
-        timeoutSeconds = n;
-      }
-    } else {
-      selected[key] = value;
+  const { values: selected, tokens } = parseArgs({
+    args,
+    strict: true,
+    tokens: true,
+    options: {
+      suite: { type: 'string', default: 'local' },
+      agent: { type: 'string', default: 'bb-opencode' },
+      model: { type: 'string', default: 'opencode-go/deepseek-v4.1-flash' },
+      effort: { type: 'string', default: 'low' },
+      stack: { type: 'string', default: 'stelz' },
+      task: { type: 'string', multiple: true, default: [] },
+      repetitions: { type: 'string', default: '1' },
+      'timeout-seconds': { type: 'string', default: '300' },
+      list: { type: 'boolean', default: false },
+    },
+  });
+  for (const token of tokens) {
+    if (token.kind === 'option' && token.value === '') {
+      throw Error(`Expected a value for ${token.rawName}.`);
     }
   }
+  function positiveInteger(flag: 'repetitions' | 'timeout-seconds') {
+    const value = selected[flag];
+    const n = Number(value);
+    if (!/^\d+$/.test(value) || !Number.isSafeInteger(n) || n < 1) {
+      throw Error(`Use a positive integer for --${flag}.`);
+    }
+    return n;
+  }
+  const tasks = selected.task;
+  const repetitions = positiveInteger('repetitions');
+  const timeoutSeconds = positiveInteger('timeout-seconds');
   for (const [kind, name] of [
     ['agents', selected.agent],
     ['stacks', selected.stack],
@@ -81,11 +68,15 @@ function options(args: string[]) {
     }
   }
   return {
-    ...selected,
+    suite: selected.suite,
+    agent: selected.agent,
+    stack: selected.stack,
+    model: selected.model,
+    effort: selected.effort,
     tasks: all.filter((task) => !tasks.length || tasks.includes(task.id)),
     repetitions,
     timeoutSeconds,
-    list,
+    list: selected.list,
   };
 }
 
