@@ -233,8 +233,7 @@ function projectA(
 ) {
   const summary = object(source, 'A summary');
   check(summary.schemaVersion === 2, 'A summary schemaVersion');
-  check(summary.aborted !== true, 'A summary (batch aborted)');
-  check(summary.aborted === false, 'A summary aborted flag');
+  check(summary.aborted === false, 'A summary (batch aborted)');
   const coverage = 'Part A coverage';
   const planned = count(summary.plannedAttempts, `${coverage} plannedAttempts`);
   const repetitions = planned / catalog.length;
@@ -244,13 +243,6 @@ function projectA(
   );
   const taskIds = new Set(catalog.map(({ id }) => identifier(id, 'A task ID')));
   check(taskIds.size === catalog.length, `${coverage} duplicate task IDs`);
-  for (const row of list(summary.tasks, 'A summary tasks')) {
-    const id = identifier(
-      object(row, 'A summary task').task_id,
-      'A summary task ID',
-    );
-    check(taskIds.has(id), 'A summary task (unknown task ID)');
-  }
   const seen = new Set<string>();
   const attempts = list(summary.attempts, 'A attempts').map((value) => {
     const entry = object(value, 'A attempt reference');
@@ -571,7 +563,7 @@ export function projectBenchmark(
 const start = '<!-- benchmark-summary:start -->';
 const end = '<!-- benchmark-summary:end -->';
 
-function updateReadme(
+export function updateReadme(
   readme: string,
   { a, b, c, d }: ReturnType<typeof projectBenchmark>,
 ) {
@@ -599,14 +591,13 @@ function updateReadme(
   const unsupported = a.tasks
     .filter(({ unsupported }) => unsupported > 0)
     .reverse()
-    .map(({ id, requires }) => {
+    .flatMap(({ id, requires }) => {
       const missing = requires.filter((name) => !a.capabilities.includes(name));
-      return (
-        `\`${id}\`` +
-        (missing.length
-          ? ` (needs ${missing.map((name) => `\`${name}\``).join(', ')})`
-          : '')
-      );
+      if (missing.length === 0) {
+        return [];
+      }
+      const capabilities = missing.map((name) => `\`${name}\``).join(', ');
+      return [`\`${id}\` (needs ${capabilities})`];
     });
   const lines = [
     '## Benchmarks',

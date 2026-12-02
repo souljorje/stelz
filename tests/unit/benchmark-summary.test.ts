@@ -1,7 +1,10 @@
 import { expect, test } from 'bun:test';
 
 import { type Result, summarize } from '../../benchmarks/core.ts';
-import { projectBenchmark } from '../../scripts/benchmark-summary.ts';
+import {
+  projectBenchmark,
+  updateReadme,
+} from '../../scripts/benchmark-summary.ts';
 
 function fixture(host = {}, runnerOverrides: Partial<Result['runner']> = {}) {
   const secret = 'private-fixture';
@@ -441,4 +444,13 @@ test('benchmark projection rejects a path or an IP address in a string field', (
       projectBenchmark(summary, readAttempt, tasks, undefined, undefined),
     ).toThrow(`Invalid benchmark data for ${field}.`);
   }
+});
+
+test('README omits the Unsupported line when all required capabilities are present', () => {
+  const { summary, readAttempt, tasks, b, c } = fixture();
+  const data = projectBenchmark(summary, readAttempt, tasks, b, c);
+  data.a.capabilities.push('transfer');
+  const readme =
+    '<!-- benchmark-summary:start -->\n\n<!-- benchmark-summary:end -->';
+  expect(updateReadme(readme, data)).not.toContain('- Unsupported');
 });
