@@ -10,6 +10,7 @@ import {
 } from './fingerprint-validation.ts';
 import type { applyFingerprint } from './fingerprint.ts';
 import type { StartupWindowObservation } from './profile-windows.ts';
+import { STARTUP_GEOMETRY_PLATFORMS } from './startup-display.ts';
 
 type Options = Record<string, unknown>;
 type Browser = object;
@@ -276,7 +277,7 @@ export type StartupPageGeometry = {
   fullscreen: boolean;
 };
 
-// The page must report the real macOS window in a normal headed window at zoom 1 and visual scale 1.
+// The page must report the real macOS or Linux X11 window in a normal headed window at zoom 1 and visual scale 1.
 // Window sizes are runtime values, so the check needs no engine-specific calibration.
 // Privileged APIs are not spoof-proof.
 export function validateStartupGeometry(
@@ -285,7 +286,7 @@ export function validateStartupGeometry(
   platform: NodeJS.Platform,
   now = Date.now(),
 ) {
-  if (platform !== 'darwin') {
+  if (!STARTUP_GEOMETRY_PLATFORMS.has(platform)) {
     throw Error(
       'The display platform has no supported startup geometry contract.',
     );

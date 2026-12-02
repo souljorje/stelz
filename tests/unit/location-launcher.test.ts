@@ -207,12 +207,12 @@ test('unsupported display platforms stop before upstream preparation can write g
   const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
   let called = false;
   try {
-    Object.defineProperty(process, 'platform', { ...platform, value: 'linux' });
+    Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
     await expect(
       prepareProfileLaunch({}, async () => {
         called = true;
       }),
-    ).rejects.toThrow('Browser Start requires macOS');
+    ).rejects.toThrow('Browser Start requires macOS or Linux');
     expect(called).toBe(false);
   } finally {
     Object.defineProperty(process, 'platform', platform);

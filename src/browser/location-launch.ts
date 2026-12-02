@@ -29,6 +29,7 @@ import {
   validateLocationConfig,
   writeLocationRecord,
 } from './location.ts';
+import { STARTUP_GEOMETRY_PLATFORMS } from './startup-display.ts';
 
 export function launchLocation(): LocationRecord | undefined {
   if (!process.env.PROXY_HOST) {
@@ -116,10 +117,11 @@ export async function prepareProfileLaunch(
   options: Record<string, unknown>,
   prepare: (options: Record<string, unknown>) => Promise<unknown>,
 ) {
-  // Runtime geometry admission supports macOS only. Reject before upstream can create Linux home/cache files.
-  if (process.platform !== 'darwin') {
+  // Runtime geometry admission supports macOS and Linux on X11. Reject other platforms before upstream
+  // preparation can write global files. On Linux the supervisor keeps upstream caches in the profile.
+  if (!STARTUP_GEOMETRY_PLATFORMS.has(process.platform)) {
     throw Error(
-      'Browser Start requires macOS. This platform has no supported startup geometry contract.',
+      'Browser Start requires macOS or Linux. This platform has no supported startup geometry contract.',
     );
   }
   // Keep the original launcher inputs for an existing selection. Fresh profiles

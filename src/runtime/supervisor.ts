@@ -76,10 +76,22 @@ for (const name of [
   'LOGNAME',
   'SHELL',
   'TMPDIR',
+  // A Linux desktop browser needs the X11 display and the session bus.
+  ...(process.platform === 'linux'
+    ? ['DISPLAY', 'XAUTHORITY', 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS']
+    : []),
 ]) {
   if (process.env[name]) {
     inherited[name] = process.env[name]!;
   }
+}
+if (process.platform === 'linux') {
+  // Startup geometry needs window positions. Wayland clients cannot read or set them,
+  // so Firefox uses X11, or XWayland in a Wayland session.
+  inherited.MOZ_ENABLE_WAYLAND = '0';
+  inherited.GDK_BACKEND = 'x11';
+  // The launcher writes a runtime fontconfig into user_cache_dir("camoufox"). Keep it in this profile.
+  inherited.XDG_CACHE_HOME = join(runtimeDir, 'cache');
 }
 const env = {
   ...inherited,

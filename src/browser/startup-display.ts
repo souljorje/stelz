@@ -10,6 +10,10 @@ export type StartupFrame = {
 };
 
 type DisplayPin = { config: Fingerprint; startupFrame?: StartupFrame };
+/** Platforms with a startup geometry contract. Linux needs an X11 display, also XWayland. */
+export const STARTUP_GEOMETRY_PLATFORMS: ReadonlySet<NodeJS.Platform> = new Set(
+  ['darwin', 'linux'],
+);
 
 const dimension = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
@@ -34,7 +38,29 @@ export function readStartupFrame(value: unknown): StartupFrame | undefined {
   return { left, top, width, height };
 }
 
+/** Read the first desktop's work area from `xprop -root _NET_WORKAREA` output. */
+export function parseNetWorkArea(output: string): StartupFrame {
+  const values = (/=\s*([\d,\s]+)$/m.exec(output)?.[1] ?? '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean)
+    .map(Number);
+  if (values.length < 4) {
+    throw Error('The X11 work area is unavailable. Check DISPLAY and xprop.');
+  }
+  const [left, top, width, height] = values;
+  return readStartupFrame({ left, top, width, height })!;
+}
 export function readNativeWorkArea(): StartupFrame {
+  if (process.platform === 'linux') {
+    // X11 and XWayland publish the work area on the root window. A Wayland client cannot read it.
+    return parseNetWorkArea(
+      execFileSync('xprop', ['-root', '_NET_WORKAREA'], {
+        encoding: 'utf8',
+        timeout: 2000,
+      }),
+    );
+  }
   const output = execFileSync(
     '/usr/bin/osascript',
     [
@@ -69,8 +95,8 @@ function displayTuple({ config, startupFrame }: DisplayPin) {
   ]);
 }
 
-// Firefox reports a 25 px top inset. Leave room on one axis for a normal window.
-const availTop = 25;
+// Firefox reports a 25 px top inset on macOS and 0 on Linux X11. Leave room on one axis for a normal window.
+const availTop = process.platform === 'linux' ? 0 : 25;
 const zoomMargin = 16;
 
 function startupBounds(config: Fingerprint, native: StartupFrame) {
