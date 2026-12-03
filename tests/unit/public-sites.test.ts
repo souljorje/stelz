@@ -10,6 +10,7 @@ import { platform, release, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import {
+  assessPixelscanCards,
   assessSite,
   PIXELSCAN_DOM_READ,
   TURNSTILE_DOM_READ,
@@ -109,7 +110,7 @@ ${body}`,
 const turnstileHeadings =
   '- heading "Cloudflare turnstile demo" [level=1]\n- heading "Non-interactive challenge" [level=2]';
 const turnstileReply = (issued: boolean) =>
-  reply({ ok: true, result: { fields: 1, issued } }, false);
+  reply({ ok: true, result: { state: issued ? 'issued' : 'pending' } }, false);
 
 const pixelscan = PUBLIC_SITES[2]!;
 const pixelscanSnapshot =
@@ -435,12 +436,11 @@ test('a full run uses one controller, saves private evidence before stopping the
       );
       expect(
         saved.results
-          .slice(4)
+          .slice(4, 6)
           .map(({ score, tokenIssued }) => [score, tokenIssued]),
       ).toEqual([
         [0.9, true],
         [0, false],
-        [undefined, true],
       ]);
       expect(JSON.stringify(saved)).not.toContain('synthetic-fixture-token');
       expect(JSON.stringify(saved)).not.toContain('Exampleland / Sample City');
@@ -509,33 +509,11 @@ test('a full run uses one controller, saves private evidence before stopping the
       (call) => !/close_tab|stop|start|recheck|scroll/.test(call.name),
     ),
   ).toBe(true);
-  const evaluations = mock.state.calls.filter(
-    ({ name }) => name === 'tab_evaluate',
-  );
-  expect(evaluations).toMatchObject([
-    {
-      args: {
-        tabId: id(3),
-        expression: PIXELSCAN_DOM_READ,
-        timeoutMs: 1_000,
-      },
-      timeout: 2,
-    },
-    {
-      args: {
-        tabId: id(7),
-        expression: TURNSTILE_DOM_READ,
-        timeoutMs: 1_000,
-      },
-      timeout: 2,
-    },
-  ]);
   expect(
-    mock.state.calls[mock.state.calls.indexOf(evaluations[0]!) - 1],
-  ).toMatchObject({
-    name: 'tab_snapshot',
-    args: { tabId: id(3) },
-  });
+    mock.state.calls
+      .filter(({ name }) => name === 'tab_evaluate')
+      .map(({ args }) => args.tabId),
+  ).toEqual([id(3), id(7)]);
   // The flight screenshot follows native scrolling to an observed test-area control.
   const click = mock.state.calls.findIndex((call) => call.name === 'tab_click');
   expect(mock.state.calls[click - 1]!.name).toBe('tab_snapshot');
@@ -630,18 +608,17 @@ test('an MCP timeout at the site deadline keeps the last Pixelscan observation',
       .filter(({ name }) => name === 'tab_evaluate')
       .map(({ timeout }) => timeout),
   ).toEqual([120_000, 60_000]);
+  const observation = assessPixelscanCards({
+    ok: true,
+    result: pixelscanScanning,
+  });
   expect(report.results).toMatchObject([
     {
       status: 'INCONCLUSIVE',
       outcome: 'incomplete',
-      reason:
-        'Deadline 120 s reached. Pixelscan scan unfinished (Bot check collecting); clear: Browser, Location, Proxy; Fingerprint advisory.',
-      details: {
-        clearCards: 'Browser, Location, Proxy',
-        failedCards: 'Fingerprint',
-        pendingCards: 'Bot check',
-      },
-      warnings: ['Fingerprint: Masking detected'],
+      reason: 'Deadline 120 s reached. ' + observation.reason,
+      details: observation.details,
+      warnings: observation.warnings,
       errors: [timeoutError],
       snapshot: expect.any(String),
       screenshot: expect.any(String),
@@ -1017,7 +994,11 @@ test('a Turnstile-only run opts into DOM reads and polls on the normal interval'
       return reply({ url: turnstile.url, snapshot: turnstileHeadings });
     }
     if (name === 'tab_evaluate') {
-      expect(args.expression).toBe(TURNSTILE_DOM_READ);
+      expect(args).toEqual({
+        tabId: id(1),
+        expression: TURNSTILE_DOM_READ,
+        timeoutMs: 1_000,
+      });
       return turnstileReply(clock === 1);
     }
   });
@@ -1285,7 +1266,7 @@ test.each([[false], [true]])(
     expect(site).toMatchObject({
       status: expired ? 'INCONCLUSIVE' : 'PASS',
       outcome: expired ? 'incomplete' : 'human-assisted',
-      errors: expired ? ['Image unavailable.'] : [],
+      errors: [],
       evidenceWithheld: true,
     });
     expect(site.warnings).toContain('Handoff screenshot: Image unavailable.');

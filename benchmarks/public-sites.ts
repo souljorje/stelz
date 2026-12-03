@@ -52,7 +52,6 @@ import {
 const ROOT = resolve(import.meta.dir, '..');
 const cli = process.env.STELZ_TEST_CLI || join(ROOT, 'src/cli/cli.ts');
 
-// Recorded checks finished within 9 s or remained unfinished after 150 s.
 export const SITE_DEADLINE_MS = 120_000;
 
 const DOM_READS: Partial<
@@ -1017,9 +1016,6 @@ export async function runPublicSites(
               } catch (error) {
                 handoffImageWarning = 'Handoff screenshot: ' + message(error);
                 site.warnings = [handoffImageWarning, ...(site.warnings ?? [])];
-                if (now() >= deadline) {
-                  site.errors.push(message(error));
-                }
               }
             }
             await call('profile_pause');

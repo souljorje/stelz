@@ -45,7 +45,7 @@ const SIGNALS = [
   'High-Activity Device',
   'Rare Device',
 ];
-const PIXELSCAN_CARDS = [
+export const PIXELSCAN_CARDS = [
   'Browser',
   'Location',
   'Proxy',
@@ -656,7 +656,8 @@ export function assessPixelscanCards({
 
 export const TURNSTILE_DOM_READ = `(() => {
   const inputs = Array.from(document.querySelectorAll('input[name="cf-turnstile-response"]'));
-  return { fields: inputs.length, issued: inputs.some((input) => input.value.length > 0) };
+  if (!inputs.length) return { state: 'missing' };
+  return { state: inputs.some((input) => input.value.length > 0) ? 'issued' : 'pending' };
 })()`;
 
 export function assessTurnstileToken({
@@ -667,30 +668,28 @@ export function assessTurnstileToken({
     ok !== true ||
     !result ||
     typeof result !== 'object' ||
-    !('fields' in result) ||
-    typeof result.fields !== 'number' ||
-    !Number.isSafeInteger(result.fields) ||
-    result.fields < 0 ||
-    !('issued' in result) ||
-    typeof result.issued !== 'boolean' ||
-    (result.fields === 0 && result.issued)
+    !('state' in result) ||
+    (result.state !== 'missing' &&
+      result.state !== 'pending' &&
+      result.state !== 'issued')
   ) {
     throw Error('MCP returned an invalid Turnstile DOM result.');
   }
-  if (result.fields === 0) {
+  if (result.state === 'missing') {
     return assessment(
       'INCONCLUSIVE',
       'The page has no Turnstile response field.',
     );
   }
+  const issued = result.state === 'issued';
   return {
     ...assessment(
-      result.issued ? 'PASS' : 'INCONCLUSIVE',
-      result.issued
+      issued ? 'PASS' : 'INCONCLUSIVE',
+      issued
         ? 'The Turnstile widget issued a response token.'
         : 'The Turnstile widget has not issued a token.',
     ),
-    tokenIssued: result.issued,
+    tokenIssued: issued,
   };
 }
 

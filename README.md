@@ -51,7 +51,7 @@ A pass does not guarantee that websites cannot detect automation.
 
 <!-- benchmark-summary:end -->
 
-Start is slower since [#37](https://github.com/souljorje/stelz/pull/37) because upstream probes the GPU on every Start. A fix is in progress.
+Start is slower since [#37](https://github.com/souljorje/stelz/pull/37): the median cold launcher phase grew from 1.9 s to 7.9 s. A fix is in progress.
 
 ## Docs
 

@@ -473,7 +473,7 @@ test('benchmark projection rejects unsafe string fields and card labels', () => 
   for (const details of [
     { clearCards: 'Browser`' },
     { failedCards: 'Bot check, Bot check' },
-    { pendingCards: 'x'.repeat(33) },
+    { pendingCards: 'Unknown card' },
   ]) {
     expect(() =>
       projectBenchmark(summary, readAttempt, tasks, b, {

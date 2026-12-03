@@ -468,7 +468,7 @@ describe('Pixelscan DOM result', () => {
 test('Turnstile reads the response fields and reports only token issuance', () => {
   const expression = new Script(TURNSTILE_DOM_READ);
   const token = 'synthetic-turnstile-token';
-  const read = (values: string[]) => {
+  const read = (values: string[], state: 'missing' | 'pending' | 'issued') => {
     const result: unknown = expression.runInNewContext({
       document: {
         querySelectorAll(selector: string) {
@@ -477,30 +477,27 @@ test('Turnstile reads the response fields and reports only token issuance', () =
         },
       },
     });
-    expect(result).toEqual({
-      fields: values.length,
-      issued: values.includes(token),
-    });
+    expect(result).toEqual({ state });
     return assessTurnstileToken({ ok: true, result });
   };
-  expect(read(['', token])).toEqual({
+  expect(read(['', token], 'issued')).toEqual({
     verdict: 'PASS',
     tokenIssued: true,
     reason: 'The Turnstile widget issued a response token.',
     details: {},
   });
-  expect(read([''])).toMatchObject({
+  expect(read([''], 'pending')).toMatchObject({
     verdict: 'INCONCLUSIVE',
     tokenIssued: false,
     reason: 'The Turnstile widget has not issued a token.',
   });
-  expect(read([])).toEqual({
+  expect(read([], 'missing')).toEqual({
     verdict: 'INCONCLUSIVE',
     reason: 'The page has no Turnstile response field.',
     details: {},
   });
   expect(() =>
-    assessTurnstileToken({ ok: true, result: { fields: 1, issued: token } }),
+    assessTurnstileToken({ ok: true, result: { state: token } }),
   ).toThrow('MCP returned an invalid Turnstile DOM result.');
 });
 

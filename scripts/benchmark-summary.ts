@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
 import { loadTasks, type Result, summarize } from '../benchmarks/core.ts';
+import { PIXELSCAN_CARDS } from '../benchmarks/public-site-verdicts.ts';
 import type { Task } from '../benchmarks/runners/contracts.ts';
 import resultSchema from '../benchmarks/schema/result.schema.json';
 import { Ajv2020 } from '../benchmarks/schema/validator.ts';
@@ -532,7 +533,7 @@ function projectCardLists(details: unknown) {
       check(typeof labels === 'string', field);
       const list = labels === 'None' ? [] : labels.split(', ');
       for (const label of list) {
-        check(plain(label, field).length <= 32 && !label.includes('`'), field);
+        oneOf(label, PIXELSCAN_CARDS, field);
       }
       check(new Set(list).size === list.length, field);
       cards[key] = list;
