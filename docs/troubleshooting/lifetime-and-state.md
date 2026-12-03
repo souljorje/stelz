@@ -9,6 +9,17 @@ modified: 2026-11-11T14:55:54Z
 
 # Browser lifetime and saved state problems
 
+## Linux display or browser startup fails
+
+If Start reports a display error, check `stelz status work` for the same message.
+
+1. Open a terminal in the logged-in X11 or XWayland desktop session.
+2. Check that `DISPLAY` names that session's X server.
+3. If the session sets `XAUTHORITY`, check that it points to the session's readable authority file.
+4. Run `stelz start work` again from that session.
+
+On Ubuntu 26.04, a contributor saw `unshare(CLONE_NEWPID): EPERM` on a stacked XWayland branch. If Start fails, check the system's AppArmor logs for a user-namespace denial. Ask your administrator to review a policy for the specific Camoufox executable. Keep the system-wide restriction enabled. See [Ubuntu AppArmor documentation](https://documentation.ubuntu.com/security/security-features/privilege-restriction/apparmor/#apparmor-unprivileged-user-namespace-restrictions).
+
 ## Browser action or IP check timed out
 
 Known issue: a click or scroll can time out when the browser window is not in front, especially when other windows cover it. A scroll in a tab that is not selected has the same risk.

@@ -13,11 +13,15 @@ Install Stelz, run setup, and open a `work` browser.
 
 ## What you need
 
-- Local macOS. Browser Start needs it to verify native window geometry. Tested on Apple Silicon with a native ARM64 terminal.
+- A local macOS desktop or a local Linux desktop with X11 or XWayland. The macOS checks use Apple Silicon with a native ARM64 terminal.
+- On Linux, start Stelz as the logged-in desktop user. The session must supply a usable `DISPLAY` and any `XAUTHORITY` it requires.
+- On Linux, install the Firefox runtime libraries for your distribution, including GTK 3 and X11. See [Mozilla's Linux installation guide](https://support.mozilla.org/en-US/kb/install-firefox-linux).
 - [Node.js](https://nodejs.org/en/download) 24 or later, including npm.
 - [Bun](https://bun.sh/docs/installation) 1.4.5.
 
 Use your runtime manager for Node.js and the official Bun instructions.
+
+On Ubuntu, AppArmor can restrict unprivileged user namespaces. See [Linux display or browser startup fails](troubleshooting/lifetime-and-state.md#linux-display-or-browser-startup-fails).
 
 ## 1. Install Stelz
 

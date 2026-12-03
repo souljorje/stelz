@@ -24,7 +24,7 @@ stelz setup
 stelz ui --open
 ```
 
-The tested desktop platform is macOS on Apple Silicon.
+Browser Start supports macOS and Linux with X11 or XWayland. On Linux, start Stelz from the logged-in desktop session.
 
 ## Agent setup
 

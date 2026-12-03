@@ -16,6 +16,58 @@ modified: 2026-11-17T08:36:53Z
 - Each check prints its report path. Reports go in the system temp directory (`$TMPDIR`).
 - Source proxy and human checks reuse the installed browser and cached data described in [Testing](testing.md#browser-suite).
 
+## Linux desktop acceptance
+
+Run the checks in a terminal as the logged-in desktop user. Use one native X11 session and one Wayland session with XWayland. Install `xdpyinfo` for the display checks (`x11-utils` on Ubuntu and Debian).
+
+```sh
+printf 'Session: %s\n' "${XDG_SESSION_TYPE:-unknown}"
+xdpyinfo >/dev/null
+flock -x /tmp/stelz-browser.lock bun run test:browser --windows
+flock -x /tmp/stelz-browser.lock bun run test:package --archive /absolute/path/to/candidate.tgz --windows
+```
+
+Use the same candidate archive in both sessions. Check that profiles reach Ready after headed geometry verification. Check the window controls. Check the identity results after restart and transfer. Record any foreground limits and the report paths or captured output.
+
+In each session, confirm that display `:65534` is unused. Run the display checks from the source checkout. They use a disposable home and one direct profile.
+
+```sh
+flock -x /tmp/stelz-browser.lock sh <<'SH'
+  test_home=$(mktemp -d "${TMPDIR:-/tmp}/stelz-linux-display.XXXXXX") || exit 1
+  test -n "$test_home" || exit 1
+  export STELZ_HOME="$test_home"
+  cli() { bun --no-env-file src/cli/cli.ts "$@"; }
+  cli setup --yes || exit 1
+  cli profile create display-check --direct --json || exit 1
+  env -u DISPLAY bun --no-env-file src/cli/cli.ts start display-check --json
+  printf 'Missing DISPLAY exit: %s\n' "$?"
+  cli status display-check --json
+  DISPLAY=:65534 bun --no-env-file src/cli/cli.ts start display-check --json
+  printf 'Unreachable display exit: %s\n' "$?"
+  cli status display-check --json
+  : > "$STELZ_HOME/empty.Xauthority"
+  if ! XAUTHORITY="$STELZ_HOME/empty.Xauthority" xdpyinfo >/dev/null 2>&1; then
+    XAUTHORITY="$STELZ_HOME/empty.Xauthority" bun --no-env-file src/cli/cli.ts start display-check --json
+    printf 'Invalid XAUTHORITY exit: %s\n' "$?"
+    cli status display-check --json
+  fi
+  cli start display-check --json || exit 1
+  cli status display-check --json || exit 1
+  cli stop display-check || exit 1
+  printf 'Test home: %s\n' "$STELZ_HOME"
+SH
+```
+
+- Record the authorization case as untested if `xdpyinfo` succeeds with the empty authority file.
+- Expect exit status 1 from each invalid Start. Missing `DISPLAY` fails before launch. The other failures return when Firefox rejects the display.
+- After each invalid Start, expect `phase: "stopped"` and the same desktop-session hint in status. The hint names `DISPLAY` and `XAUTHORITY`.
+- Expect the final Start and status to report `phase: "ready"` for the same profile. Remove the test home after the final Stop.
+
+| Session | Earlier evidence | This candidate |
+| --- | --- | --- |
+| Native X11 | Pending | Pending |
+| XWayland | Contributor test on a stacked branch. Ubuntu 26.04 x86-64, GNOME, 1920×1080 at scale 1. | Pending |
+
 ## Built UI acceptance
 
 - Run `bun run test:ui`. It builds first. It starts no Camoufox profile.
