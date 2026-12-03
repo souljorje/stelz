@@ -4,14 +4,14 @@ description: "Measured Stelz workflows, runtime performance, public diagnostics,
 tags: [development, testing, benchmarks]
 sources: []
 created: 2026-11-30T18:00:00Z
-modified: 2026-12-03T19:00:00Z
+modified: 2026-12-03T21:00:00Z
 ---
 
 # M1 benchmark baseline
 
 All three suites ran on 3 December 2026 with direct connections. They ran on one Apple M1 Max host with 32 GiB of memory and arm64 macOS.
-They used Stelz 0.6.3 at `18ac057` and Camoufox build `v158.0.1-beta.41`.
-The branch adds tooling and documentation to main at `1d876ee`. The product code matches that commit. See the [benchmark results](../benchmarks/results.json).
+They used Stelz 0.6.3 and Camoufox build `v158.0.1-beta.41`. The agent and runtime suites ran at `18ac057`, and the public checks ran at `b988ece`.
+Both commits add only tooling and documentation to main at `1d876ee`. The product code matches that commit. See the [benchmark results](../benchmarks/results.json).
 
 Upstream Camoufox and camofox-browser provide fingerprinting and stealth. Stelz adapts them for multiple persistent profiles and keeps each profile's upstream-generated device identity. [S7]
 
@@ -70,27 +70,25 @@ The test ended at 20 profiles. Sustained-load capacity remains unknown.
 
 ## C. Public-site diagnostics
 
-The Bun runner used Stelz MCP on seven public pages in one persistent native profile.
-This run used a 150 s deadline for Pixelscan and Turnstile and a 120 s deadline for the other checks.
-The 3 December run used a new disposable test home and a fresh direct profile with no earlier cookies. The runner released control and stopped the browser.
-The run recorded five auto and two incomplete outcomes, with five PASS and two INCONCLUSIVE verdicts.
+The Bun runner used Stelz MCP on seven public pages in one persistent native profile. Each check had one 120 s deadline.
+The run used a new disposable test home and a fresh direct profile with no earlier cookies. The runner released control and stopped the browser.
+The run recorded six auto outcomes and one incomplete outcome, with six PASS verdicts and one INCONCLUSIVE verdict.
 
 | Check | Outcome | Verdict | Observation |
 | --- | --- | --- | --- |
 | Fingerprint Playground | Auto | PASS | All 11 desktop signals reported no detection. |
 | Fingerprint web scraping | Auto | PASS | The page rendered a flight card. |
-| Pixelscan | Incomplete | INCONCLUSIVE | The 150 s deadline expired, and the last MCP request timed out. The final capture showed an unfinished scan: Bot check still collecting data, a Fingerprint masking advisory, and no failed Browser card. The Browser card after #37 is unconfirmed. |
+| Pixelscan | Incomplete | INCONCLUSIVE | The 120 s deadline expired with an unfinished scan. Bot check was still collecting data. Browser, Location, and Proxy were clear. Fingerprint showed the masking advisory. |
 | Rebrowser | Auto | PASS | All nine applicable checks were clear. The site reported 11 skipped probes. |
 | reCAPTCHA v3 score demo | Auto | PASS | Score 0.9. |
 | 2Captcha reCAPTCHA v3 demo | Auto | PASS | Score 0.7. |
-| Turnstile non-interactive demo | Incomplete | INCONCLUSIVE | The 150 s deadline expired, and the last MCP request timed out. The widget showed its success state inside Cloudflare's cross-origin frame, outside the snapshot. |
+| Turnstile non-interactive demo | Auto | PASS | The widget issued a response token. |
 
-Completed Pixelscan scans in earlier runs took 6.2–9.0 s. On 3 December, the Bot check stalled. The scan was not slow.
-The checker now uses one 120 s deadline for every check and reports a reached deadline with its last observation.
-For an unfinished Pixelscan scan, it lists the clear, failed, and pending cards. It detects Turnstile success from the documented response field.
-A public rerun with these changes is pending. [Public fingerprint check rules](public-site-checks.md#run-behavior)
+Completed Pixelscan scans in earlier runs took 6.2–9.0 s. The Bot check stalled in both 3 December public runs, so the scan did not finish. The scan was not slow, and the deadline stays at 120 s.
+An unfinished scan gives no Browser card verdict. [Public fingerprint check rules](public-site-checks.md#run-behavior)
+The earlier 3 December run used 150 s deadlines for Pixelscan and Turnstile and read Turnstile success from snapshot text. It recorded five PASS and two INCONCLUSIVE verdicts and remains in Git history.
 
-The runner reads Pixelscan and Turnstile with read-only DOM queries, and the dedicated public-check profile enables scripts for them. [PR #36](https://github.com/souljorje/stelz/pull/36)
+The runner reads the Pixelscan cards and the documented Turnstile response field with read-only DOM queries. The dedicated public-check profile enables scripts for them. [PR #36](https://github.com/souljorje/stelz/pull/36)
 A failed Fingerprint card gives a masking advisory, and any other failed card gives a FAIL verdict. [Public fingerprint check rules](public-site-checks.md#result)
 
 A score demo passes when it publishes a numeric score. The suite uses no score threshold.
@@ -150,10 +148,10 @@ Mark an absent capability **unsupported**. Mark results **non-comparable** when 
 
 ## M2 reliability priorities
 
-1. **Public check completion.** On 3 December, the Pixelscan Bot check stalled, and the Turnstile success state was outside the snapshot. Both checks ran until the 150 s deadline. The checker changes for deadline reasons and Turnstile detection need a public rerun. The Pixelscan Browser card after #37 is unconfirmed.
+1. **Pixelscan scan completion.** The Bot check stalled in both 3 December public runs, so Pixelscan stayed INCONCLUSIVE at the deadline. Completed scans in earlier runs took 6.2–9.0 s. The cause of the stall was not determined.
 2. **Agent stall.** Dynamic-tabs completed 2/3 attempts. One attempt timed out after successful browser actions and about 4 minutes of agent inactivity. The cause was not determined.
 3. **Profile closure after an uncertain action.** An earlier four-profile trial lost a profile after an uncertain click. The baseline run completed all tiers.
-4. **Profile coherence.** M2-R traced the red Browser card to forced canvas noise in Stelz v0.6.0. Camoufox now chooses profile graphics. The 3 December Pixelscan scan did not finish. The next public run must check whether the Browser card is clear. [PR #37](https://github.com/souljorje/stelz/pull/37)
+4. **Profile coherence.** M2-R traced the red Browser card to forced canvas noise in Stelz v0.6.0. Camoufox now chooses profile graphics. The latest public run read a clear Browser card, but the scan did not finish. A finished scan must confirm the Browser card. [PR #37](https://github.com/souljorje/stelz/pull/37)
 
 File transfer (6/6) and the page context menu (3/3) completed every attempt on 3 December and are no longer priorities.
 

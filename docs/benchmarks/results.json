@@ -536,7 +536,7 @@
     "provenance": {
       "runDateUtc": "2026-12-03",
       "stelzVersion": "0.6.3",
-      "gitCommit": "18ac05758b542f31c9baa6b41033769346dafce1",
+      "gitCommit": "b988ece50ed9e975818e69c05cef2287e5d75ba5",
       "browserBuild": "v158.0.1-beta.41",
       "architecture": "arm64",
       "cpuModel": "Apple M1 Max",
@@ -551,14 +551,14 @@
       }
     },
     "outcomes": {
-      "auto": 5,
+      "auto": 6,
       "human-assisted": 0,
-      "incomplete": 2
+      "incomplete": 1
     },
     "verdicts": {
-      "PASS": 5,
+      "PASS": 6,
       "FAIL": 0,
-      "INCONCLUSIVE": 2,
+      "INCONCLUSIVE": 1,
       "UNSUPPORTED": 0,
       "ERROR": 0
     },
@@ -576,7 +576,18 @@
       {
         "id": "pixelscan",
         "outcome": "incomplete",
-        "verdict": "INCONCLUSIVE"
+        "verdict": "INCONCLUSIVE",
+        "clearCards": [
+          "Browser",
+          "Location",
+          "Proxy"
+        ],
+        "failedCards": [
+          "Fingerprint"
+        ],
+        "pendingCards": [
+          "Bot check"
+        ]
       },
       {
         "id": "rebrowser",
@@ -597,8 +608,8 @@
       },
       {
         "id": "turnstile-demo",
-        "outcome": "incomplete",
-        "verdict": "INCONCLUSIVE"
+        "outcome": "auto",
+        "verdict": "PASS"
       }
     ]
   },

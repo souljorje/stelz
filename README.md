@@ -42,7 +42,7 @@ Measured on one machine (2026-12-03, Stelz 0.6.3).
 
 - Agent tasks completed 20/21 supported attempts, 20 automatically.
 - Median start times were 9.787 s cold and 9.793 s warm. Median action times were 2.123 s for typing and 1.661 s for clicking.
-- Public diagnostics recorded 5 PASS, 2 INCONCLUSIVE.
+- Public diagnostics recorded 6 PASS, 1 INCONCLUSIVE. `pixelscan` (INCONCLUSIVE): clear `Browser`, `Location`, `Proxy`; failed `Fingerprint`; pending `Bot check`.
 - Comparator results are pending.
 
 A pass does not guarantee that websites cannot detect automation.
