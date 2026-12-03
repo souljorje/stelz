@@ -37,18 +37,39 @@ import {
   PUBLIC_PROFILE,
 } from './public-profile.ts';
 import {
+  type Assessment,
   assessPixelscanCards,
   assessSite,
+  assessTurnstileToken,
   PIXELSCAN_DOM_READ,
   RECAPTCHA_RESPONSE,
   type SiteId,
-  TURNSTILE_SUCCESS,
+  TURNSTILE_DOM_READ,
   TWO_CAPTCHA_SUCCESS,
   type Verdict,
 } from './public-site-verdicts.ts';
 
 const ROOT = resolve(import.meta.dir, '..');
 const cli = process.env.STELZ_TEST_CLI || join(ROOT, 'src/cli/cli.ts');
+
+// Recorded checks finished within 9 s or remained unfinished after 150 s.
+export const SITE_DEADLINE_MS = 120_000;
+
+const DOM_READS: Partial<
+  Record<
+    SiteId,
+    {
+      expression: string;
+      assess: (result: Record<string, unknown>) => Assessment;
+    }
+  >
+> = {
+  pixelscan: { expression: PIXELSCAN_DOM_READ, assess: assessPixelscanCards },
+  'turnstile-demo': {
+    expression: TURNSTILE_DOM_READ,
+    assess: assessTurnstileToken,
+  },
+};
 
 export const PUBLIC_SITES: ReadonlyArray<{
   id: SiteId;
@@ -165,7 +186,7 @@ type RunOptions = {
   launch?: (
     environment: PublicReport['environment'],
     markStart: () => void,
-    includesPixelscan: boolean,
+    includesDomRead: boolean,
   ) => Promise<string>;
   redact?: (text: string) => string;
   outputDir?: string;
@@ -330,11 +351,14 @@ function persist(report: PublicReport) {
   }
   for (const site of report.results) {
     lines.push('', '## ' + md(site.name));
-    if (site.details.failedCards !== undefined) {
-      lines.push(
-        '',
-        '- Pixelscan failed cards: ' + md(site.details.failedCards),
-      );
+    for (const [state, cards] of [
+      ['clear', site.details.clearCards],
+      ['failed', site.details.failedCards],
+      ['pending', site.details.pendingCards],
+    ]) {
+      if (cards !== undefined) {
+        lines.push('', `- Pixelscan ${state} cards: ` + md(cards));
+      }
     }
     if (site.score !== undefined) {
       lines.push('', '- Score: ' + site.score);
@@ -445,7 +469,7 @@ async function stopProfile(profile: string, home: string): Promise<void> {
 async function connectMcp(
   profile: string,
   home: string,
-  includesPixelscan: boolean,
+  includesDomRead: boolean,
 ): Promise<PublicConnection> {
   const client = routeProfileTools(
     new Client({ name: 'stelz-public-sites', version: STELZ_VERSION }),
@@ -459,7 +483,7 @@ async function connectMcp(
           '--no-env-file',
           cli,
           'mcp',
-          ...(includesPixelscan ? ['--tools', 'core,tab_evaluate'] : []),
+          ...(includesDomRead ? ['--tools', 'core,tab_evaluate'] : []),
         ],
         env: serviceEnvironment(home),
         stderr: 'inherit',
@@ -548,7 +572,8 @@ export async function runPublicSites(
   if (!sites.length) {
     throw Error('Unknown public site ID.');
   }
-  const includesPixelscan = sites.some(({ id }) => id === 'pixelscan');
+  const includesDomRead = sites.some(({ id }) => DOM_READS[id]);
+  const timeout = options.timeoutMs ?? SITE_DEADLINE_MS;
   const now = options.now ?? Date.now,
     stamp = () => new Date(now()).toISOString();
   const poll = options.pollMs ?? 2_000;
@@ -769,13 +794,13 @@ export async function runPublicSites(
         () => {
           startAttempted = true;
         },
-        includesPixelscan,
+        includesDomRead,
       );
     }
     stage = '';
     const client = await (
       options.connect ??
-      (() => connectMcp(options.profile, home, includesPixelscan))
+      (() => connectMcp(options.profile, home, includesDomRead))
     )();
     connection = {
       close: () => client.close(),
@@ -810,23 +835,24 @@ export async function runPublicSites(
       log('Checking ' + site.name + ' in Camoufox...');
       let lastImageError: string | undefined,
         previousScreenshot: string | undefined,
-        handoffImageWarning: string | undefined;
-      const nativeWait =
-        site.id === 'pixelscan'
-          ? { target: { role: 'button', name: 'Restart' } }
-          : site.id === 'turnstile-demo'
-            ? { contains: TURNSTILE_SUCCESS }
-            : undefined;
-      const timeout = nativeWait
-        ? Math.min(150_000, options.timeoutMs ?? Infinity)
-        : (options.timeoutMs ?? 120_000);
-      let deadline = now() + timeout;
-      requestDeadline = nativeWait ? deadline : Infinity;
-      const toolFailure = nativeWait ? 'INCONCLUSIVE' : 'ERROR';
+        handoffImageWarning: string | undefined,
+        lastObservationReason: string | undefined;
+      const domRead = DOM_READS[site.id];
+      const deadline = now() + timeout;
+      requestDeadline = deadline;
+      const toolFailure = domRead ? 'INCONCLUSIVE' : 'ERROR';
+      let deadlineReached = false;
+      const markDeadline = () => {
+        deadlineReached = true;
+        site.status = 'INCONCLUSIVE';
+        site.outcome = 'incomplete';
+        site.reason = `Deadline ${timeout / 1000} s reached. ${lastObservationReason ?? 'No page observation.'}`;
+      };
       let controlObserved = false,
         framePending = false,
         humanAssisted = false,
-        demoClicked = false;
+        demoClicked = false,
+        readingDom = false;
       let actionView: Record<string, unknown> | undefined;
       site.evidenceWithheld = withholdEvidence || undefined;
       const resultMarker =
@@ -852,7 +878,6 @@ export async function runPublicSites(
             'The page wait ended while the profile was ' + result.reason + '.',
           );
         }
-        return result.found === true;
       };
       try {
         await checkReady();
@@ -864,12 +889,7 @@ export async function runPublicSites(
         while (true) {
           checkAbort();
           if (now() >= deadline && !framePending && !actionView) {
-            site.status = 'INCONCLUSIVE';
-            site.reason =
-              'No completed verdict within ' +
-              timeout / 1000 +
-              ' seconds. ' +
-              site.reason;
+            markDeadline();
             break;
           }
           const pages: Record<string, unknown>[] = [];
@@ -885,11 +905,6 @@ export async function runPublicSites(
           }
           while (true) {
             checkAbort();
-            if (pages.length && now() >= deadline) {
-              throw Error(
-                'The site deadline expired during snapshot pagination.',
-              );
-            }
             // The first call takes the snapshot and the screenshot. Each later call pages that view.
             const args = {
               tabId: site.tabId,
@@ -968,8 +983,28 @@ export async function runPublicSites(
           const expectedPage = samePage(site.url, previousUrl!);
           let assessment = assessSite(site.id, snapshot, expectedPage);
           const { challenge } = assessment;
+          if (domRead && expectedPage && !challenge) {
+            lastObservationReason ??= assessment.reason;
+            readingDom = true;
+            const result = await call('tab_evaluate', {
+              tabId: site.tabId,
+              expression: domRead.expression,
+              timeoutMs: 1_000,
+            });
+            assessment = domRead.assess(result);
+            readingDom = false;
+          }
+          lastObservationReason = assessment.reason;
+          site.status = assessment.verdict;
+          site.reason = assessment.reason;
+          site.details = assessment.details;
+          site.warnings = handoffImageWarning
+            ? [handoffImageWarning, ...(assessment.warnings ?? [])]
+            : assessment.warnings;
+          site.score = assessment.score;
+          site.tokenIssued = assessment.tokenIssued;
+          site.observedVerdict = assessment.verdict;
           if (challenge) {
-            site.status = 'INCONCLUSIVE';
             site.reason =
               'Human authentication is required: ' + safeText(challenge);
             if (!withholdEvidence && !site.screenshot) {
@@ -982,21 +1017,31 @@ export async function runPublicSites(
               } catch (error) {
                 handoffImageWarning = 'Handoff screenshot: ' + message(error);
                 site.warnings = [handoffImageWarning, ...(site.warnings ?? [])];
+                if (now() >= deadline) {
+                  site.errors.push(message(error));
+                }
               }
             }
             await call('profile_pause');
             ready = false;
             withholdEvidence = true;
             site.evidenceWithheld = true;
+            if (now() >= deadline) {
+              markDeadline();
+            }
             persist(report);
             const confirmed = await (options.confirmHuman ?? confirmHuman)(
               site,
               challenge,
               signal,
             );
-            if (!confirmed || signal?.aborted) {
-              site.reason +=
-                '. The run ended before authentication was confirmed.';
+            if (now() >= deadline || !confirmed || signal?.aborted) {
+              if (now() >= deadline) {
+                markDeadline();
+              } else {
+                site.reason +=
+                  '. The run ended before authentication was confirmed.';
+              }
               halt = true;
               break;
             }
@@ -1005,28 +1050,16 @@ export async function runPublicSites(
             await checkReady();
             controlObserved = false;
             site.screenshotFramed = undefined;
-            if (!nativeWait) {
-              deadline = now() + timeout;
-            }
             continue;
           }
-          if (site.id === 'pixelscan' && expectedPage) {
-            try {
-              const result = await call('tab_evaluate', {
-                tabId: site.tabId,
-                expression: PIXELSCAN_DOM_READ,
-                timeoutMs: 1_000,
-              });
-              assessment = assessPixelscanCards(result);
-            } catch (error) {
-              throw Error('Pixelscan DOM read: ' + errorMessage(error));
-            }
+          if (now() >= deadline) {
+            markDeadline();
+            break;
           }
           if (
             site.screenshotControl &&
             !controlObserved &&
             expectedPage &&
-            now() < deadline &&
             snapshot.replace(/[‘’]/g, "'").includes(site.screenshotHeading!)
           ) {
             checkAbort();
@@ -1060,28 +1093,10 @@ export async function runPublicSites(
             }
             continue;
           }
-          site.status = assessment.verdict;
-          site.reason = assessment.reason;
-          site.details = assessment.details;
-          site.warnings = handoffImageWarning
-            ? [handoffImageWarning, ...(assessment.warnings ?? [])]
-            : assessment.warnings;
-          site.score = assessment.score;
-          site.tokenIssued = assessment.tokenIssued;
-          site.observedVerdict = assessment.verdict;
           if (site.screenshotControl && !controlObserved && expectedPage) {
             site.status = 'INCONCLUSIVE';
             site.reason =
               'Waiting for an observed test-area control before capturing the result.';
-          }
-          if (now() > deadline) {
-            site.status = 'INCONCLUSIVE';
-            site.reason =
-              'The completed observation arrived after the ' +
-              timeout / 1000 +
-              ' second deadline. ' +
-              site.reason;
-            break;
           }
           persist(report);
           if (site.status !== 'INCONCLUSIVE') {
@@ -1095,19 +1110,12 @@ export async function runPublicSites(
             break;
           }
           if (now() >= deadline) {
-            site.reason =
-              'No completed verdict within ' +
-              timeout / 1000 +
-              ' seconds. ' +
-              site.reason;
+            markDeadline();
             break;
           }
-          if (expectedPage && nativeWait) {
-            const found = await waitForPage(nativeWait);
+          if (expectedPage && site.id === 'pixelscan') {
             // Restart can appear while the Pixelscan result is incomplete.
-            if (found && site.id !== 'pixelscan') {
-              continue;
-            }
+            await waitForPage({ target: { role: 'button', name: 'Restart' } });
           }
           if (
             expectedPage &&
@@ -1120,17 +1128,29 @@ export async function runPublicSites(
           }
         }
       } catch (error) {
-        site.status = toolFailure;
-        site.reason = message(error);
-        if (nativeWait && !site.tabId) {
-          site.reason += ' No tab was returned for page evidence.';
+        if (now() >= deadline) {
+          markDeadline();
+          site.errors.push(message(error));
+        } else {
+          site.status = toolFailure;
+          site.reason = message(error);
+          if (readingDom) {
+            site.reason = site.name + ' DOM read: ' + site.reason;
+          }
+          if (domRead && !site.tabId) {
+            site.reason += ' No tab was returned for page evidence.';
+          }
+          site.errors.push(site.reason);
         }
-        site.errors.push(site.reason);
         try {
           if (now() < requestDeadline) {
             await checkReady();
           }
         } catch (error) {
+          if (now() >= deadline) {
+            markDeadline();
+            site.errors.push(message(error));
+          }
           halt = true;
           report.errors.push(message(error));
         }
@@ -1152,18 +1172,23 @@ export async function runPublicSites(
         } catch (error) {
           lastImageError = message(error);
         }
+        if (now() >= deadline) {
+          markDeadline();
+        }
       }
       if (!withholdEvidence && !site.screenshot && site.tabId) {
         const error =
           'Screenshot: ' + (lastImageError ?? 'No screenshot was captured.');
-        site.errors.push(error);
-        if (site.status !== 'ERROR') {
-          site.reason = nativeWait ? site.reason + ' ' + error : error;
+        site.errors.push(deadlineReached ? (lastImageError ?? error) : error);
+        if (!deadlineReached) {
+          if (site.status !== 'ERROR') {
+            site.reason = domRead ? site.reason + ' ' + error : error;
+          }
+          site.status = toolFailure;
+          site.outcome = 'incomplete';
         }
-        site.status = toolFailure;
-        site.outcome = 'incomplete';
       }
-      if (nativeWait) {
+      if (domRead || deadlineReached) {
         site.screenshot ??= previousScreenshot;
       }
       requestDeadline = Infinity;
@@ -1262,7 +1287,7 @@ if (import.meta.main) {
           site: args.site,
           redact,
           signal: abort.signal,
-          launch: async (environment, markStart, includesPixelscan) => {
+          launch: async (environment, markStart, includesDomRead) => {
             if (proxy) {
               writePrivate(
                 secrets,
@@ -1283,10 +1308,9 @@ if (import.meta.main) {
                 'The public test profile must be stopped before launch.',
               );
             }
-            if (includesPixelscan) {
+            if (includesDomRead) {
               await command('profile', 'config', profile, '--allow-scripts');
-              environment.scriptsOptIn =
-                'The dedicated public-check profile enables scripts for read-only Pixelscan DOM checks. The runner repeats one fixed query until the result is complete, the read fails, or the 150-second deadline expires.';
+              environment.scriptsOptIn = `The dedicated public-check profile enables scripts for read-only Pixelscan and Turnstile DOM checks. Each check has a ${SITE_DEADLINE_MS / 1000}-second deadline.`;
             }
             markStart();
             mayBeRunning = true;

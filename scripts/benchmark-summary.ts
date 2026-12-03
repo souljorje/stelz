@@ -513,6 +513,34 @@ function projectB(source: unknown) {
   };
 }
 
+const cardGroups = [
+  ['clearCards', 'clear'],
+  ['failedCards', 'failed'],
+  ['pendingCards', 'pending'],
+] as const;
+
+function projectCardLists(details: unknown) {
+  const cards: Partial<Record<(typeof cardGroups)[number][0], string[]>> = {};
+  if (details && typeof details === 'object') {
+    const fields = details as Record<string, unknown>;
+    for (const [key] of cardGroups) {
+      if (!(key in fields)) {
+        continue;
+      }
+      const field = 'C ' + key;
+      const labels = fields[key];
+      check(typeof labels === 'string', field);
+      const list = labels === 'None' ? [] : labels.split(', ');
+      for (const label of list) {
+        check(plain(label, field).length <= 32 && !label.includes('`'), field);
+      }
+      check(new Set(list).size === list.length, field);
+      cards[key] = list;
+    }
+  }
+  return cards;
+}
+
 function projectC(source: unknown) {
   const raw = report(source, 'C report');
   const host = object(raw.environment, 'C environment');
@@ -525,18 +553,6 @@ function projectC(source: unknown) {
   }
   const checks = list(raw.results, 'C results').map((value) => {
     const entry = object(value, 'C check');
-    const { details } = entry;
-    let failedCards: string[] | undefined;
-    if (details && typeof details === 'object' && 'failedCards' in details) {
-      const field = 'C failedCards';
-      const labels = details.failedCards;
-      check(typeof labels === 'string', field);
-      failedCards = labels === 'None' ? [] : labels.split(', ');
-      for (const label of failedCards) {
-        check(plain(label, field).length <= 32, field);
-      }
-      check(new Set(failedCards).size === failedCards.length, field);
-    }
     return {
       id: identifier(entry.id, 'C check ID'),
       outcome: oneOf(entry.outcome, outcomes, 'C outcome'),
@@ -544,7 +560,7 @@ function projectC(source: unknown) {
       ...(entry.score === undefined
         ? {}
         : { score: number(entry.score, 'C score') }),
-      ...(failedCards === undefined ? {} : { failedCards }),
+      ...projectCardLists(entry.details),
     };
   });
   check(
@@ -627,13 +643,18 @@ export function updateReadme(
       const capabilities = missing.map((name) => `\`${name}\``).join(', ');
       return [`\`${id}\` (needs ${capabilities})`];
     });
-  const advisories = c.checks
-    .flatMap(({ id, verdict, failedCards }) => {
-      if (verdict !== 'PASS' || !failedCards?.length) {
+  const cardStates = c.checks
+    .flatMap((check) => {
+      if (!check.failedCards?.length && !check.pendingCards?.length) {
         return [];
       }
-      const cards = failedCards.map((label) => `\`${label}\``).join(', ');
-      return [` \`${id}\` passed with advisory cards: ${cards}.`];
+      const groups = cardGroups.flatMap(([key, state]) => {
+        const cards = check[key];
+        return cards?.length
+          ? [`${state} ${cards.map((label) => `\`${label}\``).join(', ')}`]
+          : [];
+      });
+      return [` \`${check.id}\` (${check.verdict}): ${groups.join('; ')}.`];
     })
     .join('');
   const lines = [
@@ -654,7 +675,7 @@ export function updateReadme(
     `- Public diagnostics${measured(c)} recorded ${verdicts
       .filter((key) => c.verdicts[key] > 0)
       .map((key) => `${c.verdicts[key]} ${key}`)
-      .join(', ')}.${advisories}`,
+      .join(', ')}.${cardStates}`,
     `- Comparator results are ${d.status}.`,
     '',
     'A pass does not guarantee that websites cannot detect automation.',

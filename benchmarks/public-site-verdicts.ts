@@ -596,23 +596,52 @@ export function assessPixelscanCards({
   const { headline, cards } = result;
   const labels = new Set(cards.map(({ label }) => label));
   if (
-    !/(?:^|\s)(?:consistent|inconsistent)$/i.test(headline.trim()) ||
     cards.length !== PIXELSCAN_CARDS.length ||
-    !PIXELSCAN_CARDS.every((label) => labels.has(label)) ||
-    cards.some(
-      ({ value }) =>
-        !value.trim() ||
-        pending(value) ||
-        /^collecting data[\s.!…]*$/i.test(value.trim()),
-    )
+    !PIXELSCAN_CARDS.every((label) => labels.has(label))
   ) {
-    return assessment('INCONCLUSIVE', 'The scan is incomplete.');
+    return assessment('INCONCLUSIVE', 'The Pixelscan card layout is invalid.');
   }
-  const failedCards = cards
-    .filter(({ failed }) => failed)
-    .map(({ label }) => label);
+  const clearCards: string[] = [];
+  const failedCards: string[] = [];
+  const pendingCards: string[] = [];
+  const pendingStates: string[] = [];
+  for (const { label, value, failed } of cards) {
+    const collecting = /^collecting data[\s.!…]*$/i.test(value.trim());
+    const unfinished = !value.trim() || pending(value) || collecting;
+    if (unfinished) {
+      pendingCards.push(label);
+      pendingStates.push(`${label} ${collecting ? 'collecting' : 'pending'}`);
+    }
+    if (failed) {
+      failedCards.push(label);
+    } else if (!unfinished) {
+      clearCards.push(label);
+    }
+  }
+  const details = {
+    clearCards: clearCards.join(', ') || 'None',
+    failedCards: failedCards.join(', ') || 'None',
+  };
   const masking = failedCards.includes('Fingerprint');
   const failed = failedCards.filter((label) => label !== 'Fingerprint');
+  const warnings = masking ? ['Fingerprint: Masking detected'] : [];
+  if (
+    pendingCards.length ||
+    !/(?:^|\s)(?:consistent|inconsistent)$/i.test(headline.trim())
+  ) {
+    const states = [
+      pendingStates.length ? ` (${pendingStates.join(', ')})` : '',
+      clearCards.length ? `; clear: ${details.clearCards}` : '',
+      failed.length ? `; failed: ${failed.join(', ')}` : '',
+      masking ? '; Fingerprint advisory' : '',
+    ];
+    return assessment(
+      'INCONCLUSIVE',
+      `Pixelscan scan unfinished${states.join('')}.`,
+      { ...details, pendingCards: pendingCards.join(', ') || 'None' },
+      warnings,
+    );
+  }
   return assessment(
     failed.length ? 'FAIL' : 'PASS',
     failed.length
@@ -620,9 +649,49 @@ export function assessPixelscanCards({
       : masking
         ? 'Pixelscan passes with a masking advisory.'
         : 'Pixelscan reports no failed checks.',
-    { failedCards: failedCards.join(', ') || 'None' },
-    masking ? ['Fingerprint: Masking detected'] : [],
+    details,
+    warnings,
   );
+}
+
+export const TURNSTILE_DOM_READ = `(() => {
+  const inputs = Array.from(document.querySelectorAll('input[name="cf-turnstile-response"]'));
+  return { fields: inputs.length, issued: inputs.some((input) => input.value.length > 0) };
+})()`;
+
+export function assessTurnstileToken({
+  ok,
+  result,
+}: Record<string, unknown>): Assessment {
+  if (
+    ok !== true ||
+    !result ||
+    typeof result !== 'object' ||
+    !('fields' in result) ||
+    typeof result.fields !== 'number' ||
+    !Number.isSafeInteger(result.fields) ||
+    result.fields < 0 ||
+    !('issued' in result) ||
+    typeof result.issued !== 'boolean' ||
+    (result.fields === 0 && result.issued)
+  ) {
+    throw Error('MCP returned an invalid Turnstile DOM result.');
+  }
+  if (result.fields === 0) {
+    return assessment(
+      'INCONCLUSIVE',
+      'The page has no Turnstile response field.',
+    );
+  }
+  return {
+    ...assessment(
+      result.issued ? 'PASS' : 'INCONCLUSIVE',
+      result.issued
+        ? 'The Turnstile widget issued a response token.'
+        : 'The Turnstile widget has not issued a token.',
+    ),
+    tokenIssued: result.issued,
+  };
 }
 
 function money(value: string): boolean {
@@ -750,7 +819,6 @@ function flights(nodes: Node[]): Assessment {
 }
 
 export const RECAPTCHA_RESPONSE = 'Received response from our backend:';
-export const TURNSTILE_SUCCESS = 'Success!';
 export const TWO_CAPTCHA_SUCCESS = 'Captcha is passed successfully!';
 
 function scoreResult(json: string, tokenIssued: boolean): Assessment {
@@ -838,24 +906,10 @@ export function assessSite(
       return recaptchaDemo(nodes);
     case '2captcha-demo':
       return twoCaptchaDemo(nodes);
-    case 'turnstile-demo': {
-      const headings = nodes
-        .filter((node) => !node.ignored && node.role === 'heading')
-        .map((node) => node.text);
-      if (
-        headings.includes('Cloudflare turnstile demo') &&
-        headings.includes('Non-interactive challenge') &&
-        nodes.some(
-          ({ ignored, role, text }) =>
-            !ignored && VALUE_ROLES.has(role) && text === TURNSTILE_SUCCESS,
-        )
-      ) {
-        return assessment('PASS', 'The Turnstile widget reports success.');
-      }
+    case 'turnstile-demo':
       return assessment(
         'INCONCLUSIVE',
-        'No widget result is visible in the demo snapshot.',
+        'Waiting for the Turnstile DOM result.',
       );
-    }
   }
 }

@@ -237,7 +237,9 @@ function fixture(host = {}, runnerOverrides: Partial<Result['runner']> = {}) {
         outcome: 'auto',
         reason: secret,
         details: {
+          clearCards: 'Browser, Location, Proxy, Bot check',
           failedCards: 'Fingerprint',
+          pendingCards: 'None',
           privateDetail: privateCardDetail,
         },
         warnings: [maskingWarning],
@@ -377,7 +379,9 @@ test('benchmark projection publishes only the allowed fields across all three su
       id: 'pixelscan',
       verdict: 'PASS',
       outcome: 'auto',
+      clearCards: ['Browser', 'Location', 'Proxy', 'Bot check'],
       failedCards: ['Fingerprint'],
+      pendingCards: [],
     },
     ...otherChecks.map(
       (id) => ({ id, verdict: 'INCONCLUSIVE', outcome: 'incomplete' }) as const,
@@ -454,7 +458,7 @@ test('benchmark projection accepts a Linux host and another model', () => {
   expect(data.c.provenance).toMatchObject(host);
 });
 
-test('benchmark projection rejects a path or an IP address in a string field', () => {
+test('benchmark projection rejects unsafe string fields and card labels', () => {
   for (const [host, runner, field] of [
     [{}, { model: '/Users/someone/model' }, 'model'],
     [{}, { model: 'opencode-go/model-192.0.2.1' }, 'model'],
@@ -464,6 +468,19 @@ test('benchmark projection rejects a path or an IP address in a string field', (
     expect(() =>
       projectBenchmark(summary, readAttempt, tasks, undefined, undefined),
     ).toThrow(`Invalid benchmark data for ${field}.`);
+  }
+  const { summary, readAttempt, tasks, b, c } = fixture();
+  for (const details of [
+    { clearCards: 'Browser`' },
+    { failedCards: 'Bot check, Bot check' },
+    { pendingCards: 'x'.repeat(33) },
+  ]) {
+    expect(() =>
+      projectBenchmark(summary, readAttempt, tasks, b, {
+        ...c,
+        results: [{ ...c.results[0], details }, ...c.results.slice(1)],
+      }),
+    ).toThrow(`Invalid benchmark data for C ${Object.keys(details)[0]}.`);
   }
 });
 
@@ -476,29 +493,43 @@ test('README omits the Unsupported line when all required capabilities are prese
   expect(updateReadme(readme, data)).not.toContain('- Unsupported');
 });
 
-test('README notes failed cards only for passing checks', () => {
+test('README shows card states for each check with a failed or pending card', () => {
   const { summary, readAttempt, tasks, b, c } = fixture();
   const data = projectBenchmark(summary, readAttempt, tasks, b, {
     ...c,
     results: [
       ...c.results,
       {
-        id: 'failed-check',
-        status: 'FAIL',
-        outcome: 'auto',
-        details: { failedCards: 'Browser, Bot check' },
+        id: 'unfinished-check',
+        status: 'INCONCLUSIVE',
+        outcome: 'incomplete',
+        details: {
+          clearCards: 'Browser, Location',
+          failedCards: 'Fingerprint',
+          pendingCards: 'Bot check',
+        },
+      },
+      {
+        id: 'pending-check',
+        status: 'INCONCLUSIVE',
+        outcome: 'incomplete',
+        details: {
+          clearCards: 'None',
+          failedCards: 'None',
+          pendingCards: 'Proxy',
+        },
       },
       {
         id: 'clear-check',
         status: 'PASS',
         outcome: 'auto',
-        details: { failedCards: 'None' },
+        details: { clearCards: 'Browser', failedCards: 'None' },
       },
     ],
   });
   const readme =
     '<!-- benchmark-summary:start -->\n\n<!-- benchmark-summary:end -->';
   expect(updateReadme(readme, data)).toContain(
-    '- Public diagnostics recorded 3 PASS, 1 FAIL, 5 INCONCLUSIVE. `pixelscan` passed with advisory cards: `Fingerprint`.\n',
+    '- Public diagnostics recorded 3 PASS, 7 INCONCLUSIVE. `pixelscan` (PASS): clear `Browser`, `Location`, `Proxy`, `Bot check`; failed `Fingerprint`. `unfinished-check` (INCONCLUSIVE): clear `Browser`, `Location`; failed `Fingerprint`; pending `Bot check`. `pending-check` (INCONCLUSIVE): pending `Proxy`.\n',
   );
 });

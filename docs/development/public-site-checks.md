@@ -49,17 +49,17 @@ Set `PUBLIC_TEST_HOME` to use a different marked home.
 - The home keeps cookies and device settings. Proxy mode binds the home to the proxy protocol, host, port, and IP pin.
 - A credential rotation keeps the profile. A route or IP pin change needs a new `PUBLIC_TEST_HOME`.
 - Use one run per home. After a crash, make sure the browser and suite stopped before you remove `.public-check.lock`.
-- When the run includes Pixelscan, the runner uses `profile config public-check --allow-scripts` in the locked test home.
+- The runner uses `profile config public-check --allow-scripts` for the read-only Pixelscan and Turnstile DOM checks.
 - The setting persists in that profile. To disable it, use `profile config public-check --no-allow-scripts` with `STELZ_HOME` set to the test home.
 - No direct-connection fallback. No shell proxy URL fallback.
 
 ## Run behavior
 
 - Authentication pauses the profile. Complete it in the same Camoufox window. Type `done` in the terminal to resume. Press Enter to end the run.
-- On the expected Pixelscan page, the runner repeats one fixed, read-only DOM query for up to 150 seconds.
-- Each query reads the scan headline and each card's label, value, and failed state.
+- Each site check has one 120-second deadline.
+- In recorded runs, all completed checks finished within 9 seconds, and unfinished checks stayed incomplete after 150 seconds.
+- On the expected Pixelscan or Turnstile page, the runner repeats a fixed, read-only DOM query.
 - A service deadline blocks further actions. See [Browser action or IP check timed out](../troubleshooting/lifetime-and-state.md#browser-action-or-ip-check-timed-out).
-- A timeout on a demo other than Pixelscan can report `ERROR`.
 
 ## Result
 
@@ -70,12 +70,14 @@ Set `PUBLIC_TEST_HOME` to use a different marked home.
 - Keep the raw snapshots and PNGs private and outside Git. The suite only saves raw evidence before a handoff.
 - If the optional handoff screenshot fails, the report records a warning and the suite still requests a pause.
 - Site results: `PASS`, `FAIL`, `INCONCLUSIVE`, `UNSUPPORTED`, `ERROR`. Loading pages, missing signals, and unfamiliar results cannot pass.
+- At the site deadline, the result is `INCONCLUSIVE`. The reason starts with `Deadline 120 s reached.` and includes the last observation, or `No page observation.`
 - Each check records an outcome of `auto`, `human-assisted`, or `incomplete`. Any nonpassing status or run error gives a nonzero exit code.
 - The two reCAPTCHA demos report visible numeric scores. Scores have no threshold. The reports record token visibility as a boolean.
-- Both reports record that the dedicated profile enables scripts for the read-only Pixelscan DOM checks. They also list the failed cards.
+- Both reports record that the dedicated profile enables scripts for the read-only Pixelscan and Turnstile DOM checks.
 - A complete scan has one card for each of Browser, Location, Proxy, Fingerprint, and Bot check.
 - The headline ends in `consistent` or `inconsistent`. Each card shows a nonempty value after it stops loading.
 - A failed Fingerprint card gives a `Masking detected` advisory. A failed Browser, Location, Proxy, or Bot check card gives a `FAIL` result.
 - A complete scan passes if all cards other than Fingerprint pass.
-- A failed or invalid read gives an `INCONCLUSIVE` result. A scan that is incomplete at the deadline also gives an `INCONCLUSIVE` result.
-- The non-interactive Turnstile demo requires visible widget result text in the snapshot.
+- A failed or invalid DOM read gives an `INCONCLUSIVE` result.
+- An unfinished Pixelscan scan reports the labels of clear, failed, and pending cards. The report omits card values.
+- Turnstile passes when the [documented `cf-turnstile-response` field](https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/widget-configurations/#form-integration) holds a token. The report records only whether the widget issued a token.

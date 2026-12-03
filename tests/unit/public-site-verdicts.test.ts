@@ -1,10 +1,13 @@
 import { describe, expect, test } from 'bun:test';
+import { Script } from 'node:vm';
 
 import {
   type Assessment,
   assessPixelscanCards,
   assessSite,
+  assessTurnstileToken,
   type SiteId,
+  TURNSTILE_DOM_READ,
 } from '../../benchmarks/public-site-verdicts.ts';
 import { assessRebrowser } from '../../benchmarks/rebrowser-verdict.ts';
 
@@ -369,23 +372,13 @@ describe('Pixelscan DOM result', () => {
       verdict: 'INCONCLUSIVE',
     },
     {
-      name: 'empty value',
-      cards: withValue('Browser', ' '),
-      verdict: 'INCONCLUSIVE',
-    },
-    {
-      name: 'loading value',
-      cards: withValue('Bot check', 'Collecting Data…'),
-      verdict: 'INCONCLUSIVE',
-    },
-    { name: 'scanning headline', suffix: 'scanning…', verdict: 'INCONCLUSIVE' },
-    {
       name: 'Browser and Fingerprint failed',
       cards: masking.map((card) =>
         card.label === 'Browser' ? { ...card, failed: true } : card,
       ),
       suffix: 'inconsistent',
       verdict: 'FAIL',
+      clearCards: 'Location, Proxy, Bot check',
       failedCards: 'Browser, Fingerprint',
       warnings: advisory,
     },
@@ -394,10 +387,16 @@ describe('Pixelscan DOM result', () => {
       cards: masking,
       suffix: 'inconsistent',
       verdict: 'PASS',
+      clearCards: 'Browser, Location, Proxy, Bot check',
       failedCards: 'Fingerprint',
       warnings: advisory,
     },
-    { name: 'all clear', verdict: 'PASS', failedCards: 'None' },
+    {
+      name: 'all clear',
+      verdict: 'PASS',
+      clearCards: 'Browser, Location, Proxy, Fingerprint, Bot check',
+      failedCards: 'None',
+    },
   ])('$name yields $verdict', (fixture) => {
     const result = assessPixelscanCards({
       ok: true,
@@ -409,10 +408,100 @@ describe('Pixelscan DOM result', () => {
     });
     expect(result.verdict).toBe(fixture.verdict);
     expect(result.details).toEqual(
-      fixture.failedCards ? { failedCards: fixture.failedCards } : {},
+      fixture.failedCards
+        ? { clearCards: fixture.clearCards, failedCards: fixture.failedCards }
+        : {},
     );
+    if (!fixture.failedCards) {
+      expect(result.reason).toContain('layout');
+    }
     expect(result.warnings).toEqual(fixture.warnings);
   });
+
+  test('unfinished scans report card states using labels only', () => {
+    const observed = masking.map((card) => {
+      if (card.label === 'Bot check') {
+        return { ...card, value: 'Collecting Data…' };
+      }
+      return card.label === 'Proxy' ? { ...card, failed: true } : card;
+    });
+    const result = assessPixelscanCards({
+      ok: true,
+      result: {
+        headline: 'Your Browser Fingerprint is inconsistent',
+        cards: observed,
+      },
+    });
+    expect(result).toEqual({
+      verdict: 'INCONCLUSIVE',
+      reason:
+        'Pixelscan scan unfinished (Bot check collecting); clear: Browser, Location; failed: Proxy; Fingerprint advisory.',
+      details: {
+        clearCards: 'Browser, Location',
+        failedCards: 'Proxy, Fingerprint',
+        pendingCards: 'Bot check',
+      },
+      warnings: advisory,
+    });
+    expect(JSON.stringify(result)).not.toContain('Exampleland / Sample City');
+    const scan = (suffix: string, botCheck: string) =>
+      assessPixelscanCards({
+        ok: true,
+        result: {
+          headline: `Fingerprint is ${suffix}`,
+          cards: withValue('Bot check', botCheck),
+        },
+      });
+    for (const value of [' ', 'Pending']) {
+      expect(scan('consistent', value)).toMatchObject({
+        verdict: 'INCONCLUSIVE',
+        details: { pendingCards: 'Bot check' },
+      });
+    }
+    expect(scan('scanning…', 'Clear')).toMatchObject({
+      verdict: 'INCONCLUSIVE',
+      details: { pendingCards: 'None' },
+    });
+  });
+});
+
+test('Turnstile reads the response fields and reports only token issuance', () => {
+  const expression = new Script(TURNSTILE_DOM_READ);
+  const token = 'synthetic-turnstile-token';
+  const read = (values: string[]) => {
+    const result: unknown = expression.runInNewContext({
+      document: {
+        querySelectorAll(selector: string) {
+          expect(selector).toBe('input[name="cf-turnstile-response"]');
+          return values.map((value) => ({ value }));
+        },
+      },
+    });
+    expect(result).toEqual({
+      fields: values.length,
+      issued: values.includes(token),
+    });
+    return assessTurnstileToken({ ok: true, result });
+  };
+  expect(read(['', token])).toEqual({
+    verdict: 'PASS',
+    tokenIssued: true,
+    reason: 'The Turnstile widget issued a response token.',
+    details: {},
+  });
+  expect(read([''])).toMatchObject({
+    verdict: 'INCONCLUSIVE',
+    tokenIssued: false,
+    reason: 'The Turnstile widget has not issued a token.',
+  });
+  expect(read([])).toEqual({
+    verdict: 'INCONCLUSIVE',
+    reason: 'The page has no Turnstile response field.',
+    details: {},
+  });
+  expect(() =>
+    assessTurnstileToken({ ok: true, result: { fields: 1, issued: token } }),
+  ).toThrow('MCP returned an invalid Turnstile DOM result.');
 });
 
 describe('human challenges', () => {

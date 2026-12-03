@@ -12,6 +12,7 @@ import { join, resolve } from 'node:path';
 import {
   assessSite,
   PIXELSCAN_DOM_READ,
+  TURNSTILE_DOM_READ,
 } from '../../benchmarks/public-site-verdicts.ts';
 import {
   parsePublicArgs,
@@ -107,6 +108,8 @@ ${body}`,
 
 const turnstileHeadings =
   '- heading "Cloudflare turnstile demo" [level=1]\n- heading "Non-interactive challenge" [level=2]';
+const turnstileReply = (issued: boolean) =>
+  reply({ ok: true, result: { fields: 1, issued } }, false);
 
 const pixelscan = PUBLIC_SITES[2]!;
 const pixelscanSnapshot =
@@ -126,6 +129,14 @@ const pixelscanReply = (result = pixelscanResult) =>
 const pixelscanScanning = {
   ...pixelscanResult,
   headline: 'Your Browser Fingerprint is scanning…',
+  cards: pixelscanResult.cards.map((card) => {
+    if (card.label === 'Fingerprint') {
+      return { ...card, failed: true };
+    }
+    return card.label === 'Bot check'
+      ? { ...card, value: 'Collecting Data…' }
+      : card;
+  }),
 };
 
 const snapshots = [
@@ -257,19 +268,11 @@ function mockConnection(override?: Override) {
         const demoClicked = state.calls.some(
           (call) => call.name === 'tab_click' && call.args.tabId === id(6),
         );
-        const turnstileDone =
-          index === 6 &&
-          state.calls.some(
-            (call) =>
-              call.name === 'tab_wait' && call.args.tabId === args.tabId,
-          );
         const snapshot =
           index === 5 && demoClicked ? twoCaptchaResult : snapshots[index];
         return reply({
           url: PUBLIC_SITES[index]!.url,
-          snapshot: turnstileDone
-            ? snapshot + '\n- status: Success!'
-            : snapshot,
+          snapshot,
           hasMore: false,
         });
       }
@@ -277,7 +280,9 @@ function mockConnection(override?: Override) {
         return { content: [png] };
       }
       if (name === 'tab_evaluate') {
-        return pixelscanReply();
+        return args.expression === TURNSTILE_DOM_READ
+          ? turnstileReply(true)
+          : pixelscanReply();
       }
       throw Error('Unexpected tool: ' + name);
     },
@@ -378,14 +383,14 @@ test('a full run uses one controller, saves private evidence before stopping the
     executableSha256: 'a'.repeat(64),
   };
   const scriptsOptIn =
-    'The dedicated profile enables scripts for read-only Pixelscan DOM checks.';
+    'The dedicated profile enables scripts for read-only Pixelscan and Turnstile DOM checks.';
   mock.state.profileId = 'selected-profile';
   const report = await run(mock, {
     profile: 'selected-profile',
     home,
     outputDir: directory,
-    launch: async (environment, markStart, includesPixelscan) => {
-      expect(includesPixelscan).toBe(true);
+    launch: async (environment, markStart, includesDomRead) => {
+      expect(includesDomRead).toBe(true);
       environment.browserBuild = browserBuild;
       environment.scriptsOptIn = scriptsOptIn;
       markStart();
@@ -435,7 +440,7 @@ test('a full run uses one controller, saves private evidence before stopping the
       ).toEqual([
         [0.9, true],
         [0, false],
-        [undefined, undefined],
+        [undefined, true],
       ]);
       expect(JSON.stringify(saved)).not.toContain('synthetic-fixture-token');
       expect(JSON.stringify(saved)).not.toContain('Exampleland / Sample City');
@@ -461,6 +466,7 @@ test('a full run uses one controller, saves private evidence before stopping the
       expect(markdown).toContain(saved.results[5]!.reason);
       expect(markdown).toContain('[PNG](./pixelscan.png)');
       expect(markdown).toContain('- scriptsOptIn: ' + scriptsOptIn);
+      expect(markdown).toContain('- Pixelscan clear cards: Browser, Location');
       expect(markdown).toContain('- Pixelscan failed cards: None');
       expect(markdown).toContain('[Snapshot](./2captcha-demo.snapshot.json)');
       for (const file of ['report.json', 'report.md']) {
@@ -515,6 +521,14 @@ test('a full run uses one controller, saves private evidence before stopping the
       },
       timeout: 2,
     },
+    {
+      args: {
+        tabId: id(7),
+        expression: TURNSTILE_DOM_READ,
+        timeoutMs: 1_000,
+      },
+      timeout: 2,
+    },
   ]);
   expect(
     mock.state.calls[mock.state.calls.indexOf(evaluations[0]!) - 1],
@@ -528,12 +542,6 @@ test('a full run uses one controller, saves private evidence before stopping the
   expect(mock.state.calls[click]!.args).toEqual({ tabId: id(2), ref: 'e21' });
   expect(mock.state.calls[click + 1]!.name).toBe('tab_snapshot');
   expect(report.results[1]!.screenshotFramed).toBe(true);
-  expect(
-    mock.state.calls.find(({ name }) => name === 'tab_wait'),
-  ).toMatchObject({
-    args: { tabId: id(7), contains: 'Success!' },
-    timeout: 2,
-  });
   const demoCalls = mock.state.calls.filter(({ args }) => args.tabId === id(6));
   expect(demoCalls.map(({ name }) => name)).toEqual([
     'tab_snapshot',
@@ -593,12 +601,18 @@ test('Pixelscan polls one DOM query on the expected page and sleeps when Restart
   );
 });
 
-test('an incomplete Pixelscan DOM result reaches the 150-second deadline with evidence', async () => {
-  const mock = mockConnection(({ name }) => {
+test('an MCP timeout at the site deadline keeps the last Pixelscan observation', async () => {
+  let clock = 0;
+  const timeoutError = 'MCP error -32001: Request timed out';
+  const mock = mockConnection(({ name, timeout }) => {
     if (name === 'tab_snapshot') {
       return reply({ url: pixelscan.url, snapshot: pixelscanSnapshot });
     }
     if (name === 'tab_evaluate') {
+      if (clock > 0) {
+        clock += timeout!;
+        throw Error(timeoutError);
+      }
       return pixelscanReply(pixelscanScanning);
     }
   });
@@ -606,17 +620,29 @@ test('an incomplete Pixelscan DOM result reaches the 150-second deadline with ev
     site: pixelscan.id,
     timeoutMs: undefined,
     pollMs: 60_000,
+    now: () => clock,
+    sleep: async (ms) => {
+      clock += ms;
+    },
   });
   expect(
     mock.state.calls
       .filter(({ name }) => name === 'tab_evaluate')
       .map(({ timeout }) => timeout),
-  ).toEqual([150_000, 90_000, 30_000]);
+  ).toEqual([120_000, 60_000]);
   expect(report.results).toMatchObject([
     {
       status: 'INCONCLUSIVE',
+      outcome: 'incomplete',
       reason:
-        'No completed verdict within 150 seconds. The scan is incomplete.',
+        'Deadline 120 s reached. Pixelscan scan unfinished (Bot check collecting); clear: Browser, Location, Proxy; Fingerprint advisory.',
+      details: {
+        clearCards: 'Browser, Location, Proxy',
+        failedCards: 'Fingerprint',
+        pendingCards: 'Bot check',
+      },
+      warnings: ['Fingerprint: Masking detected'],
+      errors: [timeoutError],
       snapshot: expect.any(String),
       screenshot: expect.any(String),
     },
@@ -977,34 +1003,49 @@ test('late MCP responses are awaited but cannot pass the site deadline', async (
     status: 'INCONCLUSIVE',
     observedVerdict: 'PASS',
   });
-  expect(report.results[0]!.reason).toContain('arrived after');
+  expect(report.results[0]!.reason).toBe(
+    'Deadline 0.005 s reached. ' +
+      assessSite(PUBLIC_SITES[0]!.id, snapshots[0]!).reason,
+  );
 });
 
-test('a successful native wait reads the result before any polling delay', async () => {
+test('a Turnstile-only run opts into DOM reads and polls on the normal interval', async () => {
   let clock = 0;
+  const turnstile = PUBLIC_SITES[6]!;
   const mock = mockConnection(({ name, args }) => {
-    if (name === 'tab_wait' && args.tabId === id(7)) {
-      clock += 1;
-      return reply({ found: true });
+    if (name === 'tab_snapshot') {
+      return reply({ url: turnstile.url, snapshot: turnstileHeadings });
+    }
+    if (name === 'tab_evaluate') {
+      expect(args.expression).toBe(TURNSTILE_DOM_READ);
+      return turnstileReply(clock === 1);
     }
   });
   const report = await run(mock, {
+    site: turnstile.id,
+    launch: async (_environment, markStart, includesDomRead) => {
+      expect(includesDomRead).toBe(true);
+      markStart();
+      return mock.state.instanceId;
+    },
     now: () => clock,
     sleep: async (ms) => {
       mock.state.events.push('sleep');
       clock += ms;
     },
-    timeoutMs: 2,
-    pollMs: 10,
   });
-  const wait = mock.state.events.indexOf('tab_wait');
-  expect(mock.state.events.slice(wait, wait + 2)).toEqual([
-    'tab_wait',
+  const firstSnapshot = mock.state.events.indexOf('tab_snapshot');
+  expect(mock.state.events.slice(firstSnapshot, firstSnapshot + 5)).toEqual([
     'tab_snapshot',
+    'tab_evaluate',
+    'sleep',
+    'tab_snapshot',
+    'tab_evaluate',
   ]);
-  expect(savedReport(report.outputDir).results[6]).toMatchObject({
+  expect(called(mock, 'tab_wait')).toBe(false);
+  expect(savedReport(report.outputDir).results[0]).toMatchObject({
     status: 'PASS',
-    observedVerdict: 'PASS',
+    tokenIssued: true,
   });
 });
 
@@ -1030,11 +1071,12 @@ test('tab creation time counts toward the site deadline and request timeouts exp
   );
   expect(called(mock, 'tab_snapshot')).toBe(false);
   const { results } = savedReport(report.outputDir);
-  for (const index of [2, 6]) {
-    expect(results[index]!.reason).toBe(
-      'Request timed out. No tab was returned for page evidence.',
+  for (const result of results) {
+    expect(result.reason).toBe(
+      'Deadline 0.005 s reached. No page observation.',
     );
-    expect(results[index]!.snapshot).toBeUndefined();
+    expect(result.errors).toEqual(['Request timed out.']);
+    expect(result.snapshot).toBeUndefined();
   }
   expectShutdown(mock, report);
 });
@@ -1128,7 +1170,7 @@ test.each([
   [
     'an unfinished verdict',
     { snapshot: flightHeading + '- text: Loading' },
-    'No completed verdict within',
+    'Deadline 0.02 s reached.',
   ],
   [
     'an unexpected redirect to a disabled detector URL',
@@ -1243,7 +1285,7 @@ test.each([[false], [true]])(
     expect(site).toMatchObject({
       status: expired ? 'INCONCLUSIVE' : 'PASS',
       outcome: expired ? 'incomplete' : 'human-assisted',
-      errors: [],
+      errors: expired ? ['Image unavailable.'] : [],
       evidenceWithheld: true,
     });
     expect(site.warnings).toContain('Handoff screenshot: Image unavailable.');
@@ -1251,9 +1293,11 @@ test.each([[false], [true]])(
     const evidence = readFileSync(site.snapshot!, 'utf8');
     expect(evidence).toContain('Verify you are human');
     expect(evidence).not.toContain('Fingerprint Scan');
-    expect(names.filter((name) => name === 'tab_evaluate')).toHaveLength(
-      expired ? 0 : 1,
-    );
+    expect(
+      mock.state.calls.filter(
+        ({ name, args }) => name === 'tab_evaluate' && args.tabId === tabId,
+      ),
+    ).toHaveLength(expired ? 0 : 1);
     if (!expired) {
       expect(names.indexOf('tab_evaluate')).toBeGreaterThan(
         names.indexOf('profile_resume'),
