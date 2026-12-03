@@ -14,10 +14,6 @@ const load = createRequire(import.meta.url);
 export const coherenceViolations = validate;
 export const launcher = () =>
   load('camoufox/dist/utils.js') as typeof import('camoufox/dist/utils.js');
-export const hostRendering = () =>
-  load(
-    'camoufox/dist/host_rendering.js',
-  ) as typeof import('camoufox/dist/host_rendering.js');
 export const fingerprintModel = () => {
   const model = createRequire(load.resolve('camoufox/package.json'))(
     'fpgen-js',

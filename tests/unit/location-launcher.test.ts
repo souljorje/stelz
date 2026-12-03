@@ -134,10 +134,10 @@ test('the launcher reads the paired engine version from a macOS bundle and requi
     expect(prepared).toBe(false);
     expect(readFileSync(join(model, 'values.dat'), 'utf8')).toBe('short');
     writeFileSync(join(model, 'values.dat'), '0123456789');
-    await expect(prepareProfileLaunch({}, prepare)).resolves.toMatchObject({
+    const normal = await prepareProfileLaunch({}, prepare);
+    expect(normal).toMatchObject({
       executable_path: executable,
       ff_version: major,
-      canvas_noise: true,
       config: { showcursor: true },
       window: [1200, 800],
       screen: {
@@ -148,6 +148,9 @@ test('the launcher reads the paired engine version from a macOS bundle and requi
       },
       block_webrtc: false,
     });
+    for (const key of ['canvas_noise', 'block_webgl', 'webgl_config']) {
+      expect(normal).not.toHaveProperty(key);
+    }
     await expect(
       prepareProfileLaunch(
         { proxy: { server: 'http://proxy.test:80' } },
@@ -176,24 +179,6 @@ test('the launcher reads the paired engine version from a macOS bundle and requi
         }),
       ).toBe(model);
     });
-    let probes = 0;
-    await prepareProfileLaunch({ canvas_noise: false }, async (options) => {
-      for (const namedGpu of [false, true]) {
-        expect(
-          await launcher().planRendering(
-            'mac',
-            options.canvas_noise as boolean,
-            namedGpu,
-            false,
-            async () => {
-              probes++;
-              throw Error('Preparation must not launch a GPU probe');
-            },
-          ),
-        ).toEqual([true, null]);
-      }
-    });
-    expect(probes).toBe(0);
     for (const name of ['inherited-model', 'previous-model']) {
       expect(existsSync(join(home, name))).toBe(false);
     }

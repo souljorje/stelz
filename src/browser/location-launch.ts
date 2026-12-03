@@ -122,10 +122,8 @@ export async function prepareProfileLaunch(
     );
   }
   // Desktop window and screen bounds. A proxied browser never leaks its real address through WebRTC.
-  // The canonical placeholder mode avoids an unowned browser launch to probe the host GPU.
   options = {
     ...options,
-    canvas_noise: true,
     window: [1200, 800],
     screen: { minWidth: 1280, minHeight: 900, maxWidth: 1920, maxHeight: 1200 },
     block_webrtc: !!options.proxy,

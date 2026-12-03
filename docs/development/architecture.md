@@ -42,7 +42,7 @@ A browser tool call:
 
 ## Browser lifetime and controllers
 
-- Each active profile has its own supervisor and Camofox server, with at most one browser instance.
+- Each active profile has its own supervisor and Camofox server, with at most one persistent browser instance.
 - The supervisor runs separately from the client. Closing a chat or UI session preserves the browser.
 - Startup locks, service instance IDs, and process start records prevent competing starts from replacing an existing browser.
 - Controller and action queue per profile: [Control handles](../mcp.md#control-handles).
@@ -57,7 +57,7 @@ A browser tool call:
 - Storage paths, the fingerprint record, and startup checks: [Files and private state](../configuration/profiles.md#files-and-private-state).
 - On restart, Stelz reuses saved device properties and keeps the current language, location, and security policy.
 - Saved device data cannot replace current add-on paths, session history, or Firefox security preferences.
-- Saved settings do not guarantee identical observable output. For example, canvas hashes can vary.
+- Camoufox controls graphics for each launch. See [Camofox integration](camofox-integration.md).
 
 ## MCP contracts
 

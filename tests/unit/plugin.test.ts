@@ -59,6 +59,8 @@ const generated = {
   timezone: 'America/New_York',
   addons: [join(tmpdir(), 'stelz-test-addons', 'current')],
   'canvas:seed': 123,
+  'webGl:vendor': 'fixture GPU',
+  'webGl2:parameters': {},
 };
 
 test('status advertises window controls only for a current browser inventory', async () => {
@@ -775,7 +777,7 @@ test('an invalid selected new device is rejected before staging', async () => {
   }
 });
 
-test('a new pin stores device fields, not Firefox security preferences', async () => {
+test('a new pin stores only persistent device fields', async () => {
   const h = await harness();
   try {
     await h.launch();
@@ -786,132 +788,94 @@ test('a new pin stores device fields, not Firefox security preferences', async (
     );
     assert.equal(pin.version, 2);
     assert.equal(pin.preferences, undefined);
-    assert.equal(pin.config.timezone, undefined);
-    assert.equal(pin.config['canvas:seed'], 123);
+    assert.deepEqual(pin.config, {
+      'navigator.userAgent': generated['navigator.userAgent'],
+      'navigator.hardwareConcurrency':
+        generated['navigator.hardwareConcurrency'],
+      'screen.width': generated['screen.width'],
+    });
   } finally {
     await h.close();
   }
 });
 
-for (const enabled of [true, false]) {
-  test(`the launch hook keeps WebGL2 support ${enabled} when the fresh GPU differs`, async () => {
-    const h = await harness();
-    try {
-      const gpu = {
-        'webGl:vendor': 'saved GPU',
-        'webGl:parameters': {},
-        ...(enabled
-          ? {
-              'webGl2:parameters': {},
-              'webGl2:supportedExtensions': ['saved extension'],
-            }
-          : {}),
-      };
-      writeFileSync(
-        join(h.stateDir, 'fingerprint.json'),
-        JSON.stringify({
-          version: 2,
-          engineSha256: createHash('sha256')
-            .update(readFileSync(h.binary))
-            .digest('hex'),
-          config: { ...generated, ...gpu },
-        }),
-      );
-      const options = h.options();
-      options.env.CAMOU_CONFIG_1 = JSON.stringify({
-        ...generated,
-        'webGl:parameters': {},
-        ...(!enabled
-          ? {
-              'webGl2:parameters': {},
-              'webGl2:supportedExtensions': ['fresh extension'],
-            }
-          : {}),
-      });
-      options.firefoxUserPrefs['webgl.enable-webgl2'] = !enabled;
-      await h.emit('browser:launching', { options });
-      assert.equal(options.firefoxUserPrefs['webgl.enable-webgl2'], enabled);
-      const effective = JSON.parse(options.env.CAMOU_CONFIG_1!);
-      assert.deepEqual(
-        effective['webGl2:supportedExtensions'],
-        enabled ? ['saved extension'] : undefined,
-      );
-      assert.equal('webGl2:parameters' in effective, enabled);
-    } finally {
-      await h.close();
-    }
-  });
-}
-
-for (const savedApple of [true, false]) {
-  test(`the launch hook derives DPR and WebGPU from the saved ${savedApple ? 'Apple' : 'Intel'} device`, async () => {
+for (const fallback of [false, true]) {
+  test(`the launch hook ignores saved graphics with upstream fallback ${fallback}`, async () => {
     const h = await harness('direct', undefined, { expected: '' });
     try {
-      const device = (apple: boolean) => ({
-        ...generated,
-        'navigator.userAgent':
-          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:158.0) Gecko/20100101 Firefox/158.0',
-        'navigator.platform': 'MacIntel',
-        'window.devicePixelRatio': apple ? 2 : 1,
-        'webGl:vendor': apple ? 'Apple' : 'Intel Inc.',
-        'webGl:renderer': apple ? 'Apple M1' : 'Intel Iris OpenGL Engine',
-        'webGl:parameters': {},
-      });
+      const file = join(h.stateDir, 'fingerprint.json');
       const before = JSON.stringify({
         version: 2,
         engineSha256: createHash('sha256')
           .update(readFileSync(h.binary))
           .digest('hex'),
-        config: freezeDevice(device(savedApple)),
+        config: {
+          ...generated,
+          'navigator.hardwareConcurrency': 4,
+          'window.devicePixelRatio': fallback ? 1 : 2,
+          'webGl:vendor': 'saved GPU',
+          'webGl:renderer': 'ANGLE (NVIDIA Direct3D11)',
+          'webGl:parameters': 'invalid',
+          'webGl2:renderer': 'saved WebGL2 GPU',
+          'webGl2:parameters': null,
+          'canvas:seed': 456,
+          'gfx:legacy': true,
+        },
+        preferences: { 'webgl.enable-webgl2': 'invalid' },
       });
-      writeFileSync(join(h.stateDir, 'fingerprint.json'), before);
+      writeFileSync(file, before);
+      const graphics = {
+        'webGl:vendor': 'upstream vendor',
+        'webGl:renderer': 'upstream renderer',
+        'webGl:parameters': {},
+        ...(!fallback
+          ? { 'webGl2:parameters': { MAX_TEXTURE_SIZE: 8192 } }
+          : {}),
+      };
+      const policy = {
+        'webgl.enable-webgl2': !fallback,
+        'dom.webgpu.enabled': true,
+        'gfx.blacklist.webgpu': fallback ? 4 : 1,
+        ...(fallback
+          ? {
+              'privacy.baselineFingerprintingProtection.overrides':
+                '+CanvasImageExtractionPrompt',
+            }
+          : {}),
+      };
       const options = h.options();
-      options.env.CAMOU_CONFIG_1 = JSON.stringify(device(!savedApple));
-      Object.assign(options.firefoxUserPrefs, {
-        'dom.webgpu.enabled': !savedApple,
-        'gfx.blacklist.webgpu': 1,
-        'privacy.baselineFingerprintingProtection.overrides':
-          '+CanvasImageExtractionPrompt',
-        unrelated: true,
+      const { 'webGl2:parameters': _unused, ...fresh } = generated;
+      options.env.CAMOU_CONFIG_1 = JSON.stringify({
+        ...fresh,
+        ...graphics,
+        'window.devicePixelRatio': fallback ? 2 : 1,
       });
-      if (!savedApple) {
-        options.firefoxUserPrefs['layout.css.devPixelsPerPx'] = '2';
-      }
-      options.env.CAMOU_PREFS_1 = JSON.stringify(options.firefoxUserPrefs);
+      const launcherPrefs = {
+        ...options.firefoxUserPrefs,
+        ...policy,
+        ...(fallback ? { 'layout.css.devPixelsPerPx': '2' } : {}),
+      };
+      options.firefoxUserPrefs = launcherPrefs;
+      options.env.CAMOU_PREFS_1 = JSON.stringify(launcherPrefs);
       await h.emit('browser:launching', { options });
-      const effective = readChunks(options.env, 'CAMOU_CONFIG') as Record<
-        string,
-        unknown
-      >;
-      assert.equal(effective['window.devicePixelRatio'], savedApple ? 2 : 1);
-      assert.equal(
-        effective['webGl:vendor'],
-        savedApple ? 'Apple' : 'Intel Inc.',
-      );
-      assert.equal(
-        options.firefoxUserPrefs['layout.css.devPixelsPerPx'],
-        savedApple ? '2' : undefined,
-      );
-      assert.equal(options.firefoxUserPrefs['dom.webgpu.enabled'], savedApple);
-      assert.equal(
-        options.firefoxUserPrefs['gfx.blacklist.webgpu'],
-        savedApple ? 4 : undefined,
-      );
-      assert.equal(
-        options.firefoxUserPrefs[
-          'privacy.baselineFingerprintingProtection.overrides'
-        ],
-        '+CanvasImageExtractionPrompt',
-      );
-      assert.equal(options.firefoxUserPrefs.unrelated, true);
+      assert.deepEqual(readChunks(options.env, 'CAMOU_CONFIG'), {
+        ...fresh,
+        ...graphics,
+        addons: [...fresh.addons, join(h.stateDir, 'window-addon')],
+        'navigator.hardwareConcurrency': 4,
+        'window.devicePixelRatio': fallback ? 1 : 2,
+      });
+      const { 'layout.css.devPixelsPerPx': _, ...otherPrefs } = launcherPrefs;
+      assert.deepEqual(options.firefoxUserPrefs, {
+        ...otherPrefs,
+        ...(!fallback ? { 'layout.css.devPixelsPerPx': '2' } : {}),
+        'browser.startup.couldRestoreSession.count': -1,
+      });
       assert.deepEqual(
         readChunks(options.env, 'CAMOU_PREFS'),
         options.firefoxUserPrefs,
       );
-      assert.equal(
-        readFileSync(join(h.stateDir, 'fingerprint.json'), 'utf8'),
-        before,
-      );
+      assert.equal(readFileSync(file, 'utf8'), before);
     } finally {
       await h.close();
     }

@@ -9,10 +9,8 @@ const STABLE_OBSERVATIONS = [
   'screen',
   'window',
   'webdriver',
-  'webgl',
-  'webgl2',
 ];
-const VARIABLE_OBSERVATIONS = ['canvas', 'audio'];
+const VARIABLE_OBSERVATIONS = ['webgl', 'webgl2', 'canvas', 'audio'];
 const FIELDS = [...STABLE_OBSERVATIONS, ...VARIABLE_OBSERVATIONS];
 
 const record = (value: unknown): value is Record<string, unknown> =>

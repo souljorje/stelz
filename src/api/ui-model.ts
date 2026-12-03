@@ -495,8 +495,6 @@ const deviceFields: [string, string, number, number?][] = [
   ['screen.colorDepth', 'Color depth (bits)', 128, 1],
   ['screen.pixelDepth', 'Pixel depth (bits)', 128, 1],
   ['window.devicePixelRatio', 'Pixel ratio', 16, 0.1],
-  ['webGl:vendor', 'GPU vendor', 128],
-  ['webGl:renderer', 'GPU renderer', 256],
 ];
 function device(id: string, redact: Redact): UiProfileDetail['device'] {
   const empty = { version: null, properties: [] };

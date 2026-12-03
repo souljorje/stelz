@@ -9,7 +9,6 @@ import {
   browserPin,
   coherenceViolations,
   fingerprintModel,
-  hostRendering,
   launcher,
   pairedBrowser,
 } from '../../src/browser/camoufox.ts';
@@ -46,8 +45,6 @@ test('the exactly pinned camoufox still exports every internal that Stelz uses',
     forcedColors: null,
     contrast: null,
   });
-  expect(typeof hostRendering().setWebgpu).toBe('function');
-  expect(hostRendering().WEBGPU_BLOCKLIST_PREF).toBe('gfx.blacklist.webgpu');
   for (const name of [
     'isModelInstalled',
     'ensureModel',

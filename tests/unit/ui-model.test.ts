@@ -1061,6 +1061,7 @@ test('all outward state, diagnostics, devices, errors, and both logs redact cred
     'odd-user',
     "pa'ss",
     'unknown-bearer-value',
+    'Saved GPU',
   ]) {
     expect(output).not.toContain(value);
   }
@@ -1112,7 +1113,7 @@ test('all outward state, diagnostics, devices, errors, and both logs redact cred
       (item: { name: string }) => item.name === 'Platform',
     ).value,
   ).toHaveLength(64);
-  expect(result.value.detail.device.properties).toHaveLength(5);
+  expect(result.value.detail.device.properties).toHaveLength(4);
   expect(result.value.detail.logs.server.split('\n')).toHaveLength(120);
   expect(result.value.detail.logs.supervisor.split('\n')).toHaveLength(120);
 });

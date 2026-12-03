@@ -1084,7 +1084,7 @@ if (process.argv.includes('--serve')) {
         )?.disabled,
     );
     await page.getByRole('tab', { name: 'Device', exact: true }).click();
-    await page.getByText('Apple M2', { exact: true }).waitFor();
+    await page.getByText('CPU cores', { exact: true }).waitFor();
     await page.getByRole('tab', { name: 'Logs', exact: true }).click();
     await page.getByText('Browser service ready.', { exact: false }).waitFor();
     if (

@@ -8,7 +8,7 @@ import {
   validateFingerprint,
   validateRuntimeObservation,
 } from './fingerprint-validation.ts';
-import type { applyFingerprint } from './fingerprint.ts';
+import { type applyFingerprint, freezeDevice } from './fingerprint.ts';
 import type { StartupWindowObservation } from './profile-windows.ts';
 
 type Options = Record<string, unknown>;
@@ -490,59 +490,23 @@ export async function verifyProfileFingerprint(
       nativeWindow,
       platform,
     );
-    const observed = await page.evaluate(() => {
-      const gl = (kind: 'webgl' | 'webgl2') => {
-        const canvas = document.createElement('canvas');
-        const context =
-          kind === 'webgl'
-            ? canvas.getContext('webgl')
-            : canvas.getContext('webgl2');
-        if (!context) {
-          return { available: false };
-        }
-        try {
-          const debug = context.getExtension('WEBGL_debug_renderer_info');
-          return {
-            available: true,
-            vendor: debug
-              ? context.getParameter(debug.UNMASKED_VENDOR_WEBGL)
-              : undefined,
-            renderer: debug
-              ? context.getParameter(debug.UNMASKED_RENDERER_WEBGL)
-              : undefined,
-            version: context.getParameter(context.VERSION),
-            extensions: context.getSupportedExtensions(),
-            maxTextureSize: context.getParameter(context.MAX_TEXTURE_SIZE),
-            maxRenderbufferSize: context.getParameter(
-              context.MAX_RENDERBUFFER_SIZE,
-            ),
-            maxVertexAttribs: context.getParameter(context.MAX_VERTEX_ATTRIBS),
-          };
-        } finally {
-          context.getExtension('WEBGL_lose_context')?.loseContext();
-        }
-      };
-      return {
-        identity: {
-          'navigator.userAgent': navigator.userAgent,
-          'navigator.platform': navigator.platform,
-          'navigator.oscpu': (navigator as Navigator & { oscpu?: string })
-            .oscpu,
-          'navigator.hardwareConcurrency': navigator.hardwareConcurrency,
-          'navigator.deviceMemory': (
-            navigator as Navigator & { deviceMemory?: number }
-          ).deviceMemory,
-          'screen.width': screen.width,
-          'screen.height': screen.height,
-          'screen.availWidth': screen.availWidth,
-          'screen.availHeight': screen.availHeight,
-          'screen.colorDepth': screen.colorDepth,
-          'screen.pixelDepth': screen.pixelDepth,
-        },
-        webgl: gl('webgl'),
-        webgl2: gl('webgl2'),
-      };
-    });
+    const observed = await page.evaluate(() => ({
+      identity: {
+        'navigator.userAgent': navigator.userAgent,
+        'navigator.platform': navigator.platform,
+        'navigator.oscpu': (navigator as Navigator & { oscpu?: string }).oscpu,
+        'navigator.hardwareConcurrency': navigator.hardwareConcurrency,
+        'navigator.deviceMemory': (
+          navigator as Navigator & { deviceMemory?: number }
+        ).deviceMemory,
+        'screen.width': screen.width,
+        'screen.height': screen.height,
+        'screen.availWidth': screen.availWidth,
+        'screen.availHeight': screen.availHeight,
+        'screen.colorDepth': screen.colorDepth,
+        'screen.pixelDepth': screen.pixelDepth,
+      },
+    }));
     if (
       record.closed ||
       record.context !== context ||
@@ -583,82 +547,18 @@ export async function verifyProfileFingerprint(
     ) {
       throw Error('Runtime screen or window geometry is inconsistent.');
     }
-    for (const [prefix, gl] of [
-      ['webGl:', observed.webgl],
-      ['webGl2:', observed.webgl2],
-    ] as const) {
-      if (!gl.available) {
-        continue;
-      }
-      for (const key of ['vendor', 'renderer', 'version'] as const) {
-        if (gl[key] !== undefined) {
-          identity[prefix + key] = gl[key];
-        }
-      }
-      for (const key of [
-        'maxTextureSize',
-        'maxRenderbufferSize',
-        'maxVertexAttribs',
-      ] as const) {
-        if (
-          typeof gl[key] !== 'number' ||
-          !Number.isFinite(gl[key]) ||
-          gl[key] <= 0
-        ) {
-          throw Error('WebGL capability evidence is unavailable.');
-        }
-      }
-      const parameters = prepared.effective[prefix + 'parameters'];
-      if (
-        parameters &&
-        typeof parameters === 'object' &&
-        !Array.isArray(parameters)
-      ) {
-        for (const [name, number, key] of [
-          ['MAX_TEXTURE_SIZE', '3379', 'maxTextureSize'],
-          ['MAX_RENDERBUFFER_SIZE', '34024', 'maxRenderbufferSize'],
-          ['MAX_VERTEX_ATTRIBS', '34921', 'maxVertexAttribs'],
-        ] as const) {
-          const expected =
-            (parameters as Record<string, unknown>)[name] ??
-            (parameters as Record<string, unknown>)[number];
-          if (expected !== undefined && !isDeepStrictEqual(expected, gl[key])) {
-            throw Error(`WebGL capability ${name} differs from the pin.`);
-          }
-        }
-      }
-      const extensions = prepared.effective[prefix + 'supportedExtensions'];
-      if (
-        Array.isArray(extensions) &&
-        (!Array.isArray(gl.extensions) ||
-          !isDeepStrictEqual([...extensions].sort(), [...gl.extensions].sort()))
-      ) {
-        throw Error('WebGL extensions differ from the pin.');
-      }
-    }
-    const webglExpected = prepared.preferences['webgl.disabled'] !== true;
-    if (observed.webgl.available !== webglExpected) {
-      throw Error('WebGL availability differs from the launch preferences.');
-    }
-    const webgl2Expected = prepared.preferences['webgl.enable-webgl2'];
-    if (
-      typeof webgl2Expected === 'boolean' &&
-      observed.webgl2.available !== webgl2Expected
-    ) {
-      throw Error('WebGL2 availability differs from the launch preferences.');
-    }
     const runtime = validateRuntimeObservation({
-      expectedIdentity: prepared.effective,
+      expectedIdentity: freezeDevice(prepared.effective),
       observedIdentity: identity,
     });
     const admission = validateFingerprint(
       {
         pin: prepared.pin,
         effectiveIdentity: prepared.effective,
-        effectivePreferences: prepared.preferences,
       },
       {
         expectedEngineSha256: prepared.engineSha256,
+        checkGraphics: false,
         admissionRequired: true,
         runtime,
       },

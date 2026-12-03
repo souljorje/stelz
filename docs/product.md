@@ -19,7 +19,7 @@ Persistent browser profiles that a coding agent controls and a person can work i
 ## What it does
 
 - **Profile:** one persistent browser identity. Logins, storage, saved device settings, optional proxy.
-- **One browser per profile:** a visible window on the desktop.
+- **One persistent browser per profile:** a visible window on the desktop.
 - **Agent control:** one `stelz mcp` registration. A fixed tool set. One connection controls many profiles.
 - **Exclusive control:** one controller per profile. Handoff by release. See [Control handles](mcp.md#control-handles).
 - **Human takeover:** the agent pauses. A person works in the same window. The agent resumes.
@@ -32,7 +32,9 @@ Persistent browser profiles that a coding agent controls and a person can work i
 - Standalone: runs without an agent harness or model credentials. Reasoning and conversation history stay in the client.
 - No agent framework, reasoning loop, plugin framework, or fleet platform.
 - No global limits on browsers, saved profiles, or agents.
-- Explicit lifecycle. Only Start opens a browser. Only Stop, a restart, or closing the window ends it.
+- Camoufox and camofox-browser provide fingerprinting and stealth. Stelz adapts them for multiple persistent profiles. Each profile keeps its upstream-generated device identity.
+- Explicit Start launches the profile. The upstream launcher may first open and close a temporary GPU probe browser.
+- Stop, restart, or closing the window can end the profile browser.
 - Agents cannot change configuration or proxies, delete, import, stop, recover, or force a handoff. People do that in the UI or CLI.
 - Agent behavior: see the [browser skill](../skills/stelz-browser/SKILL.md).
 - People complete authentication in the same window. Stelz does not bypass challenges.

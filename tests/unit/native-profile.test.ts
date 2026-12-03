@@ -100,21 +100,9 @@ function fixture(initialUrls = ['about:blank']) {
     'window.outerHeight': 800,
     'window.devicePixelRatio': 2,
   };
-  const gl = {
-    available: true,
-    vendor: 'GPU',
-    renderer: 'Renderer',
-    version: 'WebGL 1.0',
-    extensions: [],
-    maxTextureSize: 8192,
-    maxRenderbufferSize: 8192,
-    maxVertexAttribs: 16,
-  };
   let observation = {
     identity,
     geometry: { visualScale: 1 as number | null, fullscreen: false },
-    webgl: gl,
-    webgl2: { ...gl, version: 'WebGL 2.0' },
   };
   let windowObservation: StartupWindowObservation = {
     instanceId: 'browser-a',
@@ -303,7 +291,11 @@ async function ready(
 test('fingerprint verification measures the original blank page without extra pages or contexts', async () => {
   const f = fixture();
   try {
-    const { prepared, context } = await ready(f);
+    const { prepared, context } = await ready(f, {
+      ...f.identity,
+      'webGl:renderer': 'Upstream GPU',
+      'webGl2:version': 'WebGL 2.0',
+    });
     await verifyFixture(f, context, prepared);
     assert.equal(f.pageCreations(), 0);
     assert.equal(f.pages[0]!.isClosed(), false);
@@ -320,14 +312,6 @@ test('fingerprint verification measures the original blank page without extra pa
     await assert.rejects(
       verifyFixture(f, context, prepared),
       /runtime\.value\.mismatch/,
-    );
-    const missing = f.observation();
-    missing.identity['navigator.userAgent'] = f.identity['navigator.userAgent'];
-    missing.webgl.available = false;
-    f.setObservation(missing);
-    await assert.rejects(
-      verifyFixture(f, context, prepared),
-      /WebGL availability/,
     );
     assert.equal(f.pageCreations(), 0);
     assert.equal(f.pages[0]!.isClosed(), false);
@@ -563,59 +547,6 @@ test('headed geometry compares the measured dimensions without a fixed chrome he
     } finally {
       f.close();
     }
-  }
-});
-
-test('WebGL capability and WebGL2 availability use measured results', async () => {
-  const f = fixture();
-  try {
-    const identity = {
-      ...f.identity,
-      'webGl:parameters': { MAX_TEXTURE_SIZE: 8192 },
-    };
-    const { prepared, context } = await ready(f, identity);
-    const observation = f.observation();
-    observation.webgl2.available = false;
-    f.setObservation(observation);
-    await verifyFixture(f, context, prepared);
-    observation.webgl.maxTextureSize = 4096;
-    f.setObservation(observation);
-    await assert.rejects(
-      verifyFixture(f, context, prepared),
-      /WebGL capability MAX_TEXTURE_SIZE/,
-    );
-    observation.webgl.maxTextureSize = 8192;
-    observation.webgl2.available = true;
-    f.setObservation(observation);
-    await assert.rejects(
-      verifyFixture(f, context, prepared),
-      /WebGL2 availability/,
-    );
-  } finally {
-    f.close();
-  }
-});
-
-test('the measured WebGL renderer must match the pinned renderer', async () => {
-  const f = fixture();
-  try {
-    const identity = {
-      ...f.identity,
-      'webGl:vendor': 'GPU',
-      'webGl:renderer': 'Renderer',
-      'webGl:version': 'WebGL 1.0',
-    };
-    const { prepared, context } = await ready(f, identity);
-    await verifyFixture(f, context, prepared);
-    const changed = f.observation();
-    changed.webgl.renderer = 'Another renderer';
-    f.setObservation(changed);
-    await assert.rejects(
-      verifyFixture(f, context, prepared),
-      /runtime\.value\.mismatch/,
-    );
-  } finally {
-    f.close();
   }
 });
 
