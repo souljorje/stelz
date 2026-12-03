@@ -19,7 +19,9 @@
 
 stelz is a standalone browser service. It must run without Codex, Claude Code, Hermes, or LLM credentials.
 Do not add a reasoning loop, agent framework, generic plugin framework, or fleet platform.
-Enforce one browser instance per profile. Do not add global browser or saved-profile count limits.
+Enforce one persistent browser instance per profile. Do not add global browser or saved-profile count limits.
+Use upstream Camoufox and camofox-browser for fingerprinting and stealth.
+Adapt upstream for multiple persistent profiles. Preserve each profile's upstream-generated device identity.
 
 Register `stelz mcp` once per client configuration. Each connection can control many profiles.
 Tools come from the catalog (`src/browser/catalog.ts`). Use `profile_list` for a fresh catalog.
@@ -32,9 +34,10 @@ Only a person turns on the scripts switch (`allowScripts`), in the CLI or UI. MC
 One operation has one name in the CLI, MCP, the SDK, and the UI.
 Enforce one controller and one action queue per profile. Do not add agent identities or agent count limits.
 A client must call `profile_release` before handoff. Release and disconnect must preserve browsers and open pages.
-Only an explicit lifecycle command stops a browser.
+Only an explicit lifecycle command stops a profile browser.
 
-Runtime creation makes direct profiles or safely reuses existing profiles unchanged. Start remains explicit.
+Runtime creation makes direct profiles or safely reuses existing profiles unchanged.
+Explicit Start launches the profile. The upstream launcher may first open and close a temporary GPU probe browser.
 Keep configuration, proxies, deletion, import, stop, recovery, and forced handoff in the CLI or UI.
 Preserve profile-import `--profile` selectors. Stelz has no backward compatibility with earlier versions or their data.
 Do not migrate browser data or edit global harness configuration. Previously planned browser controls remain deferred.

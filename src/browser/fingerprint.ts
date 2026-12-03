@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 
-import { hostRendering, launcher } from './camoufox.ts';
+import { launcher } from './camoufox.ts';
 import {
   type FingerprintOwner,
   stageFingerprint,
@@ -24,11 +24,6 @@ const DEVICE_PREFIXES = [
   'navigator.',
   'screen.',
   'window.',
-  'webGl:',
-  'webGl2:',
-  'webGl.',
-  'webGl2.',
-  'canvas:',
   'audio:',
   'fonts',
   'mediaDevices:',
@@ -70,14 +65,6 @@ export function replayFingerprint(
   // A restored native window can differ from a fresh sample. Let Firefox report its real dimensions.
   for (const key of WINDOW_DIMENSIONS) {
     delete effective[key];
-  }
-  // The pinned sampler omits WebGL2 fields for GPUs that do not support it.
-  if ('webGl:parameters' in device) {
-    for (const key of Object.keys(effective)) {
-      if (key.startsWith('webGl2:') && !(key in device)) {
-        delete effective[key];
-      }
-    }
   }
   return effective;
 }
@@ -187,14 +174,9 @@ export function launchPreferences(
   device: Fingerprint = {},
 ): Fingerprint {
   // Never replay old Firefox preferences. They include policy, not just profile.
-  // Derive WebGL2 support from the saved GPU, not the newly sampled GPU.
-  const capabilities =
-    'webGl:parameters' in device
-      ? { 'webgl.enable-webgl2': 'webGl2:parameters' in device }
-      : {};
   // Spoofed coordinates must not grant location access to every site.
   const { 'permissions.default.geo': _geo, ...policy } = current || {};
-  // Recompute launcher-derived rendering preferences after the saved device replaces the fresh sample.
+  // Keep display scale aligned with the saved device geometry.
   if ('window.devicePixelRatio' in device) {
     delete policy['layout.css.devPixelsPerPx'];
     const dpr = Number(device['window.devicePixelRatio'] || 1);
@@ -202,21 +184,11 @@ export function launchPreferences(
       policy['layout.css.devPixelsPerPx'] = String(dpr);
     }
   }
-  const vendor = device['webGl:vendor'],
-    renderer = device['webGl:renderer'];
-  if (typeof vendor === 'string' && typeof renderer === 'string') {
-    const { setWebgpu, WEBGPU_BLOCKLIST_PREF } = hostRendering();
-    delete policy['dom.webgpu.enabled'];
-    delete policy[WEBGPU_BLOCKLIST_PREF];
-    // prepareProfileLaunch uses canvas_noise:true, so upstream never selects a host adapter.
-    setWebgpu(policy, launcher().getTargetOs(device), [vendor, renderer], null);
-  }
   // Firefox offers once, on the second start of a profile, to restore the last session. The bar makes the page 39 px shorter for that session.
   // Start opens one blank window, so the offer never shows. -1 is the value that Firefox uses to disable it.
   // Apply the mandatory rules last, including when a direct profile switches to a proxy.
   return {
     ...policy,
-    ...capabilities,
     'browser.startup.couldRestoreSession.count': -1,
     ...(proxied
       ? {
@@ -279,17 +251,7 @@ export function applyFingerprint(
     owner,
     () => {
       const device = freezeDevice(generated);
-      const preferences = launchPreferences(
-        options.firefoxUserPrefs,
-        proxied,
-        device,
-      );
-      requireStatic(
-        validateFingerprint({
-          newIdentity: device,
-          newPreferences: preferences,
-        }),
-      );
+      requireStatic(validateFingerprint({ newIdentity: device }));
       return { version: 2, engineSha256, config: device };
     },
     engineSha256,
@@ -304,7 +266,7 @@ export function applyFingerprint(
   const preferences = launchPreferences(
     options.firefoxUserPrefs,
     proxied,
-    pin.config,
+    freezeDevice(pin.config),
   );
   if (
     !isDeepStrictEqual(preferences, JSON.parse(JSON.stringify(preferences)))
@@ -315,8 +277,8 @@ export function applyFingerprint(
   }
   requireStatic(
     validateFingerprint(
-      { pin, effectiveIdentity: effective, effectivePreferences: preferences },
-      { expectedEngineSha256: engineSha256 },
+      { pin, effectiveIdentity: effective },
+      { expectedEngineSha256: engineSha256, checkGraphics: false },
     ),
   );
   writeLaunchConfig(options, effective);

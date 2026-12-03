@@ -50,6 +50,7 @@ modified: 2026-11-11T15:01:55Z
 | `trash/ID-TOKEN/` | Deleted profile: `profile/` (archived directory) and `profile.json` (its configuration). Shared secret values stay in `secrets.env`. |
 
 - Device pins need the exact executable hash. No engine migration command.
+- Device pins store the upstream-generated device identity without graphics fields. Start ignores graphics fields in older pins and preserves the file.
 - A changed executable or an invalid `fingerprint.json` blocks Start. Another browser needs a new profile.
 - Start refuses to launch without the `fpgen/` fingerprint model. It never downloads it.
 - Recovery: [Troubleshooting](../troubleshooting/lifetime-and-state.md).

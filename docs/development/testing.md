@@ -62,12 +62,14 @@ One run does these checks in the same browsers:
 | Actions | Click, type, scroll, wait, screenshots, targets, snapshot shapes, diffs, and complete pagination |
 | Control | One controller, handle routing, an acquisition race, handoff, disconnect, a crashed client, pause, and resume |
 | Persistence | Cookie, localStorage, IndexedDB, saved fingerprint, and device observations across a restart |
+| Rendering | `--expect-native-rendering` requires two reads of one canvas to match. |
 | Transfer | Export of a stopped profile, import as a stopped copy, and the same storage and fingerprint in the copy |
 | SDK | One job from `tests/browser/sdk-job.ts` |
 | Typing | Field types, bulk entry of long text, a mode override, and live defaults. Keyboard mode types real key events for more than 10 seconds, the budget of balanced mode. |
 
-- A restart must keep the device properties that a page can read, with the inner and outer window size.
+- A restart must keep the non-graphics device properties that a page can read, with the inner and outer window size.
 - An imported copy opens another window, so only the pixel ratio of its window must match.
+- Run `bun run test:browser --expect-native-rendering` on the native rendering acceptance host. The routine suite allows Camoufox's fallback.
 - `--windows` adds the window controls. They need visible desktop windows. A foreground restriction gives `incomplete` and a nonzero exit code.
 - Typing and window checks are parts of this suite. They do not run alone.
 - The project cache is `.cache/` in the main checkout. Git ignores it, and all worktrees share it. It keeps the browser, the location data, and the fingerprint model between runs.

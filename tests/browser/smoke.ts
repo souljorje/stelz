@@ -325,6 +325,16 @@ try {
       'Startup and recheck leave one blank native window with one usable MCP tab',
     result: 'passed',
   });
+  if (process.argv.includes('--expect-native-rendering')) {
+    assert(
+      (await observed('before-profile-01')).canvasStable === true,
+      'Two reads of the same native canvas differ or are unavailable',
+    );
+    report.push({
+      check: 'Two reads of the same native canvas match',
+      result: 'passed',
+    });
+  }
   // A handle works only on its own connection, for its own profile.
   for (const [client, args] of [
     [

@@ -2,8 +2,7 @@
 
 ## Stealth browser for AI agents
 
-Give your agents a real antidetect browser with a persistent profile.  
-Runs on MCP. Powered by Camoufox.
+Give your agents persistent browser profiles over MCP. Camoufox and camofox-browser provide fingerprinting and stealth.
 
 ![Stelz demo: agents use separate browser profiles, then create a profile with a proxy](assets/screenshots/stelz-demo.gif)
 
@@ -11,7 +10,7 @@ Runs on MCP. Powered by Camoufox.
 
 - **Real browser** with human-like behavior: typing, scrolling, etc
 - **Persistent**: keep logins and saved device settings between browser runs
-- **Concurrent**: multiple profiles with own **unique fingerprint** and proxy
+- **Concurrent**: multiple profiles, each with its own device identity and optional proxy
 - **Сontrolled**: pause your agent for manual work in the same window
 - **Token efficient**: agent reads accessibility snapshots, not screenshots
 

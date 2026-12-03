@@ -221,18 +221,16 @@ export function stageFingerprint(
   proposed: unknown,
   engineSha256: string,
 ): FingerprintJournal {
-  assertReservation(directory, owner);
-  const previous = readFingerprintJournal(directory);
-  const existing = inspectFile(pinPath(directory), previous ? 2 : 1);
-  if (existing) {
-    let saved: unknown;
+  function validatePin(text: string): void {
+    let parsed: unknown;
     try {
-      saved = JSON.parse(existing.text);
+      parsed = JSON.parse(text);
     } catch {
       throw Error('Fingerprint pin is corrupt; inspection is required.');
     }
-    const validation = validateSavedFingerprint(saved, {
+    const validation = validateSavedFingerprint(parsed, {
       expectedEngineSha256: engineSha256,
+      checkGraphics: false,
     });
     if (!validation.staticValid) {
       throw Error(
@@ -242,6 +240,13 @@ export function stageFingerprint(
           .join(', ')}`,
       );
     }
+  }
+
+  assertReservation(directory, owner);
+  const previous = readFingerprintJournal(directory);
+  const existing = inspectFile(pinPath(directory), previous ? 2 : 1);
+  if (existing) {
+    validatePin(existing.text);
   }
   if (previous) {
     reconcilePublication(directory, previous);
@@ -264,23 +269,7 @@ export function stageFingerprint(
       null,
       2,
     );
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(candidate);
-  } catch {
-    throw Error('Fingerprint pin is corrupt; inspection is required.');
-  }
-  const validation = validateSavedFingerprint(parsed, {
-    expectedEngineSha256: engineSha256,
-  });
-  if (!validation.staticValid) {
-    throw Error(
-      `Fingerprint pin is invalid: ${validation.diagnostics
-        .filter((d) => d.severity === 'error')
-        .map((d) => d.code)
-        .join(', ')}`,
-    );
-  }
+  validatePin(candidate);
   const id = previous?.id ?? randomUUID();
   let publication = previous?.publication;
   if (!previous && current === null) {

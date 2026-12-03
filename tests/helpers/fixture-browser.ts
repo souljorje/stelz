@@ -112,6 +112,7 @@ async function observe(id: string) {
   };
   // Each sample uses new rendering resources. No hashes or generated settings are reused.
   let canvasHash: string | null = null,
+    canvasStable: boolean | null = null,
     audio: string | null = null;
   try {
     const canvas = document.createElement('canvas');
@@ -124,7 +125,9 @@ async function observe(id: string) {
     draw.font = '16px Arial';
     draw.fillStyle = '#123456';
     draw.fillText('Camoufox profile continuity', 8, 30);
-    canvasHash = await digest(new TextEncoder().encode(canvas.toDataURL()));
+    const pixels = canvas.toDataURL();
+    canvasStable = pixels === canvas.toDataURL();
+    canvasHash = await digest(new TextEncoder().encode(pixels));
   } catch (error) {
     errors.canvas = String(error);
   }
@@ -179,6 +182,7 @@ async function observe(id: string) {
     webgl: webgl('webgl'),
     webgl2: webgl('webgl2'),
     canvas: canvasHash,
+    canvasStable,
     audio,
     geolocation,
     storage: markers,

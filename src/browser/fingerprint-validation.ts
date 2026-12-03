@@ -22,6 +22,7 @@ export interface FingerprintValidationInput {
 
 export interface FingerprintValidationOptions {
   readonly expectedEngineSha256?: string;
+  readonly checkGraphics?: boolean;
   readonly admissionRequired?: boolean;
   readonly runtime?: RuntimeValidationResult;
 }
@@ -301,6 +302,7 @@ function validateIdentity(
   identity: unknown,
   prefix: string,
   diagnostics: InternalDiagnostic[],
+  checkGraphics: boolean,
 ): void {
   if (!isRecord(identity)) {
     add(
@@ -543,7 +545,10 @@ function validateIdentity(
   // Upstream rules cover GPU, cores, color depth, touch, DPR, screen shape, available bounds, and architecture.
   // Window chrome is advisory: saved identities may predate the rule, and the real window is checked at startup.
   const targetOs = (userAgentOs && COHERENCE_OS[userAgentOs]) ?? '';
-  const violations = coherenceViolations(identity, targetOs);
+  const violations = coherenceViolations(
+    checkGraphics ? identity : { ...identity, 'webGl:renderer': undefined },
+    targetOs,
+  );
   for (const { rule, detail } of violations) {
     add(
       diagnostics,
@@ -553,6 +558,9 @@ function validateIdentity(
       rule === 'window-chrome' ? 'warning' : 'error',
       detail,
     );
+  }
+  if (!checkGraphics) {
+    return;
   }
   // Coherence reads the WebGL1 renderer only. Check a distinct WebGL2 renderer against the same device rules.
   if (
@@ -735,6 +743,7 @@ export function validateFingerprint(
   options: FingerprintValidationOptions = {},
 ): FingerprintValidationResult {
   const diagnostics: InternalDiagnostic[] = [];
+  const checkGraphics = options.checkGraphics !== false;
   let sourceCount = 0;
   let pinPresent = false;
   let pinEngineValid = false;
@@ -793,7 +802,12 @@ export function validateFingerprint(
         }
         if (isRecord(pin.config)) {
           pinConfig = pin.config;
-          validateIdentity(pin.config, 'pin.config.', diagnostics);
+          validateIdentity(
+            pin.config,
+            'pin.config.',
+            diagnostics,
+            checkGraphics,
+          );
         } else {
           add(
             diagnostics,
@@ -804,7 +818,11 @@ export function validateFingerprint(
             'The fingerprint pin config must be an object.',
           );
         }
-        if (hasOwn(pin, 'preferences') && pin.preferences !== undefined) {
+        if (
+          checkGraphics &&
+          hasOwn(pin, 'preferences') &&
+          pin.preferences !== undefined
+        ) {
           validatePreferences(
             pin.preferences,
             'pin.preferences.',
@@ -817,8 +835,9 @@ export function validateFingerprint(
 
     if (hasOwn(input, 'newIdentity')) {
       sourceCount++;
-      validateIdentity(input.newIdentity, 'new.', diagnostics);
+      validateIdentity(input.newIdentity, 'new.', diagnostics, checkGraphics);
       if (
+        checkGraphics &&
         isRecord(input.newIdentity) &&
         hasOwn(input, 'newPreferences') &&
         input.newPreferences !== undefined
@@ -846,8 +865,14 @@ export function validateFingerprint(
 
     if (hasOwn(input, 'effectiveIdentity')) {
       sourceCount++;
-      validateIdentity(input.effectiveIdentity, 'effective.', diagnostics);
+      validateIdentity(
+        input.effectiveIdentity,
+        'effective.',
+        diagnostics,
+        checkGraphics,
+      );
       if (
+        checkGraphics &&
         isRecord(input.effectiveIdentity) &&
         hasOwn(input, 'effectivePreferences') &&
         input.effectivePreferences !== undefined
