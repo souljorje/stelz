@@ -13,6 +13,7 @@ import {
 import { join } from 'node:path';
 
 import { browserDirectory } from '../profiles/config.ts';
+import { browserMetadata } from './browser-metadata.ts';
 import {
   browserAssetPattern,
   browserExecutable,
@@ -20,7 +21,7 @@ import {
   browserPin,
   pairedBrowser,
 } from './camoufox.ts';
-import { browserVersion, engineVersion } from './location-launch.ts';
+import { engineVersion } from './location-launch.ts';
 import {
   downloadReleaseAsset,
   githubReleaseUrl,
@@ -116,7 +117,7 @@ export function configuredBrowserProblem(
       file,
     };
   }
-  const version = browserVersion(configured);
+  const version = browserMetadata(configured)?.version;
   if (!version) {
     return {
       reason: `The configured Camoufox is incomplete: ${configured}.`,

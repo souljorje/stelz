@@ -1,10 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-
+import { browserMetadata } from './browser-metadata.ts';
 import {
   fingerprintModel,
+  installHostGpuCache,
   isPreparedModel,
-  launcher,
   pairedBrowser,
 } from './camoufox.ts';
 import {
@@ -57,28 +55,10 @@ export function saveLaunchLocation(
 ) {
   writeLocationRecord(process.env.STELZ_PROFILE_DIR!, { ...record, result });
 }
-/** The version of an installed Camoufox, or undefined when it has none to read. macOS bundles keep application.ini under Resources. */
-export function browserVersion(executable: string): string | undefined {
-  for (const file of [
-    join(dirname(executable), 'application.ini'),
-    join(dirname(executable), '../Resources/application.ini'),
-  ]) {
-    let text: string;
-    try {
-      text = readFileSync(file, 'utf8');
-    } catch {
-      continue;
-    }
-    const version = /^Version=(.+)$/m.exec(text)?.[1]?.trim();
-    if (version) {
-      return version;
-    }
-  }
-}
 /** Return the engine major version. Stelz supports only the paired build. Setup installs it. */
 export function engineVersion(executable: string) {
   const paired = pairedBrowser(),
-    version = browserVersion(executable);
+    version = browserMetadata(executable)?.version;
   if (!version) {
     throw Error(
       `Cannot read the Camoufox version at ${executable}. Stelz requires Camoufox ${paired}. Run stelz setup.`,
@@ -100,7 +80,7 @@ async function launcherOptions(options: Record<string, unknown>) {
   }
   const version = engineVersion(executable);
   // Import the launcher first: its paths module sets a model directory during initialization.
-  launcher();
+  installHostGpuCache(process.env.STELZ_HOME ?? '');
   fingerprintModel().setModelDir(model);
   // On macOS the launcher reads the version of its active cache install, not of this bundle, so Stelz passes it.
   // The flag silences the launcher's warnings about that version and the location config. Stelz validates both.

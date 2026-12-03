@@ -48,7 +48,7 @@ Stelz does these without a patch:
 - Executable: the supervisor passes the browser path in `STELZ_CAMOUFOX_EXECUTABLE`. Camofox sees none of its own executable variables, so its executable shim stays off. The shim writes `version.json` into the shared Camoufox cache. The `CAMOUFOX_EXECUTABLE` override in `secrets.env` is unchanged.
 - Memory restart: the supervisor sets both memory limits (`NO_MEMORY_RESTART` in `src/profiles/config.ts`) to the largest safe integer. Camofox never restarts a browser for memory.
 - Window, screen, and WebRTC: `prepareProfileLaunch` sets the desktop window and screen bounds. It turns WebRTC off for proxied browsers. See [IP check policy](../configuration/network.md#ip-check-policy).
-- Camoufox controls rendering. During Start, its launcher may open and close a temporary browser to check the host GPU before the persistent browser opens. Camoufox uses native rendering when suitable and can fall back to its canvas protection.
+- When Camoufox needs a host GPU reading during Start, it probes in a temporary browser if no reading matches. Profiles under `STELZ_HOME` reuse the matching reading in `host-gpu.json`.
 - Model: Start binds `fpgen-js` to the validated model directory after launcher initialization. An inherited `FPGEN_DATA_DIR` cannot select another model. Missing or incomplete prepared files block Start.
 - Geolocation: `launchProfileBrowser` and `claimProfileContext` drop the context permissions. No website gets a permission.
 - New pages: `claimProfileContext` replaces `newPage()` on the claimed context. The first call returns the original blank page. Each Camofox route that creates a page uses it.
