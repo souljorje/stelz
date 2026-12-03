@@ -6,6 +6,10 @@ import {
   updateReadme,
 } from '../../scripts/benchmark-summary.ts';
 
+const scriptsOptIn = 'The dedicated profile enables scripts for a DOM read.';
+const maskingWarning = 'Fingerprint: Masking detected';
+const privateCardDetail = 'private-card-detail';
+
 function fixture(host = {}, runnerOverrides: Partial<Result['runner']> = {}) {
   const secret = 'private-fixture';
   const privateFields = { snapshot: secret, token: secret, profileId: secret };
@@ -213,6 +217,7 @@ function fixture(host = {}, runnerOverrides: Partial<Result['runner']> = {}) {
     environment: {
       ...environment,
       gitCommit: 'c'.repeat(40),
+      scriptsOptIn,
     },
     results: [
       {
@@ -228,9 +233,14 @@ function fixture(host = {}, runnerOverrides: Partial<Result['runner']> = {}) {
       },
       {
         id: 'pixelscan',
-        status: 'INCONCLUSIVE',
-        outcome: 'incomplete',
+        status: 'PASS',
+        outcome: 'auto',
         reason: secret,
+        details: {
+          failedCards: 'Fingerprint',
+          privateDetail: privateCardDetail,
+        },
+        warnings: [maskingWarning],
       },
       ...otherChecks.map((id) => ({
         id,
@@ -279,6 +289,9 @@ test('benchmark projection publishes only the allowed fields across all three su
   );
   const serialized = JSON.stringify(data);
   expect(serialized).not.toContain(secret);
+  expect(serialized).not.toContain(maskingWarning);
+  expect(serialized).not.toContain(privateCardDetail);
+  expect(serialized).not.toContain(scriptsOptIn);
   expect(serialized).not.toMatch(
     /"(?:token|tokenIssued|reason|profileId|profiles|executableSha256|harnessRef|task|agent_final_answer|action_history|arguments|issues|evaluation)"\s*:/,
   );
@@ -357,9 +370,15 @@ test('benchmark projection publishes only the allowed fields across all three su
   ]);
   expect(data.c.provenance.gitCommit).toBe('c'.repeat(40));
   expect(data.c.provenance.browserBuild).toBeNull();
-  expect(data.c.checks).toEqual([
+  expect(data.c.provenance.scriptsOptIn).toBe(true);
+  expect(data.c.checks).toStrictEqual([
     { id: '2captcha-demo', verdict: 'PASS', outcome: 'auto', score: 0.1 },
-    { id: 'pixelscan', verdict: 'INCONCLUSIVE', outcome: 'incomplete' },
+    {
+      id: 'pixelscan',
+      verdict: 'PASS',
+      outcome: 'auto',
+      failedCards: ['Fingerprint'],
+    },
     ...otherChecks.map(
       (id) => ({ id, verdict: 'INCONCLUSIVE', outcome: 'incomplete' }) as const,
     ),
@@ -455,4 +474,31 @@ test('README omits the Unsupported line when all required capabilities are prese
   const readme =
     '<!-- benchmark-summary:start -->\n\n<!-- benchmark-summary:end -->';
   expect(updateReadme(readme, data)).not.toContain('- Unsupported');
+});
+
+test('README notes failed cards only for passing checks', () => {
+  const { summary, readAttempt, tasks, b, c } = fixture();
+  const data = projectBenchmark(summary, readAttempt, tasks, b, {
+    ...c,
+    results: [
+      ...c.results,
+      {
+        id: 'failed-check',
+        status: 'FAIL',
+        outcome: 'auto',
+        details: { failedCards: 'Browser, Bot check' },
+      },
+      {
+        id: 'clear-check',
+        status: 'PASS',
+        outcome: 'auto',
+        details: { failedCards: 'None' },
+      },
+    ],
+  });
+  const readme =
+    '<!-- benchmark-summary:start -->\n\n<!-- benchmark-summary:end -->';
+  expect(updateReadme(readme, data)).toContain(
+    '- Public diagnostics recorded 3 PASS, 1 FAIL, 5 INCONCLUSIVE. `pixelscan` passed with advisory cards: `Fingerprint`.\n',
+  );
 });

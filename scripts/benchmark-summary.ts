@@ -515,8 +515,28 @@ function projectB(source: unknown) {
 
 function projectC(source: unknown) {
   const raw = report(source, 'C report');
+  const host = object(raw.environment, 'C environment');
+  const scriptsOptIn = Object.hasOwn(host, 'scriptsOptIn');
+  if (scriptsOptIn) {
+    check(
+      typeof host.scriptsOptIn === 'string' && host.scriptsOptIn.length > 0,
+      'C scriptsOptIn',
+    );
+  }
   const checks = list(raw.results, 'C results').map((value) => {
     const entry = object(value, 'C check');
+    const { details } = entry;
+    let failedCards: string[] | undefined;
+    if (details && typeof details === 'object' && 'failedCards' in details) {
+      const field = 'C failedCards';
+      const labels = details.failedCards;
+      check(typeof labels === 'string', field);
+      failedCards = labels === 'None' ? [] : labels.split(', ');
+      for (const label of failedCards) {
+        check(plain(label, field).length <= 32, field);
+      }
+      check(new Set(failedCards).size === failedCards.length, field);
+    }
     return {
       id: identifier(entry.id, 'C check ID'),
       outcome: oneOf(entry.outcome, outcomes, 'C outcome'),
@@ -524,6 +544,7 @@ function projectC(source: unknown) {
       ...(entry.score === undefined
         ? {}
         : { score: number(entry.score, 'C score') }),
+      ...(failedCards === undefined ? {} : { failedCards }),
     };
   });
   check(
@@ -535,6 +556,7 @@ function projectC(source: unknown) {
     provenance: {
       runDateUtc: date(raw.startedAt),
       ...projectEnvironment(raw.environment, 'C'),
+      scriptsOptIn,
       runner: { harness: 'Bun public-site runner', interface: 'Stelz MCP' },
     },
     outcomes: tally(
@@ -605,6 +627,15 @@ export function updateReadme(
       const capabilities = missing.map((name) => `\`${name}\``).join(', ');
       return [`\`${id}\` (needs ${capabilities})`];
     });
+  const advisories = c.checks
+    .flatMap(({ id, verdict, failedCards }) => {
+      if (verdict !== 'PASS' || !failedCards?.length) {
+        return [];
+      }
+      const cards = failedCards.map((label) => `\`${label}\``).join(', ');
+      return [` \`${id}\` passed with advisory cards: ${cards}.`];
+    })
+    .join('');
   const lines = [
     '## Benchmarks',
     '',
@@ -623,7 +654,7 @@ export function updateReadme(
     `- Public diagnostics${measured(c)} recorded ${verdicts
       .filter((key) => c.verdicts[key] > 0)
       .map((key) => `${c.verdicts[key]} ${key}`)
-      .join(', ')}.`,
+      .join(', ')}.${advisories}`,
     `- Comparator results are ${d.status}.`,
     '',
     'A pass does not guarantee that websites cannot detect automation.',

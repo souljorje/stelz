@@ -4,12 +4,14 @@ description: "Measured Stelz workflows, runtime performance, public diagnostics,
 tags: [development, testing, benchmarks]
 sources: []
 created: 2026-11-30T18:00:00Z
-modified: 2026-12-02T19:49:16Z
+modified: 2026-12-03T15:55:00Z
 ---
 
 # M1 benchmark baseline
 
 This baseline covers one host and direct connections. See the [benchmark results](../benchmarks/results.json) for measurements and the environment of each suite.
+
+Upstream Camoufox and camofox-browser provide fingerprinting and stealth. Stelz adapts them for multiple persistent profiles and keeps each profile's upstream-generated device identity. [S7]
 
 **Auto** means the runner completed the procedure without recorded human input. **Human-assisted** means the runner completed the procedure after recorded human input.
 **Incomplete** means the procedure stopped or missed its completion criteria.
@@ -17,10 +19,10 @@ For public diagnostics, the execution outcome describes the check procedure. The
 
 ## Regenerate the results
 
-Run this command from the repository root. Replace the three paths with the private inputs.
+Set the three variables to the paths of the private inputs. Run this command from the repository root.
 
 ```sh
-bun --no-env-file scripts/benchmark-summary.ts /path/to/A/summary.json /path/to/B/runtime-performance.json /path/to/C/report.json
+bun --no-env-file scripts/benchmark-summary.ts "$AGENT_SUMMARY" "$RUNTIME_REPORT" "$PUBLIC_REPORT"
 ```
 
 A uses the schema-2 summary from [`benchmarks/run.ts`](../../benchmarks/run.ts). Keep the `<task>-<n>/result.json` files beside the summary. B and C use schema-2 reports from [`benchmarks/runtime-performance.ts`](../../benchmarks/runtime-performance.ts) and [`benchmarks/public-sites.ts`](../../benchmarks/public-sites.ts).
@@ -33,8 +35,10 @@ It calculates counts with the benchmark summary rules and compares them with the
 The suite scheduled one attempt per local task on 2 December 2026. The `bb-opencode` adapter used OpenCode in BB with `opencode-go/deepseek-v4.1-flash` at low effort.
 The Stelz stack used a new direct native profile with scripts off and a local loopback fixture for each attempt that ran.
 
-When the stack lacks a capability in a task's `requires`, the runner skips the task. It records `unsupported_capability` as incomplete and excludes it from the attempted count.
-Upload needs `file-upload`. Download needs `file-download`. The Stelz stack did not report either capability. The change that adds file transfer is [PR #32](https://github.com/souljorje/stelz/pull/32).
+In the 2 December run, the runner skipped upload and download as `unsupported_capability` and excluded them from the attempted count.
+Upload needs `file-upload`. Download needs `file-download`.
+File actions arrive with a new pull request that re-applies [PR #32](https://github.com/souljorje/stelz/pull/32).
+Until then, the runner skips a task when the stack does not report the capability that the task requires.
 
 Token totals include cache reads. Cost is unavailable. See the [agent benchmark rules](testing.md#agent-benchmark).
 The schema-1 run from 30 November, with three attempts per workflow, remains in Git history.
@@ -66,6 +70,10 @@ The run recorded five auto and two incomplete outcomes, with four PASS, one FAIL
 | 2Captcha reCAPTCHA v3 demo | Auto | PASS | Score 0.1. |
 | Turnstile non-interactive demo | Incomplete | INCONCLUSIVE | The check reached its deadline. |
 
+The table uses the earlier snapshot-based Pixelscan reading.
+The runner now reads Pixelscan with a read-only DOM query, and the dedicated public-check profile enables scripts for that query. [PR #36](https://github.com/souljorje/stelz/pull/36)
+A failed Fingerprint card gives a masking advisory, and any other failed card gives a FAIL verdict. [Public fingerprint check rules](public-site-checks.md#result)
+
 A score demo passes when it publishes a numeric score. The suite uses no score threshold.
 The verdicts describe the pages at the time of the check. A pass does not guarantee that websites cannot detect automation.
 
@@ -75,7 +83,7 @@ The verdicts describe the pages at the time of the check. A pass does not guaran
 
 **M2-P.** The completed Stelz 158 summary had a red Pixelscan Browser card. Stock Python and JavaScript controls on the same build had clear Browser cards.
 Matched controls reported the same Firefox major version, ran direct on the same host, and used fresh test profiles.
-The full launcher settings and profile state differed. The tests associate the red card with Stelz-applied settings. The exact trigger and its effect on tasks remain unknown.
+The full launcher settings and profile state differed. The tests associate the red card with Stelz-applied settings. M2-R found the trigger. The effect on tasks remains unknown.
 The 156 and 158 investigation recorded ten completed scans and three early, unfinished captures.
 Completed scans reported masking across the tested Camoufox builds. The C runner records Fingerprint card masking as advisory. An adverse Browser card still fails.
 
@@ -83,6 +91,12 @@ The unadopted 159 trial recorded two completed stock scans with clear Browser ca
 The first Stelz capture showed a pending scan. A later capture showed the completed scan. A browser pause prevented a second completed scan.
 The trial runtime rejected an existing 158 test profile. The original runtime reopened it.
 These observations are outside the 158 baseline.
+
+**M2-R.** Stelz v0.6.0 introduced the red Browser card in `5bbe1bc` with Camoufox 158, while both scans of its parent `84ff904` showed a clear card.
+Stelz forced `canvas_noise`, which enables Firefox protections that can return random placeholder data for Canvas and WebGL reads.
+On the same 158 build, removing those protections or using Camoufox's default rendering mode restored the clear card.
+Removing Stelz's device-pixel-ratio and WebGPU recomputation left the card red, and all completed scans still reported masking.
+Camoufox now chooses profile graphics. [PR #37](https://github.com/souljorje/stelz/pull/37)
 
 **M1-S.** Browser Use's published Stealth Bench V1 results provide historical context only. The publisher charts 71 of 80 tasks with its own agent and `bu-2-0`.
 The method studies access to public sites. It gives limited evidence on persistent profiles or handoff.
@@ -97,7 +111,7 @@ CDP means Chrome DevTools Protocol. Live input, profile transfer, and exclusive 
 | --- | --- | --- | --- | --- | --- | --- |
 | Control | MCP and Bun SDK. CDP unknown. [S1] [S2] | Local MCP exposes page actions. The Python API uses CDP. Pi has TypeScript and Python APIs. Hosted MCP delegates whole tasks to Browser Use's agent. The cloud browser API and SDKs start sessions for direct control via CDP. [B1] [B2] [B3] [B8] | MCP and CDP attachment to Chromium. Underlying Playwright API. [P1] | Local CLI and MCP, with CDP attachment. Remote Agent Browser provides a TypeScript client for Vercel Sandbox. [A1] [A2] [A3] [A9] | Dolphin MCP for profile management. Page control via Chrome DevTools MCP or CDP with Playwright or Puppeteer on paid automation plans. Dedicated SDK unknown. [D1] [D2] | Python, JS and .NET wrappers. Manager API and CDP attachment. CloakBrowser Cloud offers managed CDP access. First-party MCP unknown. [C1] [C2] [C3] |
 | Engine | Firefox via Camoufox. [S3] | Local Chrome or Chromium. Cloud uses its own Chromium build. [B1] [B3] | Playwright supports Chromium channels, Firefox, and WebKit in MCP. [P1] | Chrome by default. Other backends include Lightpanda and Firefox, with separate constraints. [A1] [A3] [A10] | Chrome-based Anty engine. [D2] [D3] | Patched Chromium. [C1] |
-| Stealth approach | Camoufox fingerprint controls with saved profile identity and network checks. [S3] [S4] | Local can use a person's Chrome. Cloud documents a hardened build and session fingerprints. [B1] [B3] | Dedicated stealth approach unknown. [P1] | Built-in stealth for default Chrome is unknown. The docs list optional hosted stealth providers and Chrome extensions. The experimental local Obscura engine has an optional stealth mode on supported builds. Obscura lacks persistent profiles. [A3] [A4] [A5] [A11] [A12] | Vendor documents engine-level fingerprint changes per profile. [D3] | Vendor documents source-level fingerprint patches and optional human-like input. [C1] |
+| Stealth approach | Upstream Camoufox and camofox-browser provide fingerprinting and stealth. Stelz adapts them for multiple persistent profiles and keeps each profile's upstream-generated device identity. [S7] [S4] | Local can use a person's Chrome. Cloud documents a hardened build and session fingerprints. [B1] [B3] | Dedicated stealth approach unknown. [P1] | Built-in stealth for default Chrome is unknown. The docs list optional hosted stealth providers and Chrome extensions. The experimental local Obscura engine has an optional stealth mode on supported builds. Obscura lacks persistent profiles. [A3] [A4] [A5] [A11] [A12] | Vendor documents engine-level fingerprint changes per profile. [D3] | Vendor documents source-level fingerprint patches and optional human-like input. [C1] |
 | Persistent profiles | Native data survives restart. [S4] | Chrome profile data, local Pi profile directories, and cloud profile IDs retain state. [B1] [B3] [B9] | Persistent user data by default. Optional in-memory mode. [P1] | Persistent Chrome directories or saved browser state under named sessions. [A6] | Saved local profiles and optional cloud sync. [D3] [D4] | Persistent contexts and Manager profile storage. [C1] [C2] |
 | Several isolated profiles | Separate data and browser per profile. [S3] [S4] | Pi supports separate sessions with separate profile directories. Cloud documents isolated sessions and distinct profile IDs. [B3] [B9] | Separate workspace profiles or user data directories. One browser per persistent directory. Isolated mode is temporary. [P1] | Separate named sessions with distinct Chrome profile directories. [A6] | Multiple profiles with separate state and identities. [D3] [D4] | Manager documents multiple profiles with separate state. Simultaneous use depends on the binary plan. [C2] [C3] |
 | Human takeover in the same running session | Pause, use the same window, then resume. Exclusive control and explicit release. [S1] [S5] | Cloud live URL accepts human input. Pi can pause, accept operator actions in its session, and resume. Exclusive handoff for external CDP clients is unknown. [B3] [B9] | Headed use and attachment to an existing browser. Explicit ownership handoff unknown. [P1] | Live stream accepts input alongside the agent. Exclusive ownership handoff unknown. [A7] | An automation profile can remain open after agent work. Explicit agent-to-human ownership handoff unknown. [D5] [D7] | Manager supports native windows or interactive viewing alongside CDP. Exclusive ownership handoff unknown. [C2] |
@@ -117,10 +131,10 @@ Mark an absent capability **unsupported**. Mark results **non-comparable** when 
 
 ## M2 reliability priorities
 
-1. **File transfer.** The current run skipped upload and download because the stack did not report their required capabilities. The schema-1 run completed zero of three attempts for each task. See [PR #32](https://github.com/souljorje/stelz/pull/32).
+1. **File transfer.** The 2 December run skipped upload and download as `unsupported_capability`. The schema-1 run completed zero of three attempts for each task. File actions arrive with a new pull request that re-applies [PR #32](https://github.com/souljorje/stelz/pull/32). See the rule for skipping tasks in [Section A](#a-agent-tasks).
 2. **Page context menu.** The current run completed one of one attempt automatically. The schema-1 run completed two of three attempts. One attempt gives insufficient evidence of a fix. Keep this priority until a repeated run shows that the fix works.
 3. **Profile closure after an uncertain action.** An earlier four-profile trial lost a profile after an uncertain click. The baseline run completed all tiers.
-4. **Profile coherence.** The red Browser card distinguished completed Stelz and stock scans in M2-P. Task impact remains unknown.
+4. **Profile coherence.** M2-R traced the red Browser card to forced canvas noise in Stelz v0.6.0. Camoufox now chooses profile graphics. The next public run must check whether the Browser card is clear. [PR #37](https://github.com/souljorje/stelz/pull/37)
 
 ## M4 efficiency priorities
 
