@@ -4,12 +4,14 @@ description: "Measured Stelz workflows, runtime performance, public diagnostics,
 tags: [development, testing, benchmarks]
 sources: []
 created: 2026-11-30T18:00:00Z
-modified: 2026-12-03T15:55:00Z
+modified: 2026-12-03T17:52:00Z
 ---
 
 # M1 benchmark baseline
 
-This baseline covers one host and direct connections. See the [benchmark results](../benchmarks/results.json) for measurements and the environment of each suite.
+All three suites ran on 3 December 2026 with direct connections. They ran on one Apple M1 Max host with 32 GiB of memory and arm64 macOS.
+They used Stelz 0.6.3 at `18ac057` and Camoufox build `v158.0.1-beta.41`.
+The branch adds tooling and documentation to main at `1d876ee`. The product code matches that commit. See the [benchmark results](../benchmarks/results.json).
 
 Upstream Camoufox and camofox-browser provide fingerprinting and stealth. Stelz adapts them for multiple persistent profiles and keeps each profile's upstream-generated device identity. [S7]
 
@@ -32,45 +34,57 @@ It calculates counts with the benchmark summary rules and compares them with the
 
 ## A. Agent tasks
 
-The suite scheduled one attempt per local task on 2 December 2026. The `bb-opencode` adapter used OpenCode in BB with `opencode-go/deepseek-v4.1-flash` at low effort.
-The Stelz stack used a new direct native profile with scripts off and a local loopback fixture for each attempt that ran.
+The suite ran three attempts for each of seven local tasks on 3 December 2026.
+The `bb-opencode` adapter used the Stelz stack with `opencode-go/deepseek-v4.1-flash` at low effort.
+Each attempt used a new direct native profile with scripts off and a local loopback fixture.
+The runner skips a task when the stack lacks a required capability, and it skipped none in this run.
+The stack reported `file-upload` and `file-download`.
 
-In the 2 December run, the runner skipped upload and download as `unsupported_capability` and excluded them from the attempted count.
-Upload needs `file-upload`. Download needs `file-download`.
-File actions arrive with a new pull request that re-applies [PR #32](https://github.com/souljorje/stelz/pull/32).
-Until then, the runner skips a task when the stack does not report the capability that the task requires.
+The runner completed 20 of 21 attempts automatically.
+Upload, download, context-menu, long-form, session-restart, and shortcut each completed 3/3 attempts, and dynamic-tabs completed 2/3.
 
-Token totals include cache reads. Cost is unavailable. See the [agent benchmark rules](testing.md#agent-benchmark).
-The schema-1 run from 30 November, with three attempts per workflow, remains in Git history.
+One dynamic-tabs attempt reached the 300 s budget (`timeout`) and failed its finish check.
+All 13 browser calls succeeded. After the third tool call, the agent thread recorded no activity for about 4 minutes 20 seconds.
+The agent resumed, but the budget expired before it returned to the first tab. The cause of the agent inactivity was not determined.
+
+The median elapsed time was 54.9 s, and the median was 11 tool calls per attempt.
+Across the 20 attempts with completed phases, cache reads accounted for 5,207,424 of 6,031,771 tokens (86.3%).
+Dynamic-tabs had the highest median total at 459,994 tokens across two attempts. Session-restart followed at 407,493 tokens.
+Cost is unavailable. See the [agent benchmark rules](testing.md#agent-benchmark).
+
+The schema-1 run (30 November, three attempts per workflow) and the 2 December run (one attempt per task) remain in Git history.
 
 ## B. Runtime performance
 
 The Bun runner used the Stelz SDK, local fixtures, native test profiles, and default typing. It ran with page scripts disabled.
-Each repetition timed the first SDK start of a new profile and a restart of the same profile. The runner also timed control acquisition and seven actions.
+The runner timed three pairs of SDK starts. Each pair included the first start and a restart of the same profile.
+The phase from launcher entry to browser launch took a median 7.946 s cold and 7.532 s warm.
+The runner also timed control acquisition and seven actions. Action medians included 1.094 s for scroll, 0.230 s for snapshot, and 0.182 s for navigate.
+See [M4 efficiency priorities](#m4-efficiency-priorities) for start, type, and click medians.
 
-The runner sampled one 15 s window per load tier at 500 ms intervals. Each tier reached its target and completed automatically.
-Active profiles repeated the fixture action sequence concurrently. Each profile completed one or two cycles within the sampling window.
+The runner sampled one 15 s window per load tier at 500 ms intervals. Each tier (1, 2, 4, 8, 16, and 20 profiles) reached its target and completed automatically.
+Active profiles repeated the fixture action sequence concurrently. Each profile completed two cycles within the sampling window.
 Each load median uses 29 samples. CPU is a percentage of one core. Summed resident memory (RSS) can count shared pages more than once.
+At 20 profiles, median summed RSS was 30.18 GiB (26.08 GiB on 30 November), and median CPU was 322.5% of one core.
 The test ended at 20 profiles. Sustained-load capacity remains unknown.
 
 ## C. Public-site diagnostics
 
 The Bun runner used Stelz MCP on seven public pages in one persistent native profile.
 The runner used a 150 s deadline for Pixelscan and Turnstile and the default 120 s deadline for the other checks.
-The run on 30 November 2026 used Stelz 0.6.2 at `468bde8`. The runner released control and stopped the browser.
-The run recorded five auto and two incomplete outcomes, with four PASS, one FAIL, and two INCONCLUSIVE verdicts.
+The 3 December run used a new disposable test home and a fresh direct profile with no earlier cookies. The runner released control and stopped the browser.
+The run recorded five auto and two incomplete outcomes, with five PASS and two INCONCLUSIVE verdicts.
 
 | Check | Outcome | Verdict | Observation |
 | --- | --- | --- | --- |
-| Fingerprint Playground | Auto | FAIL | A desktop signal reported detection. |
+| Fingerprint Playground | Auto | PASS | All 11 desktop signals reported no detection. |
 | Fingerprint web scraping | Auto | PASS | The page rendered a flight card. |
-| Pixelscan | Incomplete | INCONCLUSIVE | The check reached its deadline. |
-| Rebrowser | Auto | PASS | The applicable probes reported clear. |
+| Pixelscan | Incomplete | INCONCLUSIVE | An MCP request timed out at 150 s. The final capture showed Bot check still collecting data. The Browser card after #37 is unconfirmed. |
+| Rebrowser | Auto | PASS | All nine applicable checks were clear. The site reported 11 skipped probes. |
 | reCAPTCHA v3 score demo | Auto | PASS | Score 0.9. |
-| 2Captcha reCAPTCHA v3 demo | Auto | PASS | Score 0.1. |
-| Turnstile non-interactive demo | Incomplete | INCONCLUSIVE | The check reached its deadline. |
+| 2Captcha reCAPTCHA v3 demo | Auto | PASS | Score 0.7. |
+| Turnstile non-interactive demo | Incomplete | INCONCLUSIVE | An MCP request timed out at 150 s. |
 
-The table uses the earlier snapshot-based Pixelscan reading.
 The runner now reads Pixelscan with a read-only DOM query, and the dedicated public-check profile enables scripts for that query. [PR #36](https://github.com/souljorje/stelz/pull/36)
 A failed Fingerprint card gives a masking advisory, and any other failed card gives a FAIL verdict. [Public fingerprint check rules](public-site-checks.md#result)
 
@@ -131,17 +145,19 @@ Mark an absent capability **unsupported**. Mark results **non-comparable** when 
 
 ## M2 reliability priorities
 
-1. **File transfer.** The 2 December run skipped upload and download as `unsupported_capability`. The schema-1 run completed zero of three attempts for each task. File actions arrive with a new pull request that re-applies [PR #32](https://github.com/souljorje/stelz/pull/32). See the rule for skipping tasks in [Section A](#a-agent-tasks).
-2. **Page context menu.** The current run completed one of one attempt automatically. The schema-1 run completed two of three attempts. One attempt gives insufficient evidence of a fix. Keep this priority until a repeated run shows that the fix works.
+1. **Public check completion.** Pixelscan and Turnstile reached the 150 s deadline with MCP request timeouts. The Pixelscan Browser card after #37 is unconfirmed.
+2. **Agent stall.** Dynamic-tabs completed 2/3 attempts. One attempt timed out after successful browser actions and about 4 minutes of agent inactivity. The cause was not determined.
 3. **Profile closure after an uncertain action.** An earlier four-profile trial lost a profile after an uncertain click. The baseline run completed all tiers.
-4. **Profile coherence.** M2-R traced the red Browser card to forced canvas noise in Stelz v0.6.0. Camoufox now chooses profile graphics. The next public run must check whether the Browser card is clear. [PR #37](https://github.com/souljorje/stelz/pull/37)
+4. **Profile coherence.** M2-R traced the red Browser card to forced canvas noise in Stelz v0.6.0. Camoufox now chooses profile graphics. The 3 December Pixelscan scan did not finish. The next public run must check whether the Browser card is clear. [PR #37](https://github.com/souljorje/stelz/pull/37)
+
+File transfer (6/6) and the page context menu (3/3) completed every attempt on 3 December and are no longer priorities.
 
 ## M4 efficiency priorities
 
-1. **Type and click latency.** The slowest measured actions took median 2.286 s and 1.828 s. Repeated actions add latency within a workflow.
-2. **Browser startup.** Cold and warm medians were 3.816 s and 3.826 s. In three pairs, restart took about as long as first start.
-3. **Cache reads.** Cache reads accounted for 1,788,416 of 2,000,242 tokens (89.4%) across the five tasks that ran. `context-menu` had the highest median at 711,308 total tokens, including 648,832 cache-read tokens.
-4. **Memory under load.** Median summed RSS reached 26.08 GiB at 20 active profiles on the 32 GiB host. Longer runs and other workloads remain unmeasured.
+1. **Browser startup.** The medians were 9.787 s cold and 9.793 s warm. The 30 November medians were 3.816 s cold and 3.826 s warm. The launcher phase took most of the time. The run did not measure the cause. The upstream launcher may first open and close a temporary GPU probe browser. The timing is consistent with that behavior. [S7]
+2. **Memory under load.** Median summed RSS reached 30.18 GiB at 20 active profiles on the 32 GiB host.
+3. **Type and click latency.** The medians were 2.123 s for type and 1.661 s for click.
+4. **Cache reads.** Cache reads accounted for 86.3% of tokens across the 20 attempts with completed phases. Dynamic-tabs had the highest median total tokens.
 
 ## Publication
 

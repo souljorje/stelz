@@ -38,12 +38,11 @@ The agent installs Stelz, connects its browser tools, and opens the Stelz UI.
 
 ## Benchmarks
 
-Measured on one machine.
+Measured on one machine (2026-12-03, Stelz 0.6.3).
 
-- Agent tasks (2026-12-02, Stelz 0.6.2) completed 5/5 supported attempts, 5 automatically.
-- Unsupported, not run: `download` (needs `file-download`), `upload` (needs `file-upload`). The `stelz` stack does not report these capabilities.
-- Median start times (2026-11-30, Stelz 0.6.2) were 3.816 s cold and 3.826 s warm. Median action times were 2.286 s for typing and 1.828 s for clicking.
-- Public diagnostics (2026-11-30, Stelz 0.6.2) recorded 4 PASS, 1 FAIL, 2 INCONCLUSIVE.
+- Agent tasks completed 20/21 supported attempts, 20 automatically.
+- Median start times were 9.787 s cold and 9.793 s warm. Median action times were 2.123 s for typing and 1.661 s for clicking.
+- Public diagnostics recorded 5 PASS, 2 INCONCLUSIVE.
 - Comparator results are pending.
 
 A pass does not guarantee that websites cannot detect automation.
