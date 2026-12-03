@@ -40,7 +40,10 @@ const core = entries
   .map((item) => item.name);
 
 test('every upstream tool has a Stelz entry, or is excluded', () => {
-  const classified = [...entries.map((item) => item.upstream), ...excluded];
+  const classified = [
+    ...entries.flatMap((item) => (item.upstream ? [item.upstream] : [])),
+    ...excluded,
+  ];
   expect(new Set(classified).size).toBe(classified.length);
   expect([...classified].sort()).toEqual([...upstream.TOOL_NAMES].sort());
 });
@@ -50,7 +53,11 @@ test('names are unique, use the tab_ prefix, and give every tool a deadline', ()
   expect(new Set(names).size).toBe(names.length);
   for (const item of entries) {
     expect(item.name, item.name).toMatch(/^tab_[a-z_]+$/);
-    expect(item.upstream, item.name).toMatch(/^camofox_[a-z_]+$/);
+    if (item.upstream) {
+      expect(item.upstream, item.name).toMatch(/^camofox_[a-z_]+$/);
+    } else {
+      expect(item.localSchema).toBeDefined();
+    }
     const limit = item.deadline({});
     expect(Number.isFinite(limit) && limit > 0, item.name).toBe(true);
   }
@@ -117,6 +124,7 @@ test('no exposed schema has a routing field or an excluded property, and the ups
     'expected_accessible_name',
     'target',
     'observe',
+    'button',
   ]);
   expect(Object.keys(tool('tab_screenshot').inputSchema.properties!)).toEqual([
     'tabId',
@@ -337,7 +345,9 @@ test('an offset needs the viewId of its reply, and paging cannot shape a new vie
 });
 
 test('a missing upstream tool stops startup', () => {
-  for (const item of entries.filter((item) => item.policy !== 'held')) {
+  for (const item of entries.filter(
+    (item) => item.upstream && item.policy !== 'held',
+  )) {
     expect(
       () =>
         browserTools(
@@ -760,4 +770,56 @@ test('deadlines come from the call arguments, with caps', () => {
     EVALUATE_DEFAULT_MS,
   );
   expect(() => deadline('tab_unknown', {})).toThrow('Unknown browser tool');
+});
+
+test('file capabilities accept only opaque IDs and one target, and click accepts only left or right', () => {
+  const uploadId = crypto.randomUUID();
+  const selector = '#files';
+  expect(
+    toolArguments(tool('tab_upload'), {
+      tabId,
+      selector,
+      uploadIds: [uploadId],
+    }),
+  ).toEqual({ tabId, selector, uploadIds: [uploadId] });
+  expect(toolArguments(tool('tab_download'), { tabId, ref: 'e1' })).toEqual({
+    tabId,
+    ref: 'e1',
+  });
+  expect(
+    toolArguments(tool('tab_read_download'), { downloadId: uploadId }),
+  ).toEqual({ downloadId: uploadId });
+  for (const args of [
+    { tabId, uploadIds: [uploadId] },
+    { tabId, selector, ref: 'e1', uploadIds: [uploadId] },
+    { tabId, selector, uploadIds: [uploadId], path: '/tmp/source' },
+    ...[
+      [],
+      [uploadId, uploadId],
+      ['../x'],
+      [uploadId + '\n'],
+      Array(101).fill(uploadId),
+    ].map((uploadIds) => ({ tabId, selector, uploadIds })),
+  ]) {
+    expect(() => toolArguments(tool('tab_upload'), args)).toThrow();
+  }
+  for (const [name, args] of [
+    ['tab_download', { tabId, selector, url: 'https://example.test' }],
+    ['tab_download', { tabId, selector, path: '/tmp/result' }],
+    ['tab_read_download', { downloadId: '/tmp/result' }],
+    ['tab_read_download', { downloadId: uploadId, path: '/tmp/outside' }],
+  ] as const) {
+    expect(() => toolArguments(tool(name), args)).toThrow();
+  }
+  expect(toolArguments(tool('tab_click'), { tabId, selector })).toEqual({
+    tabId,
+    selector,
+  });
+  expect(
+    toolArguments(tool('tab_click'), { tabId, selector, button: 'right' })
+      .button,
+  ).toBe('right');
+  expect(() =>
+    toolArguments(tool('tab_click'), { tabId, selector, button: 'middle' }),
+  ).toThrow('button must be');
 });

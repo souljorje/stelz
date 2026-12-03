@@ -176,6 +176,7 @@ export function networkRevision(
               name: _name,
               typingMode: _typingMode,
               allowScripts: _allowScripts,
+              allowFiles: _allowFiles,
               ...profile
             }) => profile,
           ),
@@ -867,8 +868,17 @@ export async function updateTyping(id: string, input: unknown) {
   });
 }
 
-// Only a person sets the scripts switch, in the CLI or the UI. The value is explicit, so no revision is necessary.
-export async function updateScripts(id: string, input: unknown) {
+// The CLI and UI set explicit grants. They do not need a revision.
+export const updateScripts = (id: string, input: unknown) =>
+  updateGrant(id, input, 'allowScripts');
+export const updateFiles = (id: string, input: unknown) =>
+  updateGrant(id, input, 'allowFiles');
+
+async function updateGrant(
+  id: string,
+  input: unknown,
+  grant: 'allowScripts' | 'allowFiles',
+) {
   const value = data(input);
   const { allow } = value;
   if (
@@ -886,9 +896,9 @@ export async function updateScripts(id: string, input: unknown) {
     const candidate = structuredClone(config),
       next = candidate.profiles.find((item) => item.id === id)!;
     if (allow) {
-      next.allowScripts = true;
+      next[grant] = true;
     } else {
-      delete next.allowScripts;
+      delete next[grant];
     }
     validateSettings(candidate);
     // A single atomic catalog replacement needs no secrets-file transaction.

@@ -547,6 +547,39 @@ test('the core skips an unsupported task before fixture or browser startup', asy
   );
 });
 
+test('the core renders an opaque file reference from the stack', async () => {
+  const instruction = 'Attach {{files.sample}} at {{url}}.';
+  const task = { ...tasks.upload!, instruction };
+  const reference = 'fake:sample#1';
+  const rendered = `Attach ${reference} at http://fixture.test/.`;
+  await checkBatch(
+    {
+      tasks: [task],
+      createStack: () => {
+        const stack = fakeStack({ capabilities: task.requires });
+        return {
+          ...stack,
+          async start(input) {
+            expect(input.inputFiles).toEqual(task.inputFiles);
+            return {
+              ...(await stack.start(input)),
+              fileReferences: { sample: reference },
+            };
+          },
+        };
+      },
+      async run({ instruction }) {
+        expect(instruction).toEndWith(rendered);
+        return done;
+      },
+    },
+    (result, _, { exitCode }) => {
+      expect(exitCode).toBe(0);
+      expect(result.task).toBe(rendered);
+    },
+  );
+});
+
 test.each([
   'trajectory failure',
   'journal failure',

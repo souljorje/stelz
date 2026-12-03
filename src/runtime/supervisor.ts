@@ -107,6 +107,7 @@ const env = {
   STELZ_TYPING_MODE: typingMode(),
   STELZ_IP_CHECK_INTERVAL_MS: String(ipCheckIntervalMs()),
   STELZ_PROFILE_ID: p.id,
+  STELZ_MANAGED_ACTIONS: '1',
   STELZ_PROFILE_DIR: runtimeDir,
   STELZ_EXPECTED_IP: '',
   STELZ_HOME: HOME_DIR,

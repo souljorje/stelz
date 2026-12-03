@@ -8,8 +8,16 @@ import { dirname, join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
-import { fixture } from '../helpers/fixture.ts';
-import { parseToolText, routeProfileTools } from '../helpers/mcp-client.ts';
+import type {
+  DownloadFile,
+  UploadFile,
+} from '../../src/profiles/file-contract.ts';
+import { attachmentText, blobText, fixture } from '../helpers/fixture.ts';
+import {
+  fileMcpArgs,
+  parseToolText,
+  routeProfileTools,
+} from '../helpers/mcp-client.ts';
 import { compareObservations } from '../helpers/observations.ts';
 import { hasPngHeader } from '../helpers/png.ts';
 import { unusedPorts } from '../helpers/ports.ts';
@@ -68,7 +76,7 @@ async function connect(id: string, label: string) {
   clients.push(client);
   const transport = new StdioClientTransport({
     command: Bun.which('bun')!,
-    args: ['--no-env-file', cli, 'mcp'],
+    args: fileMcpArgs(cli),
     env,
     stderr: 'inherit',
   });
@@ -221,6 +229,156 @@ function processTree(root: number) {
   return found;
 }
 /** The fixture page posts what the browser shows of its device when the URL has a capture ID. */
+const fileProfile = 'profile-01';
+const listFiles = async () =>
+  (
+    JSON.parse(
+      await command('profile', 'files', 'list', fileProfile, '--json'),
+    ) as {
+      files: (UploadFile | DownloadFile)[];
+    }
+  ).files;
+
+async function fileSmoke(client: Client, tabId: string, url: string) {
+  await call(client, 'tab_navigate', { tabId, url: `${url}/?files` });
+  await call(client, 'tab_snapshot', { tabId });
+  const stage = async (name: string, bytes: number[]) => {
+    const path = join(home, name);
+    writeFileSync(path, Buffer.from(bytes), { mode: 0o600 });
+    return (
+      JSON.parse(
+        await command('profile', 'files', 'stage', fileProfile, path, '--json'),
+      ) as UploadFile
+    ).uploadId;
+  };
+  const first = await stage('one.bin', [0, 7, 255]);
+  const second = await stage('two.bin', [4, 3, 2, 1]);
+  const attach = {
+    tabId,
+    selector: '#exact-files',
+    uploadIds: [first, second],
+  };
+  await refused(client, 'tab_upload', attach, 'file_access_disabled');
+  const lifetime = JSON.stringify(instance(fileProfile));
+  await command('profile', 'config', fileProfile, '--allow-files');
+  await refused(
+    client,
+    'tab_upload',
+    { ...attach, selector: 'input[type=file]' },
+    'invalid_upload_target',
+  );
+  await refused(
+    client,
+    'tab_upload',
+    { ...attach, selector: '#disabled-file', uploadIds: [first] },
+    'invalid_upload_target',
+  );
+  assert(
+    (await call(client, 'tab_upload', attach)).ok,
+    'The exact multi-file upload failed',
+  );
+  assert(
+    (
+      await call(client, 'tab_upload', {
+        tabId,
+        target: { role: 'button', name: 'Choose file' },
+        uploadIds: [first],
+      })
+    ).ok,
+    'The unmarked native chooser could not attach the staged file',
+  );
+  const panel = await call(client, 'tab_click', {
+    tabId,
+    target: { role: 'button', name: 'Open file panel' },
+  });
+  assert(
+    String(panel.snapshot).includes('File panel'),
+    'The click observation did not show the file panel',
+  );
+  assert(
+    (
+      await call(client, 'tab_upload', {
+        tabId,
+        selector: '#panel-file',
+        uploadIds: [first],
+      })
+    ).ok,
+    'The named panel input could not attach the staged file',
+  );
+  await call(client, 'tab_click', { tabId, selector: '#close-panel' });
+  await call(client, 'tab_click', { tabId, selector: '#submit-files' });
+  assert(
+    (
+      await call(client, 'tab_wait', {
+        tabId,
+        contains:
+          'decoy= exact-files=one.bin:0.7.255,two.bin:4.3.2.1 chosen-file=one.bin:0.7.255 panel-file=one.bin:0.7.255',
+      })
+    ).found,
+    'File bytes or targeting did not match',
+  );
+
+  const captured = await call(client, 'tab_download', {
+    tabId,
+    target: { role: 'link', name: 'Download attachment' },
+  });
+  const downloadId = captured.downloadId as string;
+  const data = await call(client, 'tab_read_download', { downloadId });
+  assert(
+    data.name === 'fixture-attachment.txt' &&
+      data.text === attachmentText &&
+      data.path === captured.path &&
+      readFileSync(String(data.path), 'utf8') === attachmentText,
+    'HTTP download metadata, saved bytes or readback did not match',
+  );
+
+  await call(client, 'tab_click', { tabId, selector: '#make-blob' });
+  let files = await listFiles();
+  for (
+    let i = 0;
+    !files.some((file) => file.name === 'fixture-blob.txt');
+    i++
+  ) {
+    assert(i < 40, 'The automatic blob capture did not publish');
+    await Bun.sleep(100);
+    files = await listFiles();
+  }
+  const passive = files.find(
+    (file) => file.name === 'fixture-blob.txt',
+  ) as DownloadFile;
+  assert(
+    'path' in passive && readFileSync(passive.path, 'utf8') === blobText,
+    'The blob bytes did not match',
+  );
+  await command('profile', 'config', fileProfile, '--no-allow-files');
+  await refused(
+    client,
+    'tab_read_download',
+    { downloadId },
+    'file_access_disabled',
+  );
+  assert(
+    JSON.stringify(instance(fileProfile)) === lifetime,
+    'A live grant replaced the browser',
+  );
+  await call(client, 'tab_click', {
+    tabId,
+    selector: '#context-trigger',
+    button: 'right',
+  });
+  await call(client, 'tab_click', {
+    tabId,
+    target: { role: 'menuitem', name: 'Approve sample' },
+  });
+  assert(
+    (await call(client, 'tab_wait', { tabId, contains: 'Sample approved' }))
+      .found,
+    'A trusted right click did not open the page menu',
+  );
+  await command('profile', 'config', fileProfile, '--allow-files');
+  return downloadId;
+}
+
 async function observed(id: string) {
   for (let n = 0; n < 200; n++) {
     const value = pageServer?.observations.get(id);
@@ -720,6 +878,12 @@ try {
     result: 'passed',
     evidence: { waitedMs: late.waitedMs },
   });
+  const retainedDownloadId = await fileSmoke(a.client, work, pageServer.url);
+  report.push({
+    check:
+      'Live file grants, exact upload, downloads, and a trusted page context menu',
+    result: 'passed',
+  });
   await call(a.client, 'tab_close', { tabId: work });
   assert(
     !JSON.stringify(await call(a.client, 'tab_list')).includes(work),
@@ -772,6 +936,14 @@ try {
     );
   };
   await checkSamePage(b.client);
+  assert(
+    (
+      await call(b.client, 'tab_read_download', {
+        downloadId: retainedDownloadId,
+      })
+    ).text === attachmentText,
+    'The download did not survive handoff',
+  );
   report.push({
     check:
       'Deliberate release and handoff retain process, tab, storage and fingerprint',
@@ -969,6 +1141,16 @@ try {
       id,
       await call(next.client, 'tab_list'),
     );
+    if (id === fileProfile) {
+      assert(
+        (
+          await call(next.client, 'tab_read_download', {
+            downloadId: retainedDownloadId,
+          })
+        ).text === attachmentText,
+        'The download did not survive restart',
+      );
+    }
     await call(next.client, 'tab_navigate', {
       tabId,
       url: `${pageServer.url}/?capture=after-${id}`,

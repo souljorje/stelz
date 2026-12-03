@@ -337,9 +337,59 @@ test('CLI refuses a bad scripts command and leaves the catalog unchanged', async
   });
   const help = await run(dir, ['profile', 'config', '--help']);
   expect(help.out.trim()).toBe(
-    'stelz profile config ID --allow-scripts | --no-allow-scripts [--json]',
+    'stelz profile config ID --allow-scripts | --no-allow-scripts | --allow-files | --no-allow-files [--json]',
   );
   expect((await run(dir, ['profile', '--help'])).out).toContain(
     'stelz profile config ID',
   );
+});
+
+test('file commands work with the grant off and grant changes are independent', async () => {
+  const dir = home();
+  initializeHome(dir);
+  expect((await create(dir)).code).toBe(0);
+  expect(JSON.parse(files(dir)[0]!).profiles[0]).not.toHaveProperty(
+    'allowFiles',
+  );
+  const path = join(dir, 'report.txt');
+  writeFileSync(path, 'report');
+  const profileFiles = (...args: string[]) =>
+    run(dir, ['profile', 'files', ...args, '--json']);
+  const staged = await profileFiles('stage', 'work', path);
+  expect(staged.code).toBe(0);
+  const uploadId = staged.value.uploadId;
+  expect(typeof uploadId).toBe('string');
+  expect(staged.value).toEqual({
+    ok: true,
+    uploadId,
+    name: 'report.txt',
+    bytes: 6,
+  });
+  expect(
+    (await profileFiles('stage', '../outside', path)).value.error.code,
+  ).toBe('invalid_input');
+  expect((await profileFiles('list', 'other')).value.error.code).toBe(
+    'not_found',
+  );
+  await config(dir, 'work', '--allow-scripts');
+  for (const [flag, allowFiles] of [
+    ['--allow-files', true],
+    ['--no-allow-files', false],
+  ] as const) {
+    expect((await config(dir, 'work', flag)).value.profile).toEqual({
+      id: 'work',
+      allowFiles,
+    });
+    const saved = JSON.parse(files(dir)[0]!).profiles[0];
+    expect(saved.allowScripts).toBe(true);
+    expect(saved.allowFiles).toBe(allowFiles ? true : undefined);
+    expect((await profileFiles('list', 'work')).value.files).toEqual([
+      { uploadId, name: 'report.txt', bytes: 6 },
+    ]);
+  }
+  expect((await profileFiles('remove', 'work', uploadId)).value).toEqual({
+    ok: true,
+    removed: uploadId,
+  });
+  expect((await profileFiles('list', 'work')).value.files).toEqual([]);
 });

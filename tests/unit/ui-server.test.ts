@@ -30,6 +30,7 @@ function profile(id = 'profile-02'): UiProfile {
       defaultMode: 'balanced',
     },
     allowScripts: false,
+    allowFiles: false,
     exitIp: null,
     checkedAt: null,
     fixedIpVerified: false,
@@ -143,6 +144,10 @@ function fixture(
       }
       calls.push(`scripts:${id}:${update.allow}`);
       return { ...profile(id), allowScripts: update.allow };
+    },
+    async updateFiles(id, update) {
+      calls.push(`files:${id}:${update.allow}`);
+      return { ...profile(id), allowFiles: update.allow === true };
     },
     async renameProfile(id, update) {
       if (
@@ -271,6 +276,13 @@ test('write routes dispatch one call to the model and return the saved profile',
     ],
     ['PUT', `${id}/scripts`, { allow: true }, 200, { allowScripts: true }],
     [
+      'PUT',
+      `${id}/files`,
+      { allow: true },
+      200,
+      { allowFiles: true, allowScripts: false },
+    ],
+    [
       'PATCH',
       id,
       { revision, name: 'Work profile' },
@@ -293,6 +305,7 @@ test('write routes dispatch one call to the model and return the saved profile',
     'save:profile-02',
     'typing:profile-02',
     'scripts:profile-02:true',
+    'files:profile-02:true',
     'rename:profile-02',
   ]);
 });
@@ -363,6 +376,7 @@ test('profile rename exposes pending state and excludes other writes and UI shut
       ['/network', 'PUT', { revision: 'revision-1' }],
       ['/typing', 'PUT', { revision: 'typing-revision-1', mode: 'keyboard' }],
       ['/scripts', 'PUT', { allow: true }],
+      ['/files', 'PUT', { allow: true }],
       ['/actions', 'POST', { action: 'start' }],
       ['/window', 'POST', { instanceId: 'existing' }],
     ] as const) {

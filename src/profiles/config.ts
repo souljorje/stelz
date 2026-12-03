@@ -80,6 +80,7 @@ export type Profile = {
   storage?: 'native';
   typingMode?: TypingMode;
   allowScripts?: boolean;
+  allowFiles?: boolean;
 };
 export type Settings = { profiles: Profile[] };
 export function parseProfileName(value: unknown): string {
@@ -155,6 +156,7 @@ export function validateSettings(input: unknown): Settings {
             'storage',
             'typingMode',
             'allowScripts',
+            'allowFiles',
           ].includes(key),
       )
     ) {
@@ -171,8 +173,10 @@ export function validateSettings(input: unknown): Settings {
     if (p.typingMode !== undefined && !isTypingMode(p.typingMode)) {
       throw Error('Typing mode must be balanced, keyboard, or instant.');
     }
-    if (p.allowScripts !== undefined && typeof p.allowScripts !== 'boolean') {
-      throw Error('allowScripts must be true or false.');
+    for (const grant of ['allowScripts', 'allowFiles'] as const) {
+      if (p[grant] !== undefined && typeof p[grant] !== 'boolean') {
+        throw Error(`${grant} must be true or false.`);
+      }
     }
     for (const name of [p.proxyEnv, p.expectedIPEnv]) {
       if (
@@ -276,11 +280,12 @@ export function proxyEnvironment(p: Profile): Record<string, string> {
   };
 }
 export function configurationHash(p: Profile) {
-  // Display names, typing preferences, and the scripts switch do not change launch state.
+  // Display names, typing preferences, and person-only grants do not change launch state.
   const {
     name: _name,
     typingMode: _typingMode,
     allowScripts: _allowScripts,
+    allowFiles: _allowFiles,
     ...launchProfile
   } = p;
   const interval = ipCheckIntervalMs(),

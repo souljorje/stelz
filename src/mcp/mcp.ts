@@ -8,6 +8,7 @@ import {
 import type { ToolResult } from '../browser/catalog.ts';
 import { LocationError } from '../browser/location.ts';
 import { settings } from '../profiles/config.ts';
+import { FileError } from '../profiles/file-contract.ts';
 import { STELZ_VERSION } from '../versions.ts';
 import { loadContracts } from './contracts.ts';
 import { createControlRegistry } from './control-registry.ts';
@@ -114,7 +115,7 @@ export async function runMcp(options: { tools?: string } = {}) {
     {
       capabilities: { tools: {} },
       instructions:
-        "Register Stelz once. Discover profiles with profile_list. Create and start them explicitly. Every owned operation requires the profileId and controlHandle from this connection's profile_acquire. One profile has one browser and one controller. You may control multiple profiles in parallel. Act only on a fresh observation: a snapshot or an action diff that you read after the page last changed. Read a full tab_snapshot on a new tab, after a navigation, and after profile_resume. Each tab_click, tab_type, tab_select, and tab_press returns a diff. Read it to check the result. Do not call tab_snapshot after an action. Target elements by role and name (target). Use a ref only if the last result showed it. If an expected change is not in the diff yet, use tab_wait. Pause for human authentication in the same window. Release each handle for handoff. Disconnect preserves browsers and pages. Never repeat an uncertain browser action automatically. First read a fresh tab_snapshot to see what happened.",
+        "Register Stelz once. Discover profiles with profile_list. Create and start them explicitly. Every owned operation requires the profileId and controlHandle from this connection's profile_acquire. One profile has one browser and one controller. You may control multiple profiles in parallel. Act only on a fresh observation: a snapshot or an action diff that you read after the page last changed. Read a full tab_snapshot on a new tab, after a navigation, and after profile_resume. By default tab_click, tab_type, tab_select, tab_press, tab_upload, and tab_download return a diff. Read it to check the result. Do not call tab_snapshot after an action. Target elements by role and name (target). Use a ref only if the last result showed it. If an expected change is not in the diff yet, use tab_wait. Pause for human authentication in the same window. Release each handle for handoff. Disconnect preserves browsers and pages. Never repeat an uncertain browser action automatically. First read a fresh tab_snapshot to see what happened.",
     },
   );
   // The tool list stays fixed for the connection. A bad `--tools` name fails here, before the server connects.
@@ -158,7 +159,9 @@ export async function runMcp(options: { tools?: string } = {}) {
                         },
                         location: error.location,
                       })
-                    : (error as Error).message,
+                    : error instanceof FileError
+                      ? JSON.stringify({ error: error.details() })
+                      : (error as Error).message,
               },
             ],
           };

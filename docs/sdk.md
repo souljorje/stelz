@@ -109,7 +109,7 @@ An action names its element with a role and an accessible name, as `tab_snapshot
 | Method | Effect |
 | --- | --- |
 | `navigate(url)` | Goes to a URL. |
-| `click(role, name, { nth? })` | Clicks the element. |
+| `click(role, name, { nth?, button? })` | Clicks the element. |
 | `type(role, name, text, { mode?, pressEnter?, nth? })` | Enters text with the typing semantics of Stelz. It is not Playwright `fill()`. See [Typing](configuration/typing.md). |
 | `select(role, name, option, { nth? })` | Chooses an option in a native list. |
 | `press(key)` | Presses one key. |
@@ -125,6 +125,20 @@ An action names its element with a role and an accessible name, as `tab_snapshot
 - An expectation fails with a clear message when the element or the text does not appear. The message also covers a pause or a release during the wait.
 - `snapshot` returns the whole text of the page, without collapsed items. It reads a long page in windows of 80000 characters and joins them. It does not fail on truncation. `scope`, `contains`, and `diff` work as in [Snapshots](mcp.md#snapshots).
 - `evaluate` works only on a profile that a person set with **Allow scripts**. See [Scripts](mcp.md#scripts). The SDK cannot change that setting. Turn it on before the script starts.
+
+### Files and right click
+
+- Pass `{ button: "right" }` to `page.click` for a page context menu. The default is left. Right click works with **Allow files** off. Use `browser.pause()` and `browser.resume()` for native Firefox menus.
+- Enable **Allow files** for uploads and downloads in the profile's own `files/` folder. See [Allow files](cli.md#allow-files).
+- Pass file IDs from the same profile to the file methods. Only CLI staging accepts a local source path. See [Manage files](cli.md#manage-files).
+
+```ts
+await page.tab_upload({ selector: "#files" }, [firstUploadId, secondUploadId]);
+const saved = await page.tab_download({ target: { role: "link", name: "Download" } });
+const { text } = await page.tab_read_download(saved.downloadId);
+```
+
+Pass one element as `{ target }`, `{ ref }`, or `{ selector }`. Keep returned download paths on the Stelz machine. A `FileError` exposes `code` and, for input failures, `actionState`. For results, limits, and procedures, see [Files in MCP](mcp.md#files).
 
 ## Queue and errors
 

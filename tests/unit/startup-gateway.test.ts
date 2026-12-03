@@ -78,7 +78,7 @@ async function fixture() {
   writeFileSync(
     join(upstream, 'mcp/lib/tool-contracts.mjs'),
     `
-    export const TOOL_DEFS = ${JSON.stringify(entries.filter((item) => item.policy !== 'held').map((item) => item.upstream))}
+    export const TOOL_DEFS = ${JSON.stringify(entries.filter((item) => item.upstream && item.policy !== 'held').map((item) => item.upstream))}
       .map(name => ({ name, description: name, inputSchema: { type: 'object', properties: { tabId: { type: 'string' } }, required: ['tabId'] } }));
     export async function runTool() { return globalThis.__gatewayAction(); }
   `,
@@ -95,7 +95,7 @@ async function fixture() {
     const app = { get(path, ...handlers) { routes.set('GET ' + path, handlers); }, post(path, ...handlers) { routes.set('POST ' + path, handlers); } };
     const auth = () => (req, res, next) => req.headers.authorization === 'Bearer ' + process.env.CAMOFOX_ACCESS_KEY
       ? next() : res.status(401).json({ error: 'Unauthorized' });
-    const page = Object.assign(new EventEmitter(), { url: () => 'about:blank' });
+    const page = Object.assign(new EventEmitter(), { url: () => 'about:blank', isClosed: () => false });
     const context = Object.assign(new EventEmitter(), { pages: () => [page], async close() {
       fs.writeFileSync(path.join(directory, 'context-closed'), 'closed'); context.emit('close');
     } });

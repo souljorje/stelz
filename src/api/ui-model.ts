@@ -34,6 +34,7 @@ import {
   ProfileConfigurationError,
   renameProfile,
   typingRevision,
+  updateFiles,
   updateNetwork,
   updateScripts,
   updateTyping,
@@ -475,6 +476,7 @@ function profile(
       defaultMode: defaultTypingMode,
     },
     allowScripts: p.allowScripts === true,
+    allowFiles: p.allowFiles === true,
   };
 }
 
@@ -580,6 +582,22 @@ async function safe<T>(action: () => Promise<T>): Promise<T> {
 }
 
 export function createUiModel(): UiModel {
+  const saveGrant = (
+    update: typeof updateScripts,
+    id: string,
+    input: Record<string, unknown>,
+  ) =>
+    safe(async () => {
+      const result = await update(id, input);
+      const raw = data(await reportStatus(id));
+      return profile(
+        result.config,
+        result.profile,
+        raw,
+        result.secrets,
+        redactor(result.config, [data(raw.controller).id]),
+      );
+    });
   return {
     snapshot: () =>
       safe(async () => {
@@ -722,17 +740,7 @@ export function createUiModel(): UiModel {
           redactor(result.config, [data(raw.controller).id]),
         );
       }),
-    updateScripts: (id, input) =>
-      safe(async () => {
-        const result = await updateScripts(id, input);
-        const raw = data(await reportStatus(id));
-        return profile(
-          result.config,
-          result.profile,
-          raw,
-          result.secrets,
-          redactor(result.config, [data(raw.controller).id]),
-        );
-      }),
+    updateScripts: (id, input) => saveGrant(updateScripts, id, input),
+    updateFiles: (id, input) => saveGrant(updateFiles, id, input),
   };
 }
