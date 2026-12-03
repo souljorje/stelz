@@ -17,6 +17,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
 import { entries, excluded } from '../../src/browser/catalog.ts';
+import { LINUX_DISPLAY_HINT } from '../../src/browser/desktop-display.ts';
 import {
   commitFingerprint,
   stageFingerprint,
@@ -76,7 +77,7 @@ function record(f: Fixture, overrides: Record<string, unknown> = {}) {
 }
 async function spawn(f: Fixture, args: string[]) {
   const child = Bun.spawn([bun, '--no-env-file', ...args], {
-    env: { ...process.env, STELZ_HOME: f.home },
+    env: { ...process.env, STELZ_HOME: f.home, DISPLAY: ':fixture' },
     stdout: 'pipe',
     stderr: 'pipe',
   });
@@ -97,6 +98,90 @@ function ownedRecord(pid: number) {
   expect(start).toBeTruthy();
   return start!;
 }
+
+test('Linux Start without DISPLAY reports the hint before reserving or checking location', async () => {
+  const f = fixture();
+  try {
+    const location = join(f.idDir, 'location.json');
+    const previous = JSON.stringify({
+      version: 1,
+      inputId: 'fixture',
+      result: { status: 'blocked', code: 'PROXY_UNREACHABLE' },
+    });
+    writeFileSync(location, previous);
+    const result = await runScript(
+      f,
+      `
+      const { start } = await import(${JSON.stringify(f.runtime)});
+      Object.defineProperty(process, 'platform', { value: 'linux' });
+      delete process.env.DISPLAY;
+      try { await start('test'); } catch (error) { console.error(error.message); process.exitCode = 1; }
+      `,
+    );
+    expect(result).toMatchObject({
+      code: 1,
+      stderr: LINUX_DISPLAY_HINT + '\n',
+    });
+    expect(JSON.parse((await run(f, 'status', 'test')).stdout)).toMatchObject({
+      phase: 'stopped',
+      error: LINUX_DISPLAY_HINT,
+    });
+    expect(existsSync(join(f.idDir, 'running.json'))).toBe(false);
+    expect(existsSync(join(f.idDir, 'browser-data'))).toBe(false);
+    expect(readFileSync(location, 'utf8')).toBe(previous);
+  } finally {
+    dispose(f);
+  }
+});
+
+test('Linux Start still requires DISPLAY if the observed lifetime stops before admission', async () => {
+  const f = fixture();
+  try {
+    const runningFile = join(f.idDir, 'running.json');
+    record(f, {
+      pid: 0,
+      supervisorStart: undefined,
+      serverPid: undefined,
+      serverStart: undefined,
+      serverState: 'not-started',
+    });
+    const previous = readFileSync(runningFile, 'utf8');
+    const result = await runScript(
+      f,
+      `
+      import { mock } from 'bun:test';
+      import { writeFileSync } from 'node:fs';
+      const processModule = ${JSON.stringify(join(f.packageRoot, 'src/runtime/profile-process.ts'))};
+      const processes = await import(processModule);
+      const running = processes.running;
+      mock.module(processModule, () => ({ ...processes, running(id) {
+        const active = running(id);
+        if (active) {
+          // Finish shutdown after Start observes the lifetime and before it rechecks under admission.
+          writeFileSync(${JSON.stringify(join(f.idDir, 'stopped.json'))}, JSON.stringify({ instanceId: active.instanceId }));
+        }
+        return active;
+      } }));
+      const { start } = await import(${JSON.stringify(f.runtime)});
+      Object.defineProperty(process, 'platform', { value: 'linux' });
+      delete process.env.DISPLAY;
+      try { await start('test'); } catch (error) { console.error(error.message); process.exitCode = 1; }
+      `,
+    );
+    expect(result).toMatchObject({
+      code: 1,
+      stderr: LINUX_DISPLAY_HINT + '\n',
+    });
+    expect(readFileSync(runningFile, 'utf8')).toBe(previous);
+    expect(existsSync(join(f.idDir, 'supervisor.log'))).toBe(false);
+    expect(JSON.parse((await run(f, 'status', 'test')).stdout)).toMatchObject({
+      phase: 'stopped',
+      error: LINUX_DISPLAY_HINT,
+    });
+  } finally {
+    dispose(f);
+  }
+});
 
 test('startup rejects a stale installed plugin before a proxied browser can launch', async () => {
   const f = fixture();

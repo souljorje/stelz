@@ -64,7 +64,7 @@ test('the exit-IP check stops on proxy authentication and cancellation', async (
   ).rejects.toThrow();
   expect(count).toBe(1);
 });
-test('the launcher reads the paired engine version from a macOS bundle and requires the prepared model', async () => {
+test('the launcher reads the paired engine version from a macOS bundle and prepares on both desktop platforms', async () => {
   const home = mkdtempSync(join(tmpdir(), 'stelz-launcher-')),
     executable = join(home, 'Camoufox.app/Contents/MacOS/camoufox');
   const previous = {
@@ -182,6 +182,10 @@ test('the launcher reads the paired engine version from a macOS bundle and requi
     for (const name of ['inherited-model', 'previous-model']) {
       expect(existsSync(join(home, name))).toBe(false);
     }
+    Object.defineProperty(process, 'platform', { ...platform, value: 'linux' });
+    await expect(prepareProfileLaunch({}, prepare)).resolves.toMatchObject({
+      ff_version: major,
+    });
   } finally {
     fingerprintModel().setModelDir(previousModel);
     Object.defineProperty(process, 'platform', platform);
@@ -199,12 +203,12 @@ test('unsupported display platforms stop before upstream preparation can write g
   const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
   let called = false;
   try {
-    Object.defineProperty(process, 'platform', { ...platform, value: 'linux' });
+    Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
     await expect(
       prepareProfileLaunch({}, async () => {
         called = true;
       }),
-    ).rejects.toThrow('Browser Start requires macOS');
+    ).rejects.toThrow('Browser Start requires macOS or Linux');
     expect(called).toBe(false);
   } finally {
     Object.defineProperty(process, 'platform', platform);

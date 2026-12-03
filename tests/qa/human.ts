@@ -8,18 +8,20 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { fixture } from '../helpers/fixture.ts';
 import { parseToolText, routeProfileTools } from '../helpers/mcp-client.ts';
 import { unusedPorts } from '../helpers/ports.ts';
-import { saveRuntimeCache, useRuntimeCache } from '../helpers/runtime-cache.ts';
+import {
+  browserTestEnvironment,
+  saveRuntimeCache,
+  useRuntimeCache,
+} from '../helpers/runtime-cache.ts';
 import { createTestHome } from '../helpers/test-home.ts';
 const root = resolve(import.meta.dir, '../..');
 const home = createTestHome('human-acceptance'),
   cli = process.env.STELZ_TEST_CLI || join(root, 'src/cli/cli.ts'),
   id = 'human-01';
-const env: Record<string, string> = { STELZ_HOME: home };
-for (const key of ['PATH', 'HOME', 'LANG', 'TMPDIR', 'CAMOUFOX_EXECUTABLE']) {
-  if (process.env[key]) {
-    env[key] = process.env[key]!;
-  }
-}
+const env: Record<string, string> = {
+  ...browserTestEnvironment(),
+  STELZ_HOME: home,
+};
 const report: unknown[] = [],
   client = routeProfileTools(
     new Client({ name: 'human-acceptance', version: '1.0.0' }),

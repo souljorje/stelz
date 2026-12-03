@@ -18,6 +18,7 @@ import {
   prepareBrowser,
 } from '../../src/browser/browser-setup.ts';
 import { browserExecutable } from '../../src/browser/camoufox.ts';
+import { linuxDisplayEnvironment } from '../../src/browser/desktop-display.ts';
 import { assertTestHome } from './test-home.ts';
 
 const root = resolve(import.meta.dir, '../..');
@@ -43,6 +44,17 @@ export function projectCache() {
 }
 
 const cache = projectCache();
+
+export function browserTestEnvironment() {
+  const env = linuxDisplayEnvironment();
+  for (const key of ['PATH', 'HOME', 'LANG', 'TMPDIR', 'CAMOUFOX_EXECUTABLE']) {
+    const value = process.env[key];
+    if (value) {
+      env[key] = value;
+    }
+  }
+  return env;
+}
 
 export async function prepareCachedBrowser(
   directory: string,

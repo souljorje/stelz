@@ -77,6 +77,7 @@ function fixture(ipCode?: string) {
   );
   const env = {
     ...process.env,
+    DISPLAY: ':fixture',
     STELZ_HOME: home,
     CAMOUFOX_EXECUTABLE: join(home, 'browser'),
     CAMOUFOX_FPGEN_DATA: join(home, 'runtime/fpgen'),
@@ -408,9 +409,17 @@ test('the launch adapter applies checked options and closes a failed preparation
     Object.assign(process.env,{STELZ_CAMOUFOX_EXECUTABLE:config.executable(),STELZ_PROFILE_DIR:config.dir('test'),STELZ_RUNTIME:config.runtimeDir(),STELZ_UPSTREAM:config.upstream(),PROXY_HOST:'proxy.test',STELZ_START_ID:'attempt',STELZ_LOCATION_LAUNCH:JSON.stringify(record)});
     const options=await prepareProfileLaunch({proxy:{server:'http://proxy.test:8080'}},async options=>options);
     let terminated=false;process.kill=()=>{terminated=true;return true};
+    const before=readFileSync(path,'utf8');
+    Object.defineProperty(process,'platform',{value:'linux'});
+    const diagnostic=Error('browserType.launch: Error: cannot open display: :999');
+    let displayRejected=false;
+    try {await prepareProfileLaunch({proxy:{server:'http://proxy.test:8080'}},async()=>{throw diagnostic});}
+    catch(error){ displayRejected=error===diagnostic; }
+    const locationPreserved=readFileSync(path,'utf8')===before;
+    Object.defineProperty(process,'platform',{value:'darwin'});
     try {await prepareProfileLaunch({proxy:{server:'http://proxy.test:8080'}},async()=>{throw Error('fixture-password')});}catch{}
     await Bun.sleep(40);
-    return {options,terminated,result:JSON.parse(readFileSync(path,'utf8')).result};`);
+    return {options,displayRejected,locationPreserved,terminated,result:JSON.parse(readFileSync(path,'utf8')).result};`);
   expect(result.options, JSON.stringify(result)).toMatchObject({
     geoip: false,
     ff_version: pairedBrowser().split('.')[0],
@@ -419,6 +428,8 @@ test('the launch adapter applies checked options and closes a failed preparation
     config: { timezone: 'Europe/London' },
   });
   expect(result).toMatchObject({
+    displayRejected: true,
+    locationPreserved: true,
     terminated: true,
     result: {
       code: 'LOCATION_PREPARATION_FAILED',

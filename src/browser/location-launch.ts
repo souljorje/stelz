@@ -8,6 +8,10 @@ import {
   pairedBrowser,
 } from './camoufox.ts';
 import {
+  isLinuxDisplayError,
+  supportsDesktopStart,
+} from './desktop-display.ts';
+import {
   type Fingerprint,
   type LaunchOptions,
   readLaunchConfig,
@@ -115,10 +119,9 @@ export async function prepareProfileLaunch(
   options: Record<string, unknown>,
   prepare: (options: Record<string, unknown>) => Promise<unknown>,
 ) {
-  // Runtime geometry admission supports macOS only. Reject before upstream can create Linux home/cache files.
-  if (process.platform !== 'darwin') {
+  if (!supportsDesktopStart(process.platform)) {
     throw Error(
-      'Browser Start requires macOS. This platform has no supported startup geometry contract.',
+      'Browser Start requires macOS or Linux. This platform has no supported startup geometry contract.',
     );
   }
   // Desktop window and screen bounds. A proxied browser never leaks its real address through WebRTC.
@@ -161,6 +164,9 @@ export async function prepareProfileLaunch(
       timezoneId: prepared.config.timezone,
     });
   } catch (error) {
+    if (isLinuxDisplayError(error)) {
+      throw error;
+    }
     const failure =
       error instanceof LocationError
         ? error

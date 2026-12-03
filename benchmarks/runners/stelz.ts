@@ -6,6 +6,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
 import { entries } from '../../src/browser/catalog.ts';
+import { linuxDisplayEnvironment } from '../../src/browser/desktop-display.ts';
 import { anyProfileAllowsScripts } from '../../src/profiles/allow-scripts.ts';
 import {
   parseToolText,
@@ -87,6 +88,24 @@ async function releaseScreenshotControl(client: Client) {
   }
 }
 
+export function benchmarkChildEnvironment(
+  platform: NodeJS.Platform,
+  source: NodeJS.ProcessEnv,
+): Record<string, string> {
+  const env = linuxDisplayEnvironment(platform, source);
+  const keys = ['PATH', 'HOME', 'LANG'];
+  if (platform !== 'linux') {
+    keys.push('DISPLAY', 'WAYLAND_DISPLAY', 'XDG_RUNTIME_DIR', 'XAUTHORITY');
+  }
+  for (const key of keys) {
+    const value = source[key];
+    if (value) {
+      env[key] = value;
+    }
+  }
+  return env;
+}
+
 export const createStelzStack: StackFactory = ({ workspace, signal }) => {
   const profileId = `bench-${crypto.randomUUID()}`;
   const env: Record<string, string> = {};
@@ -144,20 +163,11 @@ export const createStelzStack: StackFactory = ({ workspace, signal }) => {
       home = createTestHome('service', workspace);
       const scratch = join(workspace, 'tmp');
       mkdirSync(scratch, { mode: 0o700 });
-      Object.assign(env, { STELZ_HOME: home, TMPDIR: scratch });
-      for (const key of [
-        'PATH',
-        'HOME',
-        'LANG',
-        'DISPLAY',
-        'WAYLAND_DISPLAY',
-        'XDG_RUNTIME_DIR',
-        'XAUTHORITY',
-      ]) {
-        if (process.env[key]) {
-          env[key] = process.env[key]!;
-        }
-      }
+      Object.assign(env, {
+        STELZ_HOME: home,
+        TMPDIR: scratch,
+        ...benchmarkChildEnvironment(process.platform, process.env),
+      });
       Object.assign(env, await useRuntimeCache(home, signal));
       await active('setup', '--yes', '--json');
       Object.assign(environment, readReportRuntime(home));

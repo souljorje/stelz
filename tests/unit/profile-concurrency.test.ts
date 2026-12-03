@@ -105,7 +105,12 @@ process.on('SIGTERM', stop);
     const child = Bun.spawn(
       [process.execPath, '--no-env-file', packageFixture.cli, action, id],
       {
-        env: { ...process.env, STELZ_HOME: home, ...overrides },
+        env: {
+          ...process.env,
+          DISPLAY: ':fixture',
+          STELZ_HOME: home,
+          ...overrides,
+        },
         stdout: 'pipe',
         stderr: 'pipe',
       },
