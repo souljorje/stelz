@@ -538,9 +538,15 @@ test('README reports automatic results and explains unsupported tasks', () => {
   expect(readme).toContain('| not run: needs transfer |');
 });
 
-test('README reports memory at the highest fully Ready runtime tier', () => {
+test('README rounds Start times and memory at the highest fully Ready tier', () => {
   const data = fixture();
   data.b.outcome = 'incomplete';
+  data.b.statistics.startups[0].wallMs = {
+    ...data.b.statistics.startups[0].wallMs,
+    min: 4176,
+    median: 4176,
+    max: 4176,
+  };
   const readyTier = {
     ...data.b.tiers[0],
     targetProfiles: 2,
@@ -554,7 +560,7 @@ test('README reports memory at the highest fully Ready runtime tier', () => {
     attemptedProfiles: 4,
     actualProfiles: 3,
   });
-  const bytes = 2.5 * 2 ** 30;
+  const bytes = Math.round(2.54 * 2 ** 30);
   const readyStats = {
     ...data.b.statistics.tiers[0],
     targetProfiles: 2,
@@ -575,9 +581,9 @@ test('README reports memory at the highest fully Ready runtime tier', () => {
   });
   const readme = renderReadme(data);
   expect(readme).toContain(
-    '| Start median (cold / warm) | 0.100 s / 0.100 s |\n' +
+    '| Start median (cold / warm) | 4.2 s / 0.1 s |\n' +
       '| Highest tier ready | 2 profiles |\n' +
-      '| Memory at that tier (median summed RSS) | 2.50 GiB |',
+      '| Memory at that tier (median summed RSS) | 2.5 GiB |',
   );
 });
 
@@ -596,6 +602,32 @@ test('README uses site definitions and shows only projected verdict details', ()
       privateDetail: privateCardDetail,
     },
   };
+  const playground = data.c.results.find(
+    ({ id }) => id === 'fingerprint-playground',
+  )!;
+  const rebrowser = data.c.results.find(({ id }) => id === 'rebrowser')!;
+  const playgroundDetails = {
+    'High-Activity Device': 'detected',
+    'Proxy Detection': 'advisory',
+  };
+  Object.assign(playground, {
+    status: 'FAIL',
+    outcome: 'auto',
+    details: playgroundDetails,
+  });
+  Object.assign(rebrowser, {
+    status: 'FAIL',
+    outcome: 'auto',
+    details: { mainWorld: `FAIL; ${data.secret}`, popupBlocking: 'PASS' },
+  });
+  const { summary, readAttempt, tasks, b, c } = data;
+  const project = () => projectBenchmark(summary, readAttempt, tasks, b, c);
+  expect(
+    project().c.checks.flatMap(({ failedLabels }) =>
+      failedLabels ? [failedLabels] : [],
+    ),
+  ).toEqual([['High-Activity Device'], ['mainWorld']]);
+  expect(JSON.stringify(project())).not.toContain(data.secret);
   const readme = renderReadme(data);
   expect(readme).toContain(
     '| 2Captcha reCAPTCHA v3 demo | reCAPTCHA v3 score | PASS (score 0.1) |',
@@ -603,5 +635,28 @@ test('README uses site definitions and shows only projected verdict details', ()
   expect(readme).toContain(
     '| Pixelscan | Fingerprint consistency | INCONCLUSIVE (failed: Fingerprint, pending: Bot check) |',
   );
+  expect(readme).toContain(
+    '| Fingerprint Playground | Device and browser signals | FAIL (High-Activity Device) |',
+  );
+  expect(readme).toContain(
+    '| Rebrowser | Browser automation signals | FAIL (mainWorld) |',
+  );
   expect(readme).not.toContain(data.secret);
+  expect(readme).not.toContain('Comparator results');
+
+  Object.assign(data.c.results[1], {
+    status: 'FAIL',
+    details: { failedCards: 'Fingerprint', Fingerprint: 'detected' },
+  });
+  expect(project().c.checks[1].failedLabels).toEqual(['Fingerprint']);
+
+  for (const label of [
+    'https://example.com',
+    'Probe!',
+    'Probe\n',
+    'a'.repeat(65),
+  ]) {
+    Object.assign(playground, { details: { [label]: 'detected' } });
+    expect(project).toThrow('Invalid benchmark data for C failed label.');
+  }
 });

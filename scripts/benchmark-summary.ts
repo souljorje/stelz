@@ -539,6 +539,23 @@ function projectCardLists(details: unknown) {
   return cards;
 }
 
+function projectFailedLabels(details: unknown, failedCards: string[] = []) {
+  const labels = new Set(failedCards);
+  if (details && typeof details === 'object') {
+    for (const [label, value] of Object.entries(details)) {
+      if (
+        typeof value === 'string' &&
+        (value === 'detected' || /^FAIL\b/.test(value))
+      ) {
+        labels.add(label);
+      }
+    }
+  }
+  return [...labels].map((label) =>
+    match(label, /^[A-Za-z][A-Za-z0-9 -]{0,63}$/, 'C failed label'),
+  );
+}
+
 function projectC(source: unknown) {
   const raw = report(source, 'C report');
   const host = object(raw.environment, 'C environment');
@@ -551,14 +568,19 @@ function projectC(source: unknown) {
   }
   const checks = list(raw.results, 'C results').map((value) => {
     const entry = object(value, 'C check');
+    const verdict = oneOf(entry.status, verdicts, 'C verdict');
+    const cards = projectCardLists(entry.details);
     return {
       id: identifier(entry.id, 'C check ID'),
       outcome: oneOf(entry.outcome, outcomes, 'C outcome'),
-      verdict: oneOf(entry.status, verdicts, 'C verdict'),
+      verdict,
       ...(entry.score === undefined
         ? {}
         : { score: number(entry.score, 'C score') }),
-      ...projectCardLists(entry.details),
+      ...cards,
+      ...(verdict === 'FAIL' && {
+        failedLabels: projectFailedLabels(entry.details, cards.failedCards),
+      }),
     };
   });
   check(
@@ -611,7 +633,7 @@ const markdownText = (value: string) =>
 
 export function updateReadme(
   readme: string,
-  { a, b, c, d }: ReturnType<typeof projectBenchmark>,
+  { a, b, c }: ReturnType<typeof projectBenchmark>,
   tasks: readonly Pick<Task, 'id' | 'summary' | 'evaluation'>[],
 ) {
   const first = readme.indexOf(start + '\n');
@@ -629,7 +651,7 @@ export function updateReadme(
   }: typeof a.provenance | typeof b.provenance | typeof c.provenance) =>
     `${runDateUtc} (Stelz ${stelzVersion})`;
   const seconds = (ms: number | null) =>
-    ms === null ? 'unavailable' : `${(ms / 1000).toFixed(3)} s`;
+    ms === null ? 'unavailable' : `${(ms / 1000).toFixed(1)} s`;
   const agentRows = a.tasks.map(
     ({ id, requires, attempted, unsupported, outcomes }) => {
       const task = tasks.find((task) => task.id === id);
@@ -659,12 +681,18 @@ export function updateReadme(
   const ready = highestTier?.actualProfiles;
   const memory = highestTier?.rssBytes.median ?? null;
   const siteRows = c.checks.map(
-    ({ id, verdict, score, failedCards, pendingCards }) => {
+    ({ id, verdict, score, failedLabels, failedCards, pendingCards }) => {
       const site = SITES.find((site) => site.id === id);
       check(site, 'README site ' + id);
       const details = [];
       if (score !== undefined) {
         details.push(`score ${score}`);
+      }
+      const labels = failedLabels?.filter(
+        (label) => !failedCards?.includes(label),
+      );
+      if (labels?.length) {
+        details.push(...labels);
       }
       if (failedCards?.length) {
         details.push(`failed: ${failedCards.join(', ')}`);
@@ -699,7 +727,7 @@ export function updateReadme(
     '| --- | --- |',
     `| Start median (cold / warm) | ${seconds(b.startupMs.cold.median)} / ${seconds(b.startupMs.warm.median)} |`,
     `| Highest tier ready | ${ready === undefined ? 'unavailable' : `${ready} profile${ready === 1 ? '' : 's'}`} |`,
-    `| Memory at that tier (median summed RSS) | ${memory === null ? 'unavailable' : `${(memory / 2 ** 30).toFixed(2)} GiB`} |`,
+    `| Memory at that tier (median summed RSS) | ${memory === null ? 'unavailable' : `${(memory / 2 ** 30).toFixed(1)} GiB`} |`,
     '',
     '### Public sites',
     '',
@@ -708,8 +736,6 @@ export function updateReadme(
     '| Site | What it checks | Verdict |',
     '| --- | --- | --- |',
     ...siteRows,
-    '',
-    `Comparator results are ${d.status}.`,
     '',
     'A pass does not guarantee that websites cannot detect automation.',
     '',
