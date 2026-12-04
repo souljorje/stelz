@@ -12,7 +12,6 @@ modified: 2026-11-16T10:19:11Z
 `bun run test:public` runs [the public check](../../benchmarks/public-sites/run.ts).
 The default run includes all seven sites. Use `--site pixelscan` to run only Pixelscan.
 Use `--help` to list the site IDs.
-For a new site, create `sites/<id>.ts`. Add one line to [`sites/index.ts`](../../benchmarks/public-sites/sites/index.ts).
 
 - Set `PUBLIC_TEST_NETWORK` to `direct` or `proxy`. Each mode requires a separate marked home.
 - Other suites: [Acceptance](acceptance.md).
@@ -50,7 +49,7 @@ Set `PUBLIC_TEST_HOME` to use a different marked home.
 - The home keeps cookies and device settings. Proxy mode binds the home to the proxy protocol, host, port, and IP pin.
 - A credential rotation keeps the profile. A route or IP pin change needs a new `PUBLIC_TEST_HOME`.
 - Use one run per home. After a crash, make sure the browser and suite stopped before you remove `.public-check.lock`.
-- The runner uses `profile config public-check --allow-scripts` for the read-only Pixelscan and Turnstile DOM checks.
+- The runner uses `profile config public-check --allow-scripts` for read-only DOM checks on every site.
 - The setting persists in that profile. To disable it, use `profile config public-check --no-allow-scripts` with `STELZ_HOME` set to the test home.
 - No direct-connection fallback. No shell proxy URL fallback.
 
@@ -58,9 +57,27 @@ Set `PUBLIC_TEST_HOME` to use a different marked home.
 
 - Authentication pauses the profile. Complete it in the same Camoufox window. Type `done` in the terminal to resume. Press Enter to end the run.
 - Each site check has one 120-second deadline.
-- In recorded runs, all completed checks finished within 9 seconds, and unfinished checks stayed incomplete after 150 seconds.
-- On the expected Pixelscan or Turnstile page, the runner repeats a fixed, read-only DOM query.
 - A service deadline blocks further actions. See [Browser action or IP check timed out](../troubleshooting/lifetime-and-state.md#browser-action-or-ip-check-timed-out).
+
+## Site definitions
+
+Each site file gives the site ID, name, URL, and read mode. Optional `steps` declare clicks and waits as data.
+The runner executes the steps in order. It uses `tab_wait` for text and role conditions.
+
+The typed `read` function runs through `tab_evaluate` in Camoufox's isolated world.
+It reads the DOM and returns only labels, states, counts, scores, and flags.
+A pure `verdict` function converts this result to an assessment.
+The runner uses accessibility snapshots as private evidence.
+It checks the snapshots for verification or sign-in controls so it can pause before it runs a page script.
+
+Use `once` after a script-free completion signal if a script could change the site's result. Rebrowser uses this mode.
+Use `poll` to repeat the same read while the verdict is inconclusive. Pixelscan waits briefly for Restart before it starts to poll.
+It can still report unfinished card states if Restart never appears.
+
+To add a site, create `sites/<id>.ts`. Follow a [site definition](../../benchmarks/public-sites/sites/turnstile-demo.ts).
+Add one registration to [`sites/index.ts`](../../benchmarks/public-sites/sites/index.ts).
+Include `examples` with sanitized input, expected verdicts, and reasons. The generic test checks every example and compiles every read without a browser.
+Run `bun test benchmarks/public-sites/sites.test.ts`.
 
 ## Result
 
@@ -74,7 +91,6 @@ Set `PUBLIC_TEST_HOME` to use a different marked home.
 - At the site deadline, the result is `INCONCLUSIVE`. The reason starts with `Deadline 120 s reached.` and includes the last observation, or `No page observation.`
 - Each check records an outcome of `auto`, `human-assisted`, or `incomplete`. Any nonpassing status or run error gives a nonzero exit code.
 - The two reCAPTCHA demos report visible numeric scores. Scores have no threshold. The reports record token visibility as a boolean.
-- Both reports record that the dedicated profile enables scripts for the read-only Pixelscan and Turnstile DOM checks.
 - A complete scan has one card for each of Browser, Location, Proxy, Fingerprint, and Bot check.
 - The headline ends in `consistent` or `inconsistent`. Each card shows a nonempty value after it stops loading.
 - A failed Fingerprint card gives a `Masking detected` advisory. A failed Browser, Location, Proxy, or Bot check card gives a `FAIL` result.

@@ -1,11 +1,4 @@
-import {
-  type Assessment,
-  assessment,
-  pending,
-  type PublicSite,
-} from '../verdicts.ts';
-
-const NAME = 'Pixelscan';
+import { fail, pass, pending, site } from '../site.ts';
 
 export const PIXELSCAN_CARDS = [
   'Browser',
@@ -13,131 +6,162 @@ export const PIXELSCAN_CARDS = [
   'Proxy',
   'Fingerprint',
   'Bot check',
-];
-const PIXELSCAN_DOM_READ = `(() => {
-  const scan = document.querySelector('pxlscn-consistency-check');
-  const text = (root, selector) => root?.querySelector(selector)?.innerText.trim() ?? '';
-  return {
-    headline: text(scan, '.status-text'),
-    cards: Array.from(
-      scan?.querySelectorAll('.checks-grid[aria-label="Fingerprint checks"] .checker-card') ?? [],
-      (card) => ({
-        label: text(card, '.checker-card__label'),
-        value: text(card, '.checker-card__value-wrapper'),
-        failed: card.classList.contains('checker-card--failed'),
-      }),
-    ),
-  };
-})()`;
-type PixelscanCard = { label: string; value: string; failed: boolean };
+] as const;
+type Label = (typeof PIXELSCAN_CARDS)[number];
+type Card = {
+  label: Label | 'unknown';
+  state: 'complete' | 'pending' | 'collecting';
+  failed: boolean;
+};
+type Scan = { complete: boolean; cards: Card[] };
 
-function isPixelscanCard(card: unknown): card is PixelscanCard {
-  return (
-    !!card &&
-    typeof card === 'object' &&
-    'label' in card &&
-    typeof card.label === 'string' &&
-    'value' in card &&
-    typeof card.value === 'string' &&
-    'failed' in card &&
-    typeof card.failed === 'boolean'
-  );
-}
+const scan = (
+  states: Partial<Record<Label, Card['state']>> = {},
+  failed: readonly Label[] = [],
+  complete = true,
+): Scan => ({
+  complete,
+  cards: PIXELSCAN_CARDS.map((label) => ({
+    label,
+    state: states[label] ?? 'complete',
+    failed: failed.includes(label),
+  })),
+});
+const clearCards = scan().cards;
 
-function assessPixelscanCards({
-  ok,
-  result,
-}: Record<string, unknown>): Assessment {
-  if (
-    ok !== true ||
-    !result ||
-    typeof result !== 'object' ||
-    !('headline' in result) ||
-    typeof result.headline !== 'string' ||
-    !('cards' in result) ||
-    !Array.isArray(result.cards) ||
-    !result.cards.every(isPixelscanCard)
-  ) {
-    throw Error('MCP returned an invalid Pixelscan DOM result.');
-  }
-  const { headline, cards } = result;
-  const labels = new Set(cards.map(({ label }) => label));
-  if (
-    cards.length !== PIXELSCAN_CARDS.length ||
-    !PIXELSCAN_CARDS.every((label) => labels.has(label))
-  ) {
-    return assessment('INCONCLUSIVE', 'The Pixelscan card layout is invalid.');
-  }
-  const clearCards: string[] = [];
-  const failedCards: string[] = [];
-  const pendingCards: string[] = [];
-  const pendingStates: string[] = [];
-  for (const { label, value, failed } of cards) {
-    const collecting = /^collecting data[\s.!…]*$/i.test(value.trim());
-    const unfinished = !value.trim() || pending(value) || collecting;
-    if (unfinished) {
-      pendingCards.push(label);
-      pendingStates.push(`${label} ${collecting ? 'collecting' : 'pending'}`);
-    }
-    if (failed) {
-      failedCards.push(label);
-    } else if (!unfinished) {
-      clearCards.push(label);
-    }
-  }
-  const details = {
-    clearCards: clearCards.join(', ') || 'None',
-    failedCards: failedCards.join(', ') || 'None',
-  };
-  const masking = failedCards.includes('Fingerprint');
-  const failed = failedCards.filter((label) => label !== 'Fingerprint');
-  const warnings = masking ? ['Fingerprint: Masking detected'] : [];
-  if (
-    pendingCards.length ||
-    !/(?:^|\s)(?:consistent|inconsistent)$/i.test(headline.trim())
-  ) {
-    const states = [
-      pendingStates.length ? ` (${pendingStates.join(', ')})` : '',
-      clearCards.length ? `; clear: ${details.clearCards}` : '',
-      failed.length ? `; failed: ${failed.join(', ')}` : '',
-      masking ? '; Fingerprint advisory' : '',
-    ];
-    return assessment(
-      'INCONCLUSIVE',
-      `Pixelscan scan unfinished${states.join('')}.`,
-      { ...details, pendingCards: pendingCards.join(', ') || 'None' },
-      warnings,
-    );
-  }
-  return assessment(
-    failed.length ? 'FAIL' : 'PASS',
-    failed.length
-      ? 'Pixelscan reports failed checks: ' + failed.join(', ') + '.'
-      : masking
-        ? 'Pixelscan passes with a masking advisory.'
-        : 'Pixelscan reports no failed checks.',
-    details,
-    warnings,
-  );
-}
-
-export default {
+export default site({
   id: 'pixelscan',
-  name: NAME,
+  name: 'Pixelscan',
   url: 'https://pixelscan.net/fingerprint-check',
-  // Restart can appear while the result is incomplete.
-  waitTarget: { role: 'button', name: 'Restart' },
-  domRead: {
-    reportName: NAME,
-    expression: PIXELSCAN_DOM_READ,
-    assess: assessPixelscanCards,
+  // A stalled scan may never present Restart.
+  steps: [{ waitFor: { role: 'button', name: 'Restart' }, optional: true }],
+  mode: 'poll',
+  read: (): Scan => {
+    const scan = document.querySelector('pxlscn-consistency-check');
+    const headline =
+      scan?.querySelector<HTMLElement>('.status-text')?.innerText.trim() ?? '';
+    const cards = [
+      ...(scan?.querySelectorAll(
+        '.checks-grid[aria-label="Fingerprint checks"] .checker-card',
+      ) ?? []),
+    ].map((card): Card => {
+      const text = card
+        .querySelector<HTMLElement>('.checker-card__label')
+        ?.innerText.trim();
+      const label =
+        text === 'Browser' ||
+        text === 'Location' ||
+        text === 'Proxy' ||
+        text === 'Fingerprint' ||
+        text === 'Bot check'
+          ? text
+          : 'unknown';
+      const value =
+        card
+          .querySelector<HTMLElement>('.checker-card__value-wrapper')
+          ?.innerText.trim() ?? '';
+      const waiting =
+        /^(?:(?:loading|scanning|checking|initializing)(?: (?:your |the )?(?:browser|fingerprint|location|proxy|bot|scan|results|data)(?: results| checks)?)?|pending|in progress|please wait|not started|waiting for results)[\s.!…]*$/i;
+      const state = /^collecting data[\s.!…]*$/i.test(value)
+        ? 'collecting'
+        : !value || waiting.test(value)
+          ? 'pending'
+          : 'complete';
+      return {
+        label,
+        state,
+        failed: card.classList.contains('checker-card--failed'),
+      };
+    });
+    return {
+      complete: /(?:^|\s)(?:consistent|inconsistent)$/i.test(headline),
+      cards,
+    };
   },
-  reportDetails: [
-    ['clearCards', 'Pixelscan clear cards'],
-    ['failedCards', 'Pixelscan failed cards'],
-    ['pendingCards', 'Pixelscan pending cards'],
+  verdict({ complete, cards }) {
+    if (cards.some(({ failed }) => typeof failed !== 'boolean')) {
+      throw Error('Invalid Pixelscan DOM result.');
+    }
+    if (
+      cards.length !== PIXELSCAN_CARDS.length ||
+      PIXELSCAN_CARDS.some(
+        (label) => cards.filter((card) => card.label === label).length !== 1,
+      )
+    ) {
+      return pending('The Pixelscan card layout is invalid.');
+    }
+    const clear = cards
+      .filter(({ state, failed }) => state === 'complete' && !failed)
+      .map(({ label }) => label);
+    const failed = cards
+      .filter((card) => card.failed)
+      .map(({ label }) => label);
+    const waiting = cards.filter(({ state }) => state !== 'complete');
+    const blocking = failed.filter((label) => label !== 'Fingerprint');
+    const masking = failed.includes('Fingerprint');
+    const details = {
+      clearCards: clear.join(', ') || 'None',
+      failedCards: failed.join(', ') || 'None',
+      pendingCards: waiting.map(({ label }) => label).join(', ') || 'None',
+    };
+    const result =
+      !complete || waiting.length
+        ? pending(
+            `Pixelscan scan unfinished. Clear: ${details.clearCards}. Failed: ${details.failedCards}. Pending: ${waiting.map(({ label, state }) => `${label} ${state}`).join(', ') || 'None'}.`,
+          )
+        : blocking.length
+          ? fail(
+              'Pixelscan reports failed checks: ' + blocking.join(', ') + '.',
+            )
+          : pass(
+              masking
+                ? 'Pixelscan passes with a masking advisory.'
+                : 'Pixelscan reports no failed checks.',
+            );
+    return {
+      ...result,
+      details,
+      ...(masking && { warnings: ['Fingerprint: Masking detected'] }),
+    };
+  },
+  examples: [
+    [scan(), 'PASS', 'no failed checks'],
+    [
+      scan({}, ['Fingerprint']),
+      'PASS',
+      'masking advisory',
+      { warnings: ['Fingerprint: Masking detected'] },
+    ],
+    [scan({}, ['Browser', 'Fingerprint']), 'FAIL', 'failed checks: Browser'],
+    [{ complete: false, cards: [] }, 'INCONCLUSIVE', 'card layout is invalid'],
+    [
+      { complete: false, cards: clearCards.slice(1) },
+      'INCONCLUSIVE',
+      'card layout is invalid',
+    ],
+    [
+      { complete: true, cards: [...clearCards.slice(1), clearCards[1]!] },
+      'INCONCLUSIVE',
+      'card layout is invalid',
+    ],
+    [
+      scan({ 'Bot check': 'collecting' }, ['Fingerprint', 'Bot check'], false),
+      'INCONCLUSIVE',
+      'Clear: Browser, Location, Proxy. Failed: Fingerprint, Bot check. Pending: Bot check collecting.',
+      {
+        details: {
+          clearCards: 'Browser, Location, Proxy',
+          failedCards: 'Fingerprint, Bot check',
+          pendingCards: 'Bot check',
+        },
+      },
+    ],
+    [
+      scan({ 'Bot check': 'collecting' }, ['Proxy', 'Fingerprint']),
+      'INCONCLUSIVE',
+      'Bot check collecting',
+    ],
+    [scan({ 'Bot check': 'pending' }), 'INCONCLUSIVE', 'Bot check pending'],
+    [scan({}, [], false), 'INCONCLUSIVE', 'Pending: None'],
   ],
-  assess() {
-    return assessment('INCONCLUSIVE', 'Waiting for the Pixelscan DOM result.');
-  },
-} as const satisfies PublicSite;
+});

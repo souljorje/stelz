@@ -1,56 +1,42 @@
-import { type Assessment, assessment, type PublicSite } from '../verdicts.ts';
+import { pass, pending, site } from '../site.ts';
 
-const NAME = 'Turnstile';
-
-const TURNSTILE_DOM_READ = `(() => {
-  const inputs = Array.from(document.querySelectorAll('input[name="cf-turnstile-response"]'));
-  if (!inputs.length) return { state: 'missing' };
-  return { state: inputs.some((input) => input.value.length > 0) ? 'issued' : 'pending' };
-})()`;
-
-function assessTurnstileToken({
-  ok,
-  result,
-}: Record<string, unknown>): Assessment {
-  if (
-    ok !== true ||
-    !result ||
-    typeof result !== 'object' ||
-    !('state' in result) ||
-    (result.state !== 'missing' &&
-      result.state !== 'pending' &&
-      result.state !== 'issued')
-  ) {
-    throw Error('MCP returned an invalid Turnstile DOM result.');
-  }
-  if (result.state === 'missing') {
-    return assessment(
-      'INCONCLUSIVE',
-      'The page has no Turnstile response field.',
-    );
-  }
-  const issued = result.state === 'issued';
-  return {
-    ...assessment(
-      issued ? 'PASS' : 'INCONCLUSIVE',
-      issued
-        ? 'The Turnstile widget issued a response token.'
-        : 'The Turnstile widget has not issued a token.',
-    ),
-    tokenIssued: issued,
-  };
-}
-
-export default {
+export default site({
   id: 'turnstile-demo',
-  name: NAME + ' non-interactive demo',
+  name: 'Turnstile non-interactive demo',
   url: 'https://peet.ws/turnstile-test/non-interactive.html',
-  domRead: {
-    reportName: NAME,
-    expression: TURNSTILE_DOM_READ,
-    assess: assessTurnstileToken,
+  mode: 'poll',
+  read: (): 'missing' | 'pending' | 'issued' => {
+    const inputs = [
+      ...document.querySelectorAll<HTMLInputElement>(
+        'input[name="cf-turnstile-response"]',
+      ),
+    ];
+    return !inputs.length
+      ? 'missing'
+      : inputs.some((input) => !!input.value.trim())
+        ? 'issued'
+        : 'pending';
   },
-  assess() {
-    return assessment('INCONCLUSIVE', 'Waiting for the Turnstile DOM result.');
+  verdict(state) {
+    if (state === 'missing') {
+      return pending('The page has no Turnstile response field.');
+    }
+    if (state !== 'pending' && state !== 'issued') {
+      throw Error('MCP returned an invalid Turnstile DOM result.');
+    }
+    return state === 'issued'
+      ? {
+          ...pass('The Turnstile widget issued a response token.'),
+          tokenIssued: true,
+        }
+      : {
+          ...pending('The Turnstile widget has not issued a token.'),
+          tokenIssued: false,
+        };
   },
-} as const satisfies PublicSite;
+  examples: [
+    ['issued', 'PASS', 'issued a response token'],
+    ['pending', 'INCONCLUSIVE', 'has not issued a token'],
+    ['missing', 'INCONCLUSIVE', 'no Turnstile response field'],
+  ],
+});

@@ -6,46 +6,35 @@ import {
   rmSync,
   statSync,
 } from 'node:fs';
-import { platform, release, tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { createTestHome } from '../../tests/helpers/test-home.ts';
-import {
-  pixelscanCards,
-  recaptchaLog,
-  signalNames,
-  twoCaptchaCheck,
-} from './captures/snapshots.ts';
+import { SITE_DEADLINE_MS } from './check-site.ts';
 import {
   parsePublicArgs,
-  type PublicConnection,
-  type PublicReport,
   publicRunPassed,
   runPublicSites,
   type ToolReply,
 } from './run.ts';
-import { SITES } from './sites/index.ts';
+import { type SiteId, SITES } from './sites/index.ts';
 import pixelscan from './sites/pixelscan.ts';
-import turnstile from './sites/turnstile-demo.ts';
-import { assessSnapshot } from './verdicts.ts';
 
 const directories: string[] = [];
 afterEach(() => {
-  for (const directory of directories.splice(0)) {
-    rmSync(directory, { recursive: true, force: true });
+  for (const path of directories.splice(0)) {
+    rmSync(path, { recursive: true, force: true });
   }
 });
-function outputDir() {
-  const directory = mkdtempSync(join(tmpdir(), 'stelz-public-sites-'));
-  directories.push(directory);
-  return directory;
-}
+
+const tabId = '00000000-0000-4000-8000-000000000001';
+const snapshot = '- heading "Demo"';
 const png = {
   type: 'image',
   mimeType: 'image/png',
   data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+afooAAAAASUVORK5CYII=',
 };
-const reply = (value: unknown, image = true): ToolReply => ({
+const reply = (value: unknown, image = false): ToolReply => ({
   content: [
     { type: 'text', text: JSON.stringify(value) },
     ...(image ? [png] : []),
@@ -55,1396 +44,806 @@ const failure = (text: string): ToolReply => ({
   isError: true,
   content: [{ type: 'text', text }],
 });
-const id = (number: number) =>
-  '00000000-0000-4000-8000-' + String(number).padStart(12, '0');
-const flightHeading =
-  '- heading "Web Scraping Prevention Test" [level=1]\n- heading "Search for today\'s flights" [level=2]\n- button "Search" [e21]\n';
-const flightCards =
-  '- text: Departure November 3, 2026 United SFO San Francisco 11:05 AM JFK New York 06:20 PM Arrival November 8, 2026 Price per adult $ 289 Total $ 598\n- heading "Learn more" [level=3]';
-const rebrowserChecks = [
-  'navigatorWebdriver',
-  'viewport',
-  'pwInitScripts',
-  'platformMismatch',
-  'mobileEmulation',
-  'bypassCsp',
-  'popupBlocking',
-  'nativeTampering',
-  'workerConsistency',
-];
-const twoCaptchaResult = String.raw`- main:
-  - paragraph: Captcha is passed successfully!
-  - code: "{ \"success\": true, \"score\": 0, \"action\": \"demo_action\" }"
-  - button "Reset" [e20]`;
-const demoDiff =
-  '# Diff from your last snapshot. + is a new or changed line, - is a removed line. Note that refs on unchanged lines may have shifted; target by role and name.\n - main:\n-  - button "Check"\n' +
-  twoCaptchaResult.replace(/^- main:\n/, '').replace(/^/gm, '+');
-const demoAction = (body = demoDiff): ToolReply => ({
-  content: [
-    {
-      type: 'text',
-      text: `{"ok":true,"url":"${SITES[5]!.url}","refsAvailable":true}
-{"url":"${SITES[5]!.url}","refsCount":3,"truncated":false,"viewId":"v9"}
-${body}`,
-    },
-  ],
-});
-
-const turnstileHeadings =
-  '- heading "Cloudflare turnstile demo" [level=1]\n- heading "Non-interactive challenge" [level=2]';
-const turnstileReply = (issued: boolean) =>
-  reply({ ok: true, result: { state: issued ? 'issued' : 'pending' } }, false);
-
-const pixelscanSnapshot =
-  '- heading "Fingerprint Scan" [level=1]\n- button "Restart" [e57]';
-const pixelscanResult = {
-  headline: 'Your Browser Fingerprint is consistent',
-  cards: pixelscanCards,
-};
-const pixelscanReply = (result = pixelscanResult) =>
-  reply({ ok: true, result }, false);
-const pixelscanScanning = {
-  ...pixelscanResult,
-  headline: 'Your Browser Fingerprint is scanning…',
-  cards: pixelscanResult.cards.map((card) => {
-    if (card.label === 'Fingerprint') {
-      return { ...card, failed: true };
-    }
-    return card.label === 'Bot check'
-      ? { ...card, value: 'Collecting Data…' }
-      : card;
-  }),
-};
-
-const snapshots = [
-  [
-    '- heading "Fingerprint Playground" [level=1]',
-    '- heading "SMART SIGNALS" [level=3]',
-    '- table:',
-    ...signalNames.map(
-      (name) =>
-        '  - row "' +
-        name +
-        ' Not detected":\n    - cell "' +
-        name +
-        '":\n    - cell "Not detected"',
-    ),
-    '- heading "MOBILE SMART SIGNALS" [level=3]',
-  ].join('\n'),
-  flightHeading + flightCards,
-  pixelscanSnapshot,
-  [
-    '- heading "🕵️ rebrowser-bot-detector" [level=1]',
-    '- text: These tests are designed for Chromium based browsers only.',
-    '- table:',
-    '  - row "Test name Time since load Notes"',
-    '- heading "JSON" [level=3]',
-    // popupBlocking is a native advisory, so the report must show a warning.
-    '- textbox [e1]: ' +
-      JSON.stringify(
-        JSON.stringify(
-          rebrowserChecks.map((type) => ({
-            type,
-            rating: type === 'popupBlocking' ? 0.5 : -1,
-            note: 'No detection.',
-          })),
-        ),
-      ),
-  ].join('\n'),
-  recaptchaLog,
-  twoCaptchaCheck,
-  turnstileHeadings,
-];
 type Call = { name: string; args: Record<string, unknown>; timeout?: number };
-type State = {
-  profileId: string;
-  instanceId: string;
-  phase: string;
-  controllerHeld: boolean;
-  closed: boolean;
-  humanDone: boolean;
-  opened: string[];
-  calls: Call[];
-  stops: Array<{ profile: string; home: string }>;
-  events: string[];
-};
-type Override = (
+type Handler = (
   call: Call,
-  state: State,
 ) => ToolReply | undefined | Promise<ToolReply | undefined>;
-type Mock = ReturnType<typeof mockConnection>;
-const verdicts = SITES.map(() => 'PASS' as const);
-const tabsAfterRun = [id(900), ...SITES.map((_, index) => id(index + 1))];
-function mockConnection(override?: Override) {
-  const state: State = {
-    profileId: 'test',
-    instanceId: 'original-browser',
-    phase: 'ready',
-    controllerHeld: false,
-    closed: false,
-    humanDone: false,
-    opened: [],
-    calls: [],
-    stops: [],
-    events: [],
-  };
-  const connection: PublicConnection = {
-    async call(name, args, timeout) {
-      const call = { name, args, timeout };
-      state.calls.push(call);
-      state.events.push(name);
-      const replaced = await override?.(call, state);
-      if (replaced) {
-        return replaced;
-      }
-      if (name === 'profile_status') {
-        return reply({
-          profileId: state.profileId,
-          phase: state.phase,
-          instanceId: state.instanceId,
-          verificationRequired: false,
-        });
-      }
-      if (name === 'profile_acquire') {
-        state.controllerHeld = true;
-        return reply({ acquired: true, controlHandle: 'test-control-handle' });
-      }
-      if (name === 'profile_release') {
-        state.controllerHeld = false;
-        return reply({ released: true });
-      }
-      if (name === 'profile_pause') {
-        state.phase = 'paused';
-        return reply({ paused: true });
-      }
-      if (name === 'profile_resume') {
-        state.phase = 'ready';
-        return reply({ resumed: true });
-      }
-      if (name === 'tab_list') {
-        return reply({
-          tabs: [id(900), ...state.opened].map((tabId) => ({ tabId })),
-        });
-      }
-      if (name === 'tab_create') {
-        const tabId = id(state.opened.length + 1);
-        state.opened.push(tabId);
-        return reply({ tabId });
-      }
-      if (name === 'tab_click' && args.tabId === id(6)) {
-        return demoAction();
-      }
-      if (name === 'tab_click' || name === 'tab_wait') {
-        return reply({ ok: true });
-      }
-      if (name === 'tab_snapshot') {
-        const index = state.opened.indexOf(String(args.tabId));
-        const demoClicked = state.calls.some(
-          (call) => call.name === 'tab_click' && call.args.tabId === id(6),
-        );
-        const snapshot =
-          index === 5 && demoClicked ? twoCaptchaResult : snapshots[index];
-        return reply({
-          url: SITES[index]!.url,
-          snapshot,
-          hasMore: false,
-        });
-      }
-      if (name === 'tab_screenshot') {
-        return { content: [png] };
-      }
-      if (name === 'tab_evaluate') {
-        return args.expression === turnstile.domRead.expression
-          ? turnstileReply(true)
-          : pixelscanReply();
-      }
-      throw Error('Unexpected tool: ' + name);
-    },
-    async close() {
-      state.events.push('disconnect');
-      state.closed = true;
-    },
-  };
-  return { connection, state };
-}
-function run(
-  mock: Mock,
-  options: Partial<Parameters<typeof runPublicSites>[0]> = {},
-) {
-  let clock = 0;
-  const { stop, ...rest } = options;
-  const output = options.outputDir ?? outputDir(),
-    home = options.home ?? createTestHome('service', output);
-  return runPublicSites({
+
+function mock(site: SiteId = 'turnstile-demo', handle?: Handler) {
+  const rules = SITES.find(({ id }) => site === id)!;
+  const parent = mkdtempSync(join(tmpdir(), 'stelz-public-run-test-'));
+  directories.push(parent);
+  const home = createTestHome('public-profile', parent);
+  const outputDir = join(parent, 'report');
+  const calls: Call[] = [];
+  const events: string[] = [];
+  let now = 0;
+  let phase = 'ready';
+  const tabs = new Map<string, (typeof SITES)[number]>();
+  const options = {
     profile: 'test',
     home,
-    networkMode: 'direct',
-    outputDir: output,
-    connect: async () => mock.connection,
+    networkMode: 'direct' as const,
+    site,
+    outputDir,
     log: () => {},
-    now: () => clock,
-    sleep: async (ms) => {
-      clock += ms;
+    now: () => now,
+    sleep: async (ms: number) => {
+      now += ms;
     },
-    timeoutMs: 2,
-    pollMs: 1,
-    ...rest,
-    stop: async (profile, home) => {
-      mock.state.stops.push({ profile, home });
-      mock.state.events.push('stop');
-      if (stop) {
-        await stop(profile, home);
-      } else {
-        mock.state.phase = 'stopped';
-      }
-      if (mock.state.phase === 'stopped') {
-        mock.state.controllerHeld = false;
-      }
+    connect: async () => ({
+      async call(
+        name: string,
+        args: Record<string, unknown>,
+        timeout?: number,
+      ) {
+        const call = { name, args, timeout };
+        calls.push(call);
+        events.push(name);
+        const response = await handle?.(call);
+        if (response) {
+          return response;
+        }
+        switch (name) {
+          case 'profile_status':
+            return reply({
+              profileId: 'test',
+              instanceId: 'original',
+              phase,
+              verificationRequired: false,
+            });
+          case 'profile_acquire':
+            return reply({ controlHandle: 'test-handle' });
+          case 'profile_release':
+            return reply({ released: true });
+          case 'profile_pause':
+            phase = 'paused';
+            return reply({ phase });
+          case 'profile_resume':
+            phase = 'ready';
+            return reply({ phase });
+          case 'tab_list':
+            return reply({
+              tabs: [...tabs.keys()].map((tabId) => ({ tabId })),
+            });
+          case 'tab_create': {
+            const id =
+              tabId.slice(0, -2) + String(tabs.size + 1).padStart(2, '0');
+            tabs.set(
+              id,
+              SITES.find(({ url }) => url === args.url)!,
+            );
+            return reply({ tabId: id });
+          }
+          case 'tab_snapshot': {
+            const site = tabs.get(String(args.tabId))!;
+            const step = site.steps?.[0];
+            return reply(
+              {
+                url: site.url,
+                snapshot:
+                  step && 'click' in step
+                    ? `- ${step.click.role} "${step.click.name}" [e1]`
+                    : snapshot,
+                viewId: 'view',
+                nextOffset: null,
+              },
+              args.includeScreenshot === true,
+            );
+          }
+          case 'tab_screenshot':
+            return { content: [png] };
+          case 'tab_wait':
+            return reply({ found: true });
+          case 'tab_click':
+            return reply({ ok: true });
+          case 'tab_evaluate':
+            return reply({
+              ok: true,
+              result: tabs.get(String(args.tabId))!.examples[0][0],
+            });
+          default:
+            throw Error('Unexpected MCP tool ' + name);
+        }
+      },
+      close: async () => {
+        events.push('disconnect');
+      },
+    }),
+    stop: async () => {
+      events.push('stop');
+      phase = 'stopped';
     },
-  });
-}
-const called = (mock: Mock, name: string) =>
-  mock.state.calls.some((call) => call.name === name);
-const siteSnapshotCalls = (mock: Mock, tab: string) =>
-  mock.state.calls.filter(
-    (call) => call.name === 'tab_snapshot' && call.args.tabId === tab,
-  );
-function savedReport(directory: string): PublicReport {
-  return JSON.parse(readFileSync(join(directory, 'report.json'), 'utf8'));
-}
-// The explicit stop ran once with the controller retained, so no release RPC was sent, and the connection closed.
-function expectShutdown(mock: Mock, report: PublicReport) {
-  expect(report.stopped).toBe(true);
-  expect(report.released).toBe(true);
-  expect(report.finalInstanceId).toBe('original-browser');
-  expect(mock.state.stops).toHaveLength(1);
-  expect(mock.state.phase).toBe('stopped');
-  expect(called(mock, 'profile_release')).toBe(false);
-  expect(mock.state.closed).toBe(true);
-}
-// Stop did not confirm, so cleanup fell back to one release RPC and never claimed shutdown.
-function expectFallbackRelease(mock: Mock, report: PublicReport) {
-  expect(report.stopped).toBe(false);
-  expect(report.errors.some((error) => error.startsWith('Stop: '))).toBe(true);
-  expect(
-    mock.state.calls.filter((call) => call.name === 'profile_release'),
-  ).toHaveLength(1);
-  expect(mock.state.events.slice(-2)).toEqual([
-    'profile_release',
-    'disconnect',
-  ]);
-  expect(report.released).toBe(true);
-  expect(mock.state.closed).toBe(true);
-  expect(savedReport(report.outputDir)).toEqual(report);
-  expect(publicRunPassed(report)).toBe(false);
-}
-const pending = () => {
-  let done!: () => void;
-  const promise = new Promise<void>((resolve) => {
-    done = resolve;
-  });
-  return { promise, done };
-};
-
-test('a full run uses one controller, saves private evidence before stopping the selected profile, and reports every site', async () => {
-  const directory = outputDir(),
-    home = createTestHome('service-home', directory) + '/nested/..',
-    mock = mockConnection();
-  const browserBuild = {
-    version: '152.0',
-    build: 'test.1',
-    release: 'test-release',
-    executableSha256: 'a'.repeat(64),
   };
-  const scriptsOptIn =
-    'The dedicated profile enables scripts for read-only Pixelscan and Turnstile DOM checks.';
-  mock.state.profileId = 'selected-profile';
-  const report = await run(mock, {
-    profile: 'selected-profile',
-    home,
-    outputDir: directory,
-    launch: async (environment, markStart, includesDomRead) => {
-      expect(includesDomRead).toBe(true);
-      environment.browserBuild = browserBuild;
-      environment.scriptsOptIn = scriptsOptIn;
-      markStart();
-      return mock.state.instanceId;
+  return {
+    options,
+    rules,
+    calls,
+    events,
+    setPhase: (value: string) => {
+      phase = value;
     },
-    connect: async () => {
-      expect(savedReport(directory)).toMatchObject({
-        profile: 'selected-profile',
-        stopped: false,
-        released: false,
-      });
-      return mock.connection;
+    advance: (ms: number) => {
+      now += ms;
     },
-    stop: async (profile, serviceHome) => {
-      expect({ profile, serviceHome }).toEqual({
-        profile: 'selected-profile',
-        serviceHome: resolve(home),
-      });
-      expect(mock.state.controllerHeld).toBe(true);
-      expect(mock.state.closed).toBe(false);
-      expect(mock.state.calls.at(-1)!.name).toBe('profile_status');
-      const saved = savedReport(directory);
-      expect(saved).toMatchObject({
-        schemaVersion: 2,
-        environment: {
-          os: platform(),
-          osRelease: release(),
-          browserBuild,
-          networkMode: 'direct',
-          profileSetup: 'persistent native',
-          scriptsOptIn,
-        },
-        stopped: false,
-        released: false,
-        initialInstanceId: 'original-browser',
-        initialTabIds: [id(900)],
-        finalTabIds: tabsAfterRun,
-      });
-      expect(saved.results.map((site) => site.status)).toEqual(verdicts);
-      expect(saved.results.map((site) => site.outcome)).toEqual(
-        SITES.map(() => 'auto'),
-      );
-      expect(
-        saved.results
-          .slice(4, 6)
-          .map(({ score, tokenIssued }) => [score, tokenIssued]),
-      ).toEqual([
-        [0.9, true],
-        [0, false],
-      ]);
-      expect(JSON.stringify(saved)).not.toContain('synthetic-fixture-token');
-      expect(JSON.stringify(saved)).not.toContain('Exampleland / Sample City');
-      for (const site of saved.results) {
-        expect(readFileSync(site.screenshot!).subarray(0, 8)).toEqual(
-          Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-        );
-        expect(statSync(site.screenshot!).mode & 0o777).toBe(0o600);
-        expect(
-          JSON.parse(readFileSync(site.snapshot!, 'utf8')).pages,
-        ).toHaveLength(1);
-      }
-      expect(await Bun.file(saved.results[5]!.snapshot!).json()).toMatchObject({
-        pages: [{ snapshot: demoDiff }],
-      });
-      const markdown = readFileSync(join(directory, 'report.md'), 'utf8');
-      for (const [key, value] of Object.entries(browserBuild)) {
-        expect(markdown).toContain(`  - ${key}: ${value}`);
-      }
-      expect(markdown).not.toContain('synthetic-fixture-token');
-      expect(markdown).toContain('- Score: 0.9\n\n- Token issued: true');
-      expect(markdown).toContain('- Score: 0\n\n- Token issued: false');
-      expect(markdown).toContain(saved.results[5]!.reason);
-      expect(markdown).toContain('[PNG](./pixelscan.png)');
-      expect(markdown).toContain('- scriptsOptIn: ' + scriptsOptIn);
-      expect(markdown).toContain('- Pixelscan clear cards: Browser, Location');
-      expect(markdown).toContain('- Pixelscan failed cards: None');
-      expect(markdown).toContain('[Snapshot](./2captcha-demo.snapshot.json)');
-      for (const file of ['report.json', 'report.md']) {
-        expect(statSync(join(directory, file)).mode & 0o777).toBe(0o600);
-      }
-      expect(markdown).toContain('Warning: popupBlocking');
-      expect(markdown).toContain(saved.limitation);
-      mock.state.phase = 'stopped';
-    },
-  });
-  expectShutdown(mock, report);
-  expect(publicRunPassed(report)).toBe(true);
-  expect(publicRunPassed({ ...report, stopped: false })).toBe(false);
-  expect(report.errors).toEqual([]);
-  expect(report.results[3]!.reason).toContain('Partial coverage');
-  expect(mock.state.stops).toEqual([
-    { profile: 'selected-profile', home: resolve(home) },
-  ]);
-  expect(mock.state.calls.slice(0, 3).map((call) => call.name)).toEqual([
-    'profile_status',
-    'profile_acquire',
-    'tab_list',
-  ]);
-  expect(mock.state.events.slice(-4)).toEqual([
-    'profile_status',
-    'stop',
-    'profile_status',
-    'disconnect',
-  ]);
-  expect(mock.state.events.lastIndexOf('tab_list')).toBeLessThan(
-    mock.state.events.indexOf('stop'),
-  );
-  expect(
-    mock.state.calls
-      .filter((call) => call.name === 'tab_create')
-      .map((call) => call.args),
-  ).toEqual(SITES.map((site) => ({ url: site.url })));
-  expect(
-    mock.state.calls.every(
-      (call) => !/close_tab|stop|start|recheck|scroll/.test(call.name),
-    ),
-  ).toBe(true);
-  expect(
-    mock.state.calls
-      .filter(({ name }) => name === 'tab_evaluate')
-      .map(({ args }) => args.tabId),
-  ).toEqual([id(3), id(7)]);
-  // The flight screenshot follows native scrolling to an observed test-area control.
-  const click = mock.state.calls.findIndex((call) => call.name === 'tab_click');
-  expect(mock.state.calls[click - 1]!.name).toBe('tab_snapshot');
-  expect(mock.state.calls[click]!.args).toEqual({ tabId: id(2), ref: 'e21' });
-  expect(mock.state.calls[click + 1]!.name).toBe('tab_snapshot');
-  expect(report.results[1]!.screenshotFramed).toBe(true);
-  const demoCalls = mock.state.calls.filter(({ args }) => args.tabId === id(6));
-  expect(demoCalls.map(({ name }) => name)).toEqual([
-    'tab_snapshot',
-    'tab_click',
-    'tab_screenshot',
-  ]);
-  expect(demoCalls[1]!.args.target).toEqual({ role: 'button', name: 'Check' });
-  expect(savedReport(directory)).toEqual(report);
-});
+  };
+}
 
-test('Pixelscan polls one DOM query on the expected page and sleeps when Restart matches', async () => {
-  let clock = 0;
-  let snapshots = 0;
+test('the deadline includes navigation and keeps the last DOM observation', async () => {
   let reads = 0;
-  const output = outputDir();
-  const mock = mockConnection(({ name, args }) => {
-    if (name === 'tab_snapshot') {
-      snapshots++;
-      return reply({
-        url:
-          snapshots === 1 ? 'https://example.invalid/redirect' : pixelscan.url,
-        snapshot: pixelscanSnapshot,
-      });
-    }
-    if (name === 'tab_wait') {
-      expect(args.target).toEqual({ role: 'button', name: 'Restart' });
-      return reply({ found: true }, false);
+  const run = mock('turnstile-demo', ({ name }) => {
+    if (name === 'tab_create') {
+      run.advance(150);
     }
     if (name === 'tab_evaluate') {
-      reads++;
-      expect(snapshots).toBe(reads + 1);
-      expect(clock).toBe(reads);
-      expect(args.expression).toBe(pixelscan.domRead.expression);
-      return pixelscanReply(reads === 1 ? pixelscanScanning : pixelscanResult);
-    }
-  });
-  const report = await run(mock, {
-    site: pixelscan.id,
-    outputDir: output,
-    now: () => clock,
-    sleep: async (ms) => {
-      clock += ms;
-    },
-    timeoutMs: 3,
-  });
-  expect(reads).toBe(2);
-  expect(mock.state.events.filter((name) => name === 'tab_wait')).toHaveLength(
-    1,
-  );
-  expect(report.results).toMatchObject([
-    { id: pixelscan.id, status: 'PASS', details: { failedCards: 'None' } },
-  ]);
-  expect(publicRunPassed(report, pixelscan.id)).toBe(true);
-  expect(publicRunPassed(report)).toBe(false);
-  expect(readFileSync(report.results[0]!.snapshot!, 'utf8')).toContain(
-    'Restart',
-  );
-});
-
-test('an MCP timeout at the site deadline keeps the last Pixelscan observation', async () => {
-  let clock = 0;
-  const timeoutError = 'MCP error -32001: Request timed out';
-  const mock = mockConnection(({ name, timeout }) => {
-    if (name === 'tab_snapshot') {
-      return reply({ url: pixelscan.url, snapshot: pixelscanSnapshot });
-    }
-    if (name === 'tab_evaluate') {
-      if (clock > 0) {
-        clock += timeout!;
-        throw Error(timeoutError);
+      if (++reads === 2) {
+        run.advance(400);
       }
-      return pixelscanReply(pixelscanScanning);
+      return reply({ ok: true, result: reads === 1 ? 'pending' : 'issued' });
     }
   });
-  const report = await run(mock, {
-    site: pixelscan.id,
-    timeoutMs: undefined,
-    pollMs: 60_000,
-    now: () => clock,
-    sleep: async (ms) => {
-      clock += ms;
-    },
+  const report = await runPublicSites({
+    ...run.options,
+    timeoutMs: 600,
+    pollMs: 100,
+  });
+  expect(SITE_DEADLINE_MS).toBe(120_000);
+  expect(report.results[0]).toMatchObject({
+    status: 'INCONCLUSIVE',
+    outcome: 'incomplete',
+    tokenIssued: false,
+    reason:
+      'Deadline 0.6 s reached. The Turnstile widget has not issued a token.',
   });
   expect(
-    mock.state.calls
+    run.calls
       .filter(({ name }) => name === 'tab_evaluate')
       .map(({ timeout }) => timeout),
-  ).toEqual([120_000, 60_000]);
-  const observation = pixelscan.domRead.assess({
-    ok: true,
-    result: pixelscanScanning,
-  });
-  expect(report.results).toMatchObject([
-    {
-      status: 'INCONCLUSIVE',
-      outcome: 'incomplete',
-      reason: 'Deadline 120 s reached. ' + observation.reason,
-      details: observation.details,
-      warnings: observation.warnings,
-      errors: [timeoutError],
-      snapshot: expect.any(String),
-      screenshot: expect.any(String),
-    },
-  ]);
+  ).toEqual([450, 350]);
 });
 
-test.each([
-  {
-    response: reply(
-      {
-        ok: true,
-        result: {
-          ...pixelscanResult,
-          cards: [{ ...pixelscanResult.cards[0], failed: 'false' }],
-        },
-      },
-      false,
+test('a navigation timeout leaves no page observation', async () => {
+  const run = mock('turnstile-demo', ({ name, timeout }) => {
+    if (name === 'tab_create') {
+      run.advance(timeout!);
+      throw Error('Request timed out.');
+    }
+  });
+  const result = (await runPublicSites({ ...run.options, timeoutMs: 5 }))
+    .results[0]!;
+  expect(result).toMatchObject({
+    status: 'INCONCLUSIVE',
+    reason: 'Deadline 0.005 s reached. No page observation.',
+    errors: ['Request timed out.'],
+  });
+  expect(result.snapshot).toBeUndefined();
+});
+
+test('a snapshot arriving after the deadline cannot trigger a DOM read', async () => {
+  const run = mock('fingerprint-playground', ({ name }) => {
+    if (name === 'tab_snapshot') {
+      run.advance(10);
+    }
+  });
+  const report = await runPublicSites({ ...run.options, timeoutMs: 5 });
+  expect(report.results[0]!.status).toBe('INCONCLUSIVE');
+  expect(run.events).not.toContain('tab_evaluate');
+});
+
+test('a timed-out Pixelscan read preserves the previous card states', async () => {
+  const [scan] = pixelscan.examples.find(([reading]) =>
+    reading.cards.some(({ state }) => state === 'collecting'),
+  )!;
+  let reads = 0;
+  const run = mock('pixelscan', ({ name, timeout }) => {
+    if (name === 'tab_evaluate') {
+      if (++reads === 2) {
+        run.advance(timeout!);
+        throw Error('Request timed out.');
+      }
+      return reply({ ok: true, result: scan });
+    }
+  });
+  const result = (await runPublicSites(run.options)).results[0]!;
+  expect(result).toMatchObject({
+    status: 'INCONCLUSIVE',
+    outcome: 'incomplete',
+    reason: expect.stringMatching(
+      /^Deadline 120 s reached\. Pixelscan scan unfinished\./,
     ),
-    diagnostic: 'invalid Pixelscan DOM result',
-  },
-  {
-    response: failure('Evaluate timed out.'),
-    diagnostic: 'Evaluate timed out.',
-  },
-])(
-  'a failed or invalid Pixelscan read is inconclusive without retry ($diagnostic)',
-  async ({ response, diagnostic }) => {
-    const mock = mockConnection(({ name }) => {
-      if (name === 'tab_snapshot') {
-        return reply({ url: pixelscan.url, snapshot: pixelscanSnapshot });
-      }
-      if (name === 'tab_evaluate') {
-        return response;
-      }
-    });
-    const report = await run(mock, { site: pixelscan.id });
-    expect(
-      mock.state.events.filter((name) => name === 'tab_evaluate'),
-    ).toHaveLength(1);
-    const site = savedReport(report.outputDir).results[0]!;
-    expect(site).toMatchObject({
-      status: 'INCONCLUSIVE',
-      errors: [expect.stringContaining(diagnostic)],
-      snapshot: expect.any(String),
-      screenshot: expect.any(String),
-    });
-    expect(site.details.failedCards).toBeUndefined();
-  },
-);
-
-test('2Captcha waits for a delayed result after an unchanged action diff', async () => {
-  const mock = mockConnection(({ name, args }) => {
-    if (name === 'tab_click' && args.tabId === id(6)) {
-      return demoAction('# No change since your last snapshot.');
-    }
+    details: { pendingCards: 'Bot check' },
   });
-  const site = (await run(mock)).results[5]!;
-  expect(site.score).toBe(0);
-  const calls = mock.state.calls.filter(({ args }) => args.tabId === id(6));
-  expect(calls.map(({ name }) => name)).toEqual([
-    'tab_snapshot',
-    'tab_click',
-    'tab_wait',
-    'tab_snapshot',
-  ]);
-  expect(calls[2]!.args.contains).toBe('Captcha is passed successfully!');
 });
 
-test('report write failures cannot skip shutdown or disconnect', async () => {
-  const directory = outputDir(),
-    blockedWrite = join(directory, 'report.tmp.json');
-  let blocked = false;
-  const mock = mockConnection(({ name }) => {
-    if (name === 'tab_snapshot' && !blocked) {
-      mkdirSync(blockedWrite);
-      blocked = true;
-    }
-    return undefined;
-  });
-  const report = await run(mock, { outputDir: directory });
-  expect(statSync(blockedWrite).isDirectory()).toBe(true);
-  const reportErrors = report.errors.filter((error) =>
-    error.startsWith('Report: '),
+test('both reports persist the finished outcome', async () => {
+  const run = mock();
+  const report = await runPublicSites(run.options);
+  const json = join(report.outputDir, 'report.json');
+  const markdown = join(report.outputDir, 'report.md');
+  expect(JSON.parse(readFileSync(json, 'utf8'))).toEqual(
+    JSON.parse(JSON.stringify(report)),
   );
-  expect(reportErrors).toHaveLength(2);
-  expect(reportErrors.every((error) => error.includes(blockedWrite))).toBe(
-    true,
+  expect(readFileSync(markdown, 'utf8')).toContain(
+    '| Turnstile non-interactive demo | PASS | auto |',
   );
-  expectShutdown(mock, report);
-  expect(mock.state.events.slice(-4)).toEqual([
+  expect([json, markdown].map((file) => statSync(file).mode & 0o777)).toEqual([
+    0o600, 0o600,
+  ]);
+  expect(publicRunPassed(report, run.options.site)).toBe(true);
+});
+
+test('shutdown keeps control until stop confirms the original browser', async () => {
+  const run = mock();
+  const report = await runPublicSites(run.options);
+  expect(run.events.slice(-4)).toEqual([
     'profile_status',
     'stop',
     'profile_status',
     'disconnect',
   ]);
+  expect(report).toMatchObject({
+    stopped: true,
+    released: true,
+    finalInstanceId: 'original',
+  });
 });
 
-test.each([
-  [
-    'a failed test-area activation',
-    'tab_click',
-    'Test-area activation failed.',
-  ],
-  ['an unavailable site', 'tab_snapshot', 'Site unavailable.'],
-] as const)(
-  '%s is reported as an error and the other sites still run',
-  async (_label, tool, text) => {
-    const mock = mockConnection(({ name, args }) =>
-      name === tool && args.tabId === id(2) ? failure(text) : undefined,
-    );
-    const report = await run(mock);
-    expect(report.results.map((site) => site.status)).toEqual(
-      verdicts.map((verdict, index) => (index === 1 ? 'ERROR' : verdict)),
-    );
-    expect(report.results[1]!.errors).toContain(text);
-    expect(report.results[1]!.screenshotFramed).not.toBe(true);
-    expect(mock.state.opened).toHaveLength(SITES.length);
-    expectShutdown(mock, report);
-  },
-);
-
-test.each([
-  ['a stopped profile', () => undefined, 'stopped'],
-  [
-    'a controller conflict',
-    ({ name }: Call) =>
-      name === 'profile_acquire'
-        ? failure('Profile has an active controller.')
-        : undefined,
-    'ready',
-  ],
-  [
-    'an unacknowledged acquisition',
-    ({ name }: Call) =>
-      name === 'profile_acquire' ? reply({ acquired: false }) : undefined,
-    'ready',
-  ],
-  [
-    'a missing instance',
-    ({ name }: Call) =>
-      name === 'profile_status'
-        ? reply({ profileId: 'test', phase: 'ready' })
-        : undefined,
-    'ready',
-  ],
-] as const)(
-  '%s at entry cannot create tabs, stop a browser, or release another controller',
-  async (_label, override, phase) => {
-    const mock = mockConnection(override);
-    mock.state.phase = phase;
-    const report = await run(mock);
-    expect(publicRunPassed(report)).toBe(false);
-    expect(report.stopped).toBe(false);
-    expect(report.released).toBe(false);
-    expect(report.errors.length).toBeGreaterThan(0);
-    expect(mock.state.opened).toHaveLength(0);
-    expect(mock.state.stops).toHaveLength(0);
-    expect(called(mock, 'profile_release')).toBe(false);
-    expect(mock.state.closed).toBe(true);
-  },
-);
-
-test('a failed connection cannot stop or release a profile', async () => {
-  const mock = mockConnection(),
-    report = await run(mock, {
-      connect: async () => {
-        throw Error('MCP connection failed.');
-      },
-    });
-  expect(report.errors).toContain('MCP connection failed.');
-  expect(report.stopped).toBe(false);
-  expect(report.released).toBe(false);
-  expect(mock.state.calls).toHaveLength(0);
-  expect(mock.state.stops).toHaveLength(0);
-  expect(publicRunPassed(report)).toBe(false);
-});
-
-test.each(['stopped', 'failed', 'replacement'] as const)(
-  'reports shutdown after an unsuccessful launch or connection: %s',
-  async (shutdown) => {
-    const mock = mockConnection();
-    mock.state.phase = 'starting';
-    const report = await run(mock, {
-      launch: async (_environment, markStart) => {
-        markStart();
-        if (shutdown === 'replacement') {
-          return 'original-browser';
-        }
-        throw Error('Start returned no lifetime ID.');
-      },
-      connect: async () => {
-        throw Error('Connection failed.');
-      },
-      status: async (profileId) => ({
-        profileId,
-        phase: mock.state.phase,
-        instanceId: 'replacement-browser',
-      }),
-      stop: async () => {
-        if (shutdown === 'failed') {
-          throw Error('Stop fixture failed.');
-        }
-        mock.state.phase = 'stopped';
-      },
-    });
-    const errors =
-      shutdown === 'replacement'
-        ? ['Connection failed.', expect.stringContaining('Stop: The original')]
-        : ['Launch: Start returned no lifetime ID.'];
-    if (shutdown === 'failed') {
-      errors.push('Stop: Stop fixture failed.');
-    }
-    expect(report.errors).toEqual(errors);
-    expect(report.stopped).toBe(shutdown === 'stopped');
-    expect(mock.state.stops).toHaveLength(shutdown === 'replacement' ? 0 : 1);
-    expect(savedReport(report.outputDir)).toEqual(report);
-  },
-);
-
-test.each([
-  [
-    'an unavailable tab inventory',
-    () =>
-      ({ name }: Call) =>
-        name === 'tab_list' ? failure('Tab inventory unavailable.') : undefined,
-    'Tab inventory unavailable.',
-  ],
-  [
-    'a disappeared original tab',
-    () => {
-      let listings = 0;
-      return ({ name }: Call, state: State) =>
-        name === 'tab_list' && ++listings > 1
-          ? reply({ tabs: state.opened.map((tabId) => ({ tabId })) })
-          : undefined;
+test('failed shutdown releases the controller before disconnecting', async () => {
+  const run = mock();
+  const report = await runPublicSites({
+    ...run.options,
+    stop: async () => {
+      throw Error('Stop failed.');
     },
-    'tab disappeared',
-  ],
-] as const)(
-  'an acquired profile is still stopped after %s',
-  async (_label, makeOverride, error) => {
-    const mock = mockConnection(makeOverride());
-    const report = await run(mock);
-    expect(report.errors.join(' ')).toContain(error);
-    expect(mock.state.events.lastIndexOf('tab_list')).toBeLessThan(
-      mock.state.events.indexOf('stop'),
-    );
-    expectShutdown(mock, report);
-  },
-);
+  });
+  expect(run.events.slice(-2)).toEqual(['profile_release', 'disconnect']);
+  expect(report).toMatchObject({
+    stopped: false,
+    released: true,
+    errors: ['Stop: Stop failed.'],
+  });
+});
 
-test.each(['changed profile', 'changed instance', 'missing instance'] as const)(
-  'cleanup refuses to stop an acquired browser with a %s',
-  async (condition) => {
-    const mock = mockConnection(({ name }, state) => {
-      if (name === 'tab_list') {
-        if (condition === 'changed profile') {
-          state.profileId = 'other-profile';
-        }
-        if (condition === 'changed instance') {
-          state.instanceId = 'replacement-browser';
-        }
-      }
-      if (
-        condition === 'missing instance' &&
-        name === 'profile_status' &&
-        called(mock, 'tab_list')
-      ) {
-        return reply({ profileId: 'test', phase: state.phase });
-      }
-    });
-    const report = await run(mock);
-    expect(report.stopped).toBe(false);
-    expect(report.errors.some((error) => error.startsWith('Stop: '))).toBe(
-      true,
+test('a changed browser lifetime cannot be stopped', async () => {
+  let statusCalls = 0;
+  const run = mock('turnstile-demo', ({ name }) => {
+    if (name === 'profile_status' && ++statusCalls === 4) {
+      return reply({
+        profileId: 'test',
+        instanceId: 'replacement',
+        phase: 'ready',
+      });
+    }
+  });
+  const report = await runPublicSites(run.options);
+  expect(run.events).not.toContain('stop');
+  expect(report).toMatchObject({
+    stopped: false,
+    released: true,
+    finalInstanceId: 'replacement',
+  });
+});
+
+test('a report write failure still stops and disconnects', async () => {
+  const run = mock('turnstile-demo', ({ name }) => {
+    if (name === 'tab_evaluate') {
+      rmSync(run.options.outputDir, { recursive: true });
+    }
+  });
+  const report = await runPublicSites(run.options);
+  expect(run.events.slice(-4)).toEqual([
+    'profile_status',
+    'stop',
+    'profile_status',
+    'disconnect',
+  ]);
+  expect(report.errors.some((error) => error.startsWith('Report: '))).toBe(
+    true,
+  );
+});
+
+test('capture preserves paginated snapshot evidence and its first-page PNG', async () => {
+  const run = mock('turnstile-demo', ({ name, args }) => {
+    if (name !== 'tab_snapshot') {
+      return;
+    }
+    return reply(
+      {
+        url: run.rules.url,
+        snapshot: args.offset ? '- paragraph: Result ready' : snapshot,
+        viewId: 'view',
+        nextOffset: args.offset ? null : snapshot.length + 1,
+      },
+      !args.offset,
     );
-    expect(mock.state.stops).toHaveLength(0);
-    expect(mock.state.opened).toHaveLength(0);
-    expect(mock.state.closed).toBe(true);
-    expect(publicRunPassed(report)).toBe(false);
+  });
+  const result = (await runPublicSites(run.options)).results[0]!;
+  const { pages } = JSON.parse(readFileSync(result.snapshot!, 'utf8'));
+  expect(pages.map(({ snapshot }: { snapshot: string }) => snapshot)).toEqual([
+    snapshot,
+    '- paragraph: Result ready',
+  ]);
+  expect(readFileSync(result.screenshot!)).toEqual(
+    Buffer.from(png.data, 'base64'),
+  );
+  expect(
+    [result.snapshot!, result.screenshot!].map(
+      (file) => statSync(file).mode & 0o777,
+    ),
+  ).toEqual([0o600, 0o600]);
+});
+
+test('snapshot pagination stops when the offset does not advance', async () => {
+  const run = mock('turnstile-demo', ({ name }) => {
+    if (name === 'tab_snapshot') {
+      return reply(
+        {
+          url: run.rules.url,
+          snapshot,
+          viewId: 'view',
+          nextOffset: 0,
+        },
+        true,
+      );
+    }
+  });
+  const result = (await runPublicSites(run.options)).results[0]!;
+  expect(result.status).toBe('ERROR');
+  expect(result.errors).toEqual(['MCP snapshot pagination did not advance.']);
+});
+
+test('a quoted challenge split across snapshot pages still pauses', async () => {
+  const first = '- alert: "Authentication ';
+  const run = mock('turnstile-demo', ({ name, args }) => {
+    if (name === 'tab_snapshot') {
+      return reply(
+        {
+          url: run.rules.url,
+          snapshot: args.offset ? 'required"' : first,
+          viewId: 'view',
+          nextOffset: args.offset ? null : first.length,
+        },
+        args.includeScreenshot === true,
+      );
+    }
+  });
+  await runPublicSites({ ...run.options, confirmHuman: async () => false });
+  expect(run.events).toContain('profile_pause');
+  expect(run.events).not.toContain('tab_evaluate');
+});
+
+test.each(['tab_click', 'tab_snapshot'])(
+  'a flight %s failure gives ERROR and later sites still run',
+  async (tool) => {
+    const run = mock('fingerprint-web-scraping', ({ name, args }) =>
+      name === tool && args.tabId === tabId.replace(/01$/, '02')
+        ? failure('Site unavailable.')
+        : undefined,
+    );
+    const report = await runPublicSites({ ...run.options, site: undefined });
+    expect(report.results.map(({ id, status }) => [id, status])).toEqual(
+      SITES.map(({ id }) => [id, id === run.rules.id ? 'ERROR' : 'PASS']),
+    );
   },
 );
 
 test.each(['blocked', 'verification_failed'])(
-  'a %s service stops new browser actions and is shut down',
+  'a %s profile halts the batch after a snapshot error',
   async (phase) => {
-    const mock = mockConnection(({ name }, state) => {
+    const run = mock(SITES[0]!.id, ({ name }) => {
       if (name === 'tab_snapshot') {
-        state.phase = phase;
+        run.setPhase(phase);
         return failure('Service action deadline exceeded.');
       }
     });
-    const report = await run(mock);
-    expect(report.results.map((site) => site.status)).toEqual([
-      'ERROR',
-      ...SITES.slice(1).map(() => 'INCONCLUSIVE' as const),
-    ]);
-    expect(mock.state.opened).toHaveLength(1);
-    const failureIndex = mock.state.calls.findIndex(
-      (call) => call.name === 'tab_snapshot',
+    const report = await runPublicSites({ ...run.options, site: undefined });
+    expect(report.results.map(({ status }) => status)).toEqual(
+      SITES.map((_, index) => (index === 0 ? 'ERROR' : 'INCONCLUSIVE')),
     );
+    const snapshotIndex = run.events.indexOf('tab_snapshot');
     expect(
-      mock.state.calls
-        .slice(failureIndex + 1)
-        .every((call) => call.name.startsWith('profile_')),
-    ).toBe(true);
-    expectShutdown(mock, report);
+      run.events
+        .slice(snapshotIndex + 1)
+        .some((name) => name.startsWith('tab_')),
+    ).toBe(false);
+    expect(report).toMatchObject({ stopped: true, released: true });
   },
 );
 
-test('a failed status request after an action failure prevents screenshot fallbacks and falls back to release', async () => {
-  let actionFailed = false;
-  const mock = mockConnection(({ name }) => {
+test('unreachable status after a snapshot error halts the batch and falls back to release', async () => {
+  let snapshotFailed = false;
+  const run = mock(SITES[0]!.id, ({ name }) => {
     if (name === 'tab_snapshot') {
-      actionFailed = true;
+      snapshotFailed = true;
       return failure('Action failed.');
     }
-    if (name === 'profile_status' && actionFailed) {
+    if (name === 'profile_status' && snapshotFailed) {
       throw Error('Status is unreachable.');
     }
   });
-  const report = await run(mock);
-  expect(called(mock, 'tab_screenshot')).toBe(false);
-  expect(mock.state.opened).toHaveLength(1);
-  expect(report.results[0]!.status).toBe('ERROR');
-  expect(report.errors.join(' ')).toContain('Status is unreachable');
-  expect(mock.state.stops).toHaveLength(0);
-  expectFallbackRelease(mock, report);
-});
-
-test('an already stopped acquired lifetime is confirmed without another stop or release', async () => {
-  const mock = mockConnection(({ name }, state) => {
-    if (name === 'tab_snapshot') {
-      state.phase = 'stopped';
-      state.controllerHeld = false;
-      return failure('The browser window was closed.');
-    }
-  });
-  const report = await run(mock);
-  expect(report.stopped).toBe(true);
-  expect(report.released).toBe(true);
-  expect(report.finalInstanceId).toBe('original-browser');
-  expect(mock.state.stops).toHaveLength(0);
-  expect(called(mock, 'profile_release')).toBe(false);
-  expect(publicRunPassed(report)).toBe(false);
-});
-
-test('late MCP responses are awaited but cannot pass the site deadline', async () => {
-  let clock = 0;
-  const mock = mockConnection(({ name, args }) => {
-    if (name === 'tab_snapshot' && args.tabId === id(1)) {
-      clock += 10;
-    }
-    return undefined;
-  });
-  const report = await run(mock, { now: () => clock, timeoutMs: 5 });
-  expect(report.results[0]).toMatchObject({
-    status: 'INCONCLUSIVE',
-    observedVerdict: 'PASS',
-  });
-  expect(report.results[0]!.reason).toBe(
-    'Deadline 0.005 s reached. ' +
-      assessSnapshot(SITES[0]!, snapshots[0]!).reason,
+  const report = await runPublicSites({ ...run.options, site: undefined });
+  expect(report.results.map(({ status }) => status)).toEqual(
+    SITES.map((_, index) => (index === 0 ? 'ERROR' : 'INCONCLUSIVE')),
   );
-});
-
-test('a Turnstile-only run opts into DOM reads and polls on the normal interval', async () => {
-  let clock = 0;
-  const mock = mockConnection(({ name, args }) => {
-    if (name === 'tab_snapshot') {
-      return reply({ url: turnstile.url, snapshot: turnstileHeadings });
-    }
-    if (name === 'tab_evaluate') {
-      expect(args).toEqual({
-        tabId: id(1),
-        expression: turnstile.domRead.expression,
-        timeoutMs: 1_000,
-      });
-      return turnstileReply(clock === 1);
-    }
-  });
-  const report = await run(mock, {
-    site: turnstile.id,
-    launch: async (_environment, markStart, includesDomRead) => {
-      expect(includesDomRead).toBe(true);
-      markStart();
-      return mock.state.instanceId;
-    },
-    now: () => clock,
-    sleep: async (ms) => {
-      mock.state.events.push('sleep');
-      clock += ms;
-    },
-  });
-  const firstSnapshot = mock.state.events.indexOf('tab_snapshot');
-  expect(mock.state.events.slice(firstSnapshot, firstSnapshot + 5)).toEqual([
+  expect(run.events.slice(run.events.indexOf('tab_snapshot'))).toEqual([
     'tab_snapshot',
-    'tab_evaluate',
-    'sleep',
-    'tab_snapshot',
-    'tab_evaluate',
-  ]);
-  expect(called(mock, 'tab_wait')).toBe(false);
-  expect(savedReport(report.outputDir).results[0]).toMatchObject({
-    status: 'PASS',
-    tokenIssued: true,
-  });
-});
-
-test('tab creation time counts toward the site deadline and request timeouts explain absent evidence', async () => {
-  let clock = 0;
-  const mock = mockConnection(({ name, timeout }) => {
-    if (name === 'profile_status' && timeout !== undefined) {
-      expect(timeout).toBe(5);
-      clock += 1;
-    }
-    if (name === 'tab_create') {
-      clock += timeout ?? 10;
-      if (timeout !== undefined) {
-        expect(timeout).toBe(4);
-        throw Error('Request timed out.');
-      }
-    }
-    return undefined;
-  });
-  const report = await run(mock, { now: () => clock, timeoutMs: 5 });
-  expect(report.results.every((site) => site.status === 'INCONCLUSIVE')).toBe(
-    true,
-  );
-  expect(called(mock, 'tab_snapshot')).toBe(false);
-  const { results } = savedReport(report.outputDir);
-  for (const result of results) {
-    expect(result.reason).toBe(
-      'Deadline 0.005 s reached. No page observation.',
-    );
-    expect(result.errors).toEqual(['Request timed out.']);
-    expect(result.snapshot).toBeUndefined();
-  }
-  expectShutdown(mock, report);
-});
-
-test('pagination joins the windows of one view before assessing a complete result', async () => {
-  const mock = mockConnection(({ name, args }) => {
-    if (name !== 'tab_snapshot' || args.tabId !== id(2)) {
-      return;
-    }
-    // A window ends at a line break, and nextOffset skips the break.
-    return reply({
-      url: SITES[1]!.url,
-      snapshot: args.offset ? flightCards : flightHeading.slice(0, -1),
-      viewId: 'v1',
-      nextOffset: args.offset ? null : flightHeading.length,
-    });
-  });
-  const report = await run(mock);
-  expect(report.results[1]!.status).toBe('PASS');
-  const calls = siteSnapshotCalls(mock, id(2));
-  expect(calls.map((call) => call.args.offset)).toEqual([
-    undefined,
-    flightHeading.length,
-    undefined,
-    flightHeading.length,
-  ]);
-  // The first window asks for the screenshot and the whole page. A later window pages that view and asks for nothing else.
-  expect(calls[0]!.args).toEqual({
-    tabId: id(2),
-    maxChars: 80_000,
-    collapse: false,
-    includeScreenshot: true,
-  });
-  expect(calls[1]!.args).toEqual({
-    tabId: id(2),
-    maxChars: 80_000,
-    offset: flightHeading.length,
-    viewId: 'v1',
-  });
-  expect(
-    JSON.parse(readFileSync(report.results[1]!.snapshot!, 'utf8')).pages,
-  ).toHaveLength(2);
-});
-
-test('non-advancing pagination fails instead of reading indefinitely', async () => {
-  const mock = mockConnection(({ name, args }) =>
-    name === 'tab_snapshot' && args.tabId === id(2)
-      ? reply({
-          url: SITES[1]!.url,
-          snapshot: flightHeading,
-          hasMore: true,
-          nextOffset: 0,
-        })
-      : undefined,
-  );
-  const report = await run(mock);
-  expect(report.results[1]!.status).toBe('ERROR');
-  expect(report.results[1]!.reason).toContain('pagination did not advance');
-  expect(siteSnapshotCalls(mock, id(2))).toHaveLength(1);
-});
-
-test('loading can resolve later, and stale loading screenshots cannot prove the final verdict', async () => {
-  let observed = 0;
-  const mock = mockConnection(({ name, args }) => {
-    if (name === 'tab_snapshot' && args.tabId === id(2)) {
-      return reply(
-        {
-          url: SITES[1]!.url,
-          snapshot:
-            ++observed === 1 ? flightHeading + '- text: Loading' : snapshots[1],
-        },
-        observed === 1,
-      );
-    }
-    if (name === 'tab_screenshot' && args.tabId === id(2)) {
-      return { content: [{ ...png, data: 'not-a-png' }] };
-    }
-  });
-  const report = await run(mock, { pollMs: 10, timeoutMs: 30 });
-  expect(observed).toBe(2);
-  expect(report.results[1]).toMatchObject({
-    status: 'ERROR',
-    observedVerdict: 'PASS',
-  });
-  expect(report.results[1]!.screenshot).toBeUndefined();
-  expect(report.results[1]!.errors.join(' ')).toContain('invalid PNG bytes');
-  expect(publicRunPassed(report)).toBe(false);
-});
-
-test.each([
-  [
-    'an unfinished verdict',
-    { snapshot: flightHeading + '- text: Loading' },
-    'Deadline 0.02 s reached.',
-  ],
-  [
-    'an unexpected redirect to a disabled detector URL',
-    {
-      url: SITES[1]!.url + '?disableBotDetection=1',
-      snapshot: snapshots[1],
-    },
-    'Unexpected final URL',
-  ],
-] as const)(
-  '%s keeps the evidence and never becomes a pass',
-  async (_label, page, reason) => {
-    const mock = mockConnection(({ name, args }) =>
-      name === 'tab_snapshot' && args.tabId === id(2)
-        ? reply({ url: SITES[1]!.url, ...page })
-        : undefined,
-    );
-    const report = await run(mock, { pollMs: 10, timeoutMs: 20 });
-    expect(report.results[1]!.status).toBe('INCONCLUSIVE');
-    expect(report.results[1]!.reason).toContain(reason);
-    expect(report.results[1]!.screenshot).toBeDefined();
-    expect(report.results[3]!.status).toBe('PASS');
-    expect(publicRunPassed(report)).toBe(false);
-  },
-);
-
-const challengeMock = () =>
-  mockConnection(({ name, args }, state) =>
-    name === 'tab_snapshot' && args.tabId === id(1) && !state.humanDone
-      ? reply({
-          url: SITES[0]!.url,
-          snapshot:
-            '- heading "Verify you are human" [level=1]\n- button "Verify"',
-        })
-      : undefined,
-  );
-
-test('human confirmation pauses and resumes the same profile before a fresh observation', async () => {
-  const mock = challengeMock();
-  const report = await run(mock, {
-    confirmHuman: async () => {
-      expect(mock.state.phase).toBe('paused');
-      expect(mock.state.controllerHeld).toBe(true);
-      expect(mock.state.stops).toHaveLength(0);
-      mock.state.humanDone = true;
-      return true;
-    },
-  });
-  const names = mock.state.calls.map((call) => call.name),
-    resume = names.indexOf('profile_resume');
-  expect(resume).toBeGreaterThan(names.indexOf('profile_pause'));
-  expect(names.slice(resume + 1, resume + 3)).toEqual([
     'profile_status',
-    'tab_snapshot',
-  ]);
-  expect(report.results[0]).toMatchObject({
-    outcome: 'human-assisted',
-    evidenceWithheld: true,
-  });
-  const preHandoff = readFileSync(report.results[0]!.snapshot!, 'utf8');
-  expect(preHandoff).toContain('Verify you are human');
-  expect(preHandoff).not.toContain('SMART SIGNALS');
-  expect(statSync(report.results[0]!.screenshot!).isFile()).toBe(true);
-  for (const site of report.results.slice(1)) {
-    expect(site.snapshot).toBeUndefined();
-    expect(site.screenshot).toBeUndefined();
-    expect(site.evidenceWithheld).toBe(true);
-  }
-  expectShutdown(mock, report);
-});
-
-test.each([[false], [true]])(
-  'a failed native-wait handoff screenshot still permits a pause (budget expired: %s)',
-  async (expired) => {
-    let clock = 0;
-    const tabId = id(3);
-    const mock = mockConnection(({ name, args }, state) => {
-      if (args.tabId !== tabId || state.humanDone) {
-        return;
-      }
-      if (name === 'tab_snapshot') {
-        return reply(
-          {
-            url: 'https://example.invalid/auth',
-            snapshot: '- heading "Verify you are human" [level=1]',
-          },
-          false,
-        );
-      }
-      if (name === 'tab_screenshot') {
-        clock += expired ? 2 : 0;
-        return failure('Image unavailable.');
-      }
-    });
-    const report = await run(mock, {
-      now: () => clock,
-      confirmHuman: async () => {
-        expect(mock.state.phase).toBe('paused');
-        mock.state.humanDone = !expired;
-        return !expired;
-      },
-    });
-    const names = mock.state.events;
-    const fallback = mock.state.calls.findIndex(
-      ({ name, args }) => name === 'tab_screenshot' && args.tabId === tabId,
-    );
-    expect(names.slice(fallback, fallback + 2)).toEqual([
-      'tab_screenshot',
-      'profile_pause',
-    ]);
-    const site = savedReport(report.outputDir).results[2]!;
-    expect(site).toMatchObject({
-      status: expired ? 'INCONCLUSIVE' : 'PASS',
-      outcome: expired ? 'incomplete' : 'human-assisted',
-      errors: [],
-      evidenceWithheld: true,
-    });
-    expect(site.warnings).toContain('Handoff screenshot: Image unavailable.');
-    expect(site.screenshot).toBeUndefined();
-    const evidence = readFileSync(site.snapshot!, 'utf8');
-    expect(evidence).toContain('Verify you are human');
-    expect(evidence).not.toContain('Fingerprint Scan');
-    expect(
-      mock.state.calls.filter(
-        ({ name, args }) => name === 'tab_evaluate' && args.tabId === tabId,
-      ),
-    ).toHaveLength(expired ? 0 : 1);
-    if (!expired) {
-      expect(names.indexOf('tab_evaluate')).toBeGreaterThan(
-        names.indexOf('profile_resume'),
-      );
-      expect(
-        siteSnapshotCalls(mock, tabId).at(-1)!.args.includeScreenshot,
-      ).toBe(false);
-      expect(publicRunPassed(report)).toBe(true);
-    }
-  },
-);
-
-test.each(['ended', 'interrupted'])(
-  'unconfirmed authentication stays paused while waiting and stops when %s',
-  async (ending) => {
-    const mock = challengeMock(),
-      abort = new AbortController(),
-      entered = pending();
-    let finish!: (confirmed: boolean) => void;
-    const confirmation = new Promise<boolean>((resolve) => {
-      finish = resolve;
-    });
-    const running = run(mock, {
-      signal: abort.signal,
-      confirmHuman: async () => {
-        entered.done();
-        return confirmation;
-      },
-    });
-    await entered.promise;
-    expect(mock.state.phase).toBe('paused');
-    expect(mock.state.controllerHeld).toBe(true);
-    expect(mock.state.closed).toBe(false);
-    expect(mock.state.stops).toHaveLength(0);
-    if (ending === 'interrupted') {
-      abort.abort('SIGINT');
-    }
-    finish(false);
-    const report = await running;
-    expect(report.results[0]!.status).toBe('INCONCLUSIVE');
-    expect(report.results[0]!.reason).toContain(
-      'The run ended before authentication was confirmed.',
-    );
-    expect(called(mock, 'profile_resume')).toBe(false);
-    expect(mock.state.opened).toHaveLength(1);
-    expect(report.interrupted).toBe(
-      ending === 'interrupted' ? 'SIGINT' : undefined,
-    );
-    expectShutdown(mock, report);
-  },
-);
-
-test('interrupts await in-flight operations and save reports before stopping the browser', async () => {
-  const abort = new AbortController(),
-    directory = outputDir(),
-    started = pending(),
-    release = pending();
-  let inFlight = false;
-  const mock = mockConnection(async ({ name, args }) => {
-    if (name === 'tab_snapshot' && args.tabId === id(1)) {
-      inFlight = true;
-      started.done();
-      await release.promise;
-      inFlight = false;
-    }
-    return undefined;
-  });
-  const running = run(mock, {
-    signal: abort.signal,
-    outputDir: directory,
-    stop: async () => {
-      expect(inFlight).toBe(false);
-      expect(mock.state.controllerHeld).toBe(true);
-      expect(savedReport(directory)).toMatchObject({
-        interrupted: 'SIGINT',
-        stopped: false,
-        released: false,
-      });
-      mock.state.phase = 'stopped';
-    },
-  });
-  await started.promise;
-  abort.abort('SIGINT');
-  expect(inFlight).toBe(true);
-  expect(mock.state.stops).toHaveLength(0);
-  expect(mock.state.closed).toBe(false);
-  release.done();
-  const report = await running;
-  expect(report.interrupted).toBe('SIGINT');
-  expect(mock.state.opened).toHaveLength(1);
-  expect(mock.state.events.slice(-4)).toEqual([
     'profile_status',
-    'stop',
-    'profile_status',
-    'disconnect',
-  ]);
-  expect(savedReport(directory)).toEqual(report);
-  expectShutdown(mock, report);
-});
-
-test.each([
-  'command rejected',
-  'still ready',
-  'changed profile',
-  'missing instance',
-  'status unavailable',
-] as const)(
-  'cleanup falls back to release without claiming shutdown when stop has %s',
-  async (outcome) => {
-    const mock = mockConnection(({ name }, state) => {
-      if (name === 'profile_status' && state.stops.length) {
-        if (outcome === 'status unavailable') {
-          throw Error('Shutdown status is unreachable.');
-        }
-        if (outcome === 'missing instance') {
-          return reply({ profileId: 'test', phase: 'stopped' });
-        }
-      }
-    });
-    const report = await run(mock, {
-      stop: async () => {
-        if (outcome === 'command rejected') {
-          throw Error('Explicit shutdown failed.');
-        }
-        if (outcome === 'still ready') {
-          return;
-        }
-        mock.state.phase = 'stopped';
-        if (outcome === 'changed profile') {
-          mock.state.profileId = 'other-profile';
-        }
-      },
-    });
-    expect(report.results.map((site) => site.status)).toEqual(verdicts);
-    expect(report.finalInstanceId).toBe('original-browser');
-    expect(mock.state.stops).toEqual([
-      { profile: 'test', home: report.serviceHome },
-    ]);
-    if (outcome === 'command rejected') {
-      expect(report.errors).toContain('Stop: Explicit shutdown failed.');
-    }
-    expectFallbackRelease(mock, report);
-  },
-);
-
-test('cleanup disconnects and records both failures when stop and fallback release fail', async () => {
-  const mock = mockConnection(({ name }) =>
-    name === 'profile_release' ? failure('Release failed.') : undefined,
-  );
-  const report = await run(mock, {
-    stop: async () => {
-      throw Error('Explicit shutdown failed.');
-    },
-  });
-  expect(report.errors).toContain('Stop: Explicit shutdown failed.');
-  expect(report.errors).toContain('Release: Release failed.');
-  expect(report.stopped).toBe(false);
-  expect(report.released).toBe(false);
-  expect(mock.state.events.slice(-3)).toEqual([
-    'stop',
     'profile_release',
     'disconnect',
   ]);
-  expect(mock.state.closed).toBe(true);
-  expect(savedReport(report.outputDir)).toEqual(report);
+  expect(report).toMatchObject({
+    stopped: false,
+    released: true,
+    errors: expect.arrayContaining(['Status is unreachable.']),
+  });
+});
+
+test('a browser that stops during a site error is confirmed without stop or release', async () => {
+  const run = mock(SITES[0]!.id, ({ name }) => {
+    if (name === 'tab_snapshot') {
+      run.setPhase('stopped');
+      return failure('The browser window was closed.');
+    }
+  });
+  const report = await runPublicSites({ ...run.options, site: undefined });
+  expect(report.results[0]).toMatchObject({
+    status: 'ERROR',
+    errors: ['The browser window was closed.'],
+  });
+  expect(run.events.slice(run.events.indexOf('tab_snapshot'))).toEqual([
+    'tab_snapshot',
+    'profile_status',
+    'profile_status',
+    'profile_status',
+    'disconnect',
+  ]);
+  expect(report).toMatchObject({
+    stopped: true,
+    released: true,
+    finalInstanceId: 'original',
+  });
   expect(publicRunPassed(report)).toBe(false);
 });
 
-test('CLI arguments accept one known site and reject profile selection', () => {
-  expect(parsePublicArgs([])).toEqual({ help: false });
-  expect(parsePublicArgs(['--help']).help).toBe(true);
-  expect(parsePublicArgs(['--site', 'pixelscan'])).toEqual({
-    help: false,
-    site: 'pixelscan',
+test('a completed flight cannot pass with a stale screenshot', async () => {
+  let reads = 0;
+  const run = mock('fingerprint-web-scraping', ({ name, args }) => {
+    if (name === 'tab_snapshot') {
+      return reply(
+        {
+          url: run.rules.url,
+          snapshot: args.offset ? snapshot : '- button "Search" [e1]',
+        },
+        reads === 0,
+      );
+    }
+    if (name === 'tab_evaluate') {
+      return reply({ ok: true, result: ++reads === 1 ? 'loading' : 'flight' });
+    }
+    if (name === 'tab_screenshot') {
+      return { content: [{ ...png, data: 'not-a-png' }] };
+    }
   });
-  for (const args of [
-    ['--profile', 'profile-02'],
-    ['--profile'],
-    ['--profile', '../bad'],
-    ['--unknown'],
-    ['--site'],
-    ['--site', 'unknown'],
-    ['--site', 'pixelscan', '--site', 'rebrowser'],
-  ]) {
-    expect(() => parsePublicArgs(args)).toThrow();
-  }
+  const result = (await runPublicSites(run.options)).results[0]!;
+  expect(result).toMatchObject({ status: 'ERROR', observedVerdict: 'PASS' });
+  expect(result.screenshot).toBeUndefined();
 });
 
-test('unowned service directories fail before connecting or running cleanup', async () => {
-  const home = outputDir(),
-    mock = mockConnection();
-  await expect(run(mock, { home })).rejects.toThrow(
-    'unowned service directory',
+test.each([false, true])(
+  'an unfinished flight with redirected=%s stays inconclusive',
+  async (redirected) => {
+    const run = mock('fingerprint-web-scraping', ({ name }) => {
+      if (name === 'tab_snapshot') {
+        return reply(
+          {
+            url: run.rules.url + (redirected ? '?disableBotDetection=1' : ''),
+            snapshot: '- button "Search" [e1]',
+          },
+          true,
+        );
+      }
+      if (name === 'tab_evaluate') {
+        return reply({ ok: true, result: 'loading' });
+      }
+    });
+    const result = (
+      await runPublicSites({ ...run.options, pollMs: 10, timeoutMs: 20 })
+    ).results[0]!;
+    expect(result).toMatchObject({
+      status: 'INCONCLUSIVE',
+      reason:
+        'Deadline 0.02 s reached. ' +
+        (redirected
+          ? 'Unexpected final URL.'
+          : 'The flight results are still loading.'),
+      screenshot: expect.any(String),
+    });
+  },
+);
+
+test.each([
+  [0, 'PASS', 'The demo published a numeric score.'],
+  [null, 'INCONCLUSIVE', 'The demo published no numeric score.'],
+] as const)(
+  '2Captcha clicks Check and waits for a delayed result (score %j, %s)',
+  async (score, status, reason) => {
+    let waits = 0;
+    const run = mock('2captcha-demo', ({ name }) => {
+      if (name === 'tab_wait') {
+        return reply({ found: ++waits === 2 });
+      }
+      if (name === 'tab_evaluate') {
+        return reply({
+          ok: true,
+          result: { score: waits === 2 ? score : null, tokenIssued: false },
+        });
+      }
+    });
+    const result = (await runPublicSites(run.options)).results[0]!;
+    const steps = run.calls.filter(({ name }) =>
+      /^(?:tab_click|tab_wait|tab_evaluate)$/.test(name),
+    );
+    expect(steps.map(({ name }) => name)).toEqual([
+      'tab_click',
+      'tab_wait',
+      'tab_wait',
+      'tab_evaluate',
+    ]);
+    expect(steps[0]!.args).toMatchObject({
+      target: { role: 'button', name: 'Check' },
+      observe: 'none',
+    });
+    expect(steps[1]!.args.contains).toBe('Captcha is passed successfully!');
+    expect(result).toMatchObject({ status, reason, score: score ?? undefined });
+  },
+);
+
+test('poll mode waits between reads and stops at the first verdict', async () => {
+  let reads = 0;
+  const run = mock('turnstile-demo', ({ name }) => {
+    if (name === 'tab_evaluate') {
+      return reply({ ok: true, result: ++reads === 1 ? 'pending' : 'issued' });
+    }
+  });
+  const result = (await runPublicSites({ ...run.options, pollMs: 500 }))
+    .results[0]!;
+  const calls = run.calls.filter(({ name }) => name === 'tab_evaluate');
+  expect(calls.map(({ timeout }) => timeout)).toEqual([
+    SITE_DEADLINE_MS,
+    SITE_DEADLINE_MS - 500,
+  ]);
+  expect(calls[1]!.args.expression).toBe(calls[0]!.args.expression);
+  expect(result.status).toBe('PASS');
+});
+
+test('an unmatched optional wait still permits the read', async () => {
+  const run = mock('pixelscan', ({ name }) => {
+    if (name === 'tab_wait') {
+      return reply({ found: false });
+    }
+  });
+  const report = await runPublicSites(run.options);
+  expect(
+    run.events.filter((name) => name === 'tab_wait' || name === 'tab_evaluate'),
+  ).toEqual(['tab_wait', 'tab_evaluate']);
+  expect(report.results[0]!.status).toBe('PASS');
+});
+
+test.each([
+  failure('Evaluate timed out.'),
+  reply({ ok: false }),
+  reply({
+    ok: true,
+    result: { complete: true, cards: [{ label: 'Browser', failed: 'false' }] },
+  }),
+])(
+  'an unsuccessful or invalid Pixelscan read is inconclusive without retry',
+  async (response) => {
+    const run = mock('pixelscan', ({ name }) => {
+      if (name === 'tab_evaluate') {
+        return response;
+      }
+    });
+    const result = (await runPublicSites(run.options)).results[0]!;
+    expect(result).toMatchObject({
+      status: 'INCONCLUSIVE',
+      reason: 'The read-only DOM check failed.',
+    });
+    expect(run.events.filter((name) => name === 'tab_evaluate')).toHaveLength(
+      1,
+    );
+  },
+);
+
+test.each([
+  '- paragraph: CAPTCHA and authentication help prevent bot traffic.',
+  '- link "CAPTCHA"\n- link "Authentication"\n- button "Sign in"',
+  '- heading "How CAPTCHA works" [level=1]\n- paragraph: Verify you are human when a challenge appears.',
+  '- heading "JSON responses" [level=1]\n- code: \'{"heading":"Verify you are human"}\'',
+  '- heading "FAQ" [level=2]\n- heading "Verify you are human" [level=3]',
+  '- code:\n  - heading "Verify you are human" [level=1]',
+  '- text: |\n    - heading "Verify you are human" [level=1]\n    - checkbox "I am not a robot"',
+  '- heading "Sign in" [level=1]',
+  '- heading "FAQ" [level=2]\n- alert: "Authentication required"',
+  '- alert "Security notice": "Authentication is needed when a challenge appears."',
+])('challenge examples do not pause the profile (%s)', async (example) => {
+  const run = mock('turnstile-demo', ({ name }) => {
+    if (name === 'tab_snapshot') {
+      return reply(
+        { url: run.rules.url, snapshot: example, nextOffset: null },
+        true,
+      );
+    }
+  });
+  const result = (await runPublicSites(run.options)).results[0]!;
+  expect(run.events).not.toContain('profile_pause');
+  expect(result.status).toBe('PASS');
+});
+
+const verifyPrompt = '- heading "Verify you’re human."';
+function challengeRun(prompt = verifyPrompt, screenshotFailure?: number) {
+  let resumed = false;
+  const run = mock('turnstile-demo', ({ name, args }) => {
+    if (name === 'profile_resume') {
+      resumed = true;
+    }
+    if (name === 'tab_snapshot') {
+      return reply(
+        {
+          url: SITES.find(({ id }) => id === 'turnstile-demo')!.url,
+          snapshot: resumed ? snapshot : prompt,
+          nextOffset: null,
+        },
+        args.includeScreenshot === true && screenshotFailure === undefined,
+      );
+    }
+    if (name === 'tab_screenshot' && screenshotFailure !== undefined) {
+      run.advance(screenshotFailure);
+      return failure('Image unavailable.');
+    }
+  });
+  return run;
+}
+
+test.each([false, true])(
+  'a failed handoff screenshot still pauses (deadline expired: %s)',
+  async (expired) => {
+    const run = challengeRun(verifyPrompt, expired ? 20 : 0);
+    const report = await runPublicSites({
+      ...run.options,
+      timeoutMs: 20,
+      confirmHuman: async () => true,
+    });
+    const pause = run.events.indexOf('profile_pause');
+    expect(run.events[pause - 1]).toBe('tab_screenshot');
+    expect(report.results[0]).toMatchObject({
+      status: expired ? 'INCONCLUSIVE' : 'PASS',
+      outcome: expired ? 'incomplete' : 'human-assisted',
+      warnings: ['Handoff screenshot: Image unavailable.'],
+    });
+  },
+);
+
+test.each([
+  verifyPrompt,
+  '- heading "Verify you are human" [level=1]',
+  '- heading "Authentication required" [level=1]',
+  '- alert: Authentication required',
+  '- alert: "Authentication required"',
+  '- alert "Security notice": "Authentication required"',
+  String.raw`- alert: "Authentication\nrequired"`,
+  String.raw`- alert: "Authentication\x0brequired"`,
+  "- alert: 'Verify you''re human'",
+  '- button "Verify you are human" [e1]',
+  `- 'dialog "Authentication required:"':`,
+  `- checkbox "I'm not a robot"`,
+  '- iframe "reCAPTCHA"',
+  '- generic: Verifying you are human. This may take a few seconds.',
+  '- form "Sign in":\n  - textbox "Email address"\n  - textbox "Password"\n  - button "Sign in"',
+  '- heading "Sign in" [level=1]\n- textbox "Email"\n- button "Continue"',
+  '- textbox "Verification code"\n- button "Verify"',
+  snapshot + '\n- dialog "Verify you are human"',
+])('verification and sign-in pause before a DOM read (%s)', async (prompt) => {
+  const run = challengeRun(prompt);
+  const report = await runPublicSites({
+    ...run.options,
+    confirmHuman: async () => {
+      expect(run.events.at(-1)).toBe('profile_pause');
+      return false;
+    },
+  });
+  expect(run.events).toContain('profile_pause');
+  expect(run.events).not.toContain('tab_evaluate');
+  expect(run.events).not.toContain('profile_resume');
+  expect(report.results[0]!.status).toBe('INCONCLUSIVE');
+});
+
+test('interrupting pending human confirmation ends the run without resuming', async () => {
+  const run = challengeRun();
+  const abort = new AbortController();
+  const entered = Promise.withResolvers<void>();
+  const running = runPublicSites({
+    ...run.options,
+    signal: abort.signal,
+    confirmHuman: async (_site, _prompt, signal) => {
+      entered.resolve();
+      return new Promise<boolean>((resolve) => {
+        signal!.addEventListener('abort', () => resolve(false), { once: true });
+      });
+    },
+  });
+  await entered.promise;
+  expect(run.events.at(-1)).toBe('profile_pause');
+  abort.abort('SIGINT');
+  const report = await running;
+  expect(report.results[0]).toMatchObject({
+    status: 'INCONCLUSIVE',
+    reason: expect.stringContaining(
+      'The run ended before authentication was confirmed.',
+    ),
+  });
+  expect(run.events).not.toContain('profile_resume');
+  expect(report).toMatchObject({ interrupted: 'SIGINT', stopped: true });
+});
+
+test('handoff retains only the evidence captured before the pause', async () => {
+  const run = challengeRun();
+  const result = (
+    await runPublicSites({
+      ...run.options,
+      confirmHuman: async () => true,
+    })
+  ).results[0]!;
+  expect(result).toMatchObject({
+    evidenceWithheld: true,
+    outcome: 'human-assisted',
+  });
+  expect(
+    run.calls
+      .filter(({ name }) => name === 'tab_snapshot')
+      .map(({ args }) => args.includeScreenshot),
+  ).toEqual([true, false]);
+  expect(readFileSync(result.snapshot!, 'utf8')).toContain(
+    verifyPrompt.split('"')[1]!,
   );
-  expect(mock.state.calls).toEqual([]);
-  expect(mock.state.stops).toEqual([]);
+});
+
+test('an unmarked directory is rejected before connecting', async () => {
+  const run = mock();
+  mkdirSync(run.options.outputDir);
+  await expect(
+    runPublicSites({ ...run.options, home: run.options.outputDir }),
+  ).rejects.toThrow('unowned service directory');
+  expect(run.events).toEqual([]);
+});
+
+test.each(['--help', '-h'])('CLI accepts %s', (flag) => {
+  expect(parsePublicArgs([flag])).toEqual({ help: true });
+});
+
+test.each(SITES.map(({ id }) => id))('CLI accepts the %s site', (id) => {
+  expect(parsePublicArgs(['--', '--site', id])).toEqual({
+    help: false,
+    site: id,
+  });
+});
+
+test.each(['unknown', '--help'])('CLI rejects the unknown site %s', (id) => {
+  expect(() => parsePublicArgs(['--site', id])).toThrow(
+    'Unknown public site ID.',
+  );
+});
+
+test.each(
+  [
+    ['--profile', 'test'],
+    ['--site=pixelscan'],
+    ['--site'],
+    ['--help', '--site', 'pixelscan'],
+  ].map((flags) => [flags.join(' '), flags] as const),
+)('CLI rejects %s', (_, flags) => {
+  expect(() => parsePublicArgs(flags)).toThrow(
+    'Existing profiles are not supported.',
+  );
 });

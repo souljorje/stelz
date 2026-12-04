@@ -1,344 +1,309 @@
-import type { Assessment, PublicSite } from '../verdicts.ts';
+import { type Assessment, fail, pass, pending, site } from '../site.ts';
 
-type Detection = {
-  type: string;
-  rating?: unknown;
-  note?: unknown;
-  debug?: unknown;
-};
-type Probe = { skip: string } | { hook: RegExp } | { automatic: true };
+const applicable = [
+  'navigatorWebdriver',
+  'viewport',
+  'pwInitScripts',
+  'platformMismatch',
+  'mobileEmulation',
+  'bypassCsp',
+  'popupBlocking',
+  'nativeTampering',
+  'workerConsistency',
+] as const;
+const hooks = [
+  'sourceUrlLeak',
+  'mainWorldExecution',
+  'exposeFunctionLeak',
+] as const;
+const skipped = [
+  'dummyFn',
+  'runtimeEnableLeak',
+  'useragent',
+  'documentInterception',
+  'ipcFloodingProtection',
+  'storagePartitioning',
+  'cdpBindingGlobals',
+  'headless',
+] as const;
+const probes = [...applicable, ...hooks, ...skipped];
+type Probe = (typeof probes)[number] | 'unknown';
+type Rating = -1 | 0 | 0.5 | 1 | null;
+type Detection = { name: Probe; rating: Rating; untriggered?: boolean };
 
-// Verified against the deployed HTML and index.js?4 on 2026-11-03, not the README's probe list.
-// https://bot-detector.rebrowser.net/index.js?4
-// https://github.com/rebrowser/rebrowser-bot-detector/blob/main/index.js
-const PROBES: Record<string, Probe> = {
-  dummyFn: {
-    skip: 'Main-world access diagnostic. It does not test for automation.',
-  },
-  sourceUrlLeak: {
-    hook: /^Call document\.getElementById\(['"]detections-json['"]\) to test sourceUrl leak\./,
-  },
-  mainWorldExecution: {
-    hook: /^Call document\.getElementsByClassName\(['"]div['"]\) to trigger this test\./,
-  },
-  runtimeEnableLeak: {
-    skip: 'Targets Chromium CDP Runtime.enable and V8 stack serialization, not Firefox automation.',
-  },
-  exposeFunctionLeak: {
-    hook: /^No window\.exposedFn\. Use page\.exposeFunction to trigger this test\./,
-  },
-  navigatorWebdriver: { automatic: true },
-  viewport: { automatic: true },
-  useragent: {
-    skip: 'Requires Chromium navigator.userAgentData and Chrome release information. Firefox does not provide them.',
-  },
-  pwInitScripts: { automatic: true },
-  platformMismatch: { automatic: true },
-  mobileEmulation: { automatic: true },
-  documentInterception: {
-    skip: 'The deployed probe runs only in Chromium-based browsers.',
-  },
-  bypassCsp: { automatic: true },
-  popupBlocking: { automatic: true },
-  ipcFloodingProtection: {
-    skip: "Uses Chrome's 200-history-updates-per-10-seconds threshold. Firefox rate limits differ.",
-  },
-  storagePartitioning: {
-    skip: 'The deployed probe requires Chromium 148 or newer. It does not test Firefox storage partitioning.',
-  },
-  cdpBindingGlobals: {
-    skip: 'Targets CDP Runtime.addBinding globals. Firefox automation does not use this Chromium mechanism.',
-  },
-  headless: {
-    skip: 'Targets HeadlessChrome and Chrome headless-shell. A green result does not verify Firefox headless behavior.',
-  },
-  nativeTampering: { automatic: true },
-  workerConsistency: { automatic: true },
-};
-
-function plain(value: unknown): string {
-  return typeof value === 'string'
-    ? value
-        .replace(/<\/?(?:div|p|br)\b[^>]*>/gi, ' ')
-        .replace(/<[^>]*>/g, '')
-        .replace(
-          /&(lt|gt|amp|quot|apos|nbsp|#39);/g,
-          (_, name: string) =>
-            ({
-              lt: '<',
-              gt: '>',
-              amp: '&',
-              quot: '"',
-              apos: "'",
-              nbsp: ' ',
-              '#39': "'",
-            })[name]!,
-        )
-        .replace(/\s+/g, ' ')
-        .trim()
-    : '';
-}
-
-function scalar(source: string): string | undefined {
-  if (source.startsWith('"')) {
-    try {
-      const value: unknown = JSON.parse(source);
-      return typeof value === 'string' ? value : undefined;
-    } catch {
-      return;
-    }
-  }
-  if (source.startsWith("'") && source.endsWith("'")) {
-    return source.slice(1, -1).replace(/''/g, "'");
-  }
-  return source;
-}
-
-// Read only the detector's JSON textarea. Do not search arbitrary text or example code for JSON.
-function nativeJSON(snapshot: string): unknown {
-  const lines = snapshot.split(/\r?\n/);
-  const headings: { level: number; name: string }[] = [];
-  const candidates: string[] = [];
-  let excludedIndent: number | undefined;
-  let json = false;
-  for (let index = 0; index < lines.length; index++) {
-    const line = lines[index]!;
-    if (!line.trim()) {
-      continue;
-    }
-    const indent = /^\s*/.exec(line)![0].length;
-    if (excludedIndent !== undefined) {
-      if (indent > excludedIndent) {
-        continue;
-      }
-      excludedIndent = undefined;
-    }
-    const entry = /^\s*- ([a-z][\w-]*)(.*)$/.exec(line);
-    if (!entry) {
-      continue;
-    }
-    const [, role, rest = ''] = entry;
-    const name = /^\s*("(?:\\.|[^"\\])*")/.exec(rest)?.[1];
-    const label = name ? (scalar(name) ?? '') : '';
-    const example =
-      /^(?:examples?|samples?|help|how to|learn more|documentation)(?:\b|$)/i;
-    if (
-      /^(?:code|pre|tooltip|contentinfo)$/.test(role!) ||
-      (role !== 'heading' && example.test(label)) ||
-      /\[hidden(?:=true)?\]/.test(rest)
-    ) {
-      excludedIndent = indent;
-      if (role === 'heading' || role === 'contentinfo') {
-        json = false;
-      }
-      continue;
-    }
-    if (role === 'heading') {
-      const level = Number(/\[level=(\d+)\]/.exec(rest)?.[1] ?? 1);
-      while (headings.length && headings.at(-1)!.level >= level) {
-        headings.pop();
-      }
-      headings.push({ level, name: label });
-      json =
-        label === 'JSON' &&
-        !headings.some((heading) => example.test(heading.name)) &&
-        headings.some(
-          (heading) =>
-            heading.level === 1 &&
-            heading.name.replace(/^[\p{S}\p{P}\uFE0F\s]+/u, '') ===
-              'rebrowser-bot-detector',
-        );
-      continue;
-    }
-    const value =
-      /^\s*(?:"(?:\\.|[^"\\])*"\s*)?(?:\[[^\]]*\]\s*)*:\s*(.*)$/.exec(
-        rest,
-      )?.[1];
-    if (value === undefined) {
-      continue;
-    }
-    const textarea = json && role === 'textbox' && (!label || label === 'JSON');
-    if (textarea && /\[busy(?:=true)?\]/.test(rest)) {
-      throw new Error('The native JSON result area is busy.');
-    }
-    if (/^[|>][+-]?$/.test(value)) {
-      const block: string[] = [];
-      while (
-        index + 1 < lines.length &&
-        (!lines[index + 1]!.trim() ||
-          /^\s*/.exec(lines[index + 1]!)![0].length > indent)
-      ) {
-        block.push(lines[++index]!);
-      }
-      if (textarea) {
-        candidates.push(block.map((part) => part.trim()).join('\n'));
-      }
-    } else if (textarea) {
-      const decoded = scalar(value);
-      if (decoded === undefined) {
-        throw new Error('The native JSON result area has an invalid scalar.');
-      }
-      candidates.push(decoded);
-    }
-  }
-  if (candidates.length !== 1) {
-    throw new Error('One native Rebrowser JSON result area is required.');
-  }
-  return JSON.parse(candidates[0]!);
-}
-
-function native(detection: Detection): string {
-  const color =
-    new Map<unknown, string>([
-      [-1, '🟢'],
-      [0, '⚪️'],
-      [0.5, '🟡'],
-      [1, '🔴'],
-    ]).get(detection.rating) ?? 'unknown';
-  const note = plain(detection.note);
-  return (
-    `native ${color} rating=${JSON.stringify(detection.rating) ?? 'missing'}${note ? `: ${note}` : ''}` +
-    (detection.debug === undefined
-      ? ''
-      : `; debug=${JSON.stringify(detection.debug)}`)
+const clear: Detection[] = [
+  ...applicable.map((name): Detection => ({ name, rating: -1 })),
+  ...hooks.map((name): Detection => ({ name, rating: 0, untriggered: true })),
+  ...skipped.map((name): Detection => ({
+    name,
+    rating:
+      /^(?:runtimeEnableLeak|ipcFloodingProtection|cdpBindingGlobals|headless)$/.test(
+        name,
+      )
+        ? -1
+        : 0,
+  })),
+];
+const withRating = (probe: Probe, rating: Rating, untriggered = false) =>
+  clear.map((result) =>
+    result.name === probe ? { ...result, rating, untriggered } : result,
   );
-}
 
-function assessRebrowser(snapshot: string): Assessment {
-  let parsed: unknown;
-  try {
-    parsed = nativeJSON(snapshot);
-  } catch {
-    return {
-      verdict: 'INCONCLUSIVE',
-      reason:
-        'The native Rebrowser JSON result area is missing, busy, or invalid.',
-      details: {},
-    };
-  }
-  if (!Array.isArray(parsed)) {
-    return {
-      verdict: 'INCONCLUSIVE',
-      reason: 'The native Rebrowser JSON result is not a detection array.',
-      details: {},
-    };
-  }
-  const observed = new Map<string, Detection[]>();
-  const details: Record<string, string> = Object.create(null);
-  const warnings: string[] = [];
-  let incomplete = false;
-  let failed = 0;
-  let clear = 0;
-  let advisory = 0;
-  let skipped = 0;
-  let unverified = 0;
-  for (const item of parsed) {
-    if (
-      !item ||
-      typeof item !== 'object' ||
-      typeof item.type !== 'string' ||
-      !item.type.trim()
-    ) {
-      incomplete = true;
-      details['invalid result'] =
-        'UNVERIFIED: The detection array contains an invalid entry.';
-      continue;
-    }
-    observed.set(item.type, [
-      ...(observed.get(item.type) ?? []),
-      item as Detection,
-    ]);
-  }
-  for (const name of new Set([...Object.keys(PROBES), ...observed.keys()])) {
-    const policy = Object.hasOwn(PROBES, name) ? PROBES[name] : undefined;
-    const results = observed.get(name) ?? [];
-    const statuses = results.length
-      ? results.map(native).join(' | ')
-      : 'native result missing';
-    const skip =
-      policy &&
-      ('skip' in policy
-        ? policy.skip
-        : 'hook' in policy &&
-            (!results.length ||
-              results.every((result) => policy.hook.test(plain(result.note))))
-          ? 'The hook-dependent probe was not triggered. Its result is unverified.'
-          : undefined);
-    for (const result of results) {
-      if (result.rating === 0.5) {
-        warnings.push(
-          `${name}: ${plain(result.note) || 'Native advisory warning.'}${skip ? ` Skipped: ${skip}` : ''}`,
-        );
-      }
-    }
-    if (skip) {
-      skipped++;
-      details[name] = `SKIPPED; ${statuses}; ${skip}`;
-      continue;
-    }
-    if (
-      !policy ||
-      results.length !== 1 ||
-      ![-1, 0.5, 1].includes(results[0]?.rating as number)
-    ) {
-      incomplete = true;
-      unverified++;
-      details[name] = `UNVERIFIED; ${statuses}; ${
-        !policy
-          ? 'Probe applicability is unknown.'
-          : !results.length
-            ? 'The applicable automatic check is missing.'
-            : results.length > 1
-              ? 'Duplicate probe results are ambiguous.'
-              : 'The applicable check is pending, incomplete, or has an unknown rating.'
-      }`;
-      // A duplicate clear result must not hide an applicable native detection.
-      if (policy && results.some((result) => result.rating === 1)) {
-        failed++;
-      }
-      continue;
-    }
-    const rating = results[0]!.rating;
-    if (rating === 1) {
-      failed++;
-    } else if (rating === 0.5) {
-      advisory++;
-    } else {
-      clear++;
-    }
-    details[name] =
-      `${rating === 1 ? 'FAIL' : rating === 0.5 ? 'WARNING' : 'PASS'}; ${statuses}` +
-      (name === 'platformMismatch'
-        ? '; Firefox UA/platform comparison applies. Chromium client hints and color checks are not verified.'
-        : '');
-  }
-  const scored = clear + advisory + failed;
-  const coverage = `${scored} applicable checks completed (${clear} clear, ${advisory} advisory, ${failed} detection).`;
-  const partial =
-    skipped || unverified
-      ? ` Partial coverage: ${skipped} probes skipped, ${unverified} probes unverified. See per-probe reasons.`
-      : '';
-  details.coverage = coverage + partial;
-  return {
-    verdict: failed ? 'FAIL' : incomplete || !scored ? 'INCONCLUSIVE' : 'PASS',
-    reason:
-      (failed
-        ? 'An applicable Rebrowser check reports native detection. '
-        : incomplete || !scored
-          ? 'Applicable Rebrowser results are missing, pending, or unknown. '
-          : 'All applicable completed Rebrowser checks report no native detection. ') +
-      coverage +
-      partial,
-    details,
-    ...(warnings.length ? { warnings } : {}),
-  };
-}
+const native = (rating: Rating) =>
+  rating === null
+    ? 'native rating unknown'
+    : `native ${{ '-1': '🟢', 0: '⚪️', 0.5: '🟡', 1: '🔴' }[rating]} rating=${rating}`;
 
-export default {
+export default site({
   id: 'rebrowser',
   name: 'Rebrowser',
   url: 'https://bot-detector.rebrowser.net/',
-  assess({ snapshot }) {
-    return assessRebrowser(snapshot);
+  // These rows appear when the detector publishes its asynchronous results.
+  steps: [
+    { waitFor: { text: 'bypassCsp' } },
+    { waitFor: { text: 'nativeTampering' } },
+    { waitFor: { text: 'workerConsistency' } },
+  ],
+  mode: 'once',
+  read: (): Detection[] | null => {
+    // Read the rendered result in the isolated world. The page hooks getElementById.
+    const results = document.querySelectorAll<HTMLTextAreaElement>(
+      'textarea#detections-json',
+    );
+    const result = results[0];
+    const names = [
+      'navigatorWebdriver',
+      'viewport',
+      'pwInitScripts',
+      'platformMismatch',
+      'mobileEmulation',
+      'bypassCsp',
+      'popupBlocking',
+      'nativeTampering',
+      'workerConsistency',
+      'sourceUrlLeak',
+      'mainWorldExecution',
+      'exposeFunctionLeak',
+      'dummyFn',
+      'runtimeEnableLeak',
+      'useragent',
+      'documentInterception',
+      'ipcFloodingProtection',
+      'storagePartitioning',
+      'cdpBindingGlobals',
+      'headless',
+    ];
+    if (
+      results.length !== 1 ||
+      !result?.getClientRects().length ||
+      result.closest('[aria-busy="true"]') ||
+      result.previousElementSibling?.textContent?.trim() !== 'JSON'
+    ) {
+      return null;
+    }
+    const section = [...document.querySelectorAll('h1,h2')].findLast(
+      (heading) =>
+        heading.compareDocumentPosition(result) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    if (
+      section?.tagName !== 'H1' ||
+      section.parentElement !== result.parentElement ||
+      section.textContent?.replace(/^[\p{S}\p{P}\uFE0F\s]+/u, '').trim() !==
+        'rebrowser-bot-detector'
+    ) {
+      return null;
+    }
+    try {
+      const detections: unknown = JSON.parse(result.value);
+      if (!Array.isArray(detections)) {
+        return null;
+      }
+      return detections.map((item): Detection => {
+        const name = names.includes(item?.type) ? item.type : 'unknown';
+        const rating = [-1, 0, 0.5, 1].includes(item?.rating)
+          ? item.rating
+          : null;
+        const note =
+          typeof item?.note === 'string'
+            ? item.note.replace(/<[^>]*>/g, '').trim()
+            : '';
+        const untriggered =
+          (name === 'sourceUrlLeak' &&
+            /^Call document\.getElementById\(['"]detections-json['"]\) to test sourceUrl leak\./.test(
+              note,
+            )) ||
+          (name === 'mainWorldExecution' &&
+            /^Call document\.getElementsByClassName\(['"]div['"]\) to trigger this test\./.test(
+              note,
+            )) ||
+          (name === 'exposeFunctionLeak' &&
+            /^No window\.exposedFn\. Use page\.exposeFunction to trigger this test\./.test(
+              note,
+            ));
+        return { name, rating, untriggered };
+      });
+    } catch {
+      return null;
+    }
   },
-} as const satisfies PublicSite;
+  verdict(reading) {
+    if (!reading) {
+      return pending(
+        'The native Rebrowser result is missing, busy, or invalid.',
+      );
+    }
+    const details: Record<string, string> = {};
+    const warnings: string[] = [];
+    let clear = 0,
+      advisory = 0,
+      failed = 0,
+      skippedCount = 0,
+      unverified = 0;
+    for (const name of [...probes, 'unknown'] as const) {
+      const results = reading.filter((result) => result.name === name);
+      if (name === 'unknown' && !results.length) {
+        continue;
+      }
+      const rating = results[0]?.rating ?? null;
+      const state = results.length
+        ? results.map(({ rating }) => native(rating)).join(' | ')
+        : 'native result missing';
+      const excluded = skipped.some((probe) => name === probe);
+      const untriggered =
+        hooks.some((probe) => name === probe) &&
+        (!results.length || results[0]?.untriggered);
+      let status: 'SKIPPED' | 'UNVERIFIED' | 'PASS' | 'WARNING' | 'FAIL';
+      if (name === 'unknown' || results.length > 1) {
+        unverified++;
+        status = 'UNVERIFIED';
+        if (
+          !excluded &&
+          name !== 'unknown' &&
+          results.some(
+            ({ rating, untriggered }) => rating === 1 && !untriggered,
+          )
+        ) {
+          failed++;
+        }
+      } else if (excluded || untriggered) {
+        skippedCount++;
+        status = 'SKIPPED';
+      } else if (rating === -1) {
+        clear++;
+        status = 'PASS';
+      } else if (rating === 0.5) {
+        advisory++;
+        status = 'WARNING';
+        warnings.push(name + ' reports a native advisory.');
+      } else if (rating === 1) {
+        failed++;
+        status = 'FAIL';
+      } else {
+        unverified++;
+        status = 'UNVERIFIED';
+      }
+      details[name] = status + '; ' + state;
+    }
+    const completed = clear + advisory + failed;
+    const coverage = `${completed} applicable checks completed (${clear} clear, ${advisory} advisory, ${failed} detection).`;
+    details.coverage =
+      coverage +
+      ` ${skippedCount} probes skipped, ${unverified} probes unverified.`;
+    const result = failed
+      ? fail(
+          'An applicable Rebrowser check reports native detection. ' + coverage,
+        )
+      : unverified
+        ? pending(
+            'Applicable Rebrowser results are missing, pending, or unknown. ' +
+              coverage,
+          )
+        : pass(
+            'All applicable completed Rebrowser checks report no native detection. ' +
+              coverage,
+          );
+    return { ...result, details, ...(warnings.length && { warnings }) };
+  },
+  examples: [
+    [
+      clear,
+      'PASS',
+      '9 applicable checks completed (9 clear, 0 advisory, 0 detection)',
+      {
+        details: {
+          navigatorWebdriver: 'PASS; native 🟢 rating=-1',
+          sourceUrlLeak: 'SKIPPED; native ⚪️ rating=0',
+          headless: 'SKIPPED; native 🟢 rating=-1',
+        },
+      },
+    ],
+    [
+      withRating('popupBlocking', 0.5),
+      'PASS',
+      '9 applicable checks completed (8 clear, 1 advisory, 0 detection)',
+      {
+        warnings: ['popupBlocking reports a native advisory.'],
+        details: { popupBlocking: 'WARNING; native 🟡 rating=0.5' },
+      },
+    ],
+    [
+      [...clear, { name: 'popupBlocking', rating: 1 }],
+      'FAIL',
+      'reports native detection',
+    ],
+    ...applicable.flatMap((probe): [Detection[], Assessment['verdict']][] => [
+      [withRating(probe, -1), 'PASS'],
+      [withRating(probe, 0.5), 'PASS'],
+      [withRating(probe, 1), 'FAIL'],
+      [clear.filter(({ name }) => name !== probe), 'INCONCLUSIVE'],
+    ]),
+    ...skipped.flatMap((probe): [Detection[], 'PASS'][] =>
+      ([-1, 0, 0.5, 1] as const).map((rating) => [
+        withRating(probe, rating),
+        'PASS',
+      ]),
+    ),
+    ...hooks.flatMap((probe): [Detection[], Assessment['verdict']][] => [
+      ...([-1, 0, 0.5, 1] as const).map((rating): [Detection[], 'PASS'] => [
+        withRating(probe, rating, true),
+        'PASS',
+      ]),
+      [withRating(probe, -1), 'PASS'],
+      [withRating(probe, 0.5), 'PASS'],
+      [withRating(probe, 1), 'FAIL'],
+      [withRating(probe, 0), 'INCONCLUSIVE'],
+    ]),
+    [
+      withRating('workerConsistency', 0),
+      'INCONCLUSIVE',
+      'missing, pending, or unknown',
+    ],
+    [
+      withRating('workerConsistency', null),
+      'INCONCLUSIVE',
+      'missing, pending, or unknown',
+    ],
+    [null, 'INCONCLUSIVE', 'result is missing, busy, or invalid'],
+    [clear.slice(0, applicable.length), 'PASS'],
+    [clear.slice(applicable.length), 'INCONCLUSIVE'],
+    [[], 'INCONCLUSIVE'],
+    [
+      withRating('navigatorWebdriver', 1).filter(
+        ({ name }) => name !== 'workerConsistency',
+      ),
+      'FAIL',
+    ],
+    [[...clear, clear[0]!], 'INCONCLUSIVE', 'missing, pending, or unknown'],
+    [
+      [...clear, { name: 'navigatorWebdriver', rating: 1 }],
+      'FAIL',
+      'reports native detection',
+    ],
+    [
+      [...clear, { name: 'unknown', rating: -1 }],
+      'INCONCLUSIVE',
+      'missing, pending, or unknown',
+    ],
+  ],
+});
