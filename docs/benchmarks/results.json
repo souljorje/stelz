@@ -536,7 +536,7 @@
     "provenance": {
       "runDateUtc": "2026-12-04",
       "stelzVersion": "0.6.3",
-      "gitCommit": "43eb3527caeebe1074d4770610c6768cc3e0e1a1",
+      "gitCommit": "af55fa350d3d36b95ff1740decc3181c5e12377f",
       "browserBuild": "v158.0.1-beta.41",
       "architecture": "arm64",
       "cpuModel": "Apple M1 Max",
@@ -551,14 +551,14 @@
       }
     },
     "outcomes": {
-      "auto": 6,
+      "auto": 7,
       "human-assisted": 0,
-      "incomplete": 1
+      "incomplete": 0
     },
     "verdicts": {
-      "PASS": 5,
+      "PASS": 6,
       "FAIL": 1,
-      "INCONCLUSIVE": 1,
+      "INCONCLUSIVE": 0,
       "UNSUPPORTED": 0,
       "ERROR": 0
     },
@@ -578,19 +578,18 @@
       },
       {
         "id": "pixelscan",
-        "outcome": "incomplete",
-        "verdict": "INCONCLUSIVE",
+        "outcome": "auto",
+        "verdict": "PASS",
         "clearCards": [
           "Browser",
           "Location",
-          "Proxy"
+          "Proxy",
+          "Bot check"
         ],
         "failedCards": [
           "Fingerprint"
         ],
-        "pendingCards": [
-          "Bot check"
-        ]
+        "pendingCards": []
       },
       {
         "id": "rebrowser",
