@@ -22,6 +22,7 @@ import {
 } from '../../scripts/package-archive.ts';
 import { readBrowserRelease } from '../../src/browser/browser-setup.ts';
 import { browserPackage, pairedBrowser } from '../../src/browser/camoufox.ts';
+import { linuxDisplayEnvironment } from '../../src/browser/desktop-display.ts';
 import { createTestHome } from '../helpers/test-home.ts';
 import { installPackage } from './install.ts';
 
@@ -77,6 +78,7 @@ const children = new Set<Child>();
 
 const envFor = (home: string, extra: Record<string, string> = {}) => ({
   ...installed.env,
+  ...linuxDisplayEnvironment(),
   STELZ_HOME: home,
   ...extra,
 });

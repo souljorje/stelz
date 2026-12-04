@@ -424,8 +424,11 @@ test('normal-window equality, unknown mode, and disagreement with privileged geo
     /zoom or viewport scale/,
   );
   assert.throws(() => validate(page, window, 7000), /stale/);
+  assert.doesNotThrow(() =>
+    validateStartupGeometry(page, window, 'linux', 1000),
+  );
   assert.throws(
-    () => validateStartupGeometry(page, window, 'linux', 1000),
+    () => validateStartupGeometry(page, window, 'win32', 1000),
     /no supported startup geometry contract/,
   );
 });

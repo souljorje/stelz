@@ -21,7 +21,11 @@ import {
 import { compareObservations } from '../helpers/observations.ts';
 import { hasPngHeader } from '../helpers/png.ts';
 import { unusedPorts } from '../helpers/ports.ts';
-import { saveRuntimeCache, useRuntimeCache } from '../helpers/runtime-cache.ts';
+import {
+  browserTestEnvironment,
+  saveRuntimeCache,
+  useRuntimeCache,
+} from '../helpers/runtime-cache.ts';
 import { assertSingleStartupWindow } from '../helpers/startup-window.ts';
 import { assertTestHome, createTestHome } from '../helpers/test-home.ts';
 import { runTyping } from './typing.ts';
@@ -32,13 +36,10 @@ const home = lent
   ? assertTestHome(process.env.STELZ_TEST_HOME!)
   : createTestHome('standalone-acceptance');
 const cli = process.env.STELZ_TEST_CLI || join(root, 'src/cli/cli.ts');
-// Child processes receive runtime paths and browser configuration, not model credentials.
-const env: Record<string, string> = { STELZ_HOME: home };
-for (const key of ['PATH', 'HOME', 'LANG', 'TMPDIR', 'CAMOUFOX_EXECUTABLE']) {
-  if (process.env[key]) {
-    env[key] = process.env[key]!;
-  }
-}
+const env: Record<string, string> = {
+  ...browserTestEnvironment(),
+  STELZ_HOME: home,
+};
 const report: Record<string, unknown>[] = [],
   clients: Client[] = [];
 // Each report entry has the seconds from the start of the run, to show where the time goes.

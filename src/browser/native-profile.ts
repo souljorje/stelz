@@ -4,6 +4,7 @@ import { isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
 import { launcher } from './camoufox.ts';
+import { supportsDesktopStart } from './desktop-display.ts';
 import {
   validateFingerprint,
   validateRuntimeObservation,
@@ -276,7 +277,7 @@ export type StartupPageGeometry = {
   fullscreen: boolean;
 };
 
-// The page must report the real macOS window in a normal headed window at zoom 1 and visual scale 1.
+// The page must report the native geometry of a normal headed window at zoom 1 and visual scale 1.
 // Window sizes are runtime values, so the check needs no engine-specific calibration.
 // Privileged APIs are not spoof-proof.
 export function validateStartupGeometry(
@@ -285,7 +286,7 @@ export function validateStartupGeometry(
   platform: NodeJS.Platform,
   now = Date.now(),
 ) {
-  if (platform !== 'darwin') {
+  if (!supportsDesktopStart(platform)) {
     throw Error(
       'The display platform has no supported startup geometry contract.',
     );

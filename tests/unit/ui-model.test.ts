@@ -77,6 +77,7 @@ try {
     cwd: root,
     env: {
       ...process.env,
+      DISPLAY: ':fixture',
       STELZ_HOME: f.home,
       CAMOUFOX_EXECUTABLE: join(f.home, 'no-browser'),
       ...env,

@@ -36,6 +36,7 @@ import {
   WAIT_POLL_MS,
   waitDuration,
 } from './deadlines.ts';
+import { isLinuxDisplayError, LINUX_DISPLAY_HINT } from './desktop-display.ts';
 import {
   createDownloadCapture,
   downloadInPage,
@@ -60,11 +61,13 @@ import {
   checkLaunchLocation,
   launchLocation,
   type LocationPage,
+  prepareProfileLaunch as prepareLaunchOptions,
   saveLaunchLocation,
   verifyLaunchLocation,
 } from './location-launch.ts';
 import { evidenceMessage, LocationError, locationFailure } from './location.ts';
 import {
+  launchProfileBrowser as launchNativeProfileBrowser,
   type ProfileBrowserContext,
   type ProfilePage,
   verifyProfileFingerprint,
@@ -88,7 +91,6 @@ import {
 } from './targets.ts';
 import { parseTypingMode } from './typing.ts';
 import { activateProfileBrowser } from './window-activation.ts';
-export { prepareProfileLaunch } from './location-launch.ts';
 export { typeIntoLocator } from './typing.ts';
 export { initializedFingerprint } from './fingerprint-transaction.ts';
 export { clickRightElement, clickWithFallback } from './click-guard.ts';
@@ -163,9 +165,37 @@ type ProfileState = {
   engineSha256?: string;
   pinSha256?: string;
   startupPrepared?: boolean;
+  displayFailureAttemptId?: string;
   error?: string | null;
   checkFailure?: string | null;
 };
+
+// Each server process registers one profile lifetime before preparing its launch.
+let reportDisplayFailure: ((launchOptions?: LaunchOptions) => void) | undefined;
+
+function rethrowLaunchFailure(
+  error: unknown,
+  launchOptions?: LaunchOptions,
+): never {
+  if (isLinuxDisplayError(error)) {
+    reportDisplayFailure?.(launchOptions);
+  }
+  throw error;
+}
+
+export function prepareProfileLaunch(
+  ...args: Parameters<typeof prepareLaunchOptions>
+) {
+  return prepareLaunchOptions(...args).catch(rethrowLaunchFailure);
+}
+
+export function launchProfileBrowser(
+  ...args: Parameters<typeof launchNativeProfileBrowser>
+) {
+  return launchNativeProfileBrowser(...args).catch((error) =>
+    rethrowLaunchFailure(error, args[1]),
+  );
+}
 
 function isBrowserNetworkFailure(value: unknown) {
   let diagnostic: unknown;
@@ -340,7 +370,7 @@ export async function register(
   const ipVerification = createIpVerification(state.instanceId, expected);
   let context: Context | undefined;
   let stopping = false;
-  let launchAdmitted = false;
+  let admittedLaunchOptions: LaunchOptions | undefined;
   let sessionAdmitted = false;
   let invalidated = false;
   let pauseGeneration = 0;
@@ -379,17 +409,31 @@ export async function register(
     });
     renameSync(`${file}.tmp`, file);
   }
-  function invalidate(error: string) {
+  function invalidate(error: string, displayFailureAttemptId?: string) {
     invalidated = true;
     lastVerifiedAt = undefined;
     context = undefined;
     tracker.reset();
     if (!stopping) {
-      persist({ phase: 'blocked', error });
+      persist({ phase: 'blocked', error, displayFailureAttemptId });
     }
   }
   const shutdown =
     options.shutdown ?? (() => process.kill(process.pid, 'SIGTERM'));
+  reportDisplayFailure = (launchOptions) => {
+    // Preparation runs before admission. Upstream passes the admitted object to the launch hook.
+    if (
+      launchOptions !== admittedLaunchOptions ||
+      stopping ||
+      invalidated ||
+      state.phase !== 'starting'
+    ) {
+      return;
+    }
+    invalidate(LINUX_DISPLAY_HINT, owner.attemptId);
+    stopping = true;
+    shutdown();
+  };
   function browserClosed() {
     if (stopping) {
       return;
@@ -893,13 +937,13 @@ export async function register(
 
   persist({});
   ctx.events.on('browser:launching', ({ options: launchOptions }) => {
-    if (launchAdmitted || invalidated || stopping) {
+    if (admittedLaunchOptions || invalidated || stopping) {
       const error =
         'Replacement browser refused; explicit stop/start is required';
       invalidate(error);
       throw Error(error);
     }
-    launchAdmitted = true;
+    admittedLaunchOptions = launchOptions;
     try {
       // Add the window extension first, so validation covers the complete launch config.
       ipVerification.setProxyAuth(windows.prepare(launchOptions.proxy));
@@ -954,7 +998,7 @@ export async function register(
       throw Error('This runtime belongs to a different profile');
     }
     if (
-      !launchAdmitted ||
+      !admittedLaunchOptions ||
       sessionAdmitted ||
       invalidated ||
       stopping ||
@@ -1499,7 +1543,6 @@ export async function register(
 }
 
 export {
-  launchProfileBrowser,
   claimProfileContext,
   protectProfileStartup,
 } from './native-profile.ts';

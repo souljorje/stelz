@@ -28,6 +28,7 @@ modified: 2026-11-11T15:01:55Z
 - Archives do not carry the scripts setting. An imported profile starts with scripts off.
 - Included per profile: `fingerprint.json`, `native-profile.json`, `browser-data/` (without root locks `.parentlock`, `parent.lock`, `lock`), `cookies/`, `uploads/`.
 - Excluded: runtime records, keys, logs, add-ons, traces, temporary files, the executable, global settings, client configuration.
+- Linux stores launcher and browser cache files in `<profile>/cache/`. Transfer excludes this directory. The cache can grow with use. Clear it only when the profile is stopped. Start recreates it.
 - Import rejects unsafe paths, links, special files, duplicate paths, undeclared entries, invalid sizes, and failed hashes.
 - Import needs the same operating system, CPU architecture, and exact local executable SHA-256. It does not migrate storage or browser versions.
 

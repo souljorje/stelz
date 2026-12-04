@@ -2,6 +2,7 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { ACTION_LIMIT_MS } from '../browser/deadlines.ts';
+import { linuxDisplayEnvironment } from '../browser/desktop-display.ts';
 import {
   commitFingerprint,
   type FingerprintOwner,
@@ -83,6 +84,10 @@ for (const name of [
 }
 const env = {
   ...inherited,
+  ...linuxDisplayEnvironment(),
+  ...(process.platform === 'linux'
+    ? { XDG_CACHE_HOME: join(runtimeDir, 'cache') }
+    : {}),
   // Upstream reads CAMOUFOX_EXECUTABLE and runs its own executable shim. The plugin passes this path to the launcher.
   STELZ_CAMOUFOX_EXECUTABLE: executable(),
   CAMOUFOX_FPGEN_DATA: join(serviceRuntime(), 'fpgen'),

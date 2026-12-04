@@ -15,6 +15,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
 import { parseAria } from '../src/browser/aria.ts';
+import { linuxDisplayEnvironment } from '../src/browser/desktop-display.ts';
 import { STELZ_VERSION } from '../src/versions.ts';
 import { dedicatedProxyInputs } from '../tests/helpers/dedicated-proxy.ts';
 import {
@@ -388,7 +389,10 @@ export function publicRunPassed(report: PublicReport, site?: SiteId): boolean {
 }
 
 function serviceEnvironment(home: string): Record<string, string> {
-  const env: Record<string, string> = { STELZ_HOME: assertTestHome(home) };
+  const env: Record<string, string> = {
+    STELZ_HOME: assertTestHome(home),
+    ...linuxDisplayEnvironment(),
+  };
   for (const key of [
     'PATH',
     'HOME',

@@ -46,7 +46,7 @@ Persistent browser profiles that a coding agent controls and a person can work i
 
 - Not an agent. It does not decide what to do.
 - Not a promise that websites cannot detect automation.
-- Not a remote or multi-machine service. Browsers run on the local desktop. Browser Start requires macOS.
+- Stelz runs on one local machine. Browsers run in its desktop session. Browser Start supports macOS and Linux with X11 or XWayland.
 
 ## Related
 

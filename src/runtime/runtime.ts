@@ -29,6 +29,7 @@ export {
   running,
   type Running,
 } from './profile-process.ts';
+import { LINUX_DISPLAY_HINT } from '../browser/desktop-display.ts';
 import { initializedFingerprint } from '../browser/fingerprint-transaction.ts';
 import {
   LocationError,
@@ -47,6 +48,7 @@ import {
   HOME_DIR,
   initDir,
   isRuntimeId,
+  json,
   type Profile,
   profile,
   runtimeDir,
@@ -259,6 +261,17 @@ export async function recheck(id: string, signal?: AbortSignal) {
   });
 }
 
+function assertDesktopDisplay(id: string) {
+  if (process.platform === 'linux' && !process.env.DISPLAY?.trim()) {
+    save(join(dir(id), 'status.json'), {
+      profileId: id,
+      phase: 'stopped',
+      error: LINUX_DISPLAY_HINT,
+    });
+    throw Error(LINUX_DISPLAY_HINT);
+  }
+}
+
 export async function start(id: string, signal?: AbortSignal) {
   await prepareProfileConfiguration(async () => {
     profile(id);
@@ -281,6 +294,7 @@ export async function start(id: string, signal?: AbortSignal) {
             `${id}: previous stop was not clean. Run stelz recover ${id} after inspecting its processes.`,
           );
         }
+        assertDesktopDisplay(id);
         if (!existsSync(join(runtimeDir(), 'versions.json'))) {
           throw Error('Run stelz setup first.');
         }
@@ -298,8 +312,7 @@ export async function start(id: string, signal?: AbortSignal) {
 }
 
 async function startPrepared(id: string, prepared?: LocationRecord) {
-  let attemptId: string | undefined;
-  await prepareProfileConfiguration(async () => {
+  const reservation = await prepareProfileConfiguration(async () => {
     const p = profile(id),
       configHash = configurationHash(p);
     initDir(id);
@@ -311,6 +324,7 @@ async function startPrepared(id: string, prepared?: LocationRecord) {
     const o = observe(id);
     if (running(id)) {
       if (
+        !o.record ||
         o.supervisor !== 'owned' ||
         o.server === 'unverified' ||
         o.server === 'different'
@@ -319,7 +333,7 @@ async function startPrepared(id: string, prepared?: LocationRecord) {
           `${id}: the previous service needs inspection. Run stelz doctor ${id}.`,
         );
       }
-      if (o.record?.configurationHash !== configHash) {
+      if (o.record.configurationHash !== configHash) {
         throw Error(
           'Profile configuration changed. Stop the profile before you restart it.',
         );
@@ -329,13 +343,14 @@ async function startPrepared(id: string, prepared?: LocationRecord) {
           'The browser is closing. Wait for shutdown before starting this profile.',
         );
       }
-      return;
+      return { instanceId: o.record.instanceId, newInstance: false };
     }
     if (o.record && !o.clean) {
       throw Error(
         `${id}: previous stop was not clean. Run stelz recover ${id} after inspecting its processes.`,
       );
     }
+    assertDesktopDisplay(id);
     assertRuntimePlugin();
     if (p.proxyEnv) {
       if (!prepared) {
@@ -355,7 +370,6 @@ async function startPrepared(id: string, prepared?: LocationRecord) {
     }
     const instanceId = crypto.randomUUID(),
       file = join(dir(id), 'running.json');
-    attemptId = instanceId;
     if (prepared) {
       writeLocationRecord(dir(id), { ...prepared, attemptId: instanceId });
     }
@@ -399,22 +413,30 @@ async function startPrepared(id: string, prepared?: LocationRecord) {
     } finally {
       closeSync(logFd);
     }
+    return { instanceId, newInstance: true };
   });
+  const { instanceId, newInstance } = reservation;
   const deadline = Date.now() + 90000;
   while (Date.now() < deadline) {
     const o = observe(id);
     const location = readLocationRecord(dir(id));
-    if (
-      attemptId &&
-      location?.attemptId === attemptId &&
-      location.result.status === 'blocked'
-    ) {
+    const displayFailure =
+      json<{ displayFailureAttemptId?: string }>(join(dir(id), 'status.json'))
+        ?.displayFailureAttemptId === instanceId;
+    const failure = displayFailure
+      ? Error(LINUX_DISPLAY_HINT)
+      : newInstance &&
+          location?.attemptId === instanceId &&
+          location?.result.status === 'blocked'
+        ? new LocationError(location.result)
+        : undefined;
+    if (failure) {
       // The plugin closes its own failed startup. Keep ownership checks authoritative.
       const end = Date.now() + 15000;
-      while (Date.now() < end && running(id)?.instanceId === attemptId) {
+      while (Date.now() < end && running(id)?.instanceId === instanceId) {
         await Bun.sleep(100);
       }
-      throw new LocationError(location.result);
+      throw failure;
     }
     if (!o.record || o.supervisor !== 'owned') {
       throw Error(
@@ -428,13 +450,13 @@ async function startPrepared(id: string, prepared?: LocationRecord) {
           [
             'ready',
             'paused',
-            ...(attemptId ? [] : ['verification_failed']),
+            ...(newInstance ? [] : ['verification_failed']),
           ].includes(String(s.phase)) &&
           admitted(id, o.record, s)
         ) {
           return { ...s, location: await profileLocation(profile(id)) };
         }
-        if (s.phase === 'blocked') {
+        if (s.phase === 'blocked' && s.displayFailureAttemptId !== instanceId) {
           throw Error(String(s.error || 'Profile is blocked.'));
         }
         if (['stopping', 'stopped'].includes(String(s.phase))) {

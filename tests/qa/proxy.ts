@@ -36,7 +36,11 @@ import {
   probeExit,
   proxyRelay,
 } from '../helpers/proxy-network-fixture.ts';
-import { saveRuntimeCache, useRuntimeCache } from '../helpers/runtime-cache.ts';
+import {
+  browserTestEnvironment,
+  saveRuntimeCache,
+  useRuntimeCache,
+} from '../helpers/runtime-cache.ts';
 import { assertSingleStartupWindow } from '../helpers/startup-window.ts';
 import { createTestHome } from '../helpers/test-home.ts';
 
@@ -48,13 +52,9 @@ const clients: Client[] = [],
   report: unknown[] = [];
 const relays: ReturnType<typeof proxyRelay>[] = [];
 const env: Record<string, string> = {
+  ...browserTestEnvironment(),
   STELZ_IP_CHECK_INTERVAL_MS: String(CACHE_MS),
 };
-for (const key of ['PATH', 'HOME', 'LANG', 'TMPDIR', 'CAMOUFOX_EXECUTABLE']) {
-  if (process.env[key]) {
-    env[key] = process.env[key]!;
-  }
-}
 let home: string | undefined,
   site: Awaited<ReturnType<typeof fixture>> | undefined;
 let probe: ReturnType<typeof networkProbe> | undefined,

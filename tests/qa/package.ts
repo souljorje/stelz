@@ -13,6 +13,7 @@ import {
   assertArchiveUnchanged,
   packageArguments,
 } from '../../scripts/package-archive.ts';
+import { linuxDisplayEnvironment } from '../../src/browser/desktop-display.ts';
 import { dedicatedProxyInputs } from '../helpers/dedicated-proxy.ts';
 import { nativeSmoke } from '../helpers/native-dependencies.ts';
 import { installPackage } from './install.ts';
@@ -42,9 +43,13 @@ const {
   uiChecked,
 } = installed;
 // The official CLI installs the browser in a versioned directory, not at the default path.
-const cleanEnv = process.env.CAMOUFOX_EXECUTABLE
-  ? { ...installedEnv, CAMOUFOX_EXECUTABLE: process.env.CAMOUFOX_EXECUTABLE }
-  : installedEnv;
+const cleanEnv = {
+  ...installedEnv,
+  ...linuxDisplayEnvironment(),
+  ...(process.env.CAMOUFOX_EXECUTABLE
+    ? { CAMOUFOX_EXECUTABLE: process.env.CAMOUFOX_EXECUTABLE }
+    : {}),
+};
 async function run(
   args: string[],
   options: {

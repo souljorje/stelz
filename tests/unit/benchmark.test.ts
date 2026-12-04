@@ -36,6 +36,7 @@ import type {
   BrowserStack,
   Task,
 } from '../../benchmarks/runners/contracts.ts';
+import { benchmarkChildEnvironment } from '../../benchmarks/runners/stelz.ts';
 import resultSchema from '../../benchmarks/schema/result.schema.json';
 import { Ajv2020 } from '../../benchmarks/schema/validator.ts';
 
@@ -73,6 +74,35 @@ function withFixture(id: string, check: (site: Site, task: Task) => unknown) {
 const login = (task: Task) => ({
   name: task.params!.username!,
   password: task.params!.password!,
+});
+
+const commonChildEnvironment = {
+  PATH: '/fixture/bin',
+  HOME: '/fixture/home',
+  LANG: 'en_US.UTF-8',
+  DISPLAY: ':1',
+  XDG_RUNTIME_DIR: '/fixture/runtime',
+  XAUTHORITY: '/fixture/Xauthority',
+};
+const childEnvironment = {
+  ...commonChildEnvironment,
+  WAYLAND_DISPLAY: 'wayland-0',
+  DBUS_SESSION_BUS_ADDRESS: 'unix:path=/fixture/bus',
+  STELZ_HOME: '/fixture/ignored',
+};
+
+test('the Stelz benchmark preserves macOS child environment forwarding', () => {
+  expect(benchmarkChildEnvironment('darwin', childEnvironment)).toEqual({
+    ...commonChildEnvironment,
+    WAYLAND_DISPLAY: 'wayland-0',
+  });
+});
+
+test('the Stelz benchmark uses the Linux display allowlist', () => {
+  expect(benchmarkChildEnvironment('linux', childEnvironment)).toEqual({
+    ...commonChildEnvironment,
+    DBUS_SESSION_BUS_ADDRESS: 'unix:path=/fixture/bus',
+  });
 });
 
 test.each([

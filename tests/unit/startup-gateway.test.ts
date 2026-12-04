@@ -12,12 +12,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { pairedBrowser } from '../../src/browser/camoufox.ts';
 import { entries } from '../../src/browser/catalog.ts';
+import {
+  LINUX_DISPLAY_HINT,
+  linuxDisplayEnvironment,
+} from '../../src/browser/desktop-display.ts';
 import { initializedFingerprint } from '../../src/browser/fingerprint-transaction.ts';
 import { createControlRegistry } from '../../src/mcp/control-registry.ts';
 import { ROOT } from '../../src/paths.ts';
 import { processStart } from '../../src/runtime/profile-process.ts';
 import { UPSTREAM_VERSION } from '../../src/versions.ts';
+import { fixtureModel } from '../helpers/geoip-fixture.ts';
 import { createMockPackage } from '../helpers/mock-package.ts';
 
 async function fixture() {
@@ -70,6 +76,11 @@ async function fixture() {
   writeFileSync(join(upstream, 'plugins/local-profile/index.js'), compiled);
   const binary = join(directory, 'browser');
   writeFileSync(binary, 'fixture browser');
+  writeFileSync(
+    join(directory, 'application.ini'),
+    `Version=${pairedBrowser()}\n`,
+  );
+  fixtureModel(join(directory, 'runtime/fpgen'));
   mkdirSync(join(directory, 'fontconfig/linux'), { recursive: true });
   writeFileSync(
     join(directory, 'fontconfig/linux/fonts.conf'),
@@ -108,14 +119,13 @@ async function fixture() {
     let server, shutdownStarted = false;
     function shutdown() { if (shutdownStarted) return; shutdownStarted = true; events.emit('server:shutdown'); server.close(() => process.exit(0)); }
     (async () => {
-      const { register } = await import(${JSON.stringify(plugin)});
+      const { register, prepareProfileLaunch, launchProfileBrowser } = await import(${JSON.stringify(plugin)});
       await register(app, { auth, events }, { actionTimeoutMs: 100, verifyFingerprint: async () => {}, shutdown });
-      await emit('browser:launching', { options: { executablePath: ${JSON.stringify(binary)}, env: { CAMOU_CONFIG_1: JSON.stringify({ 'navigator.userAgent': 'fixture' }) }, firefoxUserPrefs: {} } });
       server = http.createServer(async (req, res) => {
         const response = { status(code) { res.statusCode = code; return response; }, json(value) {
           res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(value));
         } };
-        if (req.url === '/health') return response.json({ browserRunning: true });
+        if (req.url === '/health') return response.json({ browserRunning: !displayError });
         if (req.url === '/tabs' && req.method === 'POST') {
           for await (const _chunk of req) { /* Drain the bootstrap body. */ }
           await emit('session:creating', { userId: 'test', contextOptions: {} });
@@ -130,6 +140,33 @@ async function fixture() {
         try { await next(); } catch (error) { if (!res.writableEnded) response.status(500).json({ error: String(error) }); }
       }).listen(Number(process.env.CAMOFOX_PORT), '127.0.0.1');
       process.on('SIGTERM', shutdown);
+      const errorFile = path.join(directory, 'display-error');
+      const displayError = fs.existsSync(errorFile) && JSON.parse(fs.readFileSync(errorFile, 'utf8'));
+      const options = { executablePath: ${JSON.stringify(binary)}, env: { CAMOU_CONFIG_1: JSON.stringify({ 'navigator.userAgent': 'fixture' }) }, firefoxUserPrefs: {} };
+      if (displayError) {
+        fs.writeFileSync(path.join(directory, 'display-environment.json'), JSON.stringify(
+          Object.fromEntries(['DISPLAY', 'XAUTHORITY', 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS',
+            'XDG_CACHE_HOME', 'WAYLAND_DISPLAY', 'MOZ_ENABLE_WAYLAND', 'GDK_BACKEND'].map(name => [name, process.env[name]]))));
+        // Use the real hook on all test hosts. Load native launcher dependencies for the host first.
+        require('camoufox/dist/utils.js');
+        Object.defineProperty(process, 'platform', { value: 'linux' });
+      }
+      if (displayError?.stage === 'prepare') {
+        try {
+          await prepareProfileLaunch({ headless: false }, async () => {
+            throw Error('browserType.launch: Target page, context or browser has been closed\\nBrowser logs:\\n' + displayError.stderr);
+          });
+        } catch (error) { console.error(error); }
+        return;
+      }
+      await emit('browser:launching', { options });
+      if (displayError) {
+        try {
+          await launchProfileBrowser({ async launchPersistentContext() {
+            throw Error('browserType.launchPersistentContext: Target page, context or browser has been closed\\nBrowser logs:\\n' + displayError.stderr);
+          } }, options, {});
+        } catch (error) { console.error(error); }
+      }
     })().catch(error => { console.error(error); process.exit(1); });
   `,
   );
@@ -138,6 +175,14 @@ async function fixture() {
     HOME: directory,
     STELZ_HOME: directory,
     CAMOUFOX_EXECUTABLE: binary,
+    DISPLAY: ':fixture',
+    XAUTHORITY: '/fixture/Xauthority',
+    XDG_RUNTIME_DIR: '/fixture/session',
+    DBUS_SESSION_BUS_ADDRESS: 'unix:path=/fixture/bus',
+    XDG_CACHE_HOME: '/fixture/shared-cache',
+    WAYLAND_DISPLAY: 'fixture-wayland',
+    MOZ_ENABLE_WAYLAND: '1',
+    GDK_BACKEND: 'wayland',
   };
   async function command(action: string) {
     const child = Bun.spawn(
@@ -200,6 +245,92 @@ async function fixture() {
     },
   };
 }
+
+test('Linux display environment includes only set session variables', () => {
+  const env = {
+    DISPLAY: ':fixture',
+    XAUTHORITY: '',
+    XDG_RUNTIME_DIR: '/fixture/session',
+    DBUS_SESSION_BUS_ADDRESS: 'unix:path=/fixture/bus',
+    WAYLAND_DISPLAY: 'fixture-wayland',
+    MOZ_ENABLE_WAYLAND: '1',
+    GDK_BACKEND: 'wayland',
+    XDG_CACHE_HOME: '/fixture/shared-cache',
+  };
+  expect(linuxDisplayEnvironment('linux', env)).toEqual({
+    DISPLAY: ':fixture',
+    XDG_RUNTIME_DIR: '/fixture/session',
+    DBUS_SESSION_BUS_ADDRESS: 'unix:path=/fixture/bus',
+  });
+  expect(linuxDisplayEnvironment('darwin', env)).toEqual({});
+});
+
+test('Firefox X11 launch failures reach Start and status and allow a clean retry', async () => {
+  const f = await fixture();
+  try {
+    const data = join(f.profile, 'browser-data');
+    mkdirSync(data);
+    const nativeFile = join(data, 'fixture-data'),
+      locationFile = join(f.profile, 'location.json'),
+      diagnostic = join(f.profile, 'display-error');
+    const location = JSON.stringify({
+      version: 1,
+      inputId: 'fixture',
+      result: { status: 'blocked', code: 'PROXY_UNREACHABLE' },
+    });
+    writeFileSync(nativeFile, 'saved data');
+    writeFileSync(locationFile, location);
+    for (const [stage, stderr] of [
+      ['prepare', '[pid=123][err] Error: cannot open display: :999'],
+      [
+        'persistent',
+        '[pid=123][err] Authorization required, but no authorization protocol specified',
+      ],
+    ]) {
+      writeFileSync(diagnostic, JSON.stringify({ stage, stderr }));
+      const start = await f.command('start');
+      expect(start.code, start.error).toBe(1);
+      expect(start.error).toContain(LINUX_DISPLAY_HINT);
+      expect(JSON.parse((await f.command('status')).out)).toMatchObject({
+        phase: 'stopped',
+        error: LINUX_DISPLAY_HINT,
+      });
+      const running = JSON.parse(
+        readFileSync(join(f.profile, 'running.json'), 'utf8'),
+      );
+      expect(
+        JSON.parse(readFileSync(join(f.profile, 'stopped.json'), 'utf8')),
+      ).toEqual({
+        instanceId: running.instanceId,
+      });
+    }
+    expect(
+      JSON.parse(
+        readFileSync(join(f.profile, 'display-environment.json'), 'utf8'),
+      ),
+    ).toEqual(
+      process.platform === 'linux'
+        ? {
+            DISPLAY: ':fixture',
+            XAUTHORITY: '/fixture/Xauthority',
+            XDG_RUNTIME_DIR: '/fixture/session',
+            DBUS_SESSION_BUS_ADDRESS: 'unix:path=/fixture/bus',
+            XDG_CACHE_HOME: join(f.profile, 'cache'),
+          }
+        : {},
+    );
+    expect(readFileSync(nativeFile, 'utf8')).toBe('saved data');
+    expect(readFileSync(locationFile, 'utf8')).toBe(location);
+    rmSync(diagnostic);
+    const retry = await f.command('start');
+    expect(retry.code, retry.error).toBe(0);
+    const ready = JSON.parse(retry.out);
+    expect(ready.phase).toBe('ready');
+    expect(ready).not.toHaveProperty('error');
+  } finally {
+    await f.dispose();
+  }
+});
 
 for (const mode of ['release', 'disconnect'] as const) {
   test(`the HTTP gateway permits ${mode} cleanup after a terminal block`, async () => {
