@@ -5,15 +5,51 @@ import { readFileSync, statSync } from 'node:fs';
  * Coherence is pure. The launcher utilities import native addons, so they load on first use only.
  */
 import { createRequire } from 'node:module';
+import { release } from 'node:os';
 import { join, resolve } from 'node:path';
 import { zstdDecompressSync } from 'node:zlib';
 
 import { validate } from 'camoufox/dist/coherence.js';
 
+import { cacheHostGpu } from './host-gpu-cache.ts';
+
 const load = createRequire(import.meta.url);
 export const coherenceViolations = validate;
 export const launcher = () =>
   load('camoufox/dist/utils.js') as typeof import('camoufox/dist/utils.js');
+export type HostGpu = ReturnType<typeof launcher>['utilsDeps']['hostGpu'];
+
+let hostGpuCacheInstalled = false;
+export function installHostGpuCache(home: string) {
+  if (hostGpuCacheInstalled) {
+    return;
+  }
+  // Node's createRequire loads the same ESM utilsDeps that launchOptions uses.
+  const { utilsDeps } = launcher();
+  const { GPU_PREFS } = load(
+    'camoufox/dist/gpudisplay.js',
+  ) as typeof import('camoufox/dist/gpudisplay.js');
+  utilsDeps.hostGpu = cacheHostGpu(
+    utilsDeps.hostGpu,
+    {
+      home,
+      build: pairedBrowser(),
+      osRelease: release(),
+      gpuPrefs: Object.keys(GPU_PREFS),
+    },
+    (msg) =>
+      console.info(
+        JSON.stringify({
+          ts: new Date().toISOString(),
+          level: 'info',
+          msg,
+          pid: process.pid,
+        }),
+      ),
+  );
+  hostGpuCacheInstalled = true;
+}
+
 export const fingerprintModel = () => {
   const model = createRequire(load.resolve('camoufox/package.json'))(
     'fpgen-js',
