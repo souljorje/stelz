@@ -38,11 +38,11 @@ The agent installs Stelz, connects its browser tools, and opens the Stelz UI.
 
 ## Benchmarks
 
-Measured on one machine (2026-12-03, Stelz 0.6.3).
+Measured on one machine.
 
-- Agent tasks completed 20/21 supported attempts, 20 automatically.
-- Median start times were 9.787 s cold and 9.793 s warm. Median action times were 2.123 s for typing and 1.661 s for clicking.
-- Public diagnostics recorded 6 PASS, 1 INCONCLUSIVE. `pixelscan` (INCONCLUSIVE): clear `Browser`, `Location`, `Proxy`; failed `Fingerprint`; pending `Bot check`.
+- Agent tasks (2026-12-03, Stelz 0.6.3) completed 20/21 supported attempts, 20 automatically.
+- Median start times (2026-12-03, Stelz 0.6.3) were 9.787 s cold and 9.793 s warm. Median action times were 2.123 s for typing and 1.661 s for clicking.
+- Public diagnostics (2026-12-04, Stelz 0.6.3) recorded 5 PASS, 1 FAIL, 1 INCONCLUSIVE. `pixelscan` (INCONCLUSIVE): clear `Browser`, `Location`, `Proxy`; failed `Fingerprint`; pending `Bot check`.
 - Comparator results are pending.
 
 A pass does not guarantee that websites cannot detect automation.

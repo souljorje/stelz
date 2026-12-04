@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedDateUtc": "2026-12-03",
+  "generatedDateUtc": "2026-12-04",
   "a": {
     "provenance": {
       "runDateUtc": "2026-12-03",
@@ -534,9 +534,9 @@
   },
   "c": {
     "provenance": {
-      "runDateUtc": "2026-12-03",
+      "runDateUtc": "2026-12-04",
       "stelzVersion": "0.6.3",
-      "gitCommit": "b988ece50ed9e975818e69c05cef2287e5d75ba5",
+      "gitCommit": "90ab08983d7609d921505cbffb0ab7440b9b3588",
       "browserBuild": "v158.0.1-beta.41",
       "architecture": "arm64",
       "cpuModel": "Apple M1 Max",
@@ -556,8 +556,8 @@
       "incomplete": 1
     },
     "verdicts": {
-      "PASS": 6,
-      "FAIL": 0,
+      "PASS": 5,
+      "FAIL": 1,
       "INCONCLUSIVE": 1,
       "UNSUPPORTED": 0,
       "ERROR": 0
@@ -566,7 +566,7 @@
       {
         "id": "fingerprint-playground",
         "outcome": "auto",
-        "verdict": "PASS"
+        "verdict": "FAIL"
       },
       {
         "id": "fingerprint-web-scraping",
@@ -604,7 +604,7 @@
         "id": "2captcha-demo",
         "outcome": "auto",
         "verdict": "PASS",
-        "score": 0.7
+        "score": 0.9
       },
       {
         "id": "turnstile-demo",
