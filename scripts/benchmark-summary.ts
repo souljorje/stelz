@@ -113,18 +113,19 @@ function count(value: unknown, field: string) {
   return n;
 }
 
-function date(value: unknown) {
+function timestamp(value: unknown, field: string) {
   const stamp = match(
     value,
     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/,
-    'startedAt',
+    field,
   );
   const time = new Date(stamp);
-  check(
-    Number.isFinite(time.getTime()) && time.toISOString() === stamp,
-    'startedAt',
-  );
-  return stamp.slice(0, 10);
+  check(Number.isFinite(time.getTime()) && time.toISOString() === stamp, field);
+  return stamp;
+}
+
+function date(value: unknown) {
+  return timestamp(value, 'startedAt').slice(0, 10);
 }
 
 function nullable<T>(value: unknown, project: (value: unknown) => T): T | null {
@@ -570,10 +571,19 @@ function projectC(source: unknown) {
     const entry = object(value, 'C check');
     const verdict = oneOf(entry.status, verdicts, 'C verdict');
     const cards = projectCardLists(entry.details);
+    const { startedAt, finishedAt } = entry;
     return {
       id: identifier(entry.id, 'C check ID'),
       outcome: oneOf(entry.outcome, outcomes, 'C outcome'),
       verdict,
+      ...(startedAt !== undefined &&
+        finishedAt !== undefined && {
+          durationMs: count(
+            Date.parse(timestamp(finishedAt, 'C finishedAt')) -
+              Date.parse(timestamp(startedAt, 'C startedAt')),
+            'C durationMs',
+          ),
+        }),
       ...(entry.score === undefined
         ? {}
         : { score: number(entry.score, 'C score') }),
@@ -630,6 +640,8 @@ const end = '<!-- benchmark-summary:end -->';
 
 const markdownText = (value: string) =>
   value.replace(/[\r\n]+/g, ' ').replace(/[\\`*_[\]<>|&]/g, '\\$&');
+const markdownUrl = (value: string) =>
+  value.replace(/[\s\\<>|]/g, encodeURIComponent).replace(/[()&]/g, '\\$&');
 
 export function updateReadme(
   readme: string,
@@ -650,10 +662,10 @@ export function updateReadme(
     stelzVersion,
   }: typeof a.provenance | typeof b.provenance | typeof c.provenance) =>
     `${runDateUtc} (Stelz ${stelzVersion})`;
-  const seconds = (ms: number | null) =>
-    ms === null ? 'unavailable' : `${(ms / 1000).toFixed(1)} s`;
+  const seconds = (ms: number | null | undefined, missing = 'unavailable') =>
+    ms == null ? missing : `${(ms / 1000).toFixed(1)} s`;
   const agentRows = a.tasks.map(
-    ({ id, requires, attempted, unsupported, outcomes }) => {
+    ({ id, requires, attempted, unsupported, outcomes, elapsedMs }) => {
       const task = tasks.find((task) => task.id === id);
       check(task, 'README task ' + id);
       const missing = requires.filter((name) => !a.capabilities.includes(name));
@@ -670,7 +682,7 @@ export function updateReadme(
       if (unsupported > 0) {
         results.push(attempted ? `${unsupported} ${skipped}` : skipped);
       }
-      return `| \`${id}\` | ${markdownText(task.summary ?? task.evaluation.description)} | ${results.join(', ')} |`;
+      return `| \`${id}\` | ${markdownText(task.summary ?? task.evaluation.description)} | ${results.join(', ')} | ${seconds(elapsedMs.median, '–')} |`;
     },
   );
   const highestTier = b.load.tiers
@@ -681,7 +693,15 @@ export function updateReadme(
   const ready = highestTier?.actualProfiles;
   const memory = highestTier?.rssBytes.median ?? null;
   const siteRows = c.checks.map(
-    ({ id, verdict, score, failedLabels, failedCards, pendingCards }) => {
+    ({
+      id,
+      verdict,
+      durationMs,
+      score,
+      failedLabels,
+      failedCards,
+      pendingCards,
+    }) => {
       const site = SITES.find((site) => site.id === id);
       check(site, 'README site ' + id);
       const details = [];
@@ -705,7 +725,8 @@ export function updateReadme(
       const assessment = details.length
         ? `${verdict} (${details.join(', ')})`
         : verdict;
-      return `| ${markdownText(site.name)} | ${markdownText(site.checks)} | ${assessment} |`;
+      const link = `[${markdownText(site.name)}](${markdownUrl(site.url)})`;
+      return `| ${link} | ${markdownText(site.checks)} | ${assessment} | ${seconds(durationMs, '–')} |`;
     },
   );
   const { agent, model, effort, stack } = a.provenance.runner;
@@ -713,12 +734,20 @@ export function updateReadme(
   const lines = [
     '## Benchmarks',
     '',
+    '### Public sites',
+    '',
+    `On ${stamp(c.provenance)}, the ${c.provenance.runner.harness} used ${c.provenance.runner.interface} to read verdicts on public bot-detection pages in a dedicated profile.`,
+    '',
+    '| Site | What it checks | Verdict | Time |',
+    '| --- | --- | --- | --- |',
+    ...siteRows,
+    '',
     '### Agent tasks',
     '',
     `On ${stamp(a.provenance)}, the ${markdownText(agent)} agent with ${markdownText(model)} (${markdownText(effort)}) drove the ${markdownText(stack)} stack through MCP on ${a.tasks.length} local tasks, with ${repetitions} planned attempts per task.`,
     '',
-    '| Task | What it checks | Result |',
-    '| --- | --- | --- |',
+    '| Task | What it checks | Result | Median time |',
+    '| --- | --- | --- | --- |',
     ...agentRows,
     '',
     '### Runtime',
@@ -728,16 +757,10 @@ export function updateReadme(
     '| Metric | Value |',
     '| --- | --- |',
     `| Start median (cold / warm) | ${seconds(b.startupMs.cold.median)} / ${seconds(b.startupMs.warm.median)} |`,
+    `| Click median | ${seconds(b.actionsMs.click?.median)} |`,
+    `| Type median | ${seconds(b.actionsMs.type?.median)} |`,
     `| Highest tier ready | ${ready === undefined ? 'unavailable' : `${ready} profile${ready === 1 ? '' : 's'}`} |`,
     `| Memory at that tier (median summed RSS) | ${memory === null ? 'unavailable' : `${(memory / 2 ** 30).toFixed(1)} GiB`} |`,
-    '',
-    '### Public sites',
-    '',
-    `On ${stamp(c.provenance)}, the ${c.provenance.runner.harness} used ${c.provenance.runner.interface} to read verdicts on public bot-detection pages in a dedicated profile.`,
-    '',
-    '| Site | What it checks | Verdict |',
-    '| --- | --- | --- |',
-    ...siteRows,
     '',
     'A pass does not guarantee that websites cannot detect automation.',
     '',

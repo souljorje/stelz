@@ -74,6 +74,8 @@ Each site has a 120-second deadline. At the deadline, the runner records `INCONC
 The reason starts with `Deadline 120 s reached.` and includes the last observation or `No page observation.`
 Each check also records an [execution outcome](../benchmarks/methodology.md#outcomes). Any nonpassing verdict or run error gives a nonzero exit code.
 
+Fingerprint Playground excludes High-Activity Device because the signal measures how often the machine visits the site.
+
 The runner prints paths to private JSON and Markdown reports in `$TMPDIR`. The reports record the environment and network mode.
 The runner saves raw evidence only before handoff. Keep snapshots and screenshots private and outside Git. If a handoff screenshot fails, the runner records a warning and still requests a pause.
 Follow the [publication rules](../benchmarks/methodology.md#publication) for shared results.

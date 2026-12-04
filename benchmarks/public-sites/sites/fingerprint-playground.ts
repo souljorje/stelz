@@ -6,6 +6,8 @@ type Signal = {
 };
 type Signals = { tableFound: boolean; loading: boolean; signals: Signal[] };
 
+const HIGH_ACTIVITY_DEVICE = 'High-Activity Device';
+
 const clear: Signal[] = [
   'Incognito Mode',
   'Bot',
@@ -16,10 +18,10 @@ const clear: Signal[] = [
   'Privacy Settings',
   'IP Blocklist',
   'Proxy Detection',
-  'High-Activity Device',
   'Rare Device',
 ].map((label) => ({ label, state: 'clear' }));
 const lowConfidenceWarning = 'Proxy Detection: Low-confidence proxy';
+const clearReason = `All ${clear.length} desktop SMART SIGNALS report no detection.`;
 
 export default site({
   id: 'fingerprint-playground',
@@ -82,7 +84,6 @@ export default site({
       'Privacy Settings',
       'IP Blocklist',
       'Proxy Detection',
-      'High-Activity Device',
       'Rare Device',
     ];
     for (const row of table?.rows ?? []) {
@@ -150,10 +151,14 @@ export default site({
     }
     return { tableFound: !!table, loading, signals };
   },
-  verdict({ tableFound, loading, signals }) {
+  verdict({ tableFound, loading, signals: readSignals }) {
     if (!tableFound) {
       return pending('The desktop SMART SIGNALS table is absent.');
     }
+    // This signal measures how often the machine visits the site.
+    const signals = readSignals.filter(
+      ({ label }) => label !== HIGH_ACTIVITY_DEVICE,
+    );
     const details = Object.fromEntries(
       signals.map(({ label, state }) => [label, state]),
     );
@@ -189,7 +194,7 @@ export default site({
       ...pass(
         advisory
           ? 'Desktop SMART SIGNALS pass with a low-confidence proxy warning.'
-          : 'All 11 desktop SMART SIGNALS report no detection.',
+          : clearReason,
       ),
       ...context,
     };
@@ -198,7 +203,30 @@ export default site({
     [
       { tableFound: true, loading: false, signals: clear },
       'PASS',
-      'All 11 desktop SMART SIGNALS',
+      'All 10 desktop SMART SIGNALS',
+    ],
+    [
+      {
+        tableFound: true,
+        loading: false,
+        signals: [{ label: HIGH_ACTIVITY_DEVICE, state: 'detected' }, ...clear],
+      },
+      'PASS',
+      'All 10 desktop SMART SIGNALS',
+    ],
+    [
+      {
+        tableFound: true,
+        loading: false,
+        signals: [
+          { label: HIGH_ACTIVITY_DEVICE, state: 'detected' },
+          ...clear.map((signal): Signal =>
+            signal.label === 'Bot' ? { ...signal, state: 'detected' } : signal,
+          ),
+        ],
+      },
+      'FAIL',
+      'Bot reports detection.',
     ],
     [
       {

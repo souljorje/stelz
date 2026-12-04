@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import { type Result, summarize } from '../../benchmarks/core.ts';
+import { SITES } from '../../benchmarks/public-sites/sites/index.ts';
 import {
   projectBenchmark,
   updateReadme,
@@ -242,7 +243,10 @@ function fixture(host = {}, runnerOverrides: Partial<Result['runner']> = {}) {
         status: 'PASS',
         outcome: 'auto',
         score: 0.1,
+        startedAt,
+        finishedAt: '2026-11-30T13:00:01.234Z',
         name: secret,
+        url: secret,
         tokenIssued: true,
         reason: secret,
         details: privateFields,
@@ -312,7 +316,7 @@ test('benchmark projection publishes only the allowed fields across all three su
   expect(serialized).not.toContain(privateCardDetail);
   expect(serialized).not.toContain(scriptsOptIn);
   expect(serialized).not.toMatch(
-    /"(?:token|tokenIssued|reason|profileId|profiles|executableSha256|harnessRef|task|agent_final_answer|action_history|arguments|issues|evaluation)"\s*:/,
+    /"(?:token|tokenIssued|reason|profileId|profiles|executableSha256|harnessRef|task|agent_final_answer|action_history|arguments|issues|evaluation|startedAt|finishedAt|url)"\s*:/,
   );
   expect(data.schemaVersion).toBe(2);
   expect(data.generatedDateUtc).toBe('2026-12-01');
@@ -391,7 +395,13 @@ test('benchmark projection publishes only the allowed fields across all three su
   expect(data.c.provenance.browserBuild).toBeNull();
   expect(data.c.provenance.scriptsOptIn).toBe(true);
   expect(data.c.checks).toStrictEqual([
-    { id: '2captcha-demo', verdict: 'PASS', outcome: 'auto', score: 0.1 },
+    {
+      id: '2captcha-demo',
+      verdict: 'PASS',
+      outcome: 'auto',
+      score: 0.1,
+      durationMs: 1234,
+    },
     {
       id: 'pixelscan',
       verdict: 'PASS',
@@ -511,6 +521,14 @@ function renderReadme(data = fixture()) {
   );
 }
 
+test('README lists Public sites before Agent tasks and Runtime', () => {
+  expect(renderReadme().match(/^### .+$/gm)).toEqual([
+    '### Public sites',
+    '### Agent tasks',
+    '### Runtime',
+  ]);
+});
+
 test('README describes each suite with its measured date, version, and runner', () => {
   const data = fixture();
   data.c.startedAt = '2026-12-04T12:00:00.000Z';
@@ -536,6 +554,30 @@ test('README reports automatic results and explains unsupported tasks', () => {
   const readme = renderReadme();
   expect(readme).toContain('| 1/3 automatic |');
   expect(readme).toContain('| not run: needs transfer |');
+});
+
+test('README shows median time per agent task when measured', () => {
+  const readme = renderReadme();
+  expect(readme).toContain('| Task | What it checks | Result | Median time |');
+  expect(readme).toContain(
+    '| `edit-task` | Edit a field | 1/3 automatic | 1.5 s |',
+  );
+  expect(readme).toContain(
+    '| `transfer-task` | Verify the transfer. | not run: needs transfer | – |',
+  );
+});
+
+test('README shows runtime click and type medians after Start', () => {
+  const data = fixture();
+  Object.assign(data.b.statistics.actionsMs, {
+    click: { count: 1, min: 264, median: 264, max: 264 },
+    type: { count: 1, min: 846, median: 846, max: 846 },
+  });
+  expect(renderReadme(data)).toContain(
+    '| Start median (cold / warm) | 0.1 s / 0.1 s |\n' +
+      '| Click median | 0.3 s |\n' +
+      '| Type median | 0.8 s |',
+  );
 });
 
 test('README rounds Start times and memory at the highest fully Ready tier', () => {
@@ -580,11 +622,25 @@ test('README rounds Start times and memory at the highest fully Ready tier', () 
     targetProfiles: 4,
   });
   const readme = renderReadme(data);
+  expect(readme).toContain('| Start median (cold / warm) | 4.2 s / 0.1 s |');
   expect(readme).toContain(
-    '| Start median (cold / warm) | 4.2 s / 0.1 s |\n' +
-      '| Highest tier ready | 2 profiles |\n' +
+    '| Highest tier ready | 2 profiles |\n' +
       '| Memory at that tier (median summed RSS) | 2.5 GiB |',
   );
+});
+
+test('README links site names to their registered URLs', () => {
+  const readme = renderReadme();
+  for (const { name, url } of SITES) {
+    expect(readme).toContain(`| [${name}](${url}) |`);
+  }
+});
+
+test('README shows the public check duration when measured', () => {
+  const readme = renderReadme();
+  expect(readme).toContain('| Site | What it checks | Verdict | Time |');
+  expect(readme).toContain('| PASS (score 0.1) | 1.2 s |');
+  expect(readme).toContain('| INCONCLUSIVE | – |');
 });
 
 test('README uses site definitions and shows only projected verdict details', () => {
@@ -607,7 +663,7 @@ test('README uses site definitions and shows only projected verdict details', ()
   )!;
   const rebrowser = data.c.results.find(({ id }) => id === 'rebrowser')!;
   const playgroundDetails = {
-    'High-Activity Device': 'detected',
+    Bot: 'detected',
     'Proxy Detection': 'advisory',
   };
   Object.assign(playground, {
@@ -626,21 +682,15 @@ test('README uses site definitions and shows only projected verdict details', ()
     project().c.checks.flatMap(({ failedLabels }) =>
       failedLabels ? [failedLabels] : [],
     ),
-  ).toEqual([['High-Activity Device'], ['mainWorld']]);
+  ).toEqual([['Bot'], ['mainWorld']]);
   expect(JSON.stringify(project())).not.toContain(data.secret);
   const readme = renderReadme(data);
+  expect(readme).toContain('| reCAPTCHA v3 score | PASS (score 0.1) |');
   expect(readme).toContain(
-    '| 2Captcha reCAPTCHA v3 demo | reCAPTCHA v3 score | PASS (score 0.1) |',
+    '| Fingerprint consistency | INCONCLUSIVE (failed: Fingerprint, pending: Bot check) |',
   );
-  expect(readme).toContain(
-    '| Pixelscan | Fingerprint consistency | INCONCLUSIVE (failed: Fingerprint, pending: Bot check) |',
-  );
-  expect(readme).toContain(
-    '| Fingerprint Playground | Device and browser signals | FAIL (High-Activity Device) |',
-  );
-  expect(readme).toContain(
-    '| Rebrowser | Browser automation signals | FAIL (mainWorld) |',
-  );
+  expect(readme).toContain('| Device and browser signals | FAIL (Bot) |');
+  expect(readme).toContain('| Browser automation signals | FAIL (mainWorld) |');
   expect(readme).not.toContain(data.secret);
   expect(readme).not.toContain('Comparator results');
 
@@ -654,7 +704,7 @@ test('README uses site definitions and shows only projected verdict details', ()
     },
   });
   expect(renderReadme(data)).toContain(
-    '| Pixelscan | Fingerprint consistency | PASS (advisory: Fingerprint) |',
+    '| Fingerprint consistency | PASS (advisory: Fingerprint) |',
   );
 
   Object.assign(data.c.results[1], {
