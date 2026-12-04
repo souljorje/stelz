@@ -9,9 +9,10 @@ modified: 2026-11-16T10:19:11Z
 
 # Public fingerprint checks
 
-`bun run test:public` runs [the public check](../../benchmarks/public-sites.ts).
+`bun run test:public` runs [the public check](../../benchmarks/public-sites/run.ts).
 The default run includes all seven sites. Use `--site pixelscan` to run only Pixelscan.
 Use `--help` to list the site IDs.
+For a new site, create `sites/<id>.ts`. Add one line to [`sites/index.ts`](../../benchmarks/public-sites/sites/index.ts).
 
 - Set `PUBLIC_TEST_NETWORK` to `direct` or `proxy`. Each mode requires a separate marked home.
 - Other suites: [Acceptance](acceptance.md).

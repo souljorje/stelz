@@ -27,7 +27,7 @@ Set the three variables to the paths of the private inputs. Run this command fro
 bun --no-env-file scripts/benchmark-summary.ts "$AGENT_SUMMARY" "$RUNTIME_REPORT" "$PUBLIC_REPORT"
 ```
 
-A uses the schema-2 summary from [`benchmarks/run.ts`](../../benchmarks/run.ts). Keep the `<task>-<n>/result.json` files beside the summary. B and C use schema-2 reports from [`benchmarks/runtime-performance.ts`](../../benchmarks/runtime-performance.ts) and [`benchmarks/public-sites.ts`](../../benchmarks/public-sites.ts).
+A uses the schema-2 summary from [`benchmarks/run.ts`](../../benchmarks/run.ts). Keep the `<task>-<n>/result.json` files beside the summary. B and C use schema-2 reports from [`benchmarks/runtime-performance.ts`](../../benchmarks/runtime-performance.ts) and [`benchmarks/public-sites/run.ts`](../../benchmarks/public-sites/run.ts).
 
 The script reads the task files in [`benchmarks/tasks/local/`](https://github.com/souljorje/stelz/tree/main/benchmarks/tasks/local). It checks each result against the [result schema](../../benchmarks/schema/result.schema.json).
 It calculates counts with the benchmark summary rules and compares them with the input summary. It updates the results JSON and the README benchmark section. See the [benchmark README](../../benchmarks/README.md).

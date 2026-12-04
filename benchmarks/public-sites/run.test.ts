@@ -11,20 +11,23 @@ import { join, resolve } from 'node:path';
 
 import { createTestHome } from '../../tests/helpers/test-home.ts';
 import {
+  pixelscanCards,
+  recaptchaLog,
+  signalNames,
+  twoCaptchaCheck,
+} from './captures/snapshots.ts';
+import {
   parsePublicArgs,
-  PUBLIC_SITES,
   type PublicConnection,
   type PublicReport,
   publicRunPassed,
   runPublicSites,
   type ToolReply,
 } from './run.ts';
-import {
-  assessPixelscanCards,
-  assessSite,
-  PIXELSCAN_DOM_READ,
-  TURNSTILE_DOM_READ,
-} from './verdicts.ts';
+import { SITES } from './sites/index.ts';
+import pixelscan from './sites/pixelscan.ts';
+import turnstile from './sites/turnstile-demo.ts';
+import { assessSnapshot } from './verdicts.ts';
 
 const directories: string[] = [];
 afterEach(() => {
@@ -58,19 +61,6 @@ const flightHeading =
   '- heading "Web Scraping Prevention Test" [level=1]\n- heading "Search for today\'s flights" [level=2]\n- button "Search" [e21]\n';
 const flightCards =
   '- text: Departure November 3, 2026 United SFO San Francisco 11:05 AM JFK New York 06:20 PM Arrival November 8, 2026 Price per adult $ 289 Total $ 598\n- heading "Learn more" [level=3]';
-const clearSignals = [
-  'Incognito Mode',
-  'Bot',
-  'VPN',
-  'Browser Tampering',
-  'Developer Tools',
-  'Virtual Machine',
-  'Privacy Settings',
-  'IP Blocklist',
-  'Proxy Detection',
-  'High-Activity Device',
-  'Rare Device',
-];
 const rebrowserChecks = [
   'navigatorWebdriver',
   'viewport',
@@ -82,13 +72,6 @@ const rebrowserChecks = [
   'nativeTampering',
   'workerConsistency',
 ];
-const recaptchaLog = String.raw`- list:
-  - listitem [e3]: reCAPTCHA script loading
-  - listitem [e5]: "Received token from reCAPTCHA service, sending to our backend with: fetch('/recaptcha-v3-verify.php?action=examples%2Fv3scores&token=${'synthetic-fixture-token-'.repeat(9)}')"
-  - listitem [e6]: "Received response from our backend: { \"success\": true, \"hostname\": \"demo.invalid\", \"challenge_ts\": \"2026-01-01T00:00:00Z\", \"apk_package_name\": \"\", \"score\": 0.9, \"action\": \"examples/v3scores\", \"error-codes\": [] }"`;
-
-const twoCaptchaCheck =
-  '- main:\n  - heading "reCAPTCHA v3 demo" [level=1]\n  - button "Check" [e20]';
 const twoCaptchaResult = String.raw`- main:
   - paragraph: Captcha is passed successfully!
   - code: "{ \"success\": true, \"score\": 0, \"action\": \"demo_action\" }"
@@ -100,8 +83,8 @@ const demoAction = (body = demoDiff): ToolReply => ({
   content: [
     {
       type: 'text',
-      text: `{"ok":true,"url":"${PUBLIC_SITES[5]!.url}","refsAvailable":true}
-{"url":"${PUBLIC_SITES[5]!.url}","refsCount":3,"truncated":false,"viewId":"v9"}
+      text: `{"ok":true,"url":"${SITES[5]!.url}","refsAvailable":true}
+{"url":"${SITES[5]!.url}","refsCount":3,"truncated":false,"viewId":"v9"}
 ${body}`,
     },
   ],
@@ -112,18 +95,11 @@ const turnstileHeadings =
 const turnstileReply = (issued: boolean) =>
   reply({ ok: true, result: { state: issued ? 'issued' : 'pending' } }, false);
 
-const pixelscan = PUBLIC_SITES[2]!;
 const pixelscanSnapshot =
   '- heading "Fingerprint Scan" [level=1]\n- button "Restart" [e57]';
 const pixelscanResult = {
   headline: 'Your Browser Fingerprint is consistent',
-  cards: Object.entries({
-    Browser: 'Firefox on Mac OS',
-    Location: 'Exampleland / Sample City',
-    Proxy: 'No proxy detected',
-    Fingerprint: 'No masking detected',
-    'Bot check': 'No automated behavior detected',
-  }).map(([label, value]) => ({ label, value, failed: false })),
+  cards: pixelscanCards,
 };
 const pixelscanReply = (result = pixelscanResult) =>
   reply({ ok: true, result }, false);
@@ -145,7 +121,7 @@ const snapshots = [
     '- heading "Fingerprint Playground" [level=1]',
     '- heading "SMART SIGNALS" [level=3]',
     '- table:',
-    ...clearSignals.map(
+    ...signalNames.map(
       (name) =>
         '  - row "' +
         name +
@@ -197,11 +173,8 @@ type Override = (
   state: State,
 ) => ToolReply | undefined | Promise<ToolReply | undefined>;
 type Mock = ReturnType<typeof mockConnection>;
-const verdicts = PUBLIC_SITES.map(() => 'PASS' as const);
-const tabsAfterRun = [
-  id(900),
-  ...PUBLIC_SITES.map((_, index) => id(index + 1)),
-];
+const verdicts = SITES.map(() => 'PASS' as const);
+const tabsAfterRun = [id(900), ...SITES.map((_, index) => id(index + 1))];
 function mockConnection(override?: Override) {
   const state: State = {
     profileId: 'test',
@@ -272,7 +245,7 @@ function mockConnection(override?: Override) {
         const snapshot =
           index === 5 && demoClicked ? twoCaptchaResult : snapshots[index];
         return reply({
-          url: PUBLIC_SITES[index]!.url,
+          url: SITES[index]!.url,
           snapshot,
           hasMore: false,
         });
@@ -281,7 +254,7 @@ function mockConnection(override?: Override) {
         return { content: [png] };
       }
       if (name === 'tab_evaluate') {
-        return args.expression === TURNSTILE_DOM_READ
+        return args.expression === turnstile.domRead.expression
           ? turnstileReply(true)
           : pixelscanReply();
       }
@@ -432,7 +405,7 @@ test('a full run uses one controller, saves private evidence before stopping the
       });
       expect(saved.results.map((site) => site.status)).toEqual(verdicts);
       expect(saved.results.map((site) => site.outcome)).toEqual(
-        PUBLIC_SITES.map(() => 'auto'),
+        SITES.map(() => 'auto'),
       );
       expect(
         saved.results
@@ -503,7 +476,7 @@ test('a full run uses one controller, saves private evidence before stopping the
     mock.state.calls
       .filter((call) => call.name === 'tab_create')
       .map((call) => call.args),
-  ).toEqual(PUBLIC_SITES.map((site) => ({ url: site.url })));
+  ).toEqual(SITES.map((site) => ({ url: site.url })));
   expect(
     mock.state.calls.every(
       (call) => !/close_tab|stop|start|recheck|scroll/.test(call.name),
@@ -552,7 +525,7 @@ test('Pixelscan polls one DOM query on the expected page and sleeps when Restart
       reads++;
       expect(snapshots).toBe(reads + 1);
       expect(clock).toBe(reads);
-      expect(args.expression).toBe(PIXELSCAN_DOM_READ);
+      expect(args.expression).toBe(pixelscan.domRead.expression);
       return pixelscanReply(reads === 1 ? pixelscanScanning : pixelscanResult);
     }
   });
@@ -608,7 +581,7 @@ test('an MCP timeout at the site deadline keeps the last Pixelscan observation',
       .filter(({ name }) => name === 'tab_evaluate')
       .map(({ timeout }) => timeout),
   ).toEqual([120_000, 60_000]);
-  const observation = assessPixelscanCards({
+  const observation = pixelscan.domRead.assess({
     ok: true,
     result: pixelscanScanning,
   });
@@ -736,7 +709,7 @@ test.each([
     );
     expect(report.results[1]!.errors).toContain(text);
     expect(report.results[1]!.screenshotFramed).not.toBe(true);
-    expect(mock.state.opened).toHaveLength(PUBLIC_SITES.length);
+    expect(mock.state.opened).toHaveLength(SITES.length);
     expectShutdown(mock, report);
   },
 );
@@ -915,7 +888,7 @@ test.each(['blocked', 'verification_failed'])(
     const report = await run(mock);
     expect(report.results.map((site) => site.status)).toEqual([
       'ERROR',
-      ...PUBLIC_SITES.slice(1).map(() => 'INCONCLUSIVE' as const),
+      ...SITES.slice(1).map(() => 'INCONCLUSIVE' as const),
     ]);
     expect(mock.state.opened).toHaveLength(1);
     const failureIndex = mock.state.calls.findIndex(
@@ -982,13 +955,12 @@ test('late MCP responses are awaited but cannot pass the site deadline', async (
   });
   expect(report.results[0]!.reason).toBe(
     'Deadline 0.005 s reached. ' +
-      assessSite(PUBLIC_SITES[0]!.id, snapshots[0]!).reason,
+      assessSnapshot(SITES[0]!, snapshots[0]!).reason,
   );
 });
 
 test('a Turnstile-only run opts into DOM reads and polls on the normal interval', async () => {
   let clock = 0;
-  const turnstile = PUBLIC_SITES[6]!;
   const mock = mockConnection(({ name, args }) => {
     if (name === 'tab_snapshot') {
       return reply({ url: turnstile.url, snapshot: turnstileHeadings });
@@ -996,7 +968,7 @@ test('a Turnstile-only run opts into DOM reads and polls on the normal interval'
     if (name === 'tab_evaluate') {
       expect(args).toEqual({
         tabId: id(1),
-        expression: TURNSTILE_DOM_READ,
+        expression: turnstile.domRead.expression,
         timeoutMs: 1_000,
       });
       return turnstileReply(clock === 1);
@@ -1069,7 +1041,7 @@ test('pagination joins the windows of one view before assessing a complete resul
     }
     // A window ends at a line break, and nextOffset skips the break.
     return reply({
-      url: PUBLIC_SITES[1]!.url,
+      url: SITES[1]!.url,
       snapshot: args.offset ? flightCards : flightHeading.slice(0, -1),
       viewId: 'v1',
       nextOffset: args.offset ? null : flightHeading.length,
@@ -1106,7 +1078,7 @@ test('non-advancing pagination fails instead of reading indefinitely', async () 
   const mock = mockConnection(({ name, args }) =>
     name === 'tab_snapshot' && args.tabId === id(2)
       ? reply({
-          url: PUBLIC_SITES[1]!.url,
+          url: SITES[1]!.url,
           snapshot: flightHeading,
           hasMore: true,
           nextOffset: 0,
@@ -1125,7 +1097,7 @@ test('loading can resolve later, and stale loading screenshots cannot prove the 
     if (name === 'tab_snapshot' && args.tabId === id(2)) {
       return reply(
         {
-          url: PUBLIC_SITES[1]!.url,
+          url: SITES[1]!.url,
           snapshot:
             ++observed === 1 ? flightHeading + '- text: Loading' : snapshots[1],
         },
@@ -1156,7 +1128,7 @@ test.each([
   [
     'an unexpected redirect to a disabled detector URL',
     {
-      url: PUBLIC_SITES[1]!.url + '?disableBotDetection=1',
+      url: SITES[1]!.url + '?disableBotDetection=1',
       snapshot: snapshots[1],
     },
     'Unexpected final URL',
@@ -1166,7 +1138,7 @@ test.each([
   async (_label, page, reason) => {
     const mock = mockConnection(({ name, args }) =>
       name === 'tab_snapshot' && args.tabId === id(2)
-        ? reply({ url: PUBLIC_SITES[1]!.url, ...page })
+        ? reply({ url: SITES[1]!.url, ...page })
         : undefined,
     );
     const report = await run(mock, { pollMs: 10, timeoutMs: 20 });
@@ -1182,7 +1154,7 @@ const challengeMock = () =>
   mockConnection(({ name, args }, state) =>
     name === 'tab_snapshot' && args.tabId === id(1) && !state.humanDone
       ? reply({
-          url: PUBLIC_SITES[0]!.url,
+          url: SITES[0]!.url,
           snapshot:
             '- heading "Verify you are human" [level=1]\n- button "Verify"',
         })
@@ -1475,23 +1447,4 @@ test('unowned service directories fail before connecting or running cleanup', as
   );
   expect(mock.state.calls).toEqual([]);
   expect(mock.state.stops).toEqual([]);
-});
-
-test('score demos read the rendered result and ignore examples and site keys', () => {
-  const noToken = recaptchaLog.replace(/&token=[\w-]+/, '&sitekey=fixture');
-  expect(assessSite('recaptcha-demo', noToken)).toMatchObject({
-    verdict: 'PASS',
-    score: 0.9,
-    tokenIssued: false,
-  });
-  expect(
-    assessSite(
-      '2captcha-demo',
-      twoCaptchaCheck +
-        String.raw`
-  - paragraph: Captcha is passed successfully!
-  - article:
-    - code: "{ \"score\": 0.9, \"token\": \"example\" }"`,
-    ),
-  ).toMatchObject({ verdict: 'INCONCLUSIVE', tokenIssued: false });
 });

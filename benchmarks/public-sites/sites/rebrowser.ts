@@ -1,4 +1,4 @@
-import type { Assessment } from '../verdicts.ts';
+import type { Assessment, PublicSite } from '../verdicts.ts';
 
 type Detection = {
   type: string;
@@ -204,7 +204,7 @@ function native(detection: Detection): string {
   );
 }
 
-export function assessRebrowser(snapshot: string): Assessment {
+function assessRebrowser(snapshot: string): Assessment {
   let parsed: unknown;
   try {
     parsed = nativeJSON(snapshot);
@@ -333,3 +333,12 @@ export function assessRebrowser(snapshot: string): Assessment {
     ...(warnings.length ? { warnings } : {}),
   };
 }
+
+export default {
+  id: 'rebrowser',
+  name: 'Rebrowser',
+  url: 'https://bot-detector.rebrowser.net/',
+  assess({ snapshot }) {
+    return assessRebrowser(snapshot);
+  },
+} as const satisfies PublicSite;

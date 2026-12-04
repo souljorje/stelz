@@ -36,85 +36,13 @@ import {
   parsePublicNetwork,
   PUBLIC_PROFILE,
 } from './profile.ts';
-import {
-  type Assessment,
-  assessPixelscanCards,
-  assessSite,
-  assessTurnstileToken,
-  PIXELSCAN_DOM_READ,
-  RECAPTCHA_RESPONSE,
-  type SiteId,
-  TURNSTILE_DOM_READ,
-  TWO_CAPTCHA_SUCCESS,
-  type Verdict,
-} from './verdicts.ts';
+import { type SiteId, SITES } from './sites/index.ts';
+import { assessSnapshot, type PublicSite, type Verdict } from './verdicts.ts';
 
 const ROOT = resolve(import.meta.dir, '../..');
 const cli = process.env.STELZ_TEST_CLI || join(ROOT, 'src/cli/cli.ts');
 
 export const SITE_DEADLINE_MS = 120_000;
-
-const DOM_READS: Partial<
-  Record<
-    SiteId,
-    {
-      expression: string;
-      assess: (result: Record<string, unknown>) => Assessment;
-    }
-  >
-> = {
-  pixelscan: { expression: PIXELSCAN_DOM_READ, assess: assessPixelscanCards },
-  'turnstile-demo': {
-    expression: TURNSTILE_DOM_READ,
-    assess: assessTurnstileToken,
-  },
-};
-
-export const PUBLIC_SITES: ReadonlyArray<{
-  id: SiteId;
-  name: string;
-  url: string;
-  screenshotHeading?: string;
-  screenshotControl?: string;
-}> = [
-  {
-    id: 'fingerprint-playground',
-    name: 'Fingerprint Playground',
-    url: 'https://demo.fingerprint.com/playground',
-  },
-  {
-    id: 'fingerprint-web-scraping',
-    name: 'Fingerprint web scraping',
-    url: 'https://demo.fingerprint.com/web-scraping',
-    screenshotHeading: "Search for today's flights",
-    screenshotControl: 'Search',
-  },
-  {
-    id: 'pixelscan',
-    name: 'Pixelscan',
-    url: 'https://pixelscan.net/fingerprint-check',
-  },
-  {
-    id: 'rebrowser',
-    name: 'Rebrowser',
-    url: 'https://bot-detector.rebrowser.net/',
-  },
-  {
-    id: 'recaptcha-demo',
-    name: 'reCAPTCHA v3 score demo',
-    url: 'https://recaptcha-demo.appspot.com/recaptcha-v3-request-scores.php',
-  },
-  {
-    id: '2captcha-demo',
-    name: '2Captcha reCAPTCHA v3 demo',
-    url: 'https://2captcha.com/demo/recaptcha-v3',
-  },
-  {
-    id: 'turnstile-demo',
-    name: 'Turnstile non-interactive demo',
-    url: 'https://peet.ws/turnstile-test/non-interactive.html',
-  },
-];
 
 export type ToolReply = {
   isError?: boolean;
@@ -301,7 +229,7 @@ const md = (value: string) =>
   value
     .replace(/[\\`*_[\]<>|]/g, (character) => '\\' + character)
     .replace(/\r?\n/g, ' ');
-function persist(report: PublicReport) {
+function persist(report: PublicReport, sites: readonly PublicSite[]) {
   const { browserBuild, ...environment } = report.environment;
   const lines = [
     '# Camoufox public-site checks',
@@ -348,15 +276,12 @@ function persist(report: PublicReport) {
       ...report.errors.map((error) => '- ' + md(error)),
     );
   }
-  for (const site of report.results) {
+  for (const [index, site] of report.results.entries()) {
     lines.push('', '## ' + md(site.name));
-    for (const [state, cards] of [
-      ['clear', site.details.clearCards],
-      ['failed', site.details.failedCards],
-      ['pending', site.details.pendingCards],
-    ]) {
-      if (cards !== undefined) {
-        lines.push('', `- Pixelscan ${state} cards: ` + md(cards));
+    for (const [key, label] of sites[index]!.reportDetails ?? []) {
+      const value = site.details[key];
+      if (value !== undefined) {
+        lines.push('', '- ' + md(label) + ': ' + md(value));
       }
     }
     if (site.score !== undefined) {
@@ -388,7 +313,7 @@ function persist(report: PublicReport) {
 }
 
 export function publicRunPassed(report: PublicReport, site?: SiteId): boolean {
-  const expectedIds = site ? [site] : PUBLIC_SITES.map(({ id }) => id);
+  const expectedIds = site ? [site] : SITES.map(({ id }) => id);
   return (
     !!report.finishedAt &&
     report.released &&
@@ -565,13 +490,13 @@ export async function runPublicSites(
   if (!/^[a-z][a-z0-9-]{0,63}$/.test(options.profile)) {
     throw Error('Select a valid disposable test profile ID.');
   }
-  const sites = options.site
-    ? PUBLIC_SITES.filter(({ id }) => id === options.site)
-    : PUBLIC_SITES;
+  const sites: readonly (PublicSite & { id: SiteId })[] = options.site
+    ? SITES.filter(({ id }) => id === options.site)
+    : SITES;
   if (!sites.length) {
     throw Error('Unknown public site ID.');
   }
-  const includesDomRead = sites.some(({ id }) => DOM_READS[id]);
+  const includesDomRead = sites.some(({ domRead }) => domRead);
   const timeout = options.timeoutMs ?? SITE_DEADLINE_MS;
   const now = options.now ?? Date.now,
     stamp = () => new Date(now()).toISOString();
@@ -597,8 +522,14 @@ export async function runPublicSites(
     stopped: false,
     initialTabIds: [],
     errors: [],
-    results: sites.map((site) => ({
-      ...site,
+    results: sites.map(({ id, name, url, screenshot }) => ({
+      id,
+      name,
+      url,
+      ...(screenshot && {
+        screenshotHeading: screenshot.heading,
+        screenshotControl: screenshot.control,
+      }),
       status: 'INCONCLUSIVE',
       outcome: 'incomplete',
       reason: 'The run ended before this check started.',
@@ -659,7 +590,8 @@ export async function runPublicSites(
     ready = true;
     return status;
   };
-  persist(report);
+  const saveReport = () => persist(report, sites);
+  saveReport();
   for (const file of ['report.json', 'report.md']) {
     log('Report: ' + join(outputDir, file));
   }
@@ -671,7 +603,7 @@ export async function runPublicSites(
     // Save every artifact before the explicit lifecycle command closes the browser.
     report.finishedAt = stamp();
     try {
-      persist(report);
+      saveReport();
     } catch (error) {
       report.errors.push('Report: ' + message(error));
     }
@@ -779,7 +711,7 @@ export async function runPublicSites(
     }
     report.finishedAt = stamp();
     try {
-      persist(report);
+      saveReport();
     } catch (error) {
       report.errors.push('Report: ' + message(error));
     }
@@ -826,8 +758,9 @@ export async function runPublicSites(
     }
     acquired = true;
     report.initialTabIds = tabIds(await call('tab_list'));
-    persist(report);
-    for (const site of report.results) {
+    saveReport();
+    for (const [index, rules] of sites.entries()) {
+      const site = report.results[index]!;
       checkAbort();
       site.startedAt = stamp();
       site.reason = 'The check ended before a verdict was available.';
@@ -836,7 +769,8 @@ export async function runPublicSites(
         previousScreenshot: string | undefined,
         handoffImageWarning: string | undefined,
         lastObservationReason: string | undefined;
-      const domRead = DOM_READS[site.id];
+      const { domRead, resultMarker, waitTarget, demoClick, screenshot } =
+        rules;
       const deadline = now() + timeout;
       requestDeadline = deadline;
       const toolFailure = domRead ? 'INCONCLUSIVE' : 'ERROR';
@@ -854,12 +788,6 @@ export async function runPublicSites(
         readingDom = false;
       let actionView: Record<string, unknown> | undefined;
       site.evidenceWithheld = withholdEvidence || undefined;
-      const resultMarker =
-        site.id === 'recaptcha-demo'
-          ? RECAPTCHA_RESPONSE
-          : site.id === '2captcha-demo'
-            ? TWO_CAPTCHA_SUCCESS
-            : undefined;
       const capture = (reply: ToolReply) => {
         const file = join(outputDir, site.id + '.png');
         writePrivate(file, screenshotBytes(reply));
@@ -980,7 +908,7 @@ export async function runPublicSites(
             framePending = false;
           }
           const expectedPage = samePage(site.url, previousUrl!);
-          let assessment = assessSite(site.id, snapshot, expectedPage);
+          let assessment = assessSnapshot(rules, snapshot, expectedPage);
           const { challenge } = assessment;
           if (domRead && expectedPage && !challenge) {
             lastObservationReason ??= assessment.reason;
@@ -1025,7 +953,7 @@ export async function runPublicSites(
             if (now() >= deadline) {
               markDeadline();
             }
-            persist(report);
+            saveReport();
             const confirmed = await (options.confirmHuman ?? confirmHuman)(
               site,
               challenge,
@@ -1053,13 +981,13 @@ export async function runPublicSites(
             break;
           }
           if (
-            site.screenshotControl &&
+            screenshot &&
             !controlObserved &&
             expectedPage &&
-            snapshot.replace(/[‘’]/g, "'").includes(site.screenshotHeading!)
+            snapshot.replace(/[‘’]/g, "'").includes(screenshot.heading)
           ) {
             checkAbort();
-            const ref = observedButton(snapshot, site.screenshotControl);
+            const ref = observedButton(snapshot, screenshot.control);
             if (ref) {
               // Native locator clicks scroll the observed control into view before activating it.
               await call('tab_click', { tabId: site.tabId, ref });
@@ -1068,33 +996,27 @@ export async function runPublicSites(
               continue;
             }
           }
-          if (site.id === '2captcha-demo' && expectedPage && !demoClicked) {
-            const target = { role: 'button', name: 'Check' };
+          if (demoClick && expectedPage && !demoClicked) {
+            const { target, missingReason, readAction } = demoClick;
             if (observedButton(snapshot, target.name)) {
               const action = await call('tab_click', {
                 tabId: site.tabId,
                 target,
               });
               demoClicked = true;
-              if (typeof action.snapshot !== 'string') {
-                throw Error('MCP returned no action observation.');
-              }
-              // A bare comment has no snapshot header. A diff, even when empty, has one.
-              if (!action.snapshot.startsWith('# ')) {
-                actionView = parseToolText(action.snapshot);
-              }
+              actionView = readAction(action);
             } else {
-              site.reason = 'The demo did not show its Check button.';
+              site.reason = missingReason;
               await waitForPage({ target });
             }
             continue;
           }
-          if (site.screenshotControl && !controlObserved && expectedPage) {
+          if (screenshot && !controlObserved && expectedPage) {
             site.status = 'INCONCLUSIVE';
             site.reason =
               'Waiting for an observed test-area control before capturing the result.';
           }
-          persist(report);
+          saveReport();
           if (site.status !== 'INCONCLUSIVE') {
             if (site.status === 'ERROR') {
               site.errors.push(site.reason);
@@ -1109,9 +1031,8 @@ export async function runPublicSites(
             markDeadline();
             break;
           }
-          if (expectedPage && site.id === 'pixelscan') {
-            // Restart can appear while the Pixelscan result is incomplete.
-            await waitForPage({ target: { role: 'button', name: 'Restart' } });
+          if (expectedPage && waitTarget) {
+            await waitForPage({ target: waitTarget });
           }
           if (
             expectedPage &&
@@ -1189,7 +1110,7 @@ export async function runPublicSites(
       }
       requestDeadline = Infinity;
       site.finishedAt = stamp();
-      persist(report);
+      saveReport();
       log(site.status + ': ' + site.name + '. ' + site.reason);
       if (halt) {
         break;
@@ -1229,7 +1150,7 @@ export function parsePublicArgs(args: string[]): {
     return { help: true };
   }
   if (flags.length === 2 && flags[0] === '--site') {
-    const site = PUBLIC_SITES.find(({ id }) => id === flags[1]);
+    const site = SITES.find(({ id }) => id === flags[1]);
     if (!site) {
       throw Error('Unknown public site ID.');
     }
@@ -1247,7 +1168,7 @@ if (import.meta.main) {
       console.log(
         'Use: PUBLIC_TEST_NETWORK=direct|proxy bun run test:public [--site <id>]\n' +
           'Site IDs: ' +
-          PUBLIC_SITES.map(({ id }) => id).join(', ') +
+          SITES.map(({ id }) => id).join(', ') +
           '\nSee docs/development/public-site-checks.md.',
       );
     } else {
@@ -1306,7 +1227,11 @@ if (import.meta.main) {
             }
             if (includesDomRead) {
               await command('profile', 'config', profile, '--allow-scripts');
-              environment.scriptsOptIn = `The dedicated public-check profile enables scripts for read-only Pixelscan and Turnstile DOM checks. Each check has a ${SITE_DEADLINE_MS / 1000}-second deadline.`;
+              const domReaders = SITES.flatMap(({ domRead }: PublicSite) =>
+                domRead ? [domRead.reportName] : [],
+              );
+              const names = new Intl.ListFormat('en').format(domReaders);
+              environment.scriptsOptIn = `The dedicated public-check profile enables scripts for read-only ${names} DOM checks. Each check has a ${SITE_DEADLINE_MS / 1000}-second deadline.`;
             }
             markStart();
             mayBeRunning = true;
