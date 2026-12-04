@@ -1,6 +1,6 @@
 # Agent benchmark
 
-See the [testing guide](../docs/development/testing.md#agent-benchmark) for commands and outcome rules.
+See the [testing guide](../../docs/development/testing.md#agent-benchmark) for commands and outcome rules.
 
 ## Tasks and adapters
 

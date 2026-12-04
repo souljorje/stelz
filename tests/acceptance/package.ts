@@ -111,9 +111,9 @@ const acceptance = {
 const installation = join(home, 'installation.json');
 writeFileSync(installation, JSON.stringify(installed), { mode: 0o600 });
 for (const [flag, script, suite] of [
-  ['--setup', 'tests/qa/setup.ts', 'setup'],
-  ['--proxy', 'tests/qa/proxy.ts', 'proxy'],
-  ['--human', 'tests/qa/human.ts', 'human'],
+  ['--setup', 'tests/acceptance/setup.ts', 'setup'],
+  ['--proxy', 'tests/acceptance/proxy.ts', 'proxy'],
+  ['--human', 'tests/acceptance/human.ts', 'human'],
 ] as const) {
   // Setup, proxy, and human checks need their explicit opt-in flags.
   if (!input.flags.has(flag)) {

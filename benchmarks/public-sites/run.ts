@@ -10,12 +10,12 @@ import { STELZ_VERSION } from '../../src/versions.ts';
 import { dedicatedProxyInputs } from '../../tests/helpers/dedicated-proxy.ts';
 import { routeProfileTools } from '../../tests/helpers/mcp-client.ts';
 import { proxyRedactor } from '../../tests/helpers/proxy-acceptance-helpers.ts';
+import { assertTestHome } from '../../tests/helpers/test-home.ts';
 import {
   readReportRuntime,
   reportEnvironment,
   type RunOutcome,
-} from '../../tests/helpers/run-report.ts';
-import { assertTestHome } from '../../tests/helpers/test-home.ts';
+} from '../shared/run-report.ts';
 import {
   type Call,
   checkSite,
@@ -544,7 +544,7 @@ export function parsePublicArgs(args: string[]): {
     return { help: false, site: site.id };
   }
   throw Error(
-    'Use: bun run test:public [--site <id>]. Existing profiles are not supported.',
+    'Use: bun run bench:public [--site <id>]. Existing profiles are not supported.',
   );
 }
 
@@ -553,7 +553,7 @@ if (import.meta.main) {
     const args = parsePublicArgs(process.argv.slice(2));
     if (args.help) {
       console.log(
-        'Use: PUBLIC_TEST_NETWORK=direct|proxy bun run test:public [--site <id>]\n' +
+        'Use: PUBLIC_TEST_NETWORK=direct|proxy bun run bench:public [--site <id>]\n' +
           'Site IDs: ' +
           SITES.map(({ id }) => id).join(', ') +
           '\nSee docs/development/public-site-checks.md.',

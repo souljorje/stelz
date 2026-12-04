@@ -2,12 +2,12 @@ import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
-import { loadTasks, type Result, summarize } from '../benchmarks/core.ts';
+import { loadTasks, type Result, summarize } from '../benchmarks/agent/core.ts';
+import type { Task } from '../benchmarks/agent/runners/contracts.ts';
+import resultSchema from '../benchmarks/agent/schema/result.schema.json';
+import { Ajv2020 } from '../benchmarks/agent/schema/validator.ts';
 import { SITES } from '../benchmarks/public-sites/sites/index.ts';
 import { PIXELSCAN_CARDS } from '../benchmarks/public-sites/sites/pixelscan.ts';
-import type { Task } from '../benchmarks/runners/contracts.ts';
-import resultSchema from '../benchmarks/schema/result.schema.json';
-import { Ajv2020 } from '../benchmarks/schema/validator.ts';
 
 const ajv = new Ajv2020();
 const validResult = ajv.compile<Result>(resultSchema);
@@ -791,7 +791,7 @@ function main(args: string[]) {
   }
   const [a, b, c] = args;
   const root = join(import.meta.dir, '..');
-  const tasks = loadTasks(join(root, 'benchmarks/tasks/local'));
+  const tasks = loadTasks(join(root, 'benchmarks/agent/tasks/local'));
   const results = projectBenchmark(
     readJson(a, 'A summary'),
     (taskId, repetition) => {

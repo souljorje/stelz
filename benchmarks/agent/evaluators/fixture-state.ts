@@ -1,8 +1,5 @@
 // Evaluate fixture state before writing the report.
-import {
-  classifyOutcome,
-  type RunOutcome,
-} from '../../tests/helpers/run-report.ts';
+import { classifyOutcome, type RunOutcome } from '../../shared/run-report.ts';
 import type { Result } from '../core.ts';
 import type { Task } from '../runners/contracts.ts';
 

@@ -16,31 +16,27 @@ import {
   type Result,
   runBatch,
   summarize,
-} from '../../benchmarks/core.ts';
-import { evaluate } from '../../benchmarks/evaluators/fixture-state.ts';
-import { startFixture } from '../../benchmarks/fixtures/local.ts';
-import {
-  journalIdentity,
-  recordingPaths,
-} from '../../benchmarks/recorder/mcp-proxy.ts';
-import { fingerprints } from '../../benchmarks/recorder/redactions.ts';
+} from './core.ts';
+import { evaluate } from './evaluators/fixture-state.ts';
+import { startFixture } from './fixtures/local.ts';
+import { journalIdentity, recordingPaths } from './recorder/mcp-proxy.ts';
+import { fingerprints } from './recorder/redactions.ts';
 import {
   bbOpenCode,
   countInterventions,
   outOfScope,
   usageOf,
-} from '../../benchmarks/runners/bb-opencode.ts';
+} from './runners/bb-opencode.ts';
 import type {
   AgentAdapter,
   AgentRun,
   BrowserStack,
   Task,
-} from '../../benchmarks/runners/contracts.ts';
-import resultSchema from '../../benchmarks/schema/result.schema.json';
-import { Ajv2020 } from '../../benchmarks/schema/validator.ts';
+} from './runners/contracts.ts';
+import resultSchema from './schema/result.schema.json';
+import { Ajv2020 } from './schema/validator.ts';
 
-const benchmark = join(import.meta.dir, '../../benchmarks');
-const taskDirectory = join(benchmark, 'tasks/local');
+const taskDirectory = join(import.meta.dir, 'tasks/local');
 const loadedTasks = loadTasks(taskDirectory);
 const tasks = Object.fromEntries(loadedTasks.map((task) => [task.id, task]));
 const validResult = new Ajv2020().compile<Result>(resultSchema);

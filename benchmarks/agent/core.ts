@@ -20,7 +20,7 @@ import {
   reportEnvironment,
   type RunOutcome,
   writeReportPair,
-} from '../tests/helpers/run-report.ts';
+} from '../shared/run-report.ts';
 import { evaluate } from './evaluators/fixture-state.ts';
 import { journalIdentity, recordingPaths } from './recorder/mcp-proxy.ts';
 import { fingerprintIndex, redactArguments } from './recorder/redactions.ts';

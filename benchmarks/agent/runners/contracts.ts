@@ -1,7 +1,7 @@
 // Shared benchmark types and the subprocess helper. See ../README.md for the adapter contracts.
 import { resolve } from 'node:path';
 
-export const root = resolve(import.meta.dir, '../..');
+export const root = resolve(import.meta.dir, '../../..');
 
 export type Task = {
   id: string;

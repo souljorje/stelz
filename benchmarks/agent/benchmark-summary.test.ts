@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test';
 
-import { type Result, summarize } from '../../benchmarks/core.ts';
-import { SITES } from '../../benchmarks/public-sites/sites/index.ts';
 import {
   projectBenchmark,
   updateReadme,
 } from '../../scripts/benchmark-summary.ts';
+import { SITES } from '../public-sites/sites/index.ts';
+import { type Result, summarize } from './core.ts';
 
 const scriptsOptIn = 'The dedicated profile enables scripts for a DOM read.';
 const maskingWarning = 'Fingerprint: Masking detected';

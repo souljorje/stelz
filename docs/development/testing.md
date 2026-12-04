@@ -10,8 +10,8 @@ modified: 2026-11-18T08:35:49Z
 # Testing
 
 - Run commands from the repository root.
-- Use the pinned Bun version in `package.json`. Other requirements: [What you need](../getting-started.md#what-you-need).
-- Checks that need a proxy, a person, a public site, or a packed archive: see [Acceptance](acceptance.md).
+- Use the pinned Bun version in `package.json`. See [What you need](../getting-started.md#what-you-need) for other requirements.
+- See [Acceptance](acceptance.md) for checks that need a proxy, a person, or a packed archive.
 
 ## Choose a check
 
@@ -24,23 +24,26 @@ modified: 2026-11-18T08:35:49Z
 | UI code | [`bun run test:ui`](acceptance.md#built-ui-acceptance) |
 | Release candidate | [Installed-package acceptance](acceptance.md#installed-package-acceptance) |
 
-- `bun run check` checks formatting, lint rules, types, the build, documentation links, and unit tests in parallel.
+- `bun run check` checks formatting, lint rules, types, the build, documentation links, and deterministic tests in parallel.
 - Run `bun run format` to apply Bun formatting. Run `bun run typecheck` to check the project with Bun.
 - `lint`: pinned Oxlint with correctness checks. The policy is in `.oxlintrc.json`.
-- `test`: all files in `tests/unit/`. No browser needed. Each test has 15 seconds: many tests start subprocesses, and a shared CI runner is slower than a laptop.
+- `bun run test` runs the deterministic tests in `tests/unit/` and `benchmarks/` without a browser. Each test has a 15-second timeout.
 - After a fix to browser behavior, run `bun run test:browser` again.
 
 ## Layout
 
-| Directory | Contents |
-| --- | --- |
-| `tests/unit/` | All tests that need no browser: functions, in-process services, and CLI subprocesses |
-| `tests/browser/` | `smoke.ts`, the one Camoufox suite, with its typing and window parts. `ui.ts`, the built UI in Chrome. |
-| `tests/qa/` | Checks that run only on explicit command. See [Acceptance](acceptance.md). |
-| `tests/helpers/` | Fixtures, test homes, and MCP clients |
+| Folder | Contents | Run trigger |
+| --- | --- | --- |
+| `tests/unit/` | Deterministic product tests | `bun run check` |
+| `tests/browser/` | Camoufox smoke checks and Chrome UI checks | Browser or UI changes |
+| `tests/acceptance/` | Package, setup, proxy, and human checks | [Acceptance](acceptance.md) |
+| `tests/helpers/` | Shared product test helpers | When a test imports them |
+| `benchmarks/agent/` | Agent tasks and runner tests | `bench:agent` on demand. `bun run check` runs the tests. |
+| `benchmarks/public-sites/` | Site verdict checks and runner tests | `bench:public` on demand. `bun run check` runs the tests. |
+| `benchmarks/runtime-performance/` | Runtime timing and resource measurements | `bench:runtime` on demand |
+| `benchmarks/shared/` | Shared benchmark report helpers | When a suite imports them |
 
-- One behavior has one test. Put it at the cheapest level that proves it: a function, then an in-process service, then a CLI subprocess, then the browser suite.
-- Bun runs all of `tests/unit/`.
+- Use one test per behavior. Choose the cheapest level that proves it.
 - Use `test.each` rows for the boundary cases of one rule.
 
 ## Browser suite
@@ -90,7 +93,7 @@ databases, and the prepared fingerprint model from that cache.
 Run this command on demand from the repository root under the browser lock.
 
 ```sh
-lockf -k /tmp/stelz-browser.lock bun --no-env-file benchmarks/runtime-performance.ts \
+lockf -k /tmp/stelz-browser.lock bun run bench:runtime \
   --repetitions 3 --max-profiles 8
 ```
 
@@ -141,15 +144,15 @@ lockf -k /tmp/stelz-browser.lock bun --no-env-file benchmarks/runtime-performanc
 
 ## Agent benchmark
 
-See the [benchmark README](../../benchmarks/README.md) for the layout, adapter contracts, and result format.
+See the [agent benchmark README](../../benchmarks/agent/README.md) for the layout, adapter contracts, and result format.
 
 Run `bun run build` first. The default adapters need a desktop session, the paired Camoufox build, and BB with the Stelz project.
 Configure an authenticated OpenCode 2 provider in BB. Setup uses the [browser suite cache](#browser-suite).
 
 ```sh
-bun --no-env-file benchmarks/run.ts --list
-lockf -k /tmp/stelz-browser.lock bun --no-env-file benchmarks/run.ts
-lockf -k /tmp/stelz-browser.lock bun --no-env-file benchmarks/run.ts \
+bun run bench:agent --list
+lockf -k /tmp/stelz-browser.lock bun run bench:agent
+lockf -k /tmp/stelz-browser.lock bun run bench:agent \
   --task session-restart --task shortcut --repetitions 2
 ```
 
