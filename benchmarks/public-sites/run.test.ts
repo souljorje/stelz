@@ -136,6 +136,7 @@ function mock(site: SiteId = 'turnstile-demo', handle?: Handler) {
           case 'tab_wait':
             return reply({ found: true });
           case 'tab_click':
+          case 'tab_scroll':
             return reply({ ok: true });
           case 'tab_evaluate':
             return reply({
@@ -615,6 +616,22 @@ test('poll mode waits between reads and stops at the first verdict', async () =>
   ]);
   expect(calls[1]!.args.expression).toBe(calls[0]!.args.expression);
   expect(result.status).toBe('PASS');
+});
+
+test('Pixelscan scrolls once before waiting for Restart', async () => {
+  const run = mock('pixelscan');
+  await runPublicSites(run.options);
+  expect(
+    run.calls.filter(
+      ({ name }) => name === 'tab_scroll' || name === 'tab_wait',
+    ),
+  ).toMatchObject([
+    { name: 'tab_scroll', args: { tabId, direction: 'up', amount: 1 } },
+    {
+      name: 'tab_wait',
+      args: { tabId, target: { role: 'button', name: 'Restart' } },
+    },
+  ]);
 });
 
 test('an unmatched optional wait still permits the read', async () => {

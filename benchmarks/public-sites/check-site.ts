@@ -545,6 +545,11 @@ export async function checkSite({
         }
         continue;
       }
+      if (step && 'scroll' in step) {
+        await call('tab_scroll', { tabId, ...step.scroll });
+        stepIndex++;
+        continue;
+      }
       if (step) {
         const target = step.waitFor;
         const label = 'text' in target ? target.text : target.name;

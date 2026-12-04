@@ -34,8 +34,12 @@ export default site({
   name: 'Pixelscan',
   checks: 'Fingerprint consistency',
   url: 'https://pixelscan.net/fingerprint-check',
-  // A stalled scan may never present Restart.
-  steps: [{ waitFor: { role: 'button', name: 'Restart' }, optional: true }],
+  steps: [
+    // Bot check needs a foreground tab.
+    { scroll: { direction: 'up', amount: 1 } },
+    // A stalled scan may never present Restart.
+    { waitFor: { role: 'button', name: 'Restart' }, optional: true },
+  ],
   mode: 'poll',
   read: (): Scan => {
     const scan = document.querySelector('pxlscn-consistency-check');

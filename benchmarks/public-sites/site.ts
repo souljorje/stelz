@@ -13,7 +13,9 @@ export type Assessment = {
 type Target = { role: string; name: string };
 
 export type Step =
-  { click: Target } | { waitFor: Target | { text: string }; optional?: true };
+  | { click: Target }
+  | { scroll: { direction: 'up' | 'down' | 'left' | 'right'; amount?: number } }
+  | { waitFor: Target | { text: string }; optional?: true };
 
 export type Reading =
   | string
