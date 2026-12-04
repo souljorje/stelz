@@ -6,6 +6,7 @@
 - Use package import aliases for modules in other folders, including in generated code, backtick strings, and inline TypeScript import types. Use `./` for modules in the same folder.
 - One behavior has one test, at the cheapest level that proves it. See `docs/development/testing.md`.
 - Product checks live in `tests/`. On-demand evals live in `benchmarks/<suite>/` with their own tests.
+- For a PR that affects benchmark results, rerun only the affected suite. Include the table from `bun run bench:compare` in the PR.
 - After a fix to browser behavior, run `bun run test:browser`. Run the full archive checks once per candidate. See `docs/development/acceptance.md`.
 - Read `docs/index.md` for service operations.
 - Read `skills/stelz-browser/SKILL.md` for the MCP control protocol.

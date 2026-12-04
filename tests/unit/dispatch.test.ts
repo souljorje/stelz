@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { loadTasks } from '#benchmarks/agent/core.ts';
+import { agentToolSelection } from '#benchmarks/agent/runners/stelz.ts';
 import type { Contracts } from '#src/browser/catalog.ts';
 import { createControlRegistry } from '#src/mcp/control-registry.ts';
 import { createDispatch } from '#src/mcp/dispatch.ts';
@@ -89,6 +91,33 @@ test('core lists the nine profile tools and the core browser tools', () => {
   expect(
     dispatch.tools.every((tool) => !tool.name.startsWith('camofox_')),
   ).toBe(true);
+});
+
+test('each benchmark task lists core tools plus its required file tools', () => {
+  const extras = {
+    'context-menu': [],
+    download: ['tab_download', 'tab_read_download'],
+    'dynamic-tabs': [],
+    'long-form': [],
+    'session-restart': [],
+    shortcut: [],
+    upload: ['tab_upload'],
+  };
+  const tasks = loadTasks(
+    join(import.meta.dir, '../../benchmarks/agent/tasks/local'),
+  );
+  expect(tasks.map(({ id }) => id).sort()).toEqual(Object.keys(extras));
+  for (const { id, requires } of tasks) {
+    const { names } = fixture({
+      tools: agentToolSelection(requires),
+      profiles: [],
+    });
+    expect(names).toEqual([
+      ...profileTools,
+      ...coreTabs,
+      ...extras[id as keyof typeof extras],
+    ]);
+  }
 });
 
 test('full lists every listed tool, and core is a subset of full', () => {
