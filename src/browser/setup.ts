@@ -224,9 +224,9 @@ function writeManifest(
   const nodeVersion = node(['--version']);
   if (
     !/^v\d+\.\d+\.\d+/.test(nodeVersion) ||
-    Number(nodeVersion.slice(1).split('.')[0]) < 24
+    Number(nodeVersion.slice(1).split('.')[0]) < 26
   ) {
-    throw Error('Node.js 24 or later is required.');
+    throw Error('Node.js 26 or later is required.');
   }
   const manifest = {
     stelz: STELZ_VERSION,
