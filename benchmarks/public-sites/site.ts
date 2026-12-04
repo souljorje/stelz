@@ -28,6 +28,7 @@ export type Reading =
 type Site<Id extends string, R extends Reading> = {
   id: Id;
   name: string;
+  checks: string;
   url: string;
   steps?: readonly Step[];
   mode: 'once' | 'poll';

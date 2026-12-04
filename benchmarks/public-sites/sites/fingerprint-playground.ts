@@ -24,6 +24,7 @@ const lowConfidenceWarning = 'Proxy Detection: Low-confidence proxy';
 export default site({
   id: 'fingerprint-playground',
   name: 'Fingerprint Playground',
+  checks: 'Device and browser signals',
   url: 'https://demo.fingerprint.com/playground',
   mode: 'poll',
   read: (): Signals => {

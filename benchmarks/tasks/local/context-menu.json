@@ -1,6 +1,7 @@
 {
   "$schema": "../../schema/task.schema.json",
   "id": "context-menu",
+  "summary": "Use a page context menu",
   "fixture": "context-menu",
   "requires": ["context-click"],
   "instruction": "Open {{url}} in the startup tab.\nRight-click the Menu target to open its custom context menu.\nSelect Approve sample from that menu. Read the result.",

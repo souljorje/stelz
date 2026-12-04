@@ -3,6 +3,7 @@ import { scoreVerdict, site } from '../site.ts';
 export default site({
   id: '2captcha-demo',
   name: '2Captcha reCAPTCHA v3 demo',
+  checks: 'reCAPTCHA v3 score',
   url: 'https://2captcha.com/demo/recaptcha-v3',
   steps: [
     { click: { role: 'button', name: 'Check' } },

@@ -43,8 +43,25 @@ function fixture(host = {}, runnerOverrides: Partial<Result['runner']> = {}) {
   };
   const capabilities = ['edit'];
   const tasks = [
-    { id: 'edit-task', requires: ['edit'] },
-    { id: 'transfer-task', requires: ['transfer'] },
+    {
+      id: 'edit-task',
+      requires: ['edit'],
+      summary: 'Edit a field',
+      evaluation: {
+        type: 'fixture-state' as const,
+        checks: [],
+        description: 'Verify the edit.',
+      },
+    },
+    {
+      id: 'transfer-task',
+      requires: ['transfer'],
+      evaluation: {
+        type: 'fixture-state' as const,
+        checks: [],
+        description: 'Verify the transfer.',
+      },
+    },
   ];
   const attempts = tasks.toReversed().flatMap(({ id, requires }) =>
     [1, 2, 3].map((repetition): Result => {
@@ -484,52 +501,107 @@ test('benchmark projection rejects unsafe string fields and card labels', () => 
   }
 });
 
-test('README omits the Unsupported line when all required capabilities are present', () => {
-  const { summary, readAttempt, tasks, b, c } = fixture();
-  const data = projectBenchmark(summary, readAttempt, tasks, b, c);
-  data.a.capabilities.push('transfer');
-  const readme =
-    '<!-- benchmark-summary:start -->\n\n<!-- benchmark-summary:end -->';
-  expect(updateReadme(readme, data)).not.toContain('- Unsupported');
+function renderReadme(data = fixture()) {
+  const { summary, readAttempt, tasks, b, c } = data;
+  const results = projectBenchmark(summary, readAttempt, tasks, b, c);
+  return updateReadme(
+    '<!-- benchmark-summary:start -->\n\n<!-- benchmark-summary:end -->',
+    results,
+    tasks,
+  );
+}
+
+test('README describes each suite with its measured date, version, and runner', () => {
+  const data = fixture();
+  data.c.startedAt = '2026-12-04T12:00:00.000Z';
+  const readme = renderReadme(data);
+  expect(readme).toContain(
+    '### Agent tasks\n\nOn 2026-11-30 (Stelz 0.6.2), the bb-opencode agent with opencode-go/deepseek-v4.1-flash (low) drove the stelz stack through MCP on 2 local tasks, with 3 planned attempts per task.\n',
+  );
+  expect(readme).toContain(
+    '### Runtime\n\nOn 2026-11-30 (Stelz 0.6.2), the Bun 1.4.5 runner used the Stelz SDK to measure Start time and resource use on one machine.\n',
+  );
+  expect(readme).toContain(
+    '### Public sites\n\nOn 2026-12-04 (Stelz 0.6.2), the Bun public-site runner used Stelz MCP to read verdicts on public bot-detection pages in a dedicated profile.\n',
+  );
 });
 
-test('README shows card states for each check with a failed or pending card', () => {
-  const { summary, readAttempt, tasks, b, c } = fixture();
-  const data = projectBenchmark(summary, readAttempt, tasks, b, {
-    ...c,
-    results: [
-      ...c.results,
-      {
-        id: 'unfinished-check',
-        status: 'INCONCLUSIVE',
-        outcome: 'incomplete',
-        details: {
-          clearCards: 'Browser, Location',
-          failedCards: 'Fingerprint',
-          pendingCards: 'Bot check',
-        },
-      },
-      {
-        id: 'pending-check',
-        status: 'INCONCLUSIVE',
-        outcome: 'incomplete',
-        details: {
-          clearCards: 'None',
-          failedCards: 'None',
-          pendingCards: 'Proxy',
-        },
-      },
-      {
-        id: 'clear-check',
-        status: 'PASS',
-        outcome: 'auto',
-        details: { clearCards: 'Browser', failedCards: 'None' },
-      },
-    ],
+test('README uses task summaries and falls back to evaluation descriptions', () => {
+  const readme = renderReadme();
+  expect(readme).toContain('| `edit-task` | Edit a field |');
+  expect(readme).toContain('| `transfer-task` | Verify the transfer. |');
+});
+
+test('README reports automatic results and explains unsupported tasks', () => {
+  const readme = renderReadme();
+  expect(readme).toContain('| 1/3 automatic |');
+  expect(readme).toContain('| not run: needs transfer |');
+});
+
+test('README reports memory at the highest fully Ready runtime tier', () => {
+  const data = fixture();
+  data.b.outcome = 'incomplete';
+  const readyTier = {
+    ...data.b.tiers[0],
+    targetProfiles: 2,
+    attemptedProfiles: 2,
+    actualProfiles: 2,
+    outcome: 'incomplete',
+  };
+  data.b.tiers.push(readyTier, {
+    ...readyTier,
+    targetProfiles: 4,
+    attemptedProfiles: 4,
+    actualProfiles: 3,
   });
-  const readme =
-    '<!-- benchmark-summary:start -->\n\n<!-- benchmark-summary:end -->';
-  expect(updateReadme(readme, data)).toContain(
-    '- Public diagnostics recorded 3 PASS, 7 INCONCLUSIVE. `pixelscan` (PASS): clear `Browser`, `Location`, `Proxy`, `Bot check`; failed `Fingerprint`. `unfinished-check` (INCONCLUSIVE): clear `Browser`, `Location`; failed `Fingerprint`; pending `Bot check`. `pending-check` (INCONCLUSIVE): pending `Proxy`.\n',
+  const bytes = 2.5 * 2 ** 30;
+  const readyStats = {
+    ...data.b.statistics.tiers[0],
+    targetProfiles: 2,
+    outcome: 'incomplete',
+    total: {
+      ...data.b.statistics.tiers[0].total,
+      rssBytes: {
+        ...data.b.statistics.tiers[0].total.rssBytes,
+        min: bytes,
+        median: bytes,
+        max: bytes,
+      },
+    },
+  };
+  data.b.statistics.tiers.push(readyStats, {
+    ...readyStats,
+    targetProfiles: 4,
+  });
+  const readme = renderReadme(data);
+  expect(readme).toContain(
+    '| Start median (cold / warm) | 0.100 s / 0.100 s |\n' +
+      '| Highest tier ready | 2 profiles |\n' +
+      '| Memory at that tier (median summed RSS) | 2.50 GiB |',
   );
+});
+
+test('README uses site definitions and shows only projected verdict details', () => {
+  const data = fixture();
+  data.c.results[1] = {
+    id: 'pixelscan',
+    status: 'INCONCLUSIVE',
+    outcome: 'incomplete',
+    reason: data.secret,
+    warnings: [maskingWarning],
+    details: {
+      clearCards: 'Browser, Location, Proxy',
+      failedCards: 'Fingerprint',
+      pendingCards: 'Bot check',
+      privateDetail: privateCardDetail,
+    },
+  };
+  const readme = renderReadme(data);
+  expect(readme).toContain(
+    '| 2Captcha reCAPTCHA v3 demo | reCAPTCHA v3 score | PASS (score 0.1) |',
+  );
+  expect(readme).toContain(
+    '| Pixelscan | Fingerprint consistency | INCONCLUSIVE (failed: Fingerprint, pending: Bot check) |',
+  );
+  expect(readme).not.toContain(data.secret);
 });

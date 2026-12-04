@@ -32,6 +32,7 @@ const clearCards = scan().cards;
 export default site({
   id: 'pixelscan',
   name: 'Pixelscan',
+  checks: 'Fingerprint consistency',
   url: 'https://pixelscan.net/fingerprint-check',
   // A stalled scan may never present Restart.
   steps: [{ waitFor: { role: 'button', name: 'Restart' }, optional: true }],

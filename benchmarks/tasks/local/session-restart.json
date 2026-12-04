@@ -1,6 +1,7 @@
 {
   "$schema": "../../schema/task.schema.json",
   "id": "session-restart",
+  "summary": "Keep a signed-in session after restart",
   "fixture": "session-restart",
   "params": {
     "username": "bench-user",

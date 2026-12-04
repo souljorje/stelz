@@ -3,6 +3,7 @@ import { fail, pass, pending, site } from '../site.ts';
 export default site({
   id: 'fingerprint-web-scraping',
   name: 'Fingerprint web scraping',
+  checks: 'Access to flight search results',
   url: 'https://demo.fingerprint.com/web-scraping',
   steps: [{ click: { role: 'button', name: 'Search' } }],
   mode: 'poll',

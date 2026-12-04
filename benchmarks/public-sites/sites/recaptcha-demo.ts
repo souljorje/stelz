@@ -3,6 +3,7 @@ import { scoreVerdict, site } from '../site.ts';
 export default site({
   id: 'recaptcha-demo',
   name: 'reCAPTCHA v3 score demo',
+  checks: 'reCAPTCHA v3 score',
   url: 'https://recaptcha-demo.appspot.com/recaptcha-v3-request-scores.php',
   steps: [{ waitFor: { text: 'Received response from our backend:' } }],
   mode: 'once',

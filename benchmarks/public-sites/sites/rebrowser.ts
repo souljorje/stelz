@@ -57,6 +57,7 @@ const native = (rating: Rating) =>
 export default site({
   id: 'rebrowser',
   name: 'Rebrowser',
+  checks: 'Browser automation signals',
   url: 'https://bot-detector.rebrowser.net/',
   // These rows appear when the detector publishes its asynchronous results.
   steps: [

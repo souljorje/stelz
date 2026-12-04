@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
 import { loadTasks, type Result, summarize } from '../benchmarks/core.ts';
+import { SITES } from '../benchmarks/public-sites/sites/index.ts';
 import { PIXELSCAN_CARDS } from '../benchmarks/public-sites/sites/pixelscan.ts';
 import type { Task } from '../benchmarks/runners/contracts.ts';
 import resultSchema from '../benchmarks/schema/result.schema.json';
@@ -514,17 +515,13 @@ function projectB(source: unknown) {
   };
 }
 
-const cardGroups = [
-  ['clearCards', 'clear'],
-  ['failedCards', 'failed'],
-  ['pendingCards', 'pending'],
-] as const;
+const cardGroups = ['clearCards', 'failedCards', 'pendingCards'] as const;
 
 function projectCardLists(details: unknown) {
-  const cards: Partial<Record<(typeof cardGroups)[number][0], string[]>> = {};
+  const cards: Partial<Record<(typeof cardGroups)[number], string[]>> = {};
   if (details && typeof details === 'object') {
     const fields = details as Record<string, unknown>;
-    for (const [key] of cardGroups) {
+    for (const key of cardGroups) {
       if (!(key in fields)) {
         continue;
       }
@@ -609,9 +606,13 @@ export function projectBenchmark(
 const start = '<!-- benchmark-summary:start -->';
 const end = '<!-- benchmark-summary:end -->';
 
+const markdownText = (value: string) =>
+  value.replace(/[\r\n]+/g, ' ').replace(/[\\`*_[\]<>|&]/g, '\\$&');
+
 export function updateReadme(
   readme: string,
   { a, b, c, d }: ReturnType<typeof projectBenchmark>,
+  tasks: readonly Pick<Task, 'id' | 'summary' | 'evaluation'>[],
 ) {
   const first = readme.indexOf(start + '\n');
   const last = readme.indexOf('\n' + end);
@@ -626,62 +627,93 @@ export function updateReadme(
     runDateUtc,
     stelzVersion,
   }: typeof a.provenance | typeof b.provenance | typeof c.provenance) =>
-    `${runDateUtc}, Stelz ${stelzVersion}`;
-  const shared =
-    stamp(a.provenance) === stamp(b.provenance) &&
-    stamp(a.provenance) === stamp(c.provenance);
-  const measured = (suite: typeof a | typeof b | typeof c) =>
-    shared ? '' : ` (${stamp(suite.provenance)})`;
+    `${runDateUtc} (Stelz ${stelzVersion})`;
   const seconds = (ms: number | null) =>
     ms === null ? 'unavailable' : `${(ms / 1000).toFixed(3)} s`;
-  const unsupported = a.tasks
-    .filter(({ unsupported }) => unsupported > 0)
-    .flatMap(({ id, requires }) => {
+  const agentRows = a.tasks.map(
+    ({ id, requires, attempted, unsupported, outcomes }) => {
+      const task = tasks.find((task) => task.id === id);
+      check(task, 'README task ' + id);
       const missing = requires.filter((name) => !a.capabilities.includes(name));
-      if (missing.length === 0) {
-        return [];
+      const skipped = missing.length
+        ? `not run: needs ${missing.join(', ')}`
+        : 'not run';
+      const results = [];
+      if (attempted > 0) {
+        results.push(`${outcomes.auto}/${attempted} automatic`);
       }
-      const capabilities = missing.map((name) => `\`${name}\``).join(', ');
-      return [`\`${id}\` (needs ${capabilities})`];
-    });
-  const cardStates = c.checks
-    .flatMap((check) => {
-      if (!check.failedCards?.length && !check.pendingCards?.length) {
-        return [];
+      if (outcomes['human-assisted'] > 0) {
+        results.push(`${outcomes['human-assisted']} human-assisted`);
       }
-      const groups = cardGroups.flatMap(([key, state]) => {
-        const cards = check[key];
-        return cards?.length
-          ? [`${state} ${cards.map((label) => `\`${label}\``).join(', ')}`]
-          : [];
-      });
-      return [` \`${check.id}\` (${check.verdict}): ${groups.join('; ')}.`];
-    })
-    .join('');
+      if (unsupported > 0) {
+        results.push(attempted ? `${unsupported} ${skipped}` : skipped);
+      }
+      return `| \`${id}\` | ${markdownText(task.summary ?? task.evaluation.description)} | ${results.join(', ')} |`;
+    },
+  );
+  const highestTier = b.load.tiers
+    .filter(
+      ({ actualProfiles, targetProfiles }) => actualProfiles === targetProfiles,
+    )
+    .sort((left, right) => right.targetProfiles - left.targetProfiles)[0];
+  const ready = highestTier?.actualProfiles;
+  const memory = highestTier?.rssBytes.median ?? null;
+  const siteRows = c.checks.map(
+    ({ id, verdict, score, failedCards, pendingCards }) => {
+      const site = SITES.find((site) => site.id === id);
+      check(site, 'README site ' + id);
+      const details = [];
+      if (score !== undefined) {
+        details.push(`score ${score}`);
+      }
+      if (failedCards?.length) {
+        details.push(`failed: ${failedCards.join(', ')}`);
+      }
+      if (pendingCards?.length) {
+        details.push(`pending: ${pendingCards.join(', ')}`);
+      }
+      const assessment = details.length
+        ? `${verdict} (${details.join(', ')})`
+        : verdict;
+      return `| ${markdownText(site.name)} | ${markdownText(site.checks)} | ${assessment} |`;
+    },
+  );
+  const { agent, model, effort, stack } = a.provenance.runner;
+  const repetitions = (a.attempted + a.unsupported) / a.tasks.length;
   const lines = [
     '## Benchmarks',
     '',
-    shared
-      ? `Measured on one machine (${stamp(a.provenance)}).`
-      : 'Measured on one machine.',
+    '### Agent tasks',
     '',
-    `- Agent tasks${measured(a)} completed ${a.outcomes.auto + a.outcomes['human-assisted']}/${a.attempted} supported attempts, ${a.outcomes.auto} automatically.`,
-    ...(unsupported.length
-      ? [
-          `- Unsupported, not run: ${unsupported.join(', ')}. The \`${a.provenance.runner.stack}\` stack does not report these capabilities.`,
-        ]
-      : []),
-    `- Median start times${measured(b)} were ${seconds(b.startupMs.cold.median)} cold and ${seconds(b.startupMs.warm.median)} warm.` +
-      ` Median action times were ${seconds(b.actionsMs.type?.median ?? null)} for typing and ${seconds(b.actionsMs.click?.median ?? null)} for clicking.`,
-    `- Public diagnostics${measured(c)} recorded ${verdicts
-      .filter((key) => c.verdicts[key] > 0)
-      .map((key) => `${c.verdicts[key]} ${key}`)
-      .join(', ')}.${cardStates}`,
-    `- Comparator results are ${d.status}.`,
+    `On ${stamp(a.provenance)}, the ${markdownText(agent)} agent with ${markdownText(model)} (${markdownText(effort)}) drove the ${markdownText(stack)} stack through MCP on ${a.tasks.length} local tasks, with ${repetitions} planned attempts per task.`,
+    '',
+    '| Task | What it checks | Result |',
+    '| --- | --- | --- |',
+    ...agentRows,
+    '',
+    '### Runtime',
+    '',
+    `On ${stamp(b.provenance)}, the Bun ${b.provenance.runner.bunVersion} runner used the ${b.provenance.runner.harness} to measure Start time and resource use on one machine.`,
+    '',
+    '| Metric | Value |',
+    '| --- | --- |',
+    `| Start median (cold / warm) | ${seconds(b.startupMs.cold.median)} / ${seconds(b.startupMs.warm.median)} |`,
+    `| Highest tier ready | ${ready === undefined ? 'unavailable' : `${ready} profile${ready === 1 ? '' : 's'}`} |`,
+    `| Memory at that tier (median summed RSS) | ${memory === null ? 'unavailable' : `${(memory / 2 ** 30).toFixed(2)} GiB`} |`,
+    '',
+    '### Public sites',
+    '',
+    `On ${stamp(c.provenance)}, the ${c.provenance.runner.harness} used ${c.provenance.runner.interface} to read verdicts on public bot-detection pages in a dedicated profile.`,
+    '',
+    '| Site | What it checks | Verdict |',
+    '| --- | --- | --- |',
+    ...siteRows,
+    '',
+    `Comparator results are ${d.status}.`,
     '',
     'A pass does not guarantee that websites cannot detect automation.',
     '',
-    '[Results JSON](docs/benchmarks/results.json) · [Methodology](docs/development/m1-baseline.md)',
+    '[Results JSON](docs/benchmarks/results.json) · [Methodology](docs/benchmarks/methodology.md)',
   ];
   return (
     readme.slice(0, first + start.length) +
@@ -708,6 +740,7 @@ function main(args: string[]) {
   }
   const [a, b, c] = args;
   const root = join(import.meta.dir, '..');
+  const tasks = loadTasks(join(root, 'benchmarks/tasks/local'));
   const results = projectBenchmark(
     readJson(a, 'A summary'),
     (taskId, repetition) => {
@@ -718,12 +751,12 @@ function main(args: string[]) {
       );
       return readJson(path, 'A attempt');
     },
-    loadTasks(join(root, 'benchmarks/tasks/local')),
+    tasks,
     readJson(b, 'B report'),
     readJson(c, 'C report'),
   );
   const readmePath = join(root, 'README.md');
-  const readme = updateReadme(readFileSync(readmePath, 'utf8'), results);
+  const readme = updateReadme(readFileSync(readmePath, 'utf8'), results, tasks);
   const output = join(root, 'docs/benchmarks');
   mkdirSync(output, { recursive: true });
   writeFileSync(

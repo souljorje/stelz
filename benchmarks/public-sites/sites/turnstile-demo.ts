@@ -3,6 +3,7 @@ import { pass, pending, site } from '../site.ts';
 export default site({
   id: 'turnstile-demo',
   name: 'Turnstile non-interactive demo',
+  checks: 'Non-interactive challenge completion',
   url: 'https://peet.ws/turnstile-test/non-interactive.html',
   mode: 'poll',
   read: (): 'missing' | 'pending' | 'issued' => {

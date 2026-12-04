@@ -5,6 +5,7 @@ export const root = resolve(import.meta.dir, '../..');
 
 export type Task = {
   id: string;
+  summary?: string;
   fixture?: string;
   startUrl?: string;
   params?: Record<string, string>;
