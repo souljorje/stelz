@@ -556,8 +556,8 @@
       "incomplete": 0
     },
     "verdicts": {
-      "PASS": 6,
-      "FAIL": 1,
+      "PASS": 7,
+      "FAIL": 0,
       "INCONCLUSIVE": 0,
       "UNSUPPORTED": 0,
       "ERROR": 0
@@ -566,20 +566,20 @@
       {
         "id": "fingerprint-playground",
         "outcome": "auto",
-        "verdict": "FAIL",
-        "failedLabels": [
-          "High-Activity Device"
-        ]
+        "verdict": "PASS",
+        "durationMs": 6036
       },
       {
         "id": "fingerprint-web-scraping",
         "outcome": "auto",
-        "verdict": "PASS"
+        "verdict": "PASS",
+        "durationMs": 5480
       },
       {
         "id": "pixelscan",
         "outcome": "auto",
         "verdict": "PASS",
+        "durationMs": 5727,
         "clearCards": [
           "Browser",
           "Location",
@@ -594,24 +594,28 @@
       {
         "id": "rebrowser",
         "outcome": "auto",
-        "verdict": "PASS"
+        "verdict": "PASS",
+        "durationMs": 2593
       },
       {
         "id": "recaptcha-demo",
         "outcome": "auto",
         "verdict": "PASS",
+        "durationMs": 3229,
         "score": 0.9
       },
       {
         "id": "2captcha-demo",
         "outcome": "auto",
         "verdict": "PASS",
+        "durationMs": 5304,
         "score": 0.7
       },
       {
         "id": "turnstile-demo",
         "outcome": "auto",
-        "verdict": "PASS"
+        "verdict": "PASS",
+        "durationMs": 4616
       }
     ]
   },

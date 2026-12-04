@@ -38,19 +38,33 @@ The agent installs Stelz, connects its browser tools, and opens the Stelz UI.
 
 ## Benchmarks
 
+### Public sites
+
+On 2026-12-04 (Stelz 0.6.3), the Bun public-site runner used Stelz MCP to read verdicts on public bot-detection pages in a dedicated profile.
+
+| Site | What it checks | Verdict | Time |
+| --- | --- | --- | --- |
+| [Fingerprint Playground](https://demo.fingerprint.com/playground) | Device and browser signals | PASS | 6.0 s |
+| [Fingerprint web scraping](https://demo.fingerprint.com/web-scraping) | Access to flight search results | PASS | 5.5 s |
+| [Pixelscan](https://pixelscan.net/fingerprint-check) | Fingerprint consistency | PASS (advisory: Fingerprint) | 5.7 s |
+| [Rebrowser](https://bot-detector.rebrowser.net/) | Browser automation signals | PASS | 2.6 s |
+| [reCAPTCHA v3 score demo](https://recaptcha-demo.appspot.com/recaptcha-v3-request-scores.php) | reCAPTCHA v3 score | PASS (score 0.9) | 3.2 s |
+| [2Captcha reCAPTCHA v3 demo](https://2captcha.com/demo/recaptcha-v3) | reCAPTCHA v3 score | PASS (score 0.7) | 5.3 s |
+| [Turnstile non-interactive demo](https://peet.ws/turnstile-test/non-interactive.html) | Non-interactive challenge completion | PASS | 4.6 s |
+
 ### Agent tasks
 
 On 2026-12-04 (Stelz 0.6.3), the bb-opencode agent with opencode-go/deepseek-v4.1-flash (low) drove the stelz stack through MCP on 7 local tasks, with 3 planned attempts per task.
 
-| Task | What it checks | Result |
-| --- | --- | --- |
-| `context-menu` | Use a page context menu | 3/3 automatic |
-| `download` | Read a downloaded file | 3/3 automatic |
-| `dynamic-tabs` | Complete delayed actions across tabs | 3/3 automatic |
-| `long-form` | Enter and confirm multiline text | 3/3 automatic |
-| `session-restart` | Keep a signed-in session after restart | 3/3 automatic |
-| `shortcut` | Send an exact key combination | 3/3 automatic |
-| `upload` | Attach a file | 3/3 automatic |
+| Task | What it checks | Result | Median time |
+| --- | --- | --- | --- |
+| `context-menu` | Use a page context menu | 3/3 automatic | 35.0 s |
+| `download` | Read a downloaded file | 3/3 automatic | 56.0 s |
+| `dynamic-tabs` | Complete delayed actions across tabs | 3/3 automatic | 65.8 s |
+| `long-form` | Enter and confirm multiline text | 3/3 automatic | 91.0 s |
+| `session-restart` | Keep a signed-in session after restart | 3/3 automatic | 87.7 s |
+| `shortcut` | Send an exact key combination | 3/3 automatic | 48.2 s |
+| `upload` | Attach a file | 3/3 automatic | 44.3 s |
 
 ### Runtime
 
@@ -59,22 +73,10 @@ On 2026-12-04 (Stelz 0.6.3), the Bun 1.4.5 runner used the Stelz SDK to measure 
 | Metric | Value |
 | --- | --- |
 | Start median (cold / warm) | 4.2 s / 3.5 s |
+| Click median | 1.4 s |
+| Type median | 2.1 s |
 | Highest tier ready | 20 profiles |
 | Memory at that tier (median summed RSS) | 27.4 GiB |
-
-### Public sites
-
-On 2026-12-04 (Stelz 0.6.3), the Bun public-site runner used Stelz MCP to read verdicts on public bot-detection pages in a dedicated profile.
-
-| Site | What it checks | Verdict |
-| --- | --- | --- |
-| Fingerprint Playground | Device and browser signals | FAIL (High-Activity Device) |
-| Fingerprint web scraping | Access to flight search results | PASS |
-| Pixelscan | Fingerprint consistency | PASS (advisory: Fingerprint) |
-| Rebrowser | Browser automation signals | PASS |
-| reCAPTCHA v3 score demo | reCAPTCHA v3 score | PASS (score 0.9) |
-| 2Captcha reCAPTCHA v3 demo | reCAPTCHA v3 score | PASS (score 0.7) |
-| Turnstile non-interactive demo | Non-interactive challenge completion | PASS |
 
 A pass does not guarantee that websites cannot detect automation.
 
