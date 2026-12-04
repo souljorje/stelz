@@ -16,7 +16,7 @@ Give your agents persistent browser profiles over MCP. Camoufox and camofox-brow
 
 ## Quickstart
 
-Bun 1.4.5 and Node.js ≥24 required.
+Bun 1.4.5 and Node.js ≥26 required.
 
 ```sh
 npm install --global stelz

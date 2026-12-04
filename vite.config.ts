@@ -75,7 +75,7 @@ export default defineConfig({
       resolve: { external: true },
       build: {
         ssr: join(root, 'src/browser/plugin.ts'),
-        target: 'node24',
+        target: 'node26',
         outDir: dist,
         rolldownOptions: {
           output: {

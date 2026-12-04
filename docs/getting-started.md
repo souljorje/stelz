@@ -14,7 +14,7 @@ Install Stelz, run setup, and open a `work` browser.
 ## What you need
 
 - Local macOS. Browser Start needs it to verify native window geometry. Tested on Apple Silicon with a native ARM64 terminal.
-- [Node.js](https://nodejs.org/en/download) 24 or later, including npm.
+- [Node.js](https://nodejs.org/en/download) 26 or later, including npm.
 - [Bun](https://bun.sh/docs/installation) 1.4.5.
 
 Use your runtime manager for Node.js and the official Bun instructions.
