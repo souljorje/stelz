@@ -2,15 +2,18 @@ import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
-import { loadTasks, type Result, summarize } from '../benchmarks/agent/core.ts';
+import {
+  loadTasks,
+  type Result,
+  summarize,
+  validResult,
+} from '../benchmarks/agent/core.ts';
 import type { Task } from '../benchmarks/agent/runners/contracts.ts';
-import resultSchema from '../benchmarks/agent/schema/result.schema.json';
-import { Ajv2020 } from '../benchmarks/agent/schema/validator.ts';
+import { PLAYGROUND_LABELS } from '../benchmarks/public-sites/sites/fingerprint-playground.ts';
 import { SITES } from '../benchmarks/public-sites/sites/index.ts';
 import { PIXELSCAN_CARDS } from '../benchmarks/public-sites/sites/pixelscan.ts';
+import { REBROWSER_FAILURE_LABELS } from '../benchmarks/public-sites/sites/rebrowser.ts';
 
-const ajv = new Ajv2020();
-const validResult = ajv.compile<Result>(resultSchema);
 type BenchmarkTask = Pick<Task, 'id' | 'requires'>;
 type ReadAttempt = (taskId: string, repetition: number) => unknown;
 
@@ -517,9 +520,15 @@ function projectB(source: unknown) {
 }
 
 const cardGroups = ['clearCards', 'failedCards', 'pendingCards'] as const;
+const siteFailureLabels = new Map<string, readonly string[]>([
+  ['fingerprint-playground', PLAYGROUND_LABELS],
+  ['pixelscan', PIXELSCAN_CARDS],
+  ['rebrowser', REBROWSER_FAILURE_LABELS],
+]);
 
-function projectCardLists(details: unknown) {
+function projectCardLists(id: string, details: unknown) {
   const cards: Partial<Record<(typeof cardGroups)[number], string[]>> = {};
+  const allowed = id === 'pixelscan' ? PIXELSCAN_CARDS : [];
   if (details && typeof details === 'object') {
     const fields = details as Record<string, unknown>;
     for (const key of cardGroups) {
@@ -531,7 +540,7 @@ function projectCardLists(details: unknown) {
       check(typeof labels === 'string', field);
       const list = labels === 'None' ? [] : labels.split(', ');
       for (const label of list) {
-        oneOf(label, PIXELSCAN_CARDS, field);
+        oneOf(label, allowed, field);
       }
       check(new Set(list).size === list.length, field);
       cards[key] = list;
@@ -540,7 +549,11 @@ function projectCardLists(details: unknown) {
   return cards;
 }
 
-function projectFailedLabels(details: unknown, failedCards: string[] = []) {
+function projectFailedLabels(
+  id: string,
+  details: unknown,
+  failedCards: string[] = [],
+) {
   const labels = new Set(failedCards);
   if (details && typeof details === 'object') {
     for (const [label, value] of Object.entries(details)) {
@@ -552,9 +565,8 @@ function projectFailedLabels(details: unknown, failedCards: string[] = []) {
       }
     }
   }
-  return [...labels].map((label) =>
-    match(label, /^[A-Za-z][A-Za-z0-9 -]{0,63}$/, 'C failed label'),
-  );
+  const allowed = siteFailureLabels.get(id) ?? [];
+  return [...labels].map((label) => oneOf(label, allowed, 'C failed label'));
 }
 
 function projectC(source: unknown) {
@@ -570,10 +582,11 @@ function projectC(source: unknown) {
   const checks = list(raw.results, 'C results').map((value) => {
     const entry = object(value, 'C check');
     const verdict = oneOf(entry.status, verdicts, 'C verdict');
-    const cards = projectCardLists(entry.details);
+    const id = identifier(entry.id, 'C check ID');
+    const cards = projectCardLists(id, entry.details);
     const { startedAt, finishedAt } = entry;
     return {
-      id: identifier(entry.id, 'C check ID'),
+      id,
       outcome: oneOf(entry.outcome, outcomes, 'C outcome'),
       verdict,
       ...(startedAt !== undefined &&
@@ -589,7 +602,7 @@ function projectC(source: unknown) {
         : { score: number(entry.score, 'C score') }),
       ...cards,
       ...(verdict === 'FAIL' && {
-        failedLabels: projectFailedLabels(entry.details, cards.failedCards),
+        failedLabels: projectFailedLabels(id, entry.details, cards.failedCards),
       }),
     };
   });

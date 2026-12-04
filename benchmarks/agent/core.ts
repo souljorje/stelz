@@ -46,7 +46,7 @@ const schemaVersion = 2;
 const recorder = join(import.meta.dir, 'recorder/mcp-proxy.ts');
 const ajv = new Ajv2020();
 const validTask = ajv.compile<Task>(taskSchema);
-const validResult = ajv.compile<Result>(resultSchema);
+export const validResult = ajv.compile<Result>(resultSchema);
 
 function assertTask(task: unknown, label: string): asserts task is Task {
   if (!validTask(task)) {

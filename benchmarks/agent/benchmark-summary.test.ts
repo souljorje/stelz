@@ -505,7 +505,11 @@ test('benchmark projection rejects unsafe string fields and card labels', () => 
     expect(() =>
       projectBenchmark(summary, readAttempt, tasks, b, {
         ...c,
-        results: [{ ...c.results[0], details }, ...c.results.slice(1)],
+        results: [
+          c.results[0],
+          { ...c.results[1], details },
+          ...c.results.slice(2),
+        ],
       }),
     ).toThrow(`Invalid benchmark data for C ${Object.keys(details)[0]}.`);
   }
@@ -674,7 +678,10 @@ test('README uses site definitions and shows only projected verdict details', ()
   Object.assign(rebrowser, {
     status: 'FAIL',
     outcome: 'auto',
-    details: { mainWorld: `FAIL; ${data.secret}`, popupBlocking: 'PASS' },
+    details: {
+      mainWorldExecution: `FAIL; ${data.secret}`,
+      popupBlocking: 'PASS',
+    },
   });
   const { summary, readAttempt, tasks, b, c } = data;
   const project = () => projectBenchmark(summary, readAttempt, tasks, b, c);
@@ -682,7 +689,7 @@ test('README uses site definitions and shows only projected verdict details', ()
     project().c.checks.flatMap(({ failedLabels }) =>
       failedLabels ? [failedLabels] : [],
     ),
-  ).toEqual([['Bot'], ['mainWorld']]);
+  ).toEqual([['Bot'], ['mainWorldExecution']]);
   expect(JSON.stringify(project())).not.toContain(data.secret);
   const readme = renderReadme(data);
   expect(readme).toContain('| reCAPTCHA v3 score | PASS (score 0.1) |');
@@ -690,7 +697,9 @@ test('README uses site definitions and shows only projected verdict details', ()
     '| Fingerprint consistency | INCONCLUSIVE (failed: Fingerprint, pending: Bot check) |',
   );
   expect(readme).toContain('| Device and browser signals | FAIL (Bot) |');
-  expect(readme).toContain('| Browser automation signals | FAIL (mainWorld) |');
+  expect(readme).toContain(
+    '| Browser automation signals | FAIL (mainWorldExecution) |',
+  );
   expect(readme).not.toContain(data.secret);
   expect(readme).not.toContain('Comparator results');
 
@@ -714,6 +723,8 @@ test('README uses site definitions and shows only projected verdict details', ()
   expect(project().c.checks[1].failedLabels).toEqual(['Fingerprint']);
 
   for (const label of [
+    'Private Device Alias',
+    'mainWorldExecution',
     'https://example.com',
     'Probe!',
     'Probe\n',
@@ -722,4 +733,19 @@ test('README uses site definitions and shows only projected verdict details', ()
     Object.assign(playground, { details: { [label]: 'detected' } });
     expect(project).toThrow('Invalid benchmark data for C failed label.');
   }
+
+  Object.assign(playground, { details: playgroundDetails });
+  Object.assign(data.c.results[0], { status: 'FAIL', details: {} });
+  expect(project().c.checks[0].failedLabels).toEqual([]);
+  Object.assign(data.c.results[0], { details: { Bot: 'detected' } });
+  expect(project).toThrow('Invalid benchmark data for C failed label.');
+
+  Object.assign(data.c.results[0], {
+    status: 'INCONCLUSIVE',
+    outcome: 'incomplete',
+    details: { failedCards: 'Fingerprint' },
+  });
+  expect(() => renderReadme(data)).toThrow(
+    'Invalid benchmark data for C failedCards.',
+  );
 });

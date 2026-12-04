@@ -16,6 +16,7 @@ import {
   type Result,
   runBatch,
   summarize,
+  validResult,
 } from './core.ts';
 import { evaluate } from './evaluators/fixture-state.ts';
 import { startFixture } from './fixtures/local.ts';
@@ -33,13 +34,10 @@ import type {
   BrowserStack,
   Task,
 } from './runners/contracts.ts';
-import resultSchema from './schema/result.schema.json';
-import { Ajv2020 } from './schema/validator.ts';
 
 const taskDirectory = join(import.meta.dir, 'tasks/local');
 const loadedTasks = loadTasks(taskDirectory);
 const tasks = Object.fromEntries(loadedTasks.map((task) => [task.id, task]));
-const validResult = new Ajv2020().compile<Result>(resultSchema);
 
 type Site = ReturnType<typeof startFixture>;
 const visit = (site: Site, path = '') =>
