@@ -20,13 +20,12 @@ import type { createControlRegistry } from './control-registry.ts';
 const profileProperty = {
   type: 'string',
   pattern: '^[a-z][a-z0-9-]{0,63}$',
-  description: 'Profile ID from profile_list or profile_create.',
+  description: 'Profile ID.',
 };
 const handleProperty = {
   type: 'string',
   minLength: 1,
-  description:
-    'Opaque controlHandle returned by profile_acquire on this connection for this profile and browser lifetime.',
+  description: 'Acquired control handle.',
 };
 const profileId = /^[a-z][a-z0-9-]{0,63}$/;
 
@@ -84,7 +83,7 @@ export const profileTools: Tool[] = [
   ),
   local(
     'profile_acquire',
-    'Acquire exclusive control of a running profile. Save the returned controlHandle for all owned operations. An existing or pending controller cannot acquire again.',
+    'Acquire exclusive control of a running profile. The opaque controlHandle is valid only for this connection, profile, and browser lifetime. An existing or pending controller cannot acquire again.',
   ),
   local(
     'profile_release',
