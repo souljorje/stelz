@@ -1,6 +1,7 @@
 {
   "$schema": "../../schema/task.schema.json",
   "id": "download",
+  "summary": "Read a downloaded file",
   "fixture": "download",
   "params": {
     "attachment": "benchmark-attachment.txt"

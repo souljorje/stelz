@@ -1,6 +1,7 @@
 {
   "$schema": "../../schema/task.schema.json",
   "id": "shortcut",
+  "summary": "Send an exact key combination",
   "fixture": "shortcut",
   "params": {
     "shortcut": "Control+Shift+Y"

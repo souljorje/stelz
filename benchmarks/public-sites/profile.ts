@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import {
   assertTestHome,
   createNamedTestHome,
-} from '../tests/helpers/test-home.ts';
+} from '../../tests/helpers/test-home.ts';
 
 export const PUBLIC_PROFILE = 'public-check';
 export const DIRECT_HOME = join(

@@ -1,6 +1,7 @@
 {
   "$schema": "../../schema/task.schema.json",
   "id": "long-form",
+  "summary": "Enter and confirm multiline text",
   "fixture": "long-form",
   "params": {
     "section": "Research",

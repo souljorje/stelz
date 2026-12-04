@@ -1,6 +1,7 @@
 {
   "$schema": "../../schema/task.schema.json",
   "id": "upload",
+  "summary": "Attach a file",
   "fixture": "upload",
   "inputFiles": {
     "sample": {
