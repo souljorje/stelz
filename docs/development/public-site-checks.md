@@ -55,6 +55,7 @@ A service deadline blocks further actions. See [Browser action or IP check timed
 
 Each [registered site](../../benchmarks/public-sites/sites/index.ts) declares its steps, read mode, and verdict rules. The runner executes clicks and uses `tab_wait` for text or role conditions.
 The Pixelscan check scrolls up once to bring the tab to the front before it waits for the Bot check.
+The Bot check can stall when other windows cover the profile window.
 The read-only `tab_evaluate` call reads the DOM in Camoufox's isolated world. It returns only labels, states, counts, scores, and flags.
 
 Use `once` after a script-free completion signal if a script could change the result. Use `poll` to repeat the same read while the verdict is inconclusive.
