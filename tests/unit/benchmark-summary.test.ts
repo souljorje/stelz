@@ -645,6 +645,19 @@ test('README uses site definitions and shows only projected verdict details', ()
   expect(readme).not.toContain('Comparator results');
 
   Object.assign(data.c.results[1], {
+    status: 'PASS',
+    outcome: 'auto',
+    details: {
+      clearCards: 'Browser, Location, Proxy, Bot check',
+      failedCards: 'Fingerprint',
+      pendingCards: 'None',
+    },
+  });
+  expect(renderReadme(data)).toContain(
+    '| Pixelscan | Fingerprint consistency | PASS (advisory: Fingerprint) |',
+  );
+
+  Object.assign(data.c.results[1], {
     status: 'FAIL',
     details: { failedCards: 'Fingerprint', Fingerprint: 'detected' },
   });

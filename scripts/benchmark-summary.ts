@@ -695,7 +695,9 @@ export function updateReadme(
         details.push(...labels);
       }
       if (failedCards?.length) {
-        details.push(`failed: ${failedCards.join(', ')}`);
+        // A failed card on a PASS is an advisory.
+        const kind = verdict === 'PASS' ? 'advisory' : 'failed';
+        details.push(`${kind}: ${failedCards.join(', ')}`);
       }
       if (pendingCards?.length) {
         details.push(`pending: ${pendingCards.join(', ')}`);

@@ -70,7 +70,7 @@ On 2026-12-04 (Stelz 0.6.3), the Bun public-site runner used Stelz MCP to read v
 | --- | --- | --- |
 | Fingerprint Playground | Device and browser signals | FAIL (High-Activity Device) |
 | Fingerprint web scraping | Access to flight search results | PASS |
-| Pixelscan | Fingerprint consistency | PASS (failed: Fingerprint) |
+| Pixelscan | Fingerprint consistency | PASS (advisory: Fingerprint) |
 | Rebrowser | Browser automation signals | PASS |
 | reCAPTCHA v3 score demo | reCAPTCHA v3 score | PASS (score 0.9) |
 | 2Captcha reCAPTCHA v3 demo | reCAPTCHA v3 score | PASS (score 0.7) |
