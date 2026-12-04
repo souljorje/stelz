@@ -37,7 +37,7 @@ Set the variables to the private schema-2 report paths. Keep the attempt files a
 Run this command from the repository root.
 
 ```sh
-bun --no-env-file scripts/benchmark-summary.ts "$AGENT_SUMMARY" "$RUNTIME_REPORT" "$PUBLIC_REPORT"
+bun --no-env-file benchmarks/shared/summary.ts "$AGENT_SUMMARY" "$RUNTIME_REPORT" "$PUBLIC_REPORT"
 ```
 
 The generator updates the README and [results JSON](results.json).

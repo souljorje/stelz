@@ -1,11 +1,8 @@
 import { expect, test } from 'bun:test';
 
-import {
-  projectBenchmark,
-  updateReadme,
-} from '../../scripts/benchmark-summary.ts';
+import { type Result, summarize } from '../agent/core.ts';
 import { SITES } from '../public-sites/sites/index.ts';
-import { type Result, summarize } from './core.ts';
+import { projectBenchmark, updateReadme } from './summary.ts';
 
 const scriptsOptIn = 'The dedicated profile enables scripts for a DOM read.';
 const maskingWarning = 'Fingerprint: Masking detected';
