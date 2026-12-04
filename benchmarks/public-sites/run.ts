@@ -14,28 +14,28 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
-import { parseAria } from '../src/browser/aria.ts';
-import { STELZ_VERSION } from '../src/versions.ts';
-import { dedicatedProxyInputs } from '../tests/helpers/dedicated-proxy.ts';
+import { parseAria } from '../../src/browser/aria.ts';
+import { STELZ_VERSION } from '../../src/versions.ts';
+import { dedicatedProxyInputs } from '../../tests/helpers/dedicated-proxy.ts';
 import {
   parseToolText,
   routeProfileTools,
-} from '../tests/helpers/mcp-client.ts';
-import { proxyRedactor } from '../tests/helpers/proxy-acceptance-helpers.ts';
+} from '../../tests/helpers/mcp-client.ts';
+import { proxyRedactor } from '../../tests/helpers/proxy-acceptance-helpers.ts';
 import {
   classifyOutcome,
   readReportRuntime,
   reportEnvironment,
   type RunOutcome,
   writeReportPair,
-} from '../tests/helpers/run-report.ts';
-import { assertTestHome } from '../tests/helpers/test-home.ts';
+} from '../../tests/helpers/run-report.ts';
+import { assertTestHome } from '../../tests/helpers/test-home.ts';
 import {
   lockPublicProfile,
   type NetworkMode,
   parsePublicNetwork,
   PUBLIC_PROFILE,
-} from './public-profile.ts';
+} from './profile.ts';
 import {
   type Assessment,
   assessPixelscanCards,
@@ -47,9 +47,9 @@ import {
   TURNSTILE_DOM_READ,
   TWO_CAPTCHA_SUCCESS,
   type Verdict,
-} from './public-site-verdicts.ts';
+} from './verdicts.ts';
 
-const ROOT = resolve(import.meta.dir, '..');
+const ROOT = resolve(import.meta.dir, '../..');
 const cli = process.env.STELZ_TEST_CLI || join(ROOT, 'src/cli/cli.ts');
 
 export const SITE_DEADLINE_MS = 120_000;

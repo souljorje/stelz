@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import {
   lockPublicProfile,
   parsePublicNetwork,
-} from '../../benchmarks/public-profile.ts';
+} from '../../benchmarks/public-sites/profile.ts';
 import { dedicatedProxyInputs } from '../helpers/dedicated-proxy.ts';
 import { createTestHome } from '../helpers/test-home.ts';
 
@@ -155,7 +155,7 @@ test('public checks refuse unowned homes, existing test profiles, and edited con
 test('live entrypoints fail before network or browser work when only an ambient proxy is supplied', async () => {
   for (const script of [
     'tests/qa/proxy.ts',
-    'benchmarks/public-sites.ts',
+    'benchmarks/public-sites/run.ts',
     'tests/qa/package.ts',
   ]) {
     const child = Bun.spawn(

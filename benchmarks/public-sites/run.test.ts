@@ -9,12 +9,7 @@ import {
 import { platform, release, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import {
-  assessPixelscanCards,
-  assessSite,
-  PIXELSCAN_DOM_READ,
-  TURNSTILE_DOM_READ,
-} from '../../benchmarks/public-site-verdicts.ts';
+import { createTestHome } from '../../tests/helpers/test-home.ts';
 import {
   parsePublicArgs,
   PUBLIC_SITES,
@@ -23,8 +18,13 @@ import {
   publicRunPassed,
   runPublicSites,
   type ToolReply,
-} from '../../benchmarks/public-sites.ts';
-import { createTestHome } from '../helpers/test-home.ts';
+} from './run.ts';
+import {
+  assessPixelscanCards,
+  assessSite,
+  PIXELSCAN_DOM_READ,
+  TURNSTILE_DOM_READ,
+} from './verdicts.ts';
 
 const directories: string[] = [];
 afterEach(() => {

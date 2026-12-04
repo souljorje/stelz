@@ -1,4 +1,4 @@
-import { assessRebrowser } from './rebrowser-verdict.ts';
+import { assessRebrowser } from './sites/rebrowser.ts';
 
 export type SiteId =
   | 'fingerprint-web-scraping'

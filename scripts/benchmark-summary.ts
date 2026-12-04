@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
 import { loadTasks, type Result, summarize } from '../benchmarks/core.ts';
-import { PIXELSCAN_CARDS } from '../benchmarks/public-site-verdicts.ts';
+import { PIXELSCAN_CARDS } from '../benchmarks/public-sites/verdicts.ts';
 import type { Task } from '../benchmarks/runners/contracts.ts';
 import resultSchema from '../benchmarks/schema/result.schema.json';
 import { Ajv2020 } from '../benchmarks/schema/validator.ts';

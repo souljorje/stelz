@@ -1,4 +1,4 @@
-import type { Assessment } from './public-site-verdicts.ts';
+import type { Assessment } from '../verdicts.ts';
 
 type Detection = {
   type: string;

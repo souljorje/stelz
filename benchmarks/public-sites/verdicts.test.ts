@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { Script } from 'node:vm';
 
+import { assessRebrowser } from './sites/rebrowser.ts';
 import {
   type Assessment,
   assessPixelscanCards,
@@ -8,8 +9,7 @@ import {
   assessTurnstileToken,
   type SiteId,
   TURNSTILE_DOM_READ,
-} from '../../benchmarks/public-site-verdicts.ts';
-import { assessRebrowser } from '../../benchmarks/rebrowser-verdict.ts';
+} from './verdicts.ts';
 
 const signalNames = [
   'Incognito Mode',
