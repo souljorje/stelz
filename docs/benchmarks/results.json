@@ -3,9 +3,9 @@
   "generatedDateUtc": "2026-12-04",
   "a": {
     "provenance": {
-      "runDateUtc": "2026-12-03",
+      "runDateUtc": "2026-12-04",
       "stelzVersion": "0.6.3",
-      "gitCommit": "18ac05758b542f31c9baa6b41033769346dafce1",
+      "gitCommit": "43eb3527caeebe1074d4770610c6768cc3e0e1a1",
       "browserBuild": "v158.0.1-beta.41",
       "architecture": "arm64",
       "cpuModel": "Apple M1 Max",
@@ -31,35 +31,35 @@
     ],
     "attempted": 21,
     "unsupported": 0,
-    "rankingExclusions": 0,
+    "rankingExclusions": 1,
     "outcomes": {
-      "auto": 20,
+      "auto": 21,
       "human-assisted": 0,
-      "incomplete": 1
+      "incomplete": 0
     },
     "elapsedMs": {
-      "count": 21,
-      "median": 54864,
-      "min": 40056,
-      "max": 311935
+      "count": 20,
+      "median": 63790,
+      "min": 33106,
+      "max": 116129
     },
     "toolCalls": {
-      "count": 21,
-      "median": 11,
+      "count": 20,
+      "median": 10,
       "min": 8,
-      "max": 21
+      "max": 20
     },
     "totalTokens": {
       "count": 20,
-      "median": 280235.5,
-      "min": 165424,
-      "max": 559513
+      "median": 282694.5,
+      "min": 164457,
+      "max": 539676
     },
     "cacheReadTokens": {
       "count": 20,
-      "median": 245248,
-      "min": 134144,
-      "max": 512000
+      "median": 251712,
+      "min": 123648,
+      "max": 492928
     },
     "tasks": [
       {
@@ -77,9 +77,9 @@
         },
         "elapsedMs": {
           "count": 3,
-          "median": 43021,
-          "min": 41833,
-          "max": 43542
+          "median": 34966,
+          "min": 33106,
+          "max": 47548
         },
         "toolCalls": {
           "count": 3,
@@ -89,15 +89,15 @@
         },
         "totalTokens": {
           "count": 3,
-          "median": 165747,
-          "min": 165424,
-          "max": 246296
+          "median": 164761,
+          "min": 164457,
+          "max": 264184
         },
         "cacheReadTokens": {
           "count": 3,
-          "median": 134272,
-          "min": 134144,
-          "max": 201984
+          "median": 149632,
+          "min": 123648,
+          "max": 231296
         }
       },
       {
@@ -115,27 +115,27 @@
         },
         "elapsedMs": {
           "count": 3,
-          "median": 48028,
-          "min": 47186,
-          "max": 54864
+          "median": 55970,
+          "min": 46211,
+          "max": 67827
         },
         "toolCalls": {
           "count": 3,
           "median": 10,
           "min": 10,
-          "max": 11
+          "max": 10
         },
         "totalTokens": {
           "count": 3,
-          "median": 276323,
-          "min": 224313,
-          "max": 279753
+          "median": 269973,
+          "min": 266337,
+          "max": 295416
         },
         "cacheReadTokens": {
           "count": 3,
-          "median": 233856,
-          "min": 200576,
-          "max": 235392
+          "median": 239488,
+          "min": 237440,
+          "max": 261888
         }
       },
       {
@@ -145,33 +145,33 @@
         "unsupported": 0,
         "rankingExclusions": 0,
         "outcomes": {
-          "auto": 2,
+          "auto": 3,
           "human-assisted": 0,
-          "incomplete": 1
+          "incomplete": 0
         },
         "elapsedMs": {
           "count": 3,
-          "median": 109038,
-          "min": 62264,
-          "max": 311935
+          "median": 65843,
+          "min": 61737,
+          "max": 66157
         },
         "toolCalls": {
           "count": 3,
-          "median": 13,
+          "median": 12,
           "min": 12,
-          "max": 20
+          "max": 17
         },
         "totalTokens": {
-          "count": 2,
-          "median": 459994,
-          "min": 360475,
-          "max": 559513
+          "count": 3,
+          "median": 323891,
+          "min": 304629,
+          "max": 349791
         },
         "cacheReadTokens": {
-          "count": 2,
-          "median": 411072,
-          "min": 310144,
-          "max": 512000
+          "count": 3,
+          "median": 291200,
+          "min": 268288,
+          "max": 315136
         }
       },
       {
@@ -187,27 +187,27 @@
         },
         "elapsedMs": {
           "count": 3,
-          "median": 78308,
-          "min": 64879,
-          "max": 84214
+          "median": 91026,
+          "min": 70401,
+          "max": 116129
         },
         "toolCalls": {
           "count": 3,
-          "median": 12,
-          "min": 11,
-          "max": 12
+          "median": 15,
+          "min": 12,
+          "max": 19
         },
         "totalTokens": {
           "count": 3,
-          "median": 325422,
-          "min": 240460,
-          "max": 389024
+          "median": 427090,
+          "min": 346134,
+          "max": 539676
         },
         "cacheReadTokens": {
           "count": 3,
-          "median": 291456,
-          "min": 211456,
-          "max": 359168
+          "median": 394496,
+          "min": 282752,
+          "max": 492928
         }
       },
       {
@@ -225,27 +225,27 @@
         },
         "elapsedMs": {
           "count": 3,
-          "median": 87724,
-          "min": 77776,
-          "max": 95198
+          "median": 87720,
+          "min": 85719,
+          "max": 103062
         },
         "toolCalls": {
           "count": 3,
           "median": 19,
           "min": 18,
-          "max": 21
+          "max": 20
         },
         "totalTokens": {
           "count": 3,
-          "median": 407493,
-          "min": 351848,
-          "max": 448875
+          "median": 423417,
+          "min": 350218,
+          "max": 425007
         },
         "cacheReadTokens": {
           "count": 3,
-          "median": 349312,
-          "min": 302080,
-          "max": 372736
+          "median": 353152,
+          "min": 287104,
+          "max": 369664
         }
       },
       {
@@ -263,27 +263,27 @@
         },
         "elapsedMs": {
           "count": 3,
-          "median": 49320,
-          "min": 40056,
-          "max": 55555
+          "median": 48195,
+          "min": 42838,
+          "max": 69731
         },
         "toolCalls": {
           "count": 3,
-          "median": 8,
+          "median": 9,
           "min": 8,
           "max": 9
         },
         "totalTokens": {
           "count": 3,
-          "median": 321422,
-          "min": 248066,
-          "max": 355962
+          "median": 208092,
+          "min": 183444,
+          "max": 232888
         },
         "cacheReadTokens": {
           "count": 3,
-          "median": 275840,
-          "min": 218240,
-          "max": 305152
+          "median": 158848,
+          "min": 157947,
+          "max": 201216
         }
       },
       {
@@ -293,44 +293,44 @@
         ],
         "attempted": 3,
         "unsupported": 0,
-        "rankingExclusions": 0,
+        "rankingExclusions": 1,
         "outcomes": {
           "auto": 3,
           "human-assisted": 0,
           "incomplete": 0
         },
         "elapsedMs": {
-          "count": 3,
-          "median": 42876,
-          "min": 41464,
-          "max": 50655
+          "count": 2,
+          "median": 44325.5,
+          "min": 43970,
+          "max": 44681
         },
         "toolCalls": {
-          "count": 3,
-          "median": 8,
-          "min": 8,
-          "max": 14
+          "count": 2,
+          "median": 9.5,
+          "min": 9,
+          "max": 10
         },
         "totalTokens": {
-          "count": 3,
-          "median": 193995,
-          "min": 190642,
-          "max": 280718
+          "count": 2,
+          "median": 237949,
+          "min": 212615,
+          "max": 263283
         },
         "cacheReadTokens": {
-          "count": 3,
-          "median": 160512,
-          "min": 144000,
-          "max": 255104
+          "count": 2,
+          "median": 213312,
+          "min": 185088,
+          "max": 241536
         }
       }
     ]
   },
   "b": {
     "provenance": {
-      "runDateUtc": "2026-12-03",
+      "runDateUtc": "2026-12-04",
       "stelzVersion": "0.6.3",
-      "gitCommit": "18ac05758b542f31c9baa6b41033769346dafce1",
+      "gitCommit": "43eb3527caeebe1074d4770610c6768cc3e0e1a1",
       "browserBuild": "v158.0.1-beta.41",
       "architecture": "arm64",
       "cpuModel": "Apple M1 Max",
@@ -356,65 +356,65 @@
     "startupMs": {
       "cold": {
         "count": 3,
-        "median": 9786.82675,
-        "min": 9785.786291999997,
-        "max": 10217.306042
+        "median": 4219.106749999999,
+        "min": 3783.065749999998,
+        "max": 11258.668333000001
       },
       "warm": {
         "count": 3,
-        "median": 9792.860499999999,
-        "min": 9785.917458999997,
-        "max": 9793.163
+        "median": 3537.8578750000015,
+        "min": 3474.635083000001,
+        "max": 3724.753042000004
       }
     },
     "acquisitionMs": {
       "count": 3,
-      "median": 5.499791999987792,
-      "min": 5.38983300000109,
-      "max": 6.6784579999985
+      "median": 5.812042000005022,
+      "min": 5.22241700000086,
+      "max": 6.329125000000204
     },
     "actionsMs": {
       "navigate": {
         "count": 3,
-        "median": 181.78533400000015,
-        "min": 179.99612500000148,
-        "max": 184.33845799999835
+        "median": 183.51500000000124,
+        "min": 183.32620899999893,
+        "max": 185.18041700000322
       },
       "snapshot": {
         "count": 3,
-        "median": 230.07274999999936,
-        "min": 228.2205829999948,
-        "max": 230.38604199999827
+        "median": 231.1890829999993,
+        "min": 230.78412500000195,
+        "max": 232.1056660000031
       },
       "click": {
         "count": 3,
-        "median": 1660.8142910000024,
-        "min": 1552.4571250000008,
-        "max": 1834.5085409999956
+        "median": 1391.4327500000018,
+        "min": 1382.8882500000036,
+        "max": 1453.681583999998
       },
       "type": {
         "count": 3,
-        "median": 2123.146875000006,
-        "min": 1822.7554999999993,
-        "max": 2948.050374999999
+        "median": 2053.423332999999,
+        "min": 1929.358583000001,
+        "max": 2904.1888340000005
       },
       "scroll": {
         "count": 3,
-        "median": 1094.1333750000013,
-        "min": 982.0659999999989,
-        "max": 1220.3144170000014
+        "median": 950.9071660000009,
+        "min": 937.9687090000007,
+        "max": 1083.880459
       },
       "wait": {
         "count": 3,
-        "median": 222.6799170000013,
-        "min": 221.7607080000016,
-        "max": 233.94845799999894
+        "median": 223.20416699999987,
+        "min": 223.062334000002,
+        "max": 224.86004200000025
       },
       "screenshot": {
         "count": 3,
-        "median": 56.300167000008514,
-        "min": 49.71887499999866,
-        "max": 59.661707999999635
+        "median": 53.70229200000176,
+        "min": 49.41937499999767,
+        "max": 53.851291999999376
       }
     },
     "load": {
@@ -428,15 +428,15 @@
           "outcome": "auto",
           "cpuCorePercent": {
             "count": 29,
-            "median": 13.93663548378303,
-            "min": 1.8946543899379293,
-            "max": 101.69586249733239
+            "median": 13.822778284835143,
+            "min": 2.7873227770510045,
+            "max": 87.72964499788384
           },
           "rssBytes": {
             "count": 29,
-            "median": 1772060672,
-            "min": 1592639488,
-            "max": 1795670016
+            "median": 1945206784,
+            "min": 1771782144,
+            "max": 1965719552
           }
         },
         {
@@ -446,15 +446,15 @@
           "outcome": "auto",
           "cpuCorePercent": {
             "count": 29,
-            "median": 25.099422430157475,
-            "min": 13.096918146797968,
-            "max": 137.95757620092434
+            "median": 29.76852131160808,
+            "min": 12.789055048453804,
+            "max": 132.09226576543708
           },
           "rssBytes": {
             "count": 29,
-            "median": 3584212992,
-            "min": 3396468736,
-            "max": 3620749312
+            "median": 3977019392,
+            "min": 3727425536,
+            "max": 4023484416
           }
         },
         {
@@ -464,15 +464,15 @@
           "outcome": "auto",
           "cpuCorePercent": {
             "count": 29,
-            "median": 56.61010896286158,
-            "min": 19.612487344071177,
-            "max": 205.68840561231002
+            "median": 58.9708152309491,
+            "min": 26.683474063168767,
+            "max": 200.81117717857
           },
           "rssBytes": {
             "count": 29,
-            "median": 7143342080,
-            "min": 6933839872,
-            "max": 7189643264
+            "median": 7470284800,
+            "min": 7250903040,
+            "max": 7661895680
           }
         },
         {
@@ -482,15 +482,15 @@
           "outcome": "auto",
           "cpuCorePercent": {
             "count": 29,
-            "median": 113.30173344583218,
-            "min": 72.27261333739052,
-            "max": 437.4074867209642
+            "median": 125.19955629184409,
+            "min": 70.64500172043745,
+            "max": 431.05474724077754
           },
           "rssBytes": {
             "count": 29,
-            "median": 14399700992,
-            "min": 14138834944,
-            "max": 14473461760
+            "median": 13857652736,
+            "min": 13378600960,
+            "max": 13911769088
           }
         },
         {
@@ -500,15 +500,15 @@
           "outcome": "auto",
           "cpuCorePercent": {
             "count": 29,
-            "median": 262.5407544030238,
-            "min": 163.18432754934514,
-            "max": 724.6007225228974
+            "median": 302.96708773636703,
+            "min": 165.5929134945646,
+            "max": 648.7721617981036
           },
           "rssBytes": {
             "count": 29,
-            "median": 26039582720,
-            "min": 25257328640,
-            "max": 26281492480
+            "median": 25765068800,
+            "min": 25380044800,
+            "max": 26062929920
           }
         },
         {
@@ -518,15 +518,15 @@
           "outcome": "auto",
           "cpuCorePercent": {
             "count": 29,
-            "median": 322.52586293982847,
-            "min": 180.48243265131444,
-            "max": 776.2806863450078
+            "median": 350.72383576805953,
+            "min": 196.30921791839256,
+            "max": 736.5097784437312
           },
           "rssBytes": {
             "count": 29,
-            "median": 32410370048,
-            "min": 31980601344,
-            "max": 32662487040
+            "median": 29432266752,
+            "min": 29154066432,
+            "max": 30003462144
           }
         }
       ]
@@ -536,7 +536,7 @@
     "provenance": {
       "runDateUtc": "2026-12-04",
       "stelzVersion": "0.6.3",
-      "gitCommit": "90ab08983d7609d921505cbffb0ab7440b9b3588",
+      "gitCommit": "43eb3527caeebe1074d4770610c6768cc3e0e1a1",
       "browserBuild": "v158.0.1-beta.41",
       "architecture": "arm64",
       "cpuModel": "Apple M1 Max",
@@ -566,7 +566,10 @@
       {
         "id": "fingerprint-playground",
         "outcome": "auto",
-        "verdict": "FAIL"
+        "verdict": "FAIL",
+        "failedLabels": [
+          "High-Activity Device"
+        ]
       },
       {
         "id": "fingerprint-web-scraping",
@@ -604,7 +607,7 @@
         "id": "2captcha-demo",
         "outcome": "auto",
         "verdict": "PASS",
-        "score": 0.9
+        "score": 0.7
       },
       {
         "id": "turnstile-demo",

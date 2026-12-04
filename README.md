@@ -40,13 +40,13 @@ The agent installs Stelz, connects its browser tools, and opens the Stelz UI.
 
 ### Agent tasks
 
-On 2026-12-03 (Stelz 0.6.3), the bb-opencode agent with opencode-go/deepseek-v4.1-flash (low) drove the stelz stack through MCP on 7 local tasks, with 3 planned attempts per task.
+On 2026-12-04 (Stelz 0.6.3), the bb-opencode agent with opencode-go/deepseek-v4.1-flash (low) drove the stelz stack through MCP on 7 local tasks, with 3 planned attempts per task.
 
 | Task | What it checks | Result |
 | --- | --- | --- |
 | `context-menu` | Use a page context menu | 3/3 automatic |
 | `download` | Read a downloaded file | 3/3 automatic |
-| `dynamic-tabs` | Complete delayed actions across tabs | 2/3 automatic |
+| `dynamic-tabs` | Complete delayed actions across tabs | 3/3 automatic |
 | `long-form` | Enter and confirm multiline text | 3/3 automatic |
 | `session-restart` | Keep a signed-in session after restart | 3/3 automatic |
 | `shortcut` | Send an exact key combination | 3/3 automatic |
@@ -54,13 +54,13 @@ On 2026-12-03 (Stelz 0.6.3), the bb-opencode agent with opencode-go/deepseek-v4.
 
 ### Runtime
 
-On 2026-12-03 (Stelz 0.6.3), the Bun 1.4.5 runner used the Stelz SDK to measure Start time and resource use on one machine.
+On 2026-12-04 (Stelz 0.6.3), the Bun 1.4.5 runner used the Stelz SDK to measure Start time and resource use on one machine.
 
 | Metric | Value |
 | --- | --- |
-| Start median (cold / warm) | 9.787 s / 9.793 s |
+| Start median (cold / warm) | 4.2 s / 3.5 s |
 | Highest tier ready | 20 profiles |
-| Memory at that tier (median summed RSS) | 30.18 GiB |
+| Memory at that tier (median summed RSS) | 27.4 GiB |
 
 ### Public sites
 
@@ -68,15 +68,13 @@ On 2026-12-04 (Stelz 0.6.3), the Bun public-site runner used Stelz MCP to read v
 
 | Site | What it checks | Verdict |
 | --- | --- | --- |
-| Fingerprint Playground | Device and browser signals | FAIL |
+| Fingerprint Playground | Device and browser signals | FAIL (High-Activity Device) |
 | Fingerprint web scraping | Access to flight search results | PASS |
 | Pixelscan | Fingerprint consistency | INCONCLUSIVE (failed: Fingerprint, pending: Bot check) |
 | Rebrowser | Browser automation signals | PASS |
 | reCAPTCHA v3 score demo | reCAPTCHA v3 score | PASS (score 0.9) |
-| 2Captcha reCAPTCHA v3 demo | reCAPTCHA v3 score | PASS (score 0.9) |
+| 2Captcha reCAPTCHA v3 demo | reCAPTCHA v3 score | PASS (score 0.7) |
 | Turnstile non-interactive demo | Non-interactive challenge completion | PASS |
-
-Comparator results are pending.
 
 A pass does not guarantee that websites cannot detect automation.
 
