@@ -1,6 +1,6 @@
 {
   "name": "stelz",
-  "version": "0.6.3",
+  "version": "0.7.0",
   "description": "Standalone persistent Camoufox profiles with exclusive MCP control",
   "keywords": [
     "automation",
