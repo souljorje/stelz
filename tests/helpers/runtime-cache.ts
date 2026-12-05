@@ -13,11 +13,9 @@ import {
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
-import {
-  browserPlan,
-  prepareBrowser,
-} from '../../src/browser/browser-setup.ts';
-import { browserExecutable } from '../../src/browser/camoufox.ts';
+import { browserPlan, prepareBrowser } from '#src/browser/browser-setup.ts';
+import { browserExecutable } from '#src/browser/camoufox.ts';
+
 import { assertTestHome } from './test-home.ts';
 
 const root = resolve(import.meta.dir, '../..');

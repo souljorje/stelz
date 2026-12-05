@@ -9,7 +9,7 @@ if (!sdkModule || !profileId || !origin) {
 }
 const { acquire, start } = (await import(
   sdkModule
-)) as typeof import('../../src/sdk/index.ts');
+)) as typeof import('#src/sdk/index.ts');
 function assert(value: unknown, message: string): asserts value {
   if (!value) {
     throw Error(message);

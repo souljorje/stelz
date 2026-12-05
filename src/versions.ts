@@ -1,4 +1,4 @@
-import manifest from '../package.json' with { type: 'json' };
+import manifest from '#package.json' with { type: 'json' };
 
 export const STELZ_VERSION = manifest.version;
 export const UPSTREAM_VERSION = manifest.dependencies['@askjo/camofox-browser'];

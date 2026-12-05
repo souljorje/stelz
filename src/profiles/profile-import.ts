@@ -15,7 +15,8 @@ import { createServer, isIP, type Server } from 'node:net';
 import { isAbsolute, join } from 'node:path';
 import { parseEnv } from 'node:util';
 
-import { isTypingMode } from '../browser/typing.ts';
+import { isTypingMode } from '#src/browser/typing.ts';
+
 import {
   executable,
   HOME_DIR,

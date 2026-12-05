@@ -1,5 +1,6 @@
-import type { UiAction } from '../api/contracts.ts';
-import { profile } from '../profiles/config.ts';
+import type { UiAction } from '#src/api/contracts.ts';
+import { profile } from '#src/profiles/config.ts';
+
 import {
   intervention,
   recheck,

@@ -16,20 +16,17 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
-import { entries, excluded } from '../../src/browser/catalog.ts';
+import { entries, excluded } from '#src/browser/catalog.ts';
 import {
   commitFingerprint,
   stageFingerprint,
   writeInitialized,
-} from '../../src/browser/fingerprint-transaction.ts';
-import {
-  type Controller,
-  createControllerLease,
-} from '../../src/mcp/controller.ts';
-import { configurationHash, type Profile } from '../../src/profiles/config.ts';
-import { lock, processStart } from '../../src/runtime/runtime.ts';
-import { UPSTREAM_VERSION } from '../../src/versions.ts';
-import { createMockPackage } from '../helpers/mock-package.ts';
+} from '#src/browser/fingerprint-transaction.ts';
+import { type Controller, createControllerLease } from '#src/mcp/controller.ts';
+import { configurationHash, type Profile } from '#src/profiles/config.ts';
+import { lock, processStart } from '#src/runtime/runtime.ts';
+import { UPSTREAM_VERSION } from '#src/versions.ts';
+import { createMockPackage } from '#tests/helpers/mock-package.ts';
 
 const bun = Bun.which('bun')!,
   stamp = processStart(process.pid)!;

@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
-import { assertBundledPatches } from '../src/browser/camofox-adapter.ts';
+import { assertBundledPatches } from '#src/browser/camofox-adapter.ts';
 
 const serverName = '@askjo/camofox-browser';
 const serverFiles = ['server.js', 'lib/downloads.js'];

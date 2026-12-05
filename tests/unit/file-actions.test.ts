@@ -6,14 +6,14 @@ import {
   fileActionBudget,
   uploadInPage,
   webDownload,
-} from '../../src/browser/file-actions.ts';
-import { FileError } from '../../src/profiles/file-contract.ts';
+} from '#src/browser/file-actions.ts';
+import { FileError } from '#src/profiles/file-contract.ts';
 import {
   fakeBrowserUpload,
   staged,
   TestElement,
   TestInput,
-} from '../helpers/upload-fixture.ts';
+} from '#tests/helpers/upload-fixture.ts';
 
 function blockEventLoop(ms: number) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);

@@ -1,4 +1,5 @@
-import { alive } from '../profiles/config.ts';
+import { alive } from '#src/profiles/config.ts';
+
 import type { ControllerSummary } from './control-protocol.ts';
 export type Controller = { id: string; pid: number; label: string };
 // Ownership lives in the browser service. Client processes do not own browser lifetime.

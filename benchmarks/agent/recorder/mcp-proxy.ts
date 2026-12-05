@@ -18,7 +18,8 @@ import { constants } from 'node:os';
 import { dirname, join } from 'node:path';
 import { finished } from 'node:stream/promises';
 
-import type { TrajectoryStep } from '../runners/contracts.ts';
+import type { TrajectoryStep } from '#benchmarks/agent/runners/contracts.ts';
+
 import {
   fingerprintIndex,
   fingerprints,

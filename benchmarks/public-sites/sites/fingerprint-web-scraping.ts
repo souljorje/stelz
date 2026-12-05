@@ -1,4 +1,4 @@
-import { fail, pass, pending, site } from '../site.ts';
+import { fail, pass, pending, site } from '#benchmarks/public-sites/site.ts';
 
 export default site({
   id: 'fingerprint-web-scraping',

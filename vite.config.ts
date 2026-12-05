@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { getRequestListener } from '@hono/node-server';
 import { defineConfig, type Plugin } from 'vite';
 
-import { inspectBundledDependencies } from './scripts/bundled-dependencies.ts';
+import { inspectBundledDependencies } from '#scripts/bundled-dependencies.ts';
 
 const root = import.meta.dirname;
 const dist = join(root, 'dist'),
@@ -16,9 +16,9 @@ const stelzUi: Plugin = {
   apply: 'serve',
   async configureServer(vite) {
     process.env.STELZ_HOME ||= mkdtempSync(join(tmpdir(), 'stelz-dev-'));
-    const { initialize } = await import('./src/profiles/config.ts');
+    const { initialize } = await import('#src/profiles/config.ts');
     const { createUiApp, createUiSessionState } =
-      await import('./src/api/ui-app.ts');
+      await import('#src/api/ui-app.ts');
     initialize();
     const sessionState = createUiSessionState();
     const app = createUiApp({ assets: {}, sessionState });

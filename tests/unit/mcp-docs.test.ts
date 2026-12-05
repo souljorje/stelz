@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
-import { toolTable } from '../../scripts/mcp-tools.ts';
+import { toolTable } from '#scripts/mcp-tools.ts';
 
 test('the tool table in docs/mcp.md matches the catalog', async () => {
   const doc = readFileSync(

@@ -5,11 +5,12 @@ import {
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 
-import type { ToolResult } from '../browser/catalog.ts';
-import { LocationError } from '../browser/location.ts';
-import { settings } from '../profiles/config.ts';
-import { FileError } from '../profiles/file-contract.ts';
-import { STELZ_VERSION } from '../versions.ts';
+import type { ToolResult } from '#src/browser/catalog.ts';
+import { LocationError } from '#src/browser/location.ts';
+import { settings } from '#src/profiles/config.ts';
+import { FileError } from '#src/profiles/file-contract.ts';
+import { STELZ_VERSION } from '#src/versions.ts';
+
 import { loadContracts } from './contracts.ts';
 import { createControlRegistry } from './control-registry.ts';
 import { createDispatch } from './dispatch.ts';

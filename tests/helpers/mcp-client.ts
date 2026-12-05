@@ -1,6 +1,6 @@
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 
-import { FILE_TOOLS } from '../../src/profiles/file-contract.ts';
+import { FILE_TOOLS } from '#src/profiles/file-contract.ts';
 
 export function fileMcpArgs(cli: string) {
   return [

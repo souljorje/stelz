@@ -20,7 +20,7 @@ import {
   readFingerprintJournal,
   stageFingerprint,
   writeInitialized,
-} from '../../src/browser/fingerprint-transaction.ts';
+} from '#src/browser/fingerprint-transaction.ts';
 
 const engine = 'a'.repeat(64);
 const pin = (width = 1440) => ({

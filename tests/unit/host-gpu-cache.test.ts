@@ -10,8 +10,8 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import type { HostGpu } from '../../src/browser/camoufox.ts';
-import { cacheHostGpu } from '../../src/browser/host-gpu-cache.ts';
+import type { HostGpu } from '#src/browser/camoufox.ts';
+import { cacheHostGpu } from '#src/browser/host-gpu-cache.ts';
 
 const renderingPref = 'gfx.webrender.all';
 const gpu: Awaited<ReturnType<HostGpu>> = ['Apple', 'Apple M1 Max'];

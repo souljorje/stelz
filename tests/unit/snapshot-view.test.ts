@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { parseAria } from '../../src/browser/aria.ts';
+import { parseAria } from '#src/browser/aria.ts';
 import {
   buildView,
   edits,
@@ -8,14 +8,14 @@ import {
   type ViewOptions,
   windowRows,
   windowView,
-} from '../../src/browser/snapshot-view.ts';
+} from '#src/browser/snapshot-view.ts';
 import {
   annotate,
   google,
   helpers,
   shop,
   withFrame,
-} from '../helpers/aria-fixtures.ts';
+} from '#tests/helpers/aria-fixtures.ts';
 
 const nodes = (plain: string) => parseAria(annotate(plain).yaml);
 const view = (plain: string, options: ViewOptions = {}, before?: string) =>

@@ -2,7 +2,8 @@ import type {
   ProfileWindows as Windows,
   ShowProfileWindow,
   UiProfile,
-} from '../../src/api/contracts.ts';
+} from '#src/api/contracts.ts';
+
 import { profilePath } from './api.ts';
 import { Icon, Notice } from './components';
 import type { ActionContext } from './model.ts';

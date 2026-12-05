@@ -10,7 +10,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { STELZ_VERSION } from '../../src/versions.ts';
+import { STELZ_VERSION } from '#src/versions.ts';
 
 test('unbuilt source resolves the package and supervisor from an empty cwd', () => {
   const temp = mkdtempSync(join(tmpdir(), 'stelz-source-paths-'));
@@ -30,7 +30,7 @@ test('unbuilt source resolves the package and supervisor from an empty cwd', () 
     const driver = join(product, 'src/paths-driver.ts');
     writeFileSync(
       driver,
-      `import { ROOT, entry, HOME_DIR } from "./profiles/config.ts";
+      `import { ROOT, entry, HOME_DIR } from "#src/profiles/config.ts";
 import { STELZ_VERSION } from "./versions.ts";
 console.log(JSON.stringify({ root: ROOT, home: HOME_DIR, supervisor: entry("supervisor"), cli: entry("cli"), version: STELZ_VERSION }));`,
     );

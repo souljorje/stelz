@@ -1,14 +1,11 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
-import * as guard from '../../src/browser/click-guard.ts';
+import * as guard from '#src/browser/click-guard.ts';
 
 // The plugin decides whether a failed click attempt may have reached the page. The patched server imports it.
 const errors = await import(
-  new URL(
-    '../../node_modules/@askjo/camofox-browser/lib/browser-errors.js',
-    import.meta.url,
-  ).href
+  import.meta.resolve('@askjo/camofox-browser/lib/browser-errors.js')
 );
 // Playwright's call log, as a timed-out click reports it.
 const timeout = (...steps: string[]) =>

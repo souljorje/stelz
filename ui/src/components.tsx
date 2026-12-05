@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 
-import type { UiAction, UiPhase, UiProfile } from '../../src/api/contracts.ts';
+import type { UiAction, UiPhase, UiProfile } from '#src/api/contracts.ts';
+
 import type { ActionContext } from './model.ts';
 import { actionLabels, actionReason, phaseLabels, redact } from './model.ts';
 

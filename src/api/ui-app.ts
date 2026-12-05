@@ -8,9 +8,10 @@ import { createMiddleware } from 'hono/factory';
 import { methodNotAllowed } from 'hono/method-not-allowed';
 import { matchedRoutes } from 'hono/route';
 
-import { LocationError } from '../browser/location.ts';
-import { ROOT } from '../profiles/config.ts';
-import { runLifecycle } from '../runtime/operations.ts';
+import { LocationError } from '#src/browser/location.ts';
+import { ROOT } from '#src/profiles/config.ts';
+import { runLifecycle } from '#src/runtime/operations.ts';
+
 import { UI_ACTIONS, type UiAction, type UiModel } from './contracts.ts';
 import { mediaType } from './media-type.ts';
 import {

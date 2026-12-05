@@ -7,12 +7,9 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
-import {
-  profileAppearance,
-  type ProfileWindows,
-} from '../../src/api/contracts.ts';
-import { parseToolText, routeProfileTools } from '../helpers/mcp-client.ts';
-import { assertTestHome } from '../helpers/test-home.ts';
+import { profileAppearance, type ProfileWindows } from '#src/api/contracts.ts';
+import { parseToolText, routeProfileTools } from '#tests/helpers/mcp-client.ts';
+import { assertTestHome } from '#tests/helpers/test-home.ts';
 
 const [cli, origin, ...ids] = process.argv.slice(2);
 if (!cli || !origin || ids.length !== 2) {
@@ -21,7 +18,7 @@ if (!cli || !origin || ids.length !== 2) {
   );
 }
 const home = assertTestHome(process.env.STELZ_HOME || '');
-const { createWindowModel } = await import('../../src/api/window-model.ts');
+const { createWindowModel } = await import('#src/api/window-model.ts');
 const windows = createWindowModel();
 const bun = Bun.which('bun')!;
 const env: Record<string, string> = { STELZ_HOME: home };

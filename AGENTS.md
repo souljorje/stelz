@@ -3,6 +3,7 @@
 - Be brief. Use TypeScript and Bun for custom code.
 - Keep all documentation concise. Reference existing details instead of repeating them.
 - Review code for DRY and YAGNI. Fix only concrete findings.
+- Use package import aliases for modules in other folders, including in generated code, backtick strings, and inline TypeScript import types. Use `./` for modules in the same folder.
 - One behavior has one test, at the cheapest level that proves it. See `docs/development/testing.md`.
 - Product checks live in `tests/`. On-demand evals live in `benchmarks/<suite>/` with their own tests.
 - After a fix to browser behavior, run `bun run test:browser`. Run the full archive checks once per candidate. See `docs/development/acceptance.md`.

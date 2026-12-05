@@ -1,22 +1,22 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
-import type { Tool, ToolResult } from '../browser/catalog.ts';
-import { MAX_MAX_CHARS, NO_REF_NOTE } from '../browser/snapshot-view.ts';
-import type { TypingMode } from '../browser/typing.ts';
+import type { Tool, ToolResult } from '#src/browser/catalog.ts';
+import { MAX_MAX_CHARS, NO_REF_NOTE } from '#src/browser/snapshot-view.ts';
+import type { TypingMode } from '#src/browser/typing.ts';
 import {
   type Binding,
   type ControlTransport,
   createControlRegistry,
-} from '../mcp/control-registry.ts';
-import { createDispatch, type Dispatch } from '../mcp/dispatch.ts';
-import { assertScriptsAllowed } from '../profiles/allow-scripts.ts';
+} from '#src/mcp/control-registry.ts';
+import { createDispatch, type Dispatch } from '#src/mcp/dispatch.ts';
+import { assertScriptsAllowed } from '#src/profiles/allow-scripts.ts';
 import {
   type DownloadFile,
   FILE_TOOLS,
   FileError,
   type UploadFile,
-} from '../profiles/file-contract.ts';
+} from '#src/profiles/file-contract.ts';
 
 // The script SDK. It calls the same dispatch as the MCP server and reads the raw payloads. It never parses formatted text.
 // src/sdk/index.ts connects it to the browser service. Tests connect it to a fake transport.

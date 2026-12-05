@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { constants, readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 
-import { replaceFile } from '../profiles/replace-file.ts';
+import { replaceFile } from '#src/profiles/replace-file.ts';
+
 import { browserMetadata } from './browser-metadata.ts';
 import type { HostGpu } from './camoufox.ts';
 

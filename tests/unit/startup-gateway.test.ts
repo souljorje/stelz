@@ -12,13 +12,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { entries } from '../../src/browser/catalog.ts';
-import { initializedFingerprint } from '../../src/browser/fingerprint-transaction.ts';
-import { createControlRegistry } from '../../src/mcp/control-registry.ts';
-import { ROOT } from '../../src/paths.ts';
-import { processStart } from '../../src/runtime/profile-process.ts';
-import { UPSTREAM_VERSION } from '../../src/versions.ts';
-import { createMockPackage } from '../helpers/mock-package.ts';
+import { entries } from '#src/browser/catalog.ts';
+import { initializedFingerprint } from '#src/browser/fingerprint-transaction.ts';
+import { createControlRegistry } from '#src/mcp/control-registry.ts';
+import { ROOT } from '#src/paths.ts';
+import { processStart } from '#src/runtime/profile-process.ts';
+import { UPSTREAM_VERSION } from '#src/versions.ts';
+import { createMockPackage } from '#tests/helpers/mock-package.ts';
 
 async function fixture() {
   const directory = mkdtempSync(join(tmpdir(), 'stelz-gateway-')),
@@ -58,7 +58,7 @@ async function fixture() {
     entrypoints: [join(ROOT, 'src/browser/plugin.ts')],
     target: 'node',
     format: 'esm',
-    packages: 'external',
+    external: ['camoufox/dist/coherence.js'],
     outdir: output,
     naming: 'plugin.js',
   });

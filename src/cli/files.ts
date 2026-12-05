@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs';
 
-import { CONFIG_FILE, HOME_DIR, settings } from '../profiles/config.ts';
-import { FileError } from '../profiles/file-contract.ts';
-import { createFileStore } from '../profiles/file-store.ts';
-import { prepareProfileConfiguration } from '../profiles/profile-configuration.ts';
+import { CONFIG_FILE, HOME_DIR, settings } from '#src/profiles/config.ts';
+import { FileError } from '#src/profiles/file-contract.ts';
+import { createFileStore } from '#src/profiles/file-store.ts';
+import { prepareProfileConfiguration } from '#src/profiles/profile-configuration.ts';
 
 export const filesUsage = [
   'stelz profile files stage ID PATH [--json]',

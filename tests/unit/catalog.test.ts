@@ -8,7 +8,7 @@ import {
   entries,
   excluded,
   toolArguments,
-} from '../../src/browser/catalog.ts';
+} from '#src/browser/catalog.ts';
 import {
   ACTION_LIMIT_MS,
   EVALUATE_DEFAULT_MS,
@@ -19,18 +19,15 @@ import {
   TYPING_LIMIT_MS,
   WAIT_DEFAULT_MS,
   WAIT_MAX_MS,
-} from '../../src/browser/deadlines.ts';
+} from '#src/browser/deadlines.ts';
 import {
   DEFAULT_MAX_CHARS,
   MAX_MAX_CHARS,
   MIN_MAX_CHARS,
-} from '../../src/browser/snapshot-view.ts';
+} from '#src/browser/snapshot-view.ts';
 
 const upstream = (await import(
-  new URL(
-    '../../node_modules/@askjo/camofox-browser/mcp/lib/tool-contracts.mjs',
-    import.meta.url,
-  ).href
+  import.meta.resolve('@askjo/camofox-browser/mcp/lib/tool-contracts.mjs')
 )) as Contracts;
 const tabId = '79bed5c4-d5b8-4369-9d13-b159451ece91';
 const tools = browserTools(upstream.TOOL_DEFS);

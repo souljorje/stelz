@@ -10,6 +10,26 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { evaluate } from '#benchmarks/agent/evaluators/fixture-state.ts';
+import { startFixture } from '#benchmarks/agent/fixtures/local.ts';
+import {
+  journalIdentity,
+  recordingPaths,
+} from '#benchmarks/agent/recorder/mcp-proxy.ts';
+import { fingerprints } from '#benchmarks/agent/recorder/redactions.ts';
+import {
+  bbOpenCode,
+  countInterventions,
+  outOfScope,
+  usageOf,
+} from '#benchmarks/agent/runners/bb-opencode.ts';
+import type {
+  AgentAdapter,
+  AgentRun,
+  BrowserStack,
+  Task,
+} from '#benchmarks/agent/runners/contracts.ts';
+
 import {
   type BatchInput,
   loadTasks,
@@ -18,22 +38,6 @@ import {
   summarize,
   validResult,
 } from './core.ts';
-import { evaluate } from './evaluators/fixture-state.ts';
-import { startFixture } from './fixtures/local.ts';
-import { journalIdentity, recordingPaths } from './recorder/mcp-proxy.ts';
-import { fingerprints } from './recorder/redactions.ts';
-import {
-  bbOpenCode,
-  countInterventions,
-  outOfScope,
-  usageOf,
-} from './runners/bb-opencode.ts';
-import type {
-  AgentAdapter,
-  AgentRun,
-  BrowserStack,
-  Task,
-} from './runners/contracts.ts';
 
 const taskDirectory = join(import.meta.dir, 'tasks/local');
 const loadedTasks = loadTasks(taskDirectory);

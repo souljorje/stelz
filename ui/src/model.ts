@@ -5,7 +5,7 @@ import type {
   UiPhase,
   UiProfile,
   UiSnapshot,
-} from '../../src/api/contracts.ts';
+} from '#src/api/contracts.ts';
 
 export const phaseLabels: Record<UiPhase, string> = {
   starting: 'Starting',

@@ -3,14 +3,14 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
-import { entry, HOME_DIR } from '../src/profiles/config.ts';
-import { STELZ_VERSION } from '../src/versions.ts';
+import { entry, HOME_DIR } from '#src/profiles/config.ts';
+import { STELZ_VERSION } from '#src/versions.ts';
 import {
   fileMcpArgs,
   redactControlHandles,
   requiresControl,
   routeProfileTools,
-} from '../tests/helpers/mcp-client.ts';
+} from '#tests/helpers/mcp-client.ts';
 const [id, name = 'profile_status', input = '{}'] = process.argv.slice(2);
 if (!id) {
   throw Error('Select a profile: bun scripts/call.ts ID [TOOL] [JSON]');

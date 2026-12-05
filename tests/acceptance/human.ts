@@ -5,11 +5,14 @@ import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
-import { fixture } from '../helpers/fixture.ts';
-import { parseToolText, routeProfileTools } from '../helpers/mcp-client.ts';
-import { unusedPorts } from '../helpers/ports.ts';
-import { saveRuntimeCache, useRuntimeCache } from '../helpers/runtime-cache.ts';
-import { createTestHome } from '../helpers/test-home.ts';
+import { fixture } from '#tests/helpers/fixture.ts';
+import { parseToolText, routeProfileTools } from '#tests/helpers/mcp-client.ts';
+import { unusedPorts } from '#tests/helpers/ports.ts';
+import {
+  saveRuntimeCache,
+  useRuntimeCache,
+} from '#tests/helpers/runtime-cache.ts';
+import { createTestHome } from '#tests/helpers/test-home.ts';
 const root = resolve(import.meta.dir, '../..');
 const home = createTestHome('human-acceptance'),
   cli = process.env.STELZ_TEST_CLI || join(root, 'src/cli/cli.ts'),

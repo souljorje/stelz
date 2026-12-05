@@ -3,15 +3,16 @@ import {
   type Tool,
   toolArguments,
   type ToolResult,
-} from '../browser/catalog.ts';
+} from '#src/browser/catalog.ts';
 import {
   anyProfileAllowsScripts,
   assertScriptsAllowed,
-} from '../profiles/allow-scripts.ts';
-import { HOME_DIR, settings } from '../profiles/config.ts';
-import { ensureProfile } from '../profiles/profile-configuration.ts';
-import { runLifecycle } from '../runtime/operations.ts';
-import { reportStatus } from '../runtime/runtime.ts';
+} from '#src/profiles/allow-scripts.ts';
+import { HOME_DIR, settings } from '#src/profiles/config.ts';
+import { ensureProfile } from '#src/profiles/profile-configuration.ts';
+import { runLifecycle } from '#src/runtime/operations.ts';
+import { reportStatus } from '#src/runtime/runtime.ts';
+
 import type { createControlRegistry } from './control-registry.ts';
 
 // Argument checks and routing for every Stelz tool. The MCP server and the SDK both call it.

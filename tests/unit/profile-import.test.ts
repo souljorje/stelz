@@ -19,7 +19,7 @@ import { parseEnv } from 'node:util';
 import type {
   PortableProfile,
   ProfileArchiveManifest,
-} from '../../src/profiles/profile-transfer-types.ts';
+} from '#src/profiles/profile-transfer-types.ts';
 
 const root = resolve(import.meta.dir, '../..'),
   homes: string[] = [];

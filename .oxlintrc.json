@@ -6,6 +6,17 @@
   },
   "rules": {
     "eslint/curly": ["error", "all"],
+    "eslint/no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "regex": "^(?:\\.\\./|\\./[^/]+/)",
+            "message": "Use a package import alias to cross folders."
+          }
+        ]
+      }
+    ],
     // Input validation rejects control characters with these expressions, in 11 places.
     "eslint/no-control-regex": "off"
   }

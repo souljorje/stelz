@@ -1,7 +1,8 @@
 import { useEffect, useId, useState } from 'react';
 import type { FormEvent } from 'react';
 
-import type { UiNetworkUpdate, UiProfile } from '../../src/api/contracts.ts';
+import type { UiNetworkUpdate, UiProfile } from '#src/api/contracts.ts';
+
 import { ApiError, errorMessage } from './api.ts';
 import { KeyValues, Notice } from './components';
 import {

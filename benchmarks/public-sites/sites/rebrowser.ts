@@ -1,4 +1,10 @@
-import { type Assessment, fail, pass, pending, site } from '../site.ts';
+import {
+  type Assessment,
+  fail,
+  pass,
+  pending,
+  site,
+} from '#benchmarks/public-sites/site.ts';
 
 const applicable = [
   'navigatorWebdriver',

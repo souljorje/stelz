@@ -4,7 +4,7 @@ import {
   identityKey,
   readTab,
   TAB_STATE_CHANGED,
-} from '../../src/browser/tab-state.ts';
+} from '#src/browser/tab-state.ts';
 
 const tabId = '79bed5c4-d5b8-4369-9d13-b159451ece91';
 const entry = { role: 'button', name: 'Save', nth: 0 };

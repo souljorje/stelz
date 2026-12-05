@@ -3,24 +3,24 @@ import { existsSync } from 'node:fs';
 import { lstat, mkdir, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
-import { CONFIG_FILE, HOME_DIR, STATE } from '../profiles/config.ts';
-import { readProfileArchive } from '../profiles/profile-archive.ts';
-import { checkCatalogDirectory } from '../profiles/profile-catalog.ts';
+import { CONFIG_FILE, HOME_DIR, STATE } from '#src/profiles/config.ts';
+import { readProfileArchive } from '#src/profiles/profile-archive.ts';
+import { checkCatalogDirectory } from '#src/profiles/profile-catalog.ts';
 import {
   ProfileCatalogError,
   ProfileConfigurationError,
-} from '../profiles/profile-configuration.ts';
-import { exportProfileArchive } from '../profiles/profile-export.ts';
-import { ProfileImportTransactionError } from '../profiles/profile-import-transaction.ts';
+} from '#src/profiles/profile-configuration.ts';
+import { exportProfileArchive } from '#src/profiles/profile-export.ts';
+import { ProfileImportTransactionError } from '#src/profiles/profile-import-transaction.ts';
 import {
   commitProfileImport,
   inspectProfileImport,
-} from '../profiles/profile-import.ts';
+} from '#src/profiles/profile-import.ts';
 import {
   ProfileTransferError,
   type TransferFingerprintDiagnostic,
-} from '../profiles/profile-transfer-types.ts';
-import { processStart } from '../runtime/profile-process.ts';
+} from '#src/profiles/profile-transfer-types.ts';
+import { processStart } from '#src/runtime/profile-process.ts';
 
 export const transferUsage = [
   'stelz profile export ID... --output FILE [--json]',

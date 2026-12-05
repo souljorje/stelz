@@ -29,13 +29,13 @@ export {
   running,
   type Running,
 } from './profile-process.ts';
-import { initializedFingerprint } from '../browser/fingerprint-transaction.ts';
+import { initializedFingerprint } from '#src/browser/fingerprint-transaction.ts';
 import {
   LocationError,
   type LocationRecord,
   readLocationRecord,
   writeLocationRecord,
-} from '../browser/location.ts';
+} from '#src/browser/location.ts';
 import {
   base,
   CONFIG_FILE,
@@ -53,13 +53,14 @@ import {
   save,
   settings,
   STATE,
-} from '../profiles/config.ts';
-import { pendingNetworkTransaction } from '../profiles/network-transaction.ts';
+} from '#src/profiles/config.ts';
+import { pendingNetworkTransaction } from '#src/profiles/network-transaction.ts';
 import {
   prepareProfileConfiguration,
   recoverProfileCatalog,
-} from '../profiles/profile-configuration.ts';
-import { pendingProfileImport } from '../profiles/profile-import-transaction.ts';
+} from '#src/profiles/profile-configuration.ts';
+import { pendingProfileImport } from '#src/profiles/profile-import-transaction.ts';
+
 import {
   assertLocationCurrent,
   checkProfileLocation,

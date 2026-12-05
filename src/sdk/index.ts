@@ -29,8 +29,8 @@ export {
   FileError,
   type DownloadFile,
   type UploadFile,
-} from '../profiles/file-contract.ts';
-export { LocationError } from '../browser/location.ts';
+} from '#src/profiles/file-contract.ts';
+export { LocationError } from '#src/browser/location.ts';
 
 const sdk = createSdk(connectLocal);
 

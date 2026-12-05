@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { dedicatedProxyInputs } from '../helpers/dedicated-proxy.ts';
+import { dedicatedProxyInputs } from '#tests/helpers/dedicated-proxy.ts';
 
 const proxy = 'http://fixture:secret@proxy.invalid:8080';
 

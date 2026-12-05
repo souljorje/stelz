@@ -12,9 +12,10 @@ import { join, resolve } from 'node:path';
 import {
   assertArchiveUnchanged,
   packageArguments,
-} from '../../scripts/package-archive.ts';
-import { dedicatedProxyInputs } from '../helpers/dedicated-proxy.ts';
-import { nativeSmoke } from '../helpers/native-dependencies.ts';
+} from '#scripts/package-archive.ts';
+import { dedicatedProxyInputs } from '#tests/helpers/dedicated-proxy.ts';
+import { nativeSmoke } from '#tests/helpers/native-dependencies.ts';
+
 import { installPackage } from './install.ts';
 const root = resolve(import.meta.dir, '../..');
 const input = packageArguments(process.argv.slice(2), [

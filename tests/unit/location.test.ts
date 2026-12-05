@@ -3,8 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { geoipPlan, prepareGeoip } from '../../src/browser/geoip-setup.ts';
-import { verifyLaunchLocation } from '../../src/browser/location-launch.ts';
+import { geoipPlan, prepareGeoip } from '#src/browser/geoip-setup.ts';
+import { verifyLaunchLocation } from '#src/browser/location-launch.ts';
 import {
   checkBrowserLocation,
   GEOIP_SOURCES,
@@ -19,12 +19,12 @@ import {
   parseLocationPolicy,
   resolveLocation,
   validateGeoip,
-} from '../../src/browser/location.ts';
+} from '#src/browser/location.ts';
 import {
   fixtureLocation,
   geoipFixture,
   managedFixture,
-} from '../helpers/geoip-fixture.ts';
+} from '#tests/helpers/geoip-fixture.ts';
 
 const homes: string[] = [];
 const repositories = {

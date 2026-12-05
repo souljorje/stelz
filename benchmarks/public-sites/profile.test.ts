@@ -9,7 +9,8 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { createTestHome } from '../../tests/helpers/test-home.ts';
+import { createTestHome } from '#tests/helpers/test-home.ts';
+
 import { lockPublicProfile, parsePublicNetwork } from './profile.ts';
 
 const proxy = 'http://fixture:secret@proxy.invalid:8080';

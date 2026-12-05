@@ -3,11 +3,12 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
+import { startFixture } from '#benchmarks/agent/fixtures/local.ts';
+import { bbOpenCode } from '#benchmarks/agent/runners/bb-opencode.ts';
+import { command } from '#benchmarks/agent/runners/contracts.ts';
+import { createStelzStack } from '#benchmarks/agent/runners/stelz.ts';
+
 import { loadTasks, runBatch } from './core.ts';
-import { startFixture } from './fixtures/local.ts';
-import { bbOpenCode } from './runners/bb-opencode.ts';
-import { command } from './runners/contracts.ts';
-import { createStelzStack } from './runners/stelz.ts';
 
 const adapters = {
   agents: { 'bb-opencode': bbOpenCode },

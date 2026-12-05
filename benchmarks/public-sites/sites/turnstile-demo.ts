@@ -1,4 +1,4 @@
-import { pass, pending, site } from '../site.ts';
+import { pass, pending, site } from '#benchmarks/public-sites/site.ts';
 
 export default site({
   id: 'turnstile-demo',

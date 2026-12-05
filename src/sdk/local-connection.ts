@@ -1,6 +1,7 @@
-import { loadContracts } from '../mcp/contracts.ts';
-import { serviceTransport } from '../mcp/service-binding.ts';
-import { HOME_DIR, settings } from '../profiles/config.ts';
+import { loadContracts } from '#src/mcp/contracts.ts';
+import { serviceTransport } from '#src/mcp/service-binding.ts';
+import { HOME_DIR, settings } from '#src/profiles/config.ts';
+
 import { createLink, type Link } from './client.ts';
 
 export async function connectLocal(label: string): Promise<Link> {

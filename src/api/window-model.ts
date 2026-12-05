@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import type { ProfileWindows, ShowProfileWindow } from '../api/contracts.ts';
-import { base, dir, profile } from '../profiles/config.ts';
-import { assertRunning, reportStatus, running } from '../runtime/runtime.ts';
+import type { ProfileWindows, ShowProfileWindow } from '#src/api/contracts.ts';
+import { base, dir, profile } from '#src/profiles/config.ts';
+import { assertRunning, reportStatus, running } from '#src/runtime/runtime.ts';
+
 import { createUiRedactor } from './ui-model.ts';
 
 export type WindowModel = {

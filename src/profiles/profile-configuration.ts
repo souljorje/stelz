@@ -10,14 +10,15 @@ import { createServer, isIP } from 'node:net';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 
-import { isTypingMode } from '../browser/typing.ts';
+import { isTypingMode } from '#src/browser/typing.ts';
 import {
   assertStoppedProfile,
   lock,
   observe,
   observeStatus,
   running,
-} from '../runtime/profile-process.ts';
+} from '#src/runtime/profile-process.ts';
+
 import {
   CONFIG_FILE,
   dir,

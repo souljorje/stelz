@@ -9,7 +9,10 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { createTestHome } from '../../tests/helpers/test-home.ts';
+import { type SiteId, SITES } from '#benchmarks/public-sites/sites/index.ts';
+import pixelscan from '#benchmarks/public-sites/sites/pixelscan.ts';
+import { createTestHome } from '#tests/helpers/test-home.ts';
+
 import { SITE_DEADLINE_MS } from './check-site.ts';
 import {
   parsePublicArgs,
@@ -17,8 +20,6 @@ import {
   runPublicSites,
   type ToolReply,
 } from './run.ts';
-import { type SiteId, SITES } from './sites/index.ts';
-import pixelscan from './sites/pixelscan.ts';
 
 const directories: string[] = [];
 afterEach(() => {

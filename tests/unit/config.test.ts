@@ -7,7 +7,7 @@ import {
   type Profile,
   proxyEnvironment,
   validateSettings,
-} from '../../src/profiles/config.ts';
+} from '#src/profiles/config.ts';
 const p: Profile = { id: 'unit', port: 9471, proxyEnv: 'STELZ_UNIT_PROXY' };
 const folder = mkdtempSync(join(tmpdir(), 'stelz-unit-'));
 afterAll(() => {
@@ -16,7 +16,7 @@ afterAll(() => {
 });
 test('init creates an empty catalog and preserves existing profiles', async () => {
   const home = join(folder, 'defaults');
-  const script = `import { initialize, settings, proxyEnvironment } from ${JSON.stringify(join(import.meta.dir, '../../src/profiles/config.ts'))}; initialize(); console.log(JSON.stringify(settings().profiles.map(p => ({storage:p.storage,proxy:proxyEnvironment(p)}))));`;
+  const script = `import { initialize, settings, proxyEnvironment } from ${JSON.stringify(import.meta.resolve('#src/profiles/config.ts'))}; initialize(); console.log(JSON.stringify(settings().profiles.map(p => ({storage:p.storage,proxy:proxyEnvironment(p)}))));`;
   const initialize = async () => {
     const child = Bun.spawn([process.execPath, '--no-env-file', '-e', script], {
       env: { ...process.env, STELZ_HOME: home },

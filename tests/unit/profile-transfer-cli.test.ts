@@ -10,7 +10,7 @@ import {
 import { join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 
-import { createTestHome, initializeHome } from '../helpers/test-home.ts';
+import { createTestHome, initializeHome } from '#tests/helpers/test-home.ts';
 
 const cli =
     process.env.STELZ_TEST_CLI ||

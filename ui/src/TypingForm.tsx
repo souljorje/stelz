@@ -4,7 +4,8 @@ import type {
   TypingMode,
   UiProfile,
   UiTypingUpdate,
-} from '../../src/api/contracts.ts';
+} from '#src/api/contracts.ts';
+
 import { errorMessage } from './api.ts';
 import { Notice, Select } from './components';
 

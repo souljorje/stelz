@@ -8,7 +8,8 @@ import type {
   UiProfileRename,
   UiScriptsUpdate,
   UiTypingUpdate,
-} from '../../src/api/contracts.ts';
+} from '#src/api/contracts.ts';
+
 import { errorMessage } from './api.ts';
 import {
   ConfirmAction,

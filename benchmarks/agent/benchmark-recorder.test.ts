@@ -12,13 +12,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
+  journalIdentity,
+  recordingPaths,
+} from '#benchmarks/agent/recorder/mcp-proxy.ts';
+
+import {
   errorText,
   goldenReplies,
   handle,
   handleText,
   mixedText,
 } from './benchmark-mcp.ts';
-import { journalIdentity, recordingPaths } from './recorder/mcp-proxy.ts';
 
 const server = [
   process.execPath,

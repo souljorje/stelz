@@ -16,14 +16,15 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 
+import { evaluate } from '#benchmarks/agent/evaluators/fixture-state.ts';
 import {
-  reportEnvironment,
-  type RunOutcome,
-  writeReportPair,
-} from '../shared/run-report.ts';
-import { evaluate } from './evaluators/fixture-state.ts';
-import { journalIdentity, recordingPaths } from './recorder/mcp-proxy.ts';
-import { fingerprintIndex, redactArguments } from './recorder/redactions.ts';
+  journalIdentity,
+  recordingPaths,
+} from '#benchmarks/agent/recorder/mcp-proxy.ts';
+import {
+  fingerprintIndex,
+  redactArguments,
+} from '#benchmarks/agent/recorder/redactions.ts';
 import {
   type AgentAdapter,
   type AgentRun,
@@ -37,10 +38,15 @@ import {
   type Task,
   type TrajectoryStep,
   type Usage,
-} from './runners/contracts.ts';
-import resultSchema from './schema/result.schema.json';
-import taskSchema from './schema/task.schema.json';
-import { Ajv2020 } from './schema/validator.ts';
+} from '#benchmarks/agent/runners/contracts.ts';
+import resultSchema from '#benchmarks/agent/schema/result.schema.json';
+import taskSchema from '#benchmarks/agent/schema/task.schema.json';
+import { Ajv2020 } from '#benchmarks/agent/schema/validator.ts';
+import {
+  reportEnvironment,
+  type RunOutcome,
+  writeReportPair,
+} from '#benchmarks/shared/run-report.ts';
 
 const schemaVersion = 2;
 const recorder = join(import.meta.dir, 'recorder/mcp-proxy.ts');

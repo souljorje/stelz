@@ -7,12 +7,12 @@ import {
   type Result,
   summarize,
   validResult,
-} from '../agent/core.ts';
-import type { Task } from '../agent/runners/contracts.ts';
-import { PLAYGROUND_LABELS } from '../public-sites/sites/fingerprint-playground.ts';
-import { SITES } from '../public-sites/sites/index.ts';
-import { PIXELSCAN_CARDS } from '../public-sites/sites/pixelscan.ts';
-import { REBROWSER_FAILURE_LABELS } from '../public-sites/sites/rebrowser.ts';
+} from '#benchmarks/agent/core.ts';
+import type { Task } from '#benchmarks/agent/runners/contracts.ts';
+import { PLAYGROUND_LABELS } from '#benchmarks/public-sites/sites/fingerprint-playground.ts';
+import { SITES } from '#benchmarks/public-sites/sites/index.ts';
+import { PIXELSCAN_CARDS } from '#benchmarks/public-sites/sites/pixelscan.ts';
+import { REBROWSER_FAILURE_LABELS } from '#benchmarks/public-sites/sites/rebrowser.ts';
 
 type BenchmarkTask = Pick<Task, 'id' | 'requires'>;
 type ReadAttempt = (taskId: string, repetition: number) => unknown;

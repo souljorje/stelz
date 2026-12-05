@@ -3,16 +3,13 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import type { Contracts } from '../../src/browser/catalog.ts';
-import { createControlRegistry } from '../../src/mcp/control-registry.ts';
-import { createDispatch } from '../../src/mcp/dispatch.ts';
-import { service } from '../helpers/control-service.ts';
+import type { Contracts } from '#src/browser/catalog.ts';
+import { createControlRegistry } from '#src/mcp/control-registry.ts';
+import { createDispatch } from '#src/mcp/dispatch.ts';
+import { service } from '#tests/helpers/control-service.ts';
 
 const upstream = (await import(
-  new URL(
-    '../../node_modules/@askjo/camofox-browser/mcp/lib/tool-contracts.mjs',
-    import.meta.url,
-  ).href
+  import.meta.resolve('@askjo/camofox-browser/mcp/lib/tool-contracts.mjs')
 )) as Contracts;
 const tabId = '79bed5c4-d5b8-4369-9d13-b159451ece91';
 const profileTools = [

@@ -12,13 +12,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 
-import { profileAppearance } from '../../src/api/contracts.ts';
-import { launcher } from '../../src/browser/camoufox.ts';
+import { profileAppearance } from '#src/api/contracts.ts';
+import { launcher } from '#src/browser/camoufox.ts';
 import {
   addProfileExtension,
   createProfileWindows,
-} from '../../src/browser/profile-windows.ts';
-import { profileBrowserPid } from '../../src/browser/window-activation.ts';
+} from '#src/browser/profile-windows.ts';
+import { profileBrowserPid } from '#src/browser/window-activation.ts';
 
 const folders: string[] = [];
 afterEach(() => {

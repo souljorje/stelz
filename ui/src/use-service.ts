@@ -10,7 +10,8 @@ import type {
   UiScriptsUpdate,
   UiSnapshot,
   UiTypingUpdate,
-} from '../../src/api/contracts.ts';
+} from '#src/api/contracts.ts';
+
 import { ApiError, errorMessage, profilePath, request } from './api.ts';
 import { actionReason } from './model.ts';
 

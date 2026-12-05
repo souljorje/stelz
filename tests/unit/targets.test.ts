@@ -1,13 +1,13 @@
 import { expect, test } from 'bun:test';
 
-import { parseAria } from '../../src/browser/aria.ts';
-import { SelectorError } from '../../src/browser/snapshot-view.ts';
+import { parseAria } from '#src/browser/aria.ts';
+import { SelectorError } from '#src/browser/snapshot-view.ts';
 import {
   findCondition,
   resolveTarget,
   type Target,
-} from '../../src/browser/targets.ts';
-import { annotate, helpers, shop } from '../helpers/aria-fixtures.ts';
+} from '#src/browser/targets.ts';
+import { annotate, helpers, shop } from '#tests/helpers/aria-fixtures.ts';
 
 const resolve = (yaml: string, target: Target) =>
   resolveTarget(parseAria(yaml), target, helpers);

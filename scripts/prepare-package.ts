@@ -14,7 +14,8 @@ import { dirname, join, resolve } from 'node:path';
 
 import { $ } from 'bun';
 
-import { NATIVE_DEPENDENCIES } from '../src/browser/native-dependencies.ts';
+import { NATIVE_DEPENDENCIES } from '#src/browser/native-dependencies.ts';
+
 import { inspectBundledDependencies } from './bundled-dependencies.ts';
 
 const nativePackages = NATIVE_DEPENDENCIES;

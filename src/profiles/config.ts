@@ -9,21 +9,22 @@ import {
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-export { ROOT, entry } from '../paths.ts';
+export { ROOT, entry } from '#src/paths.ts';
 import { createHash } from 'node:crypto';
 import { parseEnv } from 'node:util';
 
-import { browserExecutable, pairedBrowser } from '../browser/camoufox.ts';
-import { parseIpCheckInterval } from '../browser/ip-verification.ts';
+import { browserExecutable, pairedBrowser } from '#src/browser/camoufox.ts';
+import { parseIpCheckInterval } from '#src/browser/ip-verification.ts';
 import {
   isTypingMode,
   parseTypingMode,
   type TypingMode,
-} from '../browser/typing.ts';
-import { UPSTREAM_VERSION } from '../versions.ts';
+} from '#src/browser/typing.ts';
+import { UPSTREAM_VERSION } from '#src/versions.ts';
+
 import { validateProxy } from './proxy-url.ts';
 export { validateProxy } from './proxy-url.ts';
-export { UPSTREAM_VERSION, COMMIT } from '../versions.ts';
+export { UPSTREAM_VERSION, COMMIT } from '#src/versions.ts';
 
 export const HOME_DIR = resolve(
   process.env.STELZ_HOME || join(homedir(), '.local/share/stelz'),

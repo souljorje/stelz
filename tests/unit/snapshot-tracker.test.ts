@@ -1,12 +1,17 @@
 import { expect, test } from 'bun:test';
 
-import { parseAria } from '../../src/browser/aria.ts';
+import { parseAria } from '#src/browser/aria.ts';
 import {
   createSnapshotTracker,
   type SnapshotRequest,
-} from '../../src/browser/snapshot-tracker.ts';
-import { identityKey } from '../../src/browser/tab-state.ts';
-import { annotate, google, helpers, shop } from '../helpers/aria-fixtures.ts';
+} from '#src/browser/snapshot-tracker.ts';
+import { identityKey } from '#src/browser/tab-state.ts';
+import {
+  annotate,
+  google,
+  helpers,
+  shop,
+} from '#tests/helpers/aria-fixtures.ts';
 
 const tab = '79bed5c4-d5b8-4369-9d13-b159451ece91',
   url = 'https://shop.test/';

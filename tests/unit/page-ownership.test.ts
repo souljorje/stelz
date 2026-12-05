@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import * as ownership from '../../src/browser/page-ownership.ts';
+import * as ownership from '#src/browser/page-ownership.ts';
 
 // The plugin decides which pages the orphan page reaper may close. The patched server imports it.
 

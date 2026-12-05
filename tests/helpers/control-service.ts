@@ -1,7 +1,4 @@
-import type {
-  Binding,
-  ControlTransport,
-} from '../../src/mcp/control-registry.ts';
+import type { Binding, ControlTransport } from '#src/mcp/control-registry.ts';
 
 export function deferred() {
   let resolve!: () => void, reject!: (error: Error) => void;

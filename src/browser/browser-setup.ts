@@ -12,7 +12,8 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 
-import { browserDirectory } from '../profiles/config.ts';
+import { browserDirectory } from '#src/profiles/config.ts';
+
 import { browserMetadata } from './browser-metadata.ts';
 import {
   browserAssetPattern,

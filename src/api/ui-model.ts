@@ -3,7 +3,7 @@ import { isIP } from 'node:net';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 
-import { isTypingMode } from '../browser/typing.ts';
+import { isTypingMode } from '#src/browser/typing.ts';
 import {
   CONFIG_FILE,
   dir,
@@ -15,16 +15,16 @@ import {
   STATE,
   typingMode,
   validateProxy,
-} from '../profiles/config.ts';
+} from '#src/profiles/config.ts';
 import {
   NetworkTransactionError,
   networkTransactionSecretValues,
   pendingNetworkTransaction,
-} from '../profiles/network-transaction.ts';
+} from '#src/profiles/network-transaction.ts';
 import {
   catalogSecretValues,
   pendingProfileCatalog,
-} from '../profiles/profile-catalog.ts';
+} from '#src/profiles/profile-catalog.ts';
 import {
   catalogRevision,
   createProfile,
@@ -38,14 +38,15 @@ import {
   updateNetwork,
   updateScripts,
   updateTyping,
-} from '../profiles/profile-configuration.ts';
+} from '#src/profiles/profile-configuration.ts';
 import {
   pendingProfileImport,
   profileImportSecretValues,
   ProfileImportTransactionError,
-} from '../profiles/profile-import-transaction.ts';
-import { doctor, logs, reportStatus, status } from '../runtime/runtime.ts';
-import { STELZ_VERSION, UPSTREAM_VERSION } from '../versions.ts';
+} from '#src/profiles/profile-import-transaction.ts';
+import { doctor, logs, reportStatus, status } from '#src/runtime/runtime.ts';
+import { STELZ_VERSION, UPSTREAM_VERSION } from '#src/versions.ts';
+
 import type {
   UiDiagnostics,
   UiModel,

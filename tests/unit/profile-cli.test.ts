@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 
-import { initializeHome } from '../helpers/test-home.ts';
+import { initializeHome } from '#tests/helpers/test-home.ts';
 
 const cli = resolve(import.meta.dir, '../../src/cli/cli.ts'),
   homes: string[] = [];
@@ -178,10 +178,7 @@ test('parallel CLI creates allocate exactly one profile and one credential refer
 test('CLI resumes an interrupted creation using the existing journal', async () => {
   const dir = home();
   initializeHome(dir);
-  const domain = resolve(
-    import.meta.dir,
-    '../../src/profiles/profile-configuration.ts',
-  );
+  const domain = import.meta.resolve('#src/profiles/profile-configuration.ts');
   const child = Bun.spawn(
     [
       process.execPath,
