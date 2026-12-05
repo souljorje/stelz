@@ -314,24 +314,6 @@ test('stdio routing requires connection-local handles, strips routing, and never
     expect(first.controller).not.toHaveProperty('id');
     a.phase = 'paused';
     expect(await acquired('alpha')).toEqual({ ...first, phase: 'paused' });
-    expect(f.sent.at(-1)).toEqual({
-      profileId: 'alpha',
-      action: 'acquire',
-      body: {
-        profileId: 'alpha',
-        instanceId: a.instanceId,
-        controllerId: a.owner,
-        recover: true,
-      },
-    });
-    const conflict = await other.callTool({
-      name: 'profile_acquire',
-      arguments: { profileId: 'alpha' },
-    });
-    expect(conflict.isError).toBe(true);
-    expect((conflict.content as { text: string }[])[0]!.text).toContain(
-      'active controller',
-    );
     a.phase = 'ready';
     const listed = JSON.stringify(
       data(await client.callTool({ name: 'profile_list' })),

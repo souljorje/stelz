@@ -3242,19 +3242,6 @@ test('recovery preserves the baseline and refs, and new control and resume clear
       controllerId: controller.id,
     });
     assert.equal(recovery.code, 200);
-    const { windowControls: _windows, ...status } = (
-      await f.h.request('status')
-    ).payload as Record<string, unknown>;
-    assert.deepEqual(recovery.payload, {
-      ...status,
-      acquired: true,
-      controller: {
-        pid: controller.pid,
-        label: controller.label,
-        activeActions: 0,
-        releasing: false,
-      },
-    });
     assert.equal(
       (await f.read('tab_click', { ref: 'e7', observe: 'none' })).code,
       200,

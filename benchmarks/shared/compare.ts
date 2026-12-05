@@ -1,4 +1,3 @@
-import { statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
@@ -10,7 +9,6 @@ import {
   object,
   oneOf,
   outcomes,
-  readJson,
   report,
   verdicts,
 } from './benchmark-data.ts';
@@ -156,14 +154,10 @@ function completion(
     .join(', ');
 }
 
-function load(source: string) {
+function load(ref: string) {
   try {
-    const entry = statSync(source, { throwIfNoEntry: false });
-    if (entry) {
-      if (!entry.isFile()) {
-        throw Error('Expected a benchmark JSON file.');
-      }
-      return published(readJson(source));
+    if (!ref.trim() || ref.includes(':')) {
+      throw Error('Expected a Git ref.');
     }
     const git = Bun.spawnSync(
       [
@@ -171,17 +165,18 @@ function load(source: string) {
         'show',
         '--no-textconv',
         '--end-of-options',
-        `${source}:${resultsPath}`,
+        `${ref}^{commit}:${resultsPath}`,
+        '--',
       ],
       { cwd: root, stderr: 'pipe' },
     );
     if (git.exitCode !== 0) {
       throw Error(`Cannot read ${resultsPath} from the Git ref.`);
     }
-    return published(readJson(source, source, () => git.stdout.toString()));
+    return published(JSON.parse(git.stdout.toString()));
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    throw Error(`Cannot compare ${JSON.stringify(source)}. ${reason}`);
+    throw Error(`Cannot compare ${JSON.stringify(ref)}. ${reason}`);
   }
 }
 
@@ -254,9 +249,9 @@ if (import.meta.main) {
   try {
     const args = process.argv.slice(2);
     if (args.length > 2) {
-      throw Error('Usage: bun run bench:compare [base] [head]');
+      throw Error('Usage: bun run bench:compare [base-ref] [head-ref]');
     }
-    const [base = 'origin/main', head = join(root, resultsPath)] = args;
+    const [base = 'origin/main', head = 'HEAD'] = args;
     console.log(render(load(base), load(head)));
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);

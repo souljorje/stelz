@@ -89,13 +89,9 @@ export function distribution(value: unknown, field: string) {
   return { count: n, median, min, max };
 }
 
-export function readJson(
-  path: string,
-  label = path,
-  read: () => string = () => readFileSync(path, 'utf8'),
-): unknown {
+export function readJson(path: string, label = path): unknown {
   try {
-    return JSON.parse(read());
+    return JSON.parse(readFileSync(path, 'utf8'));
   } catch {
     throw Error('Cannot read benchmark JSON for ' + label + '.');
   }

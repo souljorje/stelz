@@ -8,7 +8,11 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { readReportRuntime } from '#benchmarks/shared/run-report.ts';
 import { entries } from '#src/browser/catalog.ts';
 import { anyProfileAllowsScripts } from '#src/profiles/allow-scripts.ts';
-import { FILE_ID, type UploadFile } from '#src/profiles/file-contract.ts';
+import {
+  FILE_ID,
+  FILE_TOOLS,
+  type UploadFile,
+} from '#src/profiles/file-contract.ts';
 import { parseToolText, routeProfileTools } from '#tests/helpers/mcp-client.ts';
 import { useRuntimeCache } from '#tests/helpers/runtime-cache.ts';
 import { assertTestHome, createTestHome } from '#tests/helpers/test-home.ts';
@@ -47,14 +51,15 @@ const tabTools = new Set(
   entries.filter(({ policy }) => policy === 'default').map(({ name }) => name),
 );
 export function agentToolSelection(requires: readonly string[]) {
-  const extras = entries.filter(
-    ({ group, policy, capability }) =>
-      group !== 'core' &&
-      policy === 'default' &&
-      capability !== undefined &&
-      requires.includes(capability),
-  );
-  return ['core', ...extras.map(({ name }) => name)].join(',');
+  const [upload, download, readDownload] = FILE_TOOLS;
+  const tools = ['core'];
+  if (requires.includes('file-upload')) {
+    tools.push(upload);
+  }
+  if (requires.includes('file-download')) {
+    tools.push(download, readDownload);
+  }
+  return tools.join(',');
 }
 const ready = (status: BrowserStatus) =>
   status.phase === 'ready' && !!status.instanceId;

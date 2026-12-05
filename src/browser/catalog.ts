@@ -89,7 +89,6 @@ export type Entry = {
   policy: Policy;
   /** `core` tools are in both groups. `full` tools are only in `full`. */
   group: 'core' | 'full';
-  capability?: 'file-upload' | 'file-download';
   /** The time limit of one call in milliseconds, with the read of the page after an action. The caller waits this long, plus the margins. */
   deadline(args: Record<string, unknown>): number;
 };
@@ -254,14 +253,12 @@ const elementFileProperties = {
 };
 function fileTool(
   name: string,
-  capability: NonNullable<Entry['capability']>,
   description: string,
   properties: Record<string, unknown>,
   required: string[],
 ): Entry {
   return {
     name,
-    capability,
     description,
     group: 'full',
     policy: 'default',
@@ -352,7 +349,6 @@ export const entries: readonly Entry[] = [
   }),
   fileTool(
     'tab_upload',
-    'file-upload',
     'Attach staged files to one enabled file input or the exact element that opens its native file chooser. Pass file IDs from this profile. Requires Allow files.',
     {
       ...elementFileProperties,
@@ -368,14 +364,12 @@ export const entries: readonly Entry[] = [
   ),
   fileTool(
     'tab_download',
-    'file-download',
     'Left-click one element and wait for the first download event from that tab after input starts. Return the file if Stelz saves it in this profile before the deadline. After a timeout with input sent or uncertain, use a new tab for another explicit download. Requires Allow files.',
     elementFileProperties,
     ['tabId'],
   ),
   fileTool(
     'tab_read_download',
-    'file-download',
     'Read a saved download from this profile as UTF-8 text. Pass its download ID. Return complete text up to 64 KiB. Requires Allow files.',
     { downloadId: fileId },
     ['downloadId'],

@@ -14,6 +14,7 @@ modified: 2026-12-04T14:12:42Z
 - **Runtime.** The SDK runner measures cold Start on a new profile and warm Start after Stop on the same profile. It also measures acquisition, action times, Ready counts, CPU, and summed resident memory (RSS) across load tiers. See [runtime commands and sampling rules](../development/testing.md#local-runtime-benchmark).
 - **Public sites.** The MCP runner reads verdicts and any scores from public diagnostics. See the [registered sites](../../benchmarks/public-sites/sites/index.ts) and [public check commands and verdicts](../development/public-site-checks.md).
 - For a PR that affects benchmark results, rerun only the affected suite. Include the table from `bun run bench:compare` in the PR.
+- `bun run bench:compare [base-ref] [head-ref]` compares committed results. The default refs are `origin/main` and `HEAD`.
 
 ## Outcomes
 

@@ -8,7 +8,7 @@ const sample = (median: number | null, min = median, max = median) => ({
   min,
   max,
 });
-const results = (a: object[], b: object = {}, c: object[] = []) => ({
+const results = (a: readonly object[], b: object = {}, c: object[] = []) => ({
   schemaVersion: 2,
   a: { tasks: a },
   b: { load: { tiers: [] }, ...b },
@@ -113,57 +113,55 @@ test('compares completion, times, comparable RSS, and verdicts with missing rows
   expect(comparison).toContain('| `new-site` | unavailable → UNSUPPORTED |');
 });
 
-test('counts unsupported skips separately from incomplete attempts', () => {
-  const comparison = compareResults(
-    results([
+const skipOnly = {
+  id: 'task',
+  attempted: 0,
+  unsupported: 3,
+  outcomes: { auto: 0, 'human-assisted': 0, incomplete: 3 },
+};
+
+test.each([
+  {
+    name: 'mixed attempts and skips',
+    base: [skipOnly],
+    head: [
       {
-        id: 'mixed',
-        attempted: 0,
-        unsupported: 3,
-        outcomes: { auto: 0, 'human-assisted': 0, incomplete: 3 },
-      },
-      {
-        id: 'skipped',
-        attempted: 0,
-        unsupported: 3,
-        outcomes: { auto: 0, 'human-assisted': 0, incomplete: 3 },
-      },
-    ]),
-    results([
-      {
-        id: 'mixed',
+        id: 'task',
         attempted: 2,
         unsupported: 1,
         outcomes: { auto: 1, 'human-assisted': 0, incomplete: 2 },
       },
-    ]),
-  );
-  expect(comparison).toContain(
-    '| `mixed` | 0/0 automatic, 0 incomplete, 3 unsupported → 1/2 automatic, 1 incomplete, 1 unsupported |',
-  );
-  expect(comparison).toContain(
-    '| `skipped` | 0/0 automatic, 3 unsupported → unavailable |',
-  );
-});
-
-test('shows zero against an unavailable outcome in an existing task', () => {
-  const comparison = compareResults(
-    results([
+    ],
+    expected:
+      '0/0 automatic, 0 incomplete, 3 unsupported → 1/2 automatic, 1 incomplete, 1 unsupported',
+  },
+  {
+    name: 'a removed task',
+    base: [skipOnly],
+    head: [],
+    expected: '0/0 automatic, 3 unsupported → unavailable',
+  },
+  {
+    name: 'zero and unavailable outcomes',
+    base: [
       {
         id: 'task',
         attempted: 1,
         outcomes: { auto: 1, incomplete: 0 },
       },
-    ]),
-    results([
+    ],
+    head: [
       {
         id: 'task',
         attempted: 1,
         outcomes: { auto: 1, 'human-assisted': 0 },
       },
-    ]),
-  );
-  expect(comparison).toContain(
-    '| `task` | 1/1 automatic, unavailable human-assisted, 0 incomplete → 1/1 automatic, 0 human-assisted, unavailable incomplete |',
+    ],
+    expected:
+      '1/1 automatic, unavailable human-assisted, 0 incomplete → 1/1 automatic, 0 human-assisted, unavailable incomplete',
+  },
+])('formats completion for $name', ({ base, head, expected }) => {
+  expect(compareResults(results(base), results(head))).toContain(
+    `| \`task\` | ${expected} |`,
   );
 });
