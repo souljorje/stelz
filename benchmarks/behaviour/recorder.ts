@@ -4,57 +4,37 @@ import {
   lifecycleEvents,
   units,
 } from './metrics.ts';
-import { settledMs, type TaskId, tasks } from './tasks.ts';
+import { settledMs, tasks } from './tasks.ts';
 
 type LifeEvent = (typeof lifecycleEvents)[number];
 type Pointer = { x: number; y: number; at: number };
 const distance = (a: Pointer, b: Pointer) => Math.hypot(a.x - b.x, a.y - b.y);
+export type Distribution = ReturnType<typeof summarize>;
 
-export type Distribution = {
-  count: number;
-  min: number | null;
-  median: number | null;
-  max: number | null;
-};
-
-export function summarize(values: number[]): Distribution {
+function summarize(values: number[]) {
   const count = values.length;
   if (!count) {
     return { count, min: null, median: null, max: null };
   }
   const sorted = values.toSorted((a, b) => a - b);
+  const middle = Math.floor(count / 2);
   return {
     count,
     min: sorted[0]!,
-    median:
-      (sorted[Math.floor((count - 1) / 2)]! + sorted[Math.floor(count / 2)]!) /
-      2,
+    median: (sorted[Math.floor((count - 1) / 2)]! + sorted[middle]!) / 2,
     max: sorted.at(-1)!,
   };
 }
 
+const blankCount = () => ({ count: 0, trusted: 0 });
 const counts = () =>
-  Object.fromEntries(
-    eventNames.map((name) => [name, { count: 0, trusted: 0 }]),
-  );
-const series = () => new Map<string, number[]>();
-const increment = (
-  values: ReturnType<typeof counts>,
-  name: EventName,
+  Object.fromEntries(eventNames.map((name) => [name, blankCount()]));
+function increment(
+  event: { count: number; trusted: number },
   trusted: boolean,
-  count = 1,
-  trustedCount = trusted ? count : 0,
-) => {
-  values[name]!.count += count;
-  values[name]!.trusted += trustedCount;
-};
-
-function trial() {
-  return {
-    events: counts(),
-    values: series(),
-    firstInput: null as number | null,
-  };
+) {
+  event.count++;
+  event.trusted += Number(trusted);
 }
 
 type Approach = {
@@ -64,67 +44,64 @@ type Approach = {
   count: number;
   trusted: number;
 };
-
 export function createRecorder() {
   let index = 0;
-  let current = trial();
+  let events = counts();
+  let firstInput: number | null = null;
+  const values = new Map<string, number[]>();
   let previousCompletion: number | null = null;
   let approach: Approach | null = null;
   let press: Pointer | null = null;
   let lastMove: Pointer | null = null;
   let path = 0;
   let dragSpeeds: { at: number; speed: number }[] = [];
-  let lastDown: number | null = null;
-  let lastWheel: number | null = null;
-  let lastScroll: number | null = null;
+  const previous = new Map<string, number>();
   let loadAt: number | null = null;
   let firstPageInput: number | null = null;
   const held = new Map<string, number>();
-  const lifeCounts = counts();
-  const lifeTimes = new Map<LifeEvent, number[]>(
-    lifecycleEvents.map((name) => [name, []]),
+  const life = Object.fromEntries(
+    lifecycleEvents.map((name) => [
+      name,
+      { ...blankCount(), times: [] as number[] },
+    ]),
   );
-  const task = () => tasks[index] as TaskId | undefined;
+  const task = () => tasks[index];
 
   function sample(name: string, value: number) {
-    const values = current.values.get(name);
-    if (values) {
-      values.push(value);
-    } else {
-      current.values.set(name, [value]);
-    }
+    const series = values.get(name);
+    const entries = series ?? [];
+    entries.push(value);
+    values.set(name, entries);
   }
-
+  function gap(metric: string, at: number) {
+    const prior = previous.get(metric);
+    if (prior !== undefined) {
+      sample(metric, at - prior);
+    }
+    previous.set(metric, at);
+  }
   function event(name: EventName, at: number, trusted: boolean, input = false) {
-    if (!task()) {
-      return;
-    }
-    increment(current.events, name, trusted);
-    if (input) {
-      current.firstInput ??= at;
+    if (task()) {
+      increment(events[name]!, trusted);
+      firstInput ??= input ? at : null;
     }
   }
-
   function snapshot(completion?: number) {
     const measures = Object.fromEntries(
-      [...current.values].map(([name, values]) => [name, summarize(values)]),
+      [...values].map(([name, values]) => [name, summarize(values)]),
     );
-    const first = current.firstInput;
-    if (task() === 'click' && firstPageInput !== null && loadAt !== null) {
-      measures.loadToFirstPageInput = summarize([firstPageInput - loadAt]);
-    }
-    if (first !== null) {
-      if (loadAt !== null) {
-        measures.loadToFirstInput = summarize([first - loadAt]);
-      }
-      if (previousCompletion !== null) {
-        measures.actionGap = summarize([first - previousCompletion]);
-      }
-      if (completion !== undefined) {
-        measures.duration = summarize([completion - first]);
+    const times = {
+      loadToFirstPageInput: task() === 'click' ? [loadAt, firstPageInput] : [],
+      loadToFirstInput: [loadAt, firstInput],
+      actionGap: [previousCompletion, firstInput],
+      duration: [firstInput, completion],
+    };
+    for (const [name, [from, to]] of Object.entries(times)) {
+      if (from != null && to != null) {
+        measures[name] = summarize([to - from]);
       }
     }
-    return { events: current.events, measures };
+    return { events, measures };
   }
 
   return {
@@ -132,26 +109,20 @@ export function createRecorder() {
     event,
     snapshot,
     pageInput(at: number) {
-      if (loadAt !== null) {
-        firstPageInput ??= at;
-      }
+      firstPageInput ??= loadAt === null ? null : at;
     },
     lifecycle(name: LifeEvent, at: number, trusted: boolean) {
-      if (name === 'load') {
-        loadAt = at;
-      }
-      increment(lifeCounts, name, trusted);
-      lifeTimes.get(name)!.push(at);
+      loadAt = name === 'load' ? at : loadAt;
+      const entry = life[name]!;
+      increment(entry, trusted);
+      entry.times.push(at);
       event(name, at, trusted);
     },
     life() {
       return Object.fromEntries(
-        lifecycleEvents.map((name) => [
+        Object.entries(life).map(([name, { times, ...counts }]) => [
           name,
-          {
-            ...lifeCounts[name]!,
-            fromNavigationMs: summarize(lifeTimes.get(name)!),
-          },
+          { ...counts, fromNavigationMs: summarize(times) },
         ]),
       );
     },
@@ -163,13 +134,8 @@ export function createRecorder() {
     ) {
       event(name, at, trusted, true);
       if (name === 'keydown') {
-        if (lastDown !== null) {
-          sample('downGap', at - lastDown);
-        }
-        lastDown = at;
-        if (!held.has(code)) {
-          held.set(code, at);
-        }
+        gap('downGap', at);
+        held.set(code, held.get(code) ?? at);
       } else if (name === 'keyup') {
         const down = held.get(code);
         if (down !== undefined) {
@@ -196,18 +162,12 @@ export function createRecorder() {
           approach.count++;
           approach.trusted += Number(trusted);
         }
-      } else if (
-        press &&
-        lastMove &&
-        (task() === 'drag' || task() === 'click')
-      ) {
+      } else if (lastMove) {
         const length = distance(lastMove, point);
         path += length;
-        if (task() === 'drag' && point.at > lastMove.at) {
-          dragSpeeds.push({
-            at: point.at,
-            speed: (length * 1000) / (point.at - lastMove.at),
-          });
+        const elapsed = point.at - lastMove.at;
+        if (task() === 'drag' && elapsed > 0) {
+          dragSpeeds.push({ at: point.at, speed: (length * 1000) / elapsed });
         }
         event('pointermove', point.at, trusted);
         lastMove = point;
@@ -220,14 +180,10 @@ export function createRecorder() {
       }
       if (task() === 'click') {
         if (approach && point.at - approach.last.at <= settledMs) {
-          increment(
-            current.events,
-            'pointermove',
-            false,
-            approach.count,
-            approach.trusted,
-          );
-          current.firstInput ??= approach.first.at;
+          const moves = events.pointermove!;
+          moves.count += approach.count;
+          moves.trusted += approach.trusted;
+          firstInput ??= approach.first.at;
           const length = approach.path + distance(approach.last, point);
           const duration = point.at - approach.first.at;
           sample('approachMoves', approach.count);
@@ -236,11 +192,9 @@ export function createRecorder() {
           if (duration > 0) {
             sample('approachAverageSpeed', (length * 1000) / duration);
           }
+          const direct = distance(approach.first, point);
           if (length > 0) {
-            sample(
-              'approachStraightness',
-              distance(approach.first, point) / length,
-            );
+            sample('approachStraightness', direct / length);
           }
         } else {
           sample('approachMoves', 0);
@@ -249,7 +203,6 @@ export function createRecorder() {
       approach = null;
       press = lastMove = point;
       path = 0;
-      dragSpeeds = [];
       event('pointerdown', point.at, trusted, true);
     },
     up(point: Pointer, trusted: boolean) {
@@ -267,17 +220,12 @@ export function createRecorder() {
         sample('dragDuration', duration);
         if (duration > 0) {
           sample('dragAverageSpeed', (totalPath * 1000) / duration);
+          const thirds = ['dragStartSpeed', 'dragMiddleSpeed', 'dragEndSpeed'];
           for (const { at, speed } of dragSpeeds) {
             sample('dragSegmentSpeed', speed);
             const progress = (at - press.at) / duration;
-            sample(
-              progress <= 1 / 3
-                ? 'dragStartSpeed'
-                : progress <= 2 / 3
-                  ? 'dragMiddleSpeed'
-                  : 'dragEndSpeed',
-              speed,
-            );
+            const third = Number(progress > 1 / 3) + Number(progress > 2 / 3);
+            sample(thirds[third]!, speed);
           }
         }
       }
@@ -296,39 +244,35 @@ export function createRecorder() {
       event('click', at, trusted, true);
       sample('clickOffset', offset);
     },
-    wheel(at: number, trusted: boolean, mode: number, x: number, y: number) {
-      event('wheel', at, trusted, true);
-      if (lastWheel !== null) {
-        sample('wheelGap', at - lastWheel);
-      }
-      lastWheel = at;
-      const unit = units[mode] ?? 'unknown';
-      sample(`wheelX (${unit})`, x);
-      sample(`wheelY (${unit})`, y);
-    },
-    scroll(at: number, trusted: boolean, x: number, y: number) {
-      event('scroll', at, trusted, true);
-      if (lastScroll !== null) {
-        sample('scrollGap', at - lastScroll);
-      }
-      lastScroll = at;
-      sample('scrollX', x);
-      sample('scrollY', y);
+    scroll(
+      name: 'wheel' | 'scroll',
+      at: number,
+      trusted: boolean,
+      x: number,
+      y: number,
+      mode = 0,
+    ) {
+      event(name, at, trusted, true);
+      gap(name + 'Gap', at);
+      const unit = name === 'wheel' ? ` (${units[mode] ?? 'unknown'})` : '';
+      sample(name + 'X' + unit, x);
+      sample(name + 'Y' + unit, y);
     },
     finish(at: number) {
       const result = snapshot(at);
       previousCompletion = at;
       index++;
-      current = trial();
+      events = counts();
+      values.clear();
+      firstInput = null;
       held.clear();
       approach = press = lastMove = null;
-      lastDown = lastWheel = lastScroll = null;
+      previous.clear();
       return result;
     },
   };
 }
 
-export type TaskSample = ReturnType<
-  ReturnType<typeof createRecorder>['finish']
->;
-export type Lifecycle = ReturnType<ReturnType<typeof createRecorder>['life']>;
+type Recorder = ReturnType<typeof createRecorder>;
+export type TaskSample = ReturnType<Recorder['finish']>;
+export type Lifecycle = ReturnType<Recorder['life']>;

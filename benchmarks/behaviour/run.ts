@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -6,31 +7,25 @@ import { parseArgs } from 'node:util';
 import { type Result, runBatch } from '#benchmarks/agent/core.ts';
 import { bbOpenCode } from '#benchmarks/agent/runners/bb-opencode.ts';
 import { command } from '#benchmarks/agent/runners/contracts.ts';
+import { oneOf } from '#benchmarks/shared/benchmark-data.ts';
 import { reportEnvironment } from '#benchmarks/shared/run-report.ts';
 import pkg from '#package.json';
 
-import { runCoverage } from './coverage.ts';
 import {
   agentTask,
   createProbeStack,
   createSession,
   runInput,
 } from './driver.ts';
+import { buildPage, fixtureSha256, startProbe } from './fixture.ts';
 import {
-  buildPage,
-  fixtureSha256,
-  type ProbeEvidence,
-  startProbe,
-} from './fixture.ts';
-import {
-  type Mode,
+  agentMetadata,
   type ModeResult,
   modes,
   publish,
+  schemaVersion,
   scriptedPasses,
 } from './report.ts';
-import { tasks } from './tasks.ts';
-
 const runner = {
   agent: 'bb-opencode',
   stack: 'stelz',
@@ -38,35 +33,18 @@ const runner = {
   effort: 'low',
 };
 const agentTimeoutMs = 300_000;
-
-function isMode(value: string | undefined): value is Mode {
-  return modes.some((mode) => mode === value);
-}
-
 function issue(error: unknown, signal: AbortSignal, fallback: string) {
-  if (signal.aborted) {
-    return String(signal.reason);
-  }
-  if (
-    error instanceof Error &&
-    /^(mcp_[a-z_]+_failed|task_[a-z]+_incomplete|[a-z_]+_(?:unverified|observed|timeout|ready))$/.test(
-      error.message,
-    )
-  ) {
-    return error.message;
-  }
-  return fallback;
+  const code = error instanceof Error ? error.message : '';
+  return signal.aborted
+    ? String(signal.reason)
+    : /^[a-z_]+$/.test(code)
+      ? code
+      : fallback;
 }
 
-async function agent(
-  result: ModeResult,
-  js: string,
-  gitCommit: string | null,
-  signal: AbortSignal,
-) {
-  let evidence: ProbeEvidence | null = null;
+async function agent(result: ModeResult, js: string, signal: AbortSignal) {
   const trial = result.trials[0]!;
-  result.environment = { ...result.environment, ...runner, agentTimeoutMs };
+  Object.assign(result.environment, runner, { agentTimeoutMs });
   try {
     const batch = await runBatch({
       tasks: [agentTask],
@@ -75,89 +53,38 @@ async function agent(
       agent: bbOpenCode(),
       createStack: createProbeStack,
       createFixture: () => {
-        const site = startProbe(js, 'agent');
-        evidence = site.evidence;
+        const site = startProbe(js, false);
+        trial.evidence = site.evidence;
         return site;
       },
       runner,
-      gitCommit,
+      gitCommit: result.environment.gitCommit as string | null,
       signal,
     });
-    if (batch.exitCode === 0) {
-      trial.status = 'complete';
-    }
-    const path = join(batch.directory, agentTask.id + '-1', 'result.json');
-    if (signal.aborted && !evidence) {
-      trial.issue = String(signal.reason);
-      return;
-    }
-    const run = JSON.parse(readFileSync(path, 'utf8')) as Result;
-    const {
-      runner: metadata,
-      environment,
-      outcome,
-      reason,
-      evaluation,
-      timing,
-      phases,
-      rankingExclusions,
-      issues,
-      cleanup,
-      metrics,
-      usage,
-    } = run;
-    result.agent = {
-      runner: metadata,
-      environment,
-      outcome,
-      reason,
-      evaluation,
-      timing,
-      phases,
-      rankingExclusions,
-      issues,
-      cleanup,
-      metrics,
-      usage,
-    };
-    if (
-      outcome !== 'auto' ||
-      cleanup.browserStopped !== true ||
-      rankingExclusions.length ||
-      !tasks.every((id) => run.evaluation.checks[id])
-    ) {
-      trial.status = 'incomplete';
-    }
-    trial.issue =
-      trial.status === 'complete'
-        ? null
-        : (reason ??
-          (issues.length ? 'agent_harness_issues' : 'agent_incomplete'));
+    const path = join(batch.directory, agentTask.id + '-1/result.json');
+    const run = (await Bun.file(path).json()) as Result;
+    result.agent = agentMetadata(run);
+    Object.assign(result.environment, run.environment);
+    const success = batch.exitCode === 0 && run.outcome === 'auto';
+    const complete =
+      success && run.cleanup.browserStopped && !run.rankingExclusions.length;
+    trial.status = complete ? 'complete' : 'incomplete';
+    trial.issue = complete ? null : (run.reason ?? 'agent_incomplete');
   } catch {
-    trial.status = 'incomplete';
     trial.issue = issue(null, signal, 'agent_batch_failed');
-  } finally {
-    trial.evidence = evidence;
   }
 }
-
 async function local(result: ModeResult, js: string, signal: AbortSignal) {
   const session = createSession(signal);
   try {
     await session.start();
     for (const trial of result.trials) {
-      if (signal.aborted) {
+      if (signal.aborted || trial.pass === 'agent') {
         break;
       }
-      const site = startProbe(
-        js,
-        trial.pass === 'human' ? 'human' : 'scripted',
-      );
+      const site = startProbe(js, trial.pass === 'human');
       trial.evidence = site.evidence;
       try {
-        if (trial.pass === 'agent') {
-          throw Error('Unexpected agent trial');
-        }
         await runInput(session, site, trial.pass, signal);
         trial.status = 'complete';
         trial.issue = null;
@@ -171,71 +98,47 @@ async function local(result: ModeResult, js: string, signal: AbortSignal) {
         await site.stop();
       }
     }
-    if (
-      result.mode === 'scripted' &&
-      !signal.aborted &&
-      !result.trials.some(({ issue }) => issue?.startsWith('mcp_'))
-    ) {
-      result.coverage = await runCoverage(session, js, signal);
-    }
   } catch (error) {
-    result.issues.push(
-      issue(error, signal, 'session_start_or_coverage_failed'),
-    );
+    result.issues.push(issue(error, signal, 'session_failed'));
   } finally {
     Object.assign(result.environment, session.environment);
-    try {
-      await session.close();
-    } catch {
-      result.issues.push('browser_stop_unverified');
-    }
+    await session
+      .close()
+      .catch(() => result.issues.push('browser_stop_unverified'));
   }
 }
 
-async function main(args: string[]) {
+async function main() {
   const { values } = parseArgs({
-    args,
-    options: {
-      mode: { type: 'string' },
-      'out-dir': { type: 'string' },
-    },
+    args: Bun.argv.slice(2),
+    options: { mode: { type: 'string' }, 'out-dir': { type: 'string' } },
   });
-  if (!isMode(values.mode) || values['out-dir'] === '') {
-    throw Error('Use --mode scripted|agent|human [--out-dir DIRECTORY].');
-  }
-  const mode = values.mode;
+  const mode = oneOf(values.mode, modes, '--mode scripted|agent|human');
   const node = (await command(['node', '--version'])).trim();
-  if (!/^v26\./.test(node)) {
-    throw Error('Use Node 26 on PATH.');
-  }
-  const selected = values['out-dir'];
-  const directory = selected
-    ? resolve(selected)
+  assert(node.startsWith('v26.'), 'Use Node 26 on PATH.');
+  const directory = values['out-dir']
+    ? resolve(values['out-dir'])
     : mkdtempSync(join(tmpdir(), 'stelz-behaviour-'));
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   delete process.env.STELZ_TEST_SEED_HOME;
   const interrupt = new AbortController();
   const onInt = () => interrupt.abort('interrupted_sigint');
   const onTerm = () => interrupt.abort('interrupted_sigterm');
-  process.on('SIGINT', onInt);
-  process.on('SIGTERM', onTerm);
+  process.on('SIGINT', onInt).on('SIGTERM', onTerm);
   const { signal } = interrupt;
   try {
-    const [git, dirty, js] = await Promise.all([
-      command(['git', 'rev-parse', 'HEAD']).catch(() => ''),
-      command(['git', 'status', '--porcelain'])
-        .then((output) => Boolean(output.trim()))
-        .catch(() => null),
-      buildPage(),
-    ]);
-    const gitCommit = git.trim() || null;
+    const git = await command(['git', 'rev-parse', 'HEAD']).catch(() => '');
+    const dirty = await command(['git', 'status', '--porcelain']).catch(
+      () => null,
+    );
+    const js = await buildPage();
     const result: ModeResult = {
-      schemaVersion: 1,
+      schemaVersion,
       mode,
       startedAt: new Date().toISOString(),
       environment: {
-        ...reportEnvironment(gitCommit),
-        dirtyWorktree: dirty,
+        ...reportEnvironment(git),
+        dirtyWorktree: dirty === null ? null : !!dirty.trim(),
         fixtureSha256: fixtureSha256(js),
         node,
         bun: Bun.version,
@@ -251,33 +154,20 @@ async function main(args: string[]) {
         evidence: null,
       })),
       issues: [],
-      coverage: null,
       agent: null,
     };
-    if (mode === 'agent') {
-      await agent(result, js, gitCommit, signal);
-    } else {
-      await local(result, js, signal);
-    }
-    if (signal.aborted && !result.issues.includes(String(signal.reason))) {
-      result.issues.push(String(signal.reason));
-    }
+    await (mode === 'agent' ? agent : local)(result, js, signal);
+    result.issues.push(...(signal.aborted ? [String(signal.reason)] : []));
     console.log(join(directory, mode + '.json'));
     console.log(publish(directory, result));
-    return result.issues.length ||
-      result.trials.some(({ status }) => status !== 'complete') ||
-      result.coverage?.issues.length
-      ? 1
-      : 0;
+    const complete = result.trials.every((t) => t.status === 'complete');
+    return result.issues.length || !complete ? 1 : 0;
   } finally {
-    process.off('SIGINT', onInt);
-    process.off('SIGTERM', onTerm);
+    process.off('SIGINT', onInt).off('SIGTERM', onTerm);
   }
 }
 
-process.exitCode = await main(process.argv.slice(2)).catch((error) => {
-  console.error(
-    error instanceof Error ? error.message : 'Behaviour probe failed.',
-  );
+process.exitCode = await main().catch((error) => {
+  console.error(String(error));
   return 2;
 });

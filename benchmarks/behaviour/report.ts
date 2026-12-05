@@ -2,426 +2,149 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { Result } from '#benchmarks/agent/core.ts';
+import { check } from '#benchmarks/shared/benchmark-data.ts';
 import { writeReportJson } from '#benchmarks/shared/run-report.ts';
 
-import type { Coverage } from './coverage.ts';
 import type { ProbeEvidence } from './fixture.ts';
-import {
-  eventGroups,
-  type EventName,
-  measurements,
-  taskGroups,
-} from './metrics.ts';
-import type { Distribution, TaskSample } from './recorder.ts';
+import { taskMetrics } from './metrics.ts';
+import type { Distribution } from './recorder.ts';
 import { stepLabels, type TaskId, tasks } from './tasks.ts';
 
+export const schemaVersion = 2;
 export const modes = ['scripted', 'agent', 'human'] as const;
-export type Mode = (typeof modes)[number];
 export const scriptedPasses = [
   'default',
   'keyboard',
   'balanced',
   'instant',
 ] as const;
-export type Pass = (typeof scriptedPasses)[number] | 'agent' | 'human';
-
-export type Trial = {
+const passes = [...scriptedPasses, 'agent', 'human'] as const;
+const heading = (pass: Pass) =>
+  pass === 'agent' ? 'Agent' : pass === 'human' ? 'Human' : 'Scripted ' + pass;
+type Pass = (typeof passes)[number];
+type Trial = {
   pass: Pass;
   status: 'complete' | 'incomplete';
   issue: string | null;
   evidence: ProbeEvidence | null;
 };
-
-export type AgentMetadata = Pick<
-  Result,
-  | 'runner'
-  | 'environment'
-  | 'outcome'
-  | 'reason'
-  | 'evaluation'
-  | 'timing'
-  | 'phases'
-  | 'rankingExclusions'
-  | 'issues'
-  | 'cleanup'
-  | 'metrics'
-  | 'usage'
->;
-
+const agentFields = [
+  'runner',
+  'outcome',
+  'reason',
+  'timing',
+  'rankingExclusions',
+  'issues',
+  'cleanup',
+  'metrics',
+  'usage',
+] as const;
+export function agentMetadata(run: Result) {
+  const fields = Object.fromEntries(agentFields.map((key) => [key, run[key]]));
+  return {
+    ...(fields as Pick<Result, (typeof agentFields)[number]>),
+    phases: run.phases.map((phase) => ({
+      status: phase.status,
+      durationMs: phase.durationMs,
+    })),
+  };
+}
 export type ModeResult = {
-  schemaVersion: 1;
-  mode: Mode;
+  schemaVersion: number;
+  mode: (typeof modes)[number];
   environment: Record<string, unknown>;
   startedAt: string;
   trials: Trial[];
   issues: string[];
-  coverage: Coverage | null;
-  agent: AgentMetadata | null;
+  agent: ReturnType<typeof agentMetadata> | null;
 };
+const fmt = (value: number) => Number(value.toFixed(2)).toString();
+const row = (cells: string[]) => '| ' + cells.join(' | ') + ' |';
+const numberCell = (value?: Distribution) =>
+  value?.count
+    ? `${value.count} / ${fmt(value.min!)} / ${fmt(value.median!)} / ${fmt(value.max!)}`
+    : '0 / —';
 
-const headings = {
-  default: 'Scripted default',
-  keyboard: 'Scripted keyboard',
-  balanced: 'Scripted balanced',
-  instant: 'Scripted instant',
-  agent: 'Agent',
-  human: 'Human',
-} satisfies Record<Pass, string>;
-const passes = [...scriptedPasses, 'agent', 'human'] as const;
-const fmt = (n: number) => Number(n.toFixed(2)).toString();
-
-function dist(value: Distribution | undefined) {
-  if (!value?.count || value.median === null) {
-    return '0 / —';
-  }
-  return `${value.count} / ${fmt(value.min!)} / ${fmt(value.median)} / ${fmt(value.max!)}`;
-}
-
-function eventCount(value: TaskSample['events'][string] | undefined) {
-  return value ? `${value.count} (${value.trusted})` : '—';
-}
-
-function tableForTask(id: TaskId, columns: (Trial | undefined)[]) {
-  function row(
-    label: string,
-    render: (trial: Trial, sample: TaskSample | undefined) => string,
-  ) {
-    return (
-      '| ' +
-      [
-        label,
-        ...columns.map((trial) =>
-          trial ? render(trial, trial.evidence?.samples[id]) : '',
-        ),
-      ].join(' | ') +
-      ' |'
-    );
-  }
-  const relevantEvents: readonly EventName[] = [
-    ...eventGroups.lifecycle,
-    ...eventGroups.controlFocus,
-    ...(id === 'click' || id === 'drag'
-      ? eventGroups.pointer
-      : id === 'scroll'
-        ? eventGroups.scroll
-        : eventGroups.key),
-  ];
+function table(id: TaskId, columns: (Trial | undefined)[]) {
+  const checks = columns.map((trial) =>
+    trial?.evidence?.checks[id] ? 'Pass' : trial ? 'Incomplete' : '',
+  );
+  const rows = taskMetrics(id).map((metric) => {
+    const cells = columns.map((trial) => {
+      const sample = trial?.evidence?.samples[id];
+      if (!sample) {
+        return trial ? '—' : '';
+      }
+      if (!metric.event) {
+        return numberCell(sample.measures[metric.key]);
+      }
+      const { count, trusted } = sample.events[metric.key]!;
+      return `${count} (${trusted})`;
+    });
+    return row([metric.label, ...cells]);
+  });
   return [
     `## ${stepLabels[id]}`,
     '',
-    '| Metric | ' + passes.map((pass) => headings[pass]).join(' | ') + ' |',
-    '| --- | --- | --- | --- | --- | --- | --- |',
-    row('Task check', (trial) =>
-      trial.evidence?.checks[id] ? 'Pass' : 'Incomplete',
-    ),
-    ...Object.entries({
-      ...measurements.common,
-      ...measurements[taskGroups[id]],
-    }).map(([key, label]) =>
-      row(label, (_trial, sample) =>
-        sample ? dist(sample.measures[key]) : '—',
-      ),
-    ),
-    ...relevantEvents.map((label) =>
-      row(`${label} events (trusted)`, (_trial, sample) =>
-        sample ? eventCount(sample.events[label]) : '—',
-      ),
-    ),
+    row(['Metric', ...passes.map(heading)]),
+    row(Array<string>(passes.length + 1).fill('---')),
+    row(['Task check', ...checks]),
+    ...rows,
     '',
   ];
 }
-
-type Measure = {
-  name: string;
-  unit: string;
-  min: number;
-  value: (sample: TaskSample) => number | null;
-};
-const median = (
-  key: string,
-  name: string,
-  unit: string,
-  min: number,
-): Measure => ({
-  name,
-  unit,
-  min,
-  value: (s) => s.measures[key]?.median ?? null,
-});
-const count = (key: string, name: string): Measure => ({
-  name,
-  unit: 'events',
-  min: 1,
-  value: (s) => s.events[key]?.count ?? null,
-});
-const typing = [
-  count('keydown', 'key downs'),
-  median('downGap', 'keydown interval', 'ms', 5),
-  median('keyHold', 'key hold', 'ms', 5),
-];
-const byTask: Record<TaskId, Measure[]> = {
-  click: [
-    median('approachMoves', 'approach moves', 'moves', 1),
-    median('approachPath', 'approach path', 'CSS px', 3),
-    median('approachAverageSpeed', 'approach speed', 'CSS px/s', 10),
-    median('approachDuration', 'approach duration', 'ms', 5),
-    median('approachStraightness', 'approach straightness', 'ratio', 0.05),
-    median('buttonHold', 'button hold', 'ms', 5),
-    median('clickOffset', 'click offset', 'CSS px', 3),
-  ],
-  short: typing,
-  long: typing,
-  select: [count('change', 'change events'), count('keydown', 'key downs')],
-  press: [median('keyHold', 'key hold', 'ms', 5)],
-  scroll: [
-    count('wheel', 'wheel events'),
-    count('scroll', 'scroll events'),
-    median('scrollGap', 'scroll interval', 'ms', 5),
-  ],
-  drag: [
-    count('pointermove', 'held pointer moves'),
-    median('dragDuration', 'drag duration', 'ms', 5),
-    median('dragAverageSpeed', 'drag speed', 'CSS px/s', 10),
-  ],
-};
-
-function differences(
-  title: string,
-  reference: Trial | undefined,
-  compare: Trial | undefined,
-  comparable = true,
-) {
-  const lines = [`### ${title}`, ''];
-  if (reference?.status !== 'complete' || compare?.status !== 'complete') {
-    return [...lines, 'This comparison needs two complete trials.', ''];
-  }
-  if (!comparable) {
-    return [
-      ...lines,
-      'This comparison needs matching fixture and runtime versions.',
-      '',
-    ];
-  }
-  const scored = tasks
-    .flatMap((id) => {
-      const lhs = reference.evidence?.samples[id];
-      const rhs = compare.evidence?.samples[id];
-      if (!lhs || !rhs) {
-        return [];
-      }
-      return [
-        median('duration', 'first input to completion', 'ms', 10),
-        id === 'click'
-          ? median('loadToFirstPageInput', 'load to first page input', 'ms', 10)
-          : median('actionGap', 'gap after prior task', 'ms', 10),
-        ...byTask[id],
-      ].flatMap((m) => {
-        const a = m.value(lhs);
-        const b = m.value(rhs);
-        if (a === null || b === null || Math.abs(b - a) < m.min) {
-          return [];
-        }
-        const score = Math.abs(b - a) / Math.max(Math.abs(a), Math.abs(b));
-        return [
-          {
-            score,
-            text: `- ${stepLabels[id]}, ${m.name}: ${fmt(a)} vs ${fmt(b)} ${m.unit} (Δ ${b > a ? '+' : ''}${fmt(b - a)}).`,
-          },
-        ];
-      });
-    })
-    .sort((a, b) => b.score - a.score);
-  return [
-    ...lines,
-    ...(scored.length
-      ? scored.slice(0, 5).map(({ text }) => text)
-      : ['No comparable metrics met the difference thresholds.']),
-    '',
+function comparable(a: ModeResult, b: ModeResult) {
+  const hash = (run: ModeResult) =>
+    (run.environment.browserBuild as { executableSha256?: string } | null)
+      ?.executableSha256;
+  const executable = hash(a);
+  const versions = [
+    'fixtureSha256',
+    'sourceStelzVersion',
+    'playwright',
+    'camofoxBrowser',
+    'camoufoxLauncher',
+    'os',
+    'architecture',
   ];
+  return (
+    !!executable &&
+    executable === hash(b) &&
+    versions.every((key) => a.environment[key] === b.environment[key])
+  );
 }
 
-function coverageReport(coverage: Coverage | null | undefined) {
-  const lines = ['## Window comparison', ''];
-  if (!coverage) {
-    return [...lines, 'No window samples recorded.', ''];
+function differences(title: string, a?: Trial, b?: Trial, compatible = true) {
+  const heading = [`### ${title} (provisional)`, ''];
+  if (a?.status !== 'complete' || b?.status !== 'complete') {
+    return [...heading, 'This comparison needs two complete trials.', ''];
   }
-  const covered = coverage.windows.find(
-    ({ condition }) => condition === 'covered',
-  );
-  const nativePopup = covered?.cover?.start.probeOpener === true;
-  const fullViewport =
-    covered?.overlap.start?.minViewportFraction === 1 &&
-    covered.overlap.end?.minViewportFraction === 1;
-  const verified =
-    coverage.status === 'verified' && nativePopup && fullViewport;
-  lines.push(
-    `**${verified ? 'verified' : 'inconclusive'}**. Each window targets ${coverage.targetMs} ms and requests an interval timer every ${coverage.timerIntervalMs} ms.`,
-    'The overlap column gives the minimum share of the probe viewport behind the cover based on page-reported bounds.',
-    'Verification requires distinct windows, full viewport coverage, and stable focus in the popup alone.',
-    'The JSON gives both endpoints, actual elapsed time, start skew, and reported bounds in CSS pixels. The page cannot measure native stacking directly.',
-    '',
-    '| Condition | Page | Elapsed ms | rAF count | rAF/s | Timer count | Timer/s | Focus start/end | Visible start/end | Minimum viewport overlap start/end | Evidence |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
-  );
-  for (const item of coverage.windows) {
-    const overlap = [item.overlap.start, item.overlap.end]
-      .map((v) => v?.minViewportFraction)
-      .map((fraction) => (fraction == null ? '—' : `${fmt(fraction * 100)}%`))
-      .join('/');
-    const evidence =
-      item.reasons.join(', ') ||
-      (item.condition === 'covered'
-        ? !nativePopup
-          ? 'distinct_native_popup_unverified'
-          : !fullViewport
-            ? 'full_viewport_coverage_unverified'
-            : item.status
-        : item.status);
-    for (const [role, sample] of [
-      ['probe', item.probe],
-      ['cover', item.cover],
-    ] as const) {
-      if (role === 'cover' && item.condition !== 'covered' && !sample) {
+  if (!compatible) {
+    const note = 'This comparison needs matching fixture and runtime versions.';
+    return [...heading, note, ''];
+  }
+  const scored: { score: number; text: string }[] = [];
+  for (const id of tasks) {
+    const lhs = a.evidence?.samples[id];
+    const rhs = b.evidence?.samples[id];
+    for (const { key, event, threshold, label, unit } of taskMetrics(id)) {
+      const x = event ? lhs?.events[key]?.count : lhs?.measures[key]?.median;
+      const y = event ? rhs?.events[key]?.count : rhs?.measures[key]?.median;
+      if (!threshold || x == null || y == null || Math.abs(y - x) < threshold) {
         continue;
       }
-      const fields = sample
-        ? [
-            fmt(sample.elapsedMs),
-            sample.rafCount,
-            fmt(sample.rafPerSecond),
-            sample.timerCount,
-            fmt(sample.timerPerSecond),
-            `${sample.start.focused}/${sample.end.focused}`,
-            `${sample.start.visible}/${sample.end.visible}`,
-          ]
-        : Array.from({ length: 7 }, () => '—');
-      lines.push(
-        `| ${[item.condition, role, ...fields, overlap, evidence].join(' | ')} |`,
-      );
+      const delta = y - x;
+      scored.push({
+        score: Math.abs(delta) / Math.max(Math.abs(x), Math.abs(y)),
+        text: `- ${stepLabels[id]}, ${event ? `total ${key} events` : label}: ${fmt(x)} vs ${fmt(y)} ${unit} (Δ ${delta > 0 ? '+' : ''}${fmt(delta)}).`,
+      });
     }
   }
-  lines.push('');
-  if (coverage.issues.length) {
-    lines.push(`Coverage issues ${coverage.issues.join(', ')}.`, '');
-  }
-  if (verified) {
-    const [front, back, returned] = coverage.windows.map(({ probe }) => probe!);
-    lines.push(
-      `The covered probe changed by ${fmt(back!.rafPerSecond - front!.rafPerSecond)} rAF/s and ${fmt(back!.timerPerSecond - front!.timerPerSecond)} timers/s from foreground.`,
-      `The final foreground sample recorded ${fmt(returned!.rafPerSecond)} rAF/s and ${fmt(returned!.timerPerSecond)} timers/s.`,
-      '',
-    );
-  } else {
-    lines.push(
-      'The available samples give rates only. The evidence does not establish a covered-window effect.',
-      '',
-    );
-  }
-  return lines;
+  scored.sort((a, b) => b.score - a.score);
+  const lines = scored.slice(0, 5).map(({ text }) => text);
+  const empty = 'No comparable metrics met the difference thresholds.';
+  return [...heading, ...(lines.length ? lines : [empty]), ''];
 }
-
-function runtime(result: ModeResult) {
-  const env = result.agent?.environment ?? result.environment;
-  return env.browserBuild as
-    | { version?: string; build?: string; executableSha256?: string }
-    | null
-    | undefined;
-}
-
-function markdown(results: ModeResult[]) {
-  const trials = results.flatMap(({ trials }) => trials);
-  const get = (pass: Pass) => trials.find((trial) => trial.pass === pass);
-  const human = get('human');
-  function comparable(a: Mode, b: Mode) {
-    const first = results.find(({ mode }) => mode === a);
-    const second = results.find(({ mode }) => mode === b);
-    return (
-      !!first &&
-      !!second &&
-      !!runtime(first)?.executableSha256 &&
-      runtime(first)?.executableSha256 === runtime(second)?.executableSha256 &&
-      (
-        [
-          'fixtureSha256',
-          'sourceStelzVersion',
-          'playwright',
-          'camofoxBrowser',
-          'camoufoxLauncher',
-          'os',
-          'architecture',
-        ] as const
-      ).every((key) => first.environment[key] === second.environment[key])
-    );
-  }
-  return [
-    '# Stelz behaviour probe',
-    '',
-    'Each column contains at most one local trial. Distributions summarize events within that trial.',
-    'Distribution cells show count / min / median / max. A dash marks an unavailable value. Blank columns have no recorded trial.',
-    'The JSON gives page lifecycle counts, trust, and timing from navigation. All input paths used direct profiles with scripts off.',
-    'See the [probe procedure and upstream settings](https://github.com/souljorje/stelz/tree/main/benchmarks/behaviour).',
-    '',
-    ...results.flatMap((result) => [
-      `- [${result.mode}.json](./${result.mode}.json) · ${result.startedAt} · ${result.trials
-        .map(
-          ({ pass, status, issue }) =>
-            `${pass} ${status}${issue ? ` (${issue})` : ''}`,
-        )
-        .join(
-          ', ',
-        )}${result.issues.length ? ` · ${result.issues.join(', ')}` : ''}`,
-      `  Stelz ${result.environment.sourceStelzVersion} · Camoufox build ${runtime(result)?.build ?? 'unknown'} · Node ${result.environment.node} · Bun ${result.environment.bun} · ${result.environment.os} ${result.environment.architecture}.`,
-      ...(result.agent
-        ? [
-            `  Agent ${result.agent.runner.agent}, ${result.agent.runner.model} (${result.agent.runner.effort}). Harness outcome ${result.agent.outcome}.`,
-          ]
-        : []),
-    ]),
-    '',
-    ...tasks.flatMap((id) => tableForTask(id, passes.map(get))),
-    '## Differences within these trials',
-    '',
-    'The largest relative gaps among selected timing, path, and event metrics appear first. The thresholds exclude tiny gaps.',
-    'These are single-trial differences. They give no population estimate.',
-    '',
-    ...differences(
-      'Scripted default vs agent (provisional)',
-      get('default'),
-      get('agent'),
-      comparable('scripted', 'agent'),
-    ),
-    ...differences(
-      'Scripted default vs balanced',
-      get('default'),
-      get('balanced'),
-    ),
-    ...differences(
-      'Scripted default vs instant',
-      get('default'),
-      get('instant'),
-    ),
-    ...(human
-      ? [
-          ...differences(
-            'Largest gaps for scripted default vs human',
-            get('default'),
-            human,
-            comparable('scripted', 'human'),
-          ),
-          ...differences(
-            'Largest gaps for agent vs human',
-            get('agent'),
-            human,
-            comparable('agent', 'human'),
-          ),
-        ]
-      : ['The human trial is pending.', '']),
-    ...coverageReport(
-      results.find(({ mode }) => mode === 'scripted')?.coverage,
-    ),
-  ].join('\n');
-}
-
 export function publish(directory: string, result: ModeResult) {
   writeReportJson(join(directory, result.mode + '.json'), result);
   const results = modes.flatMap((mode) => {
@@ -430,12 +153,62 @@ export function publish(directory: string, result: ModeResult) {
       return [];
     }
     const data = JSON.parse(readFileSync(path, 'utf8')) as ModeResult;
-    if (data.schemaVersion !== 1 || data.mode !== mode) {
-      throw Error('Incompatible behaviour artifact');
+    if (data.schemaVersion === 1) {
+      return [];
     }
+    check(
+      data.schemaVersion === schemaVersion && data.mode === mode,
+      'artifact',
+    );
     return [data];
   });
+  const columns = passes.map((pass) =>
+    results.flatMap((r) => r.trials).find((t) => t.pass === pass),
+  );
+  const human = columns.at(-1);
+  const pairs: [Pass, Pass][] = [
+    ['default', 'agent'],
+    ['default', 'balanced'],
+    ['default', 'instant'],
+  ];
+  if (human) {
+    pairs.push(['default', 'human'], ['agent', 'human']);
+  }
+  const comparisons = pairs.flatMap(([left, right]) => {
+    const a = columns[passes.indexOf(left)];
+    const b = columns[passes.indexOf(right)];
+    const runA = results.find((run) => a && run.trials.includes(a));
+    const runB = results.find((run) => b && run.trials.includes(b));
+    const compatible =
+      !runA || !runB || runA === runB || comparable(runA, runB);
+    return differences(
+      `${heading(left)} vs ${heading(right)}`,
+      runA?.issues.length ? undefined : a,
+      runB?.issues.length ? undefined : b,
+      compatible,
+    );
+  });
+  const lines = [
+    '# Stelz behaviour probe',
+    '',
+    'Each column gives one trial. Distributions show count / min / median / max. A dash marks unavailable data.',
+    '',
+    ...results.map(({ mode, startedAt, trials, issues }) => {
+      const status = trials.map((t) =>
+        [t.pass, t.status, t.issue].filter(Boolean).join(' '),
+      );
+      return `- [${mode}.json](./${mode}.json) · ${[startedAt, status.join(', '), ...issues].join(' · ')}`;
+    }),
+    '',
+    ...tasks.flatMap((id) => table(id, columns)),
+    '## Differences within these trials',
+    '',
+    'Largest relative gaps over the thresholds for these single trials.',
+    '',
+    ...comparisons,
+    human ? '' : 'The human trial is pending.',
+  ];
   const report = join(directory, 'report.md');
-  writeFileSync(report, markdown(results), { mode: 0o600 });
+  writeFileSync(report, lines.join('\n'), { mode: 0o600 });
   return report;
 }

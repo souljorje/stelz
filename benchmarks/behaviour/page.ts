@@ -1,4 +1,3 @@
-import { measureCoveragePage } from './coverage-page.ts';
 import { eventGroups, lifecycleEvents } from './metrics.ts';
 import { createRecorder } from './recorder.ts';
 import {
@@ -8,365 +7,274 @@ import {
   settledMs,
   shortText,
   stepLabels,
-  tasks,
 } from './tasks.ts';
 
-function inputProbe() {
-  const element = <T extends HTMLElement = HTMLElement>(id: string) =>
-    document.getElementById(id) as T;
-  const panel = element('instructions');
-  const status = element('status');
-  const button = element('button');
-  const short = element<HTMLInputElement>('short-text');
-  const long = element<HTMLTextAreaElement>('long-text');
-  const select = element<HTMLSelectElement>('choice');
-  const marker = element('marker');
-  const handle = element('handle');
-  const target = element('drop');
-  const recorder = createRecorder();
-  const manual = document.body.dataset.mode === 'human';
-  const view = () => ({
-    focus: document.hasFocus(),
-    visible: !document.hidden,
-  });
-  const initial = view();
-  let armed = false;
-  let pointer: number | null = null;
-  let clickReleased = false;
-  let sawTrustedKey = false;
-  let keyPressed = false;
-  let scrollTimer: ReturnType<typeof setTimeout> | undefined;
-  let selectTimer: ReturnType<typeof setTimeout> | undefined;
-  let textTimer: ReturnType<typeof setTimeout> | undefined;
+const element = (id: string) => document.getElementById(id)!;
+const panel = element('instructions');
+const status = element('status');
+const button = element('button');
+const handle = element('handle');
+const drop = element('drop');
+const marker = element('marker');
+const fields = {
+  short: element('short-text') as HTMLInputElement,
+  long: element('long-text') as HTMLTextAreaElement,
+  select: element('choice') as HTMLSelectElement,
+};
+const text = { short: shortText, long: longText };
+const manual = document.body.dataset.mode === 'human';
+const recorder = createRecorder();
+const now = () => performance.now();
+const view = () => ({ focus: document.hasFocus(), visible: !document.hidden });
+const initial = view();
+let armed = false;
+let pointer: number | null = null;
+let released = false;
+let trustedKey = false;
+let pressedEscape = false;
+let timer: ReturnType<typeof setTimeout> | undefined;
+const task = () => (armed ? recorder.task() : undefined);
+async function publish(done: object | null, label?: string) {
+  const receipt = { initial, final: view(), lifecycle: recorder.life(), done };
+  const response = await fetch('./receipt', {
+    method: 'POST',
+    body: JSON.stringify(receipt),
+  }).catch(() => null);
+  if (response?.ok && label) {
+    element(recorder.task()!).hidden = false;
+    status.textContent = label;
+    armed = true;
+  } else if (!response?.ok && (label || !recorder.task())) {
+    status.textContent = 'Probe receipt failed';
+  }
+}
 
-  async function publish(done?: {
-    id: string;
-    completed: boolean;
-    sample: ReturnType<typeof recorder.finish>;
-  }) {
-    const response = await fetch('./receipt', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        initial,
-        final: view(),
-        lifecycle: recorder.life(),
-        done: done ?? null,
-      }),
-    });
-    if (!response.ok) {
-      throw Error('Receipt rejected');
-    }
+function advance(at = now()) {
+  const id = task()!;
+  armed = false;
+  clearTimeout(timer);
+  timer = undefined;
+  trustedKey = false;
+  const sample = recorder.finish(at);
+  element(id).hidden = true;
+  const next = recorder.task();
+  if (!next) {
+    status.textContent = completeLabel;
   }
-
-  async function advance(at = performance.now()) {
-    const id = recorder.task();
-    if (!armed || !id) {
-      return;
-    }
-    armed = false;
-    const sample = recorder.finish(at);
-    element(id).hidden = true;
-    sawTrustedKey = false;
-    const next = recorder.task();
-    if (!next) {
-      // The human runner can close the window as soon as it sees this receipt.
-      status.textContent = completeLabel;
-    }
-    try {
-      await publish({ id, sample, completed: true });
-      if (next) {
-        element(next).hidden = false;
-        status.textContent = stepLabels[next];
-        armed = true;
-      }
-    } catch {
-      status.textContent = 'Probe receipt failed';
-    }
-  }
-
-  for (const name of lifecycleEvents) {
-    const source = name === 'visibilitychange' ? document : window;
-    source.addEventListener(name, (event) => {
-      recorder.lifecycle(name, performance.now(), event.isTrusted);
-    });
-  }
-  const pageInput = () => recorder.pageInput(performance.now());
-  for (const name of [
-    ...eventGroups.pointer,
-    ...eventGroups.key,
-    ...eventGroups.scroll,
-  ]) {
-    window.addEventListener(name, pageInput, { capture: true, passive: true });
-  }
-  window.addEventListener(
-    'load',
-    async () => {
-      try {
-        await publish();
-        status.textContent = readyLabel;
-        element(tasks[0]).hidden = false;
-        armed = true;
-      } catch {
-        status.textContent = 'Probe receipt failed';
-      }
-    },
-    { once: true },
+  void publish({ id, sample, completed: true }, next && stepLabels[next]);
+}
+for (const name of lifecycleEvents) {
+  const source = name === 'visibilitychange' ? document : window;
+  source.addEventListener(name, (event) =>
+    recorder.lifecycle(name, now(), event.isTrusted),
   );
+}
+const pageInput = () => recorder.pageInput(now());
+for (const name of [
+  ...eventGroups.pointer,
+  ...eventGroups.key,
+  ...eventGroups.scroll,
+]) {
+  window.addEventListener(name, pageInput, { capture: true, passive: true });
+}
+window.onload = () => void publish(null, readyLabel);
+const point = ({ clientX: x, clientY: y }: PointerEvent) => ({
+  x,
+  y,
+  at: now(),
+});
+window.onpointermove = (event) => {
+  if (!task() || (pointer !== null && event.pointerId !== pointer)) {
+    return;
+  }
+  recorder.move(point(event), event.isTrusted);
+  if (task() === 'drag' && pointer !== null) {
+    const track = handle.parentElement!.getBoundingClientRect();
+    const offset = event.clientX - track.left - handle.offsetWidth / 2;
+    const x = Math.max(0, Math.min(track.width - handle.offsetWidth, offset));
+    handle.style.transform = `translateX(${x}px)`;
+  }
+};
+window.onpointerdown = (event) => {
+  const id = task();
+  if (
+    (id !== 'click' && id !== 'drag') ||
+    event.button !== 0 ||
+    pointer !== null
+  ) {
+    return;
+  }
+  const hit =
+    event.isTrusted && event.target === (id === 'click' ? button : handle);
+  recorder.down(point(event), event.isTrusted, hit);
+  released = false;
+  pointer = hit ? event.pointerId : null;
+  if (id === 'drag' && pointer !== null) {
+    handle.setPointerCapture(pointer);
+  }
+};
+window.onpointerup = (event) => {
+  if (!task() || pointer !== event.pointerId || event.button !== 0) {
+    return;
+  }
+  pointer = null;
+  const paired = recorder.up(point(event), event.isTrusted);
+  if (task() === 'click') {
+    released = paired && event.isTrusted && event.target === button;
+    return;
+  }
+  const bounds = drop.getBoundingClientRect();
+  const insideX = event.clientX >= bounds.left && event.clientX < bounds.right;
+  const insideY = event.clientY >= bounds.top && event.clientY < bounds.bottom;
+  handle.style.transform = '';
+  if (paired && event.isTrusted && insideX && insideY) {
+    advance();
+  }
+};
+window.onpointercancel = (event) => {
+  if (pointer !== event.pointerId) {
+    return;
+  }
+  recorder.cancel(now(), event.isTrusted);
+  pointer = null;
+  handle.style.transform = '';
+};
+button.onclick = (event) => {
+  if (task() !== 'click' || !released || !event.isTrusted) {
+    return;
+  }
+  const rect = button.getBoundingClientRect();
+  const dx = event.clientX - rect.x - rect.width / 2;
+  const dy = event.clientY - rect.y - rect.height / 2;
+  recorder.click(now(), true, Math.hypot(dx, dy));
+  advance();
+};
+for (const name of eventGroups.controlFocus) {
+  panel.addEventListener(name, (event) => {
+    if (task()) {
+      recorder.event(name, now(), event.isTrusted);
+    }
+  });
+}
 
-  const point = (event: PointerEvent) => ({
-    x: event.clientX,
-    y: event.clientY,
-    at: performance.now(),
+function settle(callback: () => void) {
+  clearTimeout(timer);
+  timer = setTimeout(callback, settledMs);
+}
+function settleText(id: 'short' | 'long', at: number) {
+  const matches = () =>
+    fields[id].value === text[id] &&
+    recorder.keysReleased() &&
+    (!manual || trustedKey);
+  clearTimeout(timer);
+  if (matches()) {
+    settle(() => {
+      if (matches()) {
+        advance(at);
+      }
+    });
+  }
+}
+function settleSelection() {
+  settle(() => {
+    if (fields.select.value === 'birch') {
+      advance();
+    }
   });
-  window.addEventListener('pointermove', (event) => {
-    if (!armed || (pointer !== null && event.pointerId !== pointer)) {
+}
+for (const name of ['keydown', 'keypress', 'keyup'] as const) {
+  document.addEventListener(name, (event) => {
+    const id = task();
+    const field = fields[id as keyof typeof fields];
+    if (id !== 'press' && event.target !== field) {
       return;
     }
-    recorder.move(point(event), event.isTrusted);
-    if (recorder.task() === 'drag' && pointer !== null) {
-      const track = handle.parentElement!.getBoundingClientRect();
-      const x = Math.max(
-        0,
-        Math.min(
-          track.width - handle.offsetWidth,
-          event.clientX - track.left - handle.offsetWidth / 2,
-        ),
-      );
-      handle.style.transform = `translateX(${x}px)`;
+    const at = now();
+    recorder.key(name, at, event.isTrusted, event.code || event.key);
+    if (id === 'short' || id === 'long') {
+      settleText(id, at);
+      trustedKey ||= name === 'keydown' && event.isTrusted;
     }
-  });
-  window.addEventListener('pointerdown', (event) => {
-    if (!armed || event.button !== 0 || pointer !== null) {
-      return;
-    }
-    const task = recorder.task();
-    if (task !== 'click' && task !== 'drag') {
-      return;
-    }
-    const onTarget =
-      task === 'click' ? event.target === button : event.target === handle;
-    recorder.down(point(event), event.isTrusted, onTarget && event.isTrusted);
-    if (task === 'click') {
-      clickReleased = false;
-    }
-    if (onTarget && event.isTrusted) {
-      pointer = event.pointerId;
-      if (task === 'drag') {
-        handle.setPointerCapture(pointer);
+    if (id === 'press' && event.isTrusted && event.key === 'Escape') {
+      pressedEscape ||= name === 'keydown';
+      if (name === 'keyup' && pressedEscape) {
+        advance();
       }
     }
-  });
-  window.addEventListener('pointerup', (event) => {
-    if (!armed || pointer !== event.pointerId || event.button !== 0) {
-      return;
-    }
-    pointer = null;
-    const paired = recorder.up(point(event), event.isTrusted);
-    if (recorder.task() === 'click') {
-      clickReleased = paired && event.isTrusted && event.target === button;
-    } else if (recorder.task() === 'drag') {
-      const rect = target.getBoundingClientRect();
-      if (
-        paired &&
-        event.isTrusted &&
-        event.clientX >= rect.left &&
-        event.clientX < rect.right &&
-        event.clientY >= rect.top &&
-        event.clientY < rect.bottom
-      ) {
-        void advance();
-      } else {
-        handle.style.transform = '';
-      }
+    if (id === 'select' && name === 'keyup' && timer !== undefined) {
+      settleSelection();
     }
   });
-  window.addEventListener('pointercancel', (event) => {
-    if (pointer !== event.pointerId) {
+}
+for (const name of ['beforeinput', 'input', 'change'] as const) {
+  panel.addEventListener(name, (event) => {
+    const id = task();
+    const field = fields[id as keyof typeof fields];
+    if (event.target !== field || !field) {
       return;
     }
-    recorder.cancel(performance.now(), event.isTrusted);
-    pointer = null;
-    handle.style.transform = '';
-  });
-  button.addEventListener('click', (event) => {
-    if (!armed || !clickReleased || !event.isTrusted) {
-      return;
-    }
-    const rect = button.getBoundingClientRect();
-    recorder.click(
-      performance.now(),
-      true,
-      Math.hypot(
-        event.clientX - rect.x - rect.width / 2,
-        event.clientY - rect.y - rect.height / 2,
-      ),
+    const at = now();
+    recorder.event(
+      name,
+      at,
+      event.isTrusted,
+      name !== 'change' || id === 'select',
     );
-    void advance();
-  });
-
-  for (const name of ['focusin', 'focusout'] as const) {
-    panel.addEventListener(name, (event) => {
-      if (armed) {
-        recorder.event(name, performance.now(), event.isTrusted);
+    if (name === 'input' && (id === 'short' || id === 'long')) {
+      clearTimeout(timer);
+      if (event.isTrusted) {
+        settleText(id, at);
       }
-    });
-  }
-  function currentField() {
-    const id = recorder.task();
-    return id === 'short'
-      ? short
-      : id === 'long'
-        ? long
-        : id === 'select'
-          ? select
-          : null;
-  }
-  function settleText(target: EventTarget | null, at: number) {
-    const matches = () =>
-      recorder.keysReleased() &&
-      (!manual || sawTrustedKey) &&
-      ((target === short && short.value === shortText) ||
-        (target === long && long.value === longText));
-    clearTimeout(textTimer);
-    if (matches()) {
-      textTimer = setTimeout(() => {
-        if (armed && target === currentField() && matches()) {
-          void advance(at);
-        }
-      }, settledMs);
     }
+    if (
+      name === 'change' &&
+      id === 'select' &&
+      fields.select.value === 'birch' &&
+      (!manual || event.isTrusted)
+    ) {
+      settleSelection();
+    }
+  });
+}
+let x = scrollX;
+let y = scrollY;
+let scrolled = false;
+function settleScroll() {
+  settle(() => {
+    const { top, bottom } = marker.getBoundingClientRect();
+    if (scrolled && top >= 0 && bottom <= innerHeight) {
+      advance();
+    } else {
+      void publish({
+        id: 'scroll',
+        completed: false,
+        sample: recorder.snapshot(),
+      });
+    }
+  });
+}
+window.onwheel = (event) => {
+  if (task() !== 'scroll') {
+    return;
   }
-  function settleSelect() {
-    clearTimeout(selectTimer);
-    selectTimer = setTimeout(() => {
-      if (armed && recorder.task() === 'select' && select.value === 'birch') {
-        void advance();
-      }
-    }, settledMs);
-  }
-  for (const name of ['keydown', 'keypress', 'keyup'] as const) {
-    document.addEventListener(name, (event) => {
-      if (!armed) {
-        return;
-      }
-      const id = recorder.task();
-      if (id !== 'press' && event.target !== currentField()) {
-        return;
-      }
-      const at = performance.now();
-      recorder.key(name, at, event.isTrusted, event.code || event.key);
-      if (id === 'short' || id === 'long') {
-        settleText(event.target, at);
-      }
-      if (name === 'keydown' && event.isTrusted) {
-        sawTrustedKey = true;
-        if (id === 'press' && event.key === 'Escape') {
-          keyPressed = true;
-        }
-      }
-      if (name === 'keyup') {
-        if (
-          id === 'press' &&
-          event.key === 'Escape' &&
-          keyPressed &&
-          event.isTrusted
-        ) {
-          void advance();
-        }
-        if (id === 'select' && selectTimer !== undefined) {
-          settleSelect();
-        }
-      }
-    });
-  }
-  for (const name of ['beforeinput', 'input', 'change'] as const) {
-    panel.addEventListener(name, (event) => {
-      if (!armed || event.target !== currentField()) {
-        return;
-      }
-      const at = performance.now();
-      recorder.event(
-        name,
-        at,
-        event.isTrusted,
-        name !== 'change' || event.target === select,
-      );
-      if (name === 'input') {
-        clearTimeout(textTimer);
-        if (event.isTrusted && event.target !== select) {
-          settleText(event.target, at);
-        }
-      }
-      if (
-        name === 'change' &&
-        event.target === select &&
-        select.value === 'birch' &&
-        (!manual || event.isTrusted)
-      ) {
-        settleSelect();
-      }
-    });
-  }
-
-  let x = scrollX;
-  let y = scrollY;
-  let scrolled = false;
-  function settleScroll() {
-    clearTimeout(scrollTimer);
-    scrollTimer = setTimeout(() => {
-      const rect = marker.getBoundingClientRect();
-      if (scrolled && rect.top >= 0 && rect.bottom <= innerHeight) {
-        void advance();
-      } else {
-        void publish({
-          id: 'scroll',
-          completed: false,
-          sample: recorder.snapshot(),
-        }).catch(() => {});
-      }
-    }, settledMs);
-  }
-  window.addEventListener(
+  // Read deltaMode first to get the matching delta units in Firefox.
+  const mode = event.deltaMode;
+  recorder.scroll(
     'wheel',
-    (event) => {
-      if (!armed || recorder.task() !== 'scroll') {
-        return;
-      }
-      // Read deltaMode before the deltas. Firefox can use different units if the caller omits it.
-      recorder.wheel(
-        performance.now(),
-        event.isTrusted,
-        event.deltaMode,
-        event.deltaX,
-        event.deltaY,
-      );
-      settleScroll();
-    },
-    { passive: true },
+    now(),
+    event.isTrusted,
+    event.deltaX,
+    event.deltaY,
+    mode,
   );
-  document.addEventListener(
-    'scroll',
-    (event) => {
-      if (armed && recorder.task() === 'scroll') {
-        recorder.scroll(
-          performance.now(),
-          event.isTrusted,
-          scrollX - x,
-          scrollY - y,
-        );
-        scrolled ||= event.isTrusted && scrollY > y;
-        settleScroll();
-      }
-      x = scrollX;
-      y = scrollY;
-    },
-    { passive: true },
-  );
-}
-
-if (document.body.dataset.mode?.startsWith('coverage-')) {
-  await measureCoveragePage();
-} else {
-  inputProbe();
-}
+  settleScroll();
+};
+document.onscroll = (event) => {
+  if (task() === 'scroll') {
+    recorder.scroll('scroll', now(), event.isTrusted, scrollX - x, scrollY - y);
+    scrolled ||= event.isTrusted && scrollY > y;
+    settleScroll();
+  }
+  x = scrollX;
+  y = scrollY;
+};
