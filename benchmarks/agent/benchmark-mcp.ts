@@ -25,15 +25,33 @@ export const goldenReplies = replies.join('');
 async function publicReplies(trace: string, mode: string) {
   let url = '';
   let heldSnapshot: string | undefined;
+  let heldAcquire: { id: number; response: string } | undefined;
+  let acquisitions = 0;
   for await (const line of createInterface({ input: process.stdin })) {
     const request = JSON.parse(line);
     appendFileSync(trace, line + '\n');
     const name = request.params?.name;
     const args = request.params?.arguments;
+    if (request.method === 'fixture/reply-acquire') {
+      if (heldAcquire) {
+        process.stdout.write(heldAcquire.response);
+        heldAcquire = undefined;
+      }
+      continue;
+    }
+    const recovering =
+      mode === 'public-reacquire' && name === 'profile_acquire';
+    if (recovering) {
+      acquisitions++;
+    }
+    const recoveryFailed = recovering && acquisitions === 3;
     if (name === 'tab_navigate') {
       url = args.url;
     }
     if (request.method === 'notifications/cancelled') {
+      if (heldAcquire && request.params?.requestId === heldAcquire.id) {
+        heldAcquire = undefined;
+      }
       if (mode === 'public-cancel' && heldSnapshot) {
         process.stdout.write(heldSnapshot);
         heldSnapshot = undefined;
@@ -45,7 +63,7 @@ async function publicReplies(trace: string, mode: string) {
     }
     const body =
       name === 'profile_acquire'
-        ? { controlHandle: handle }
+        ? { controlHandle: recoveryFailed ? undefined : handle }
         : name === 'profile_release'
           ? { released: mode !== 'public-refuse' }
           : { ok: true, url: args?.url };
@@ -77,11 +95,20 @@ async function publicReplies(trace: string, mode: string) {
               ].map((name) => ({ name })),
             }
           : {
-              isError: name === 'tab_snapshot' && mode === 'public-unavailable',
+              isError:
+                (name === 'tab_snapshot' && mode === 'public-unavailable') ||
+                recoveryFailed,
               content: [{ type: 'text', text }],
             };
     const response =
       JSON.stringify({ jsonrpc: '2.0', id: request.id, result }) + '\n';
+    if (recovering && (acquisitions === 2 || acquisitions === 4)) {
+      heldAcquire = { id: request.id, response };
+      process.stdout.write(
+        `{"jsonrpc":"2.0","method":"fixture/acquire-pending","params":{"requestId":${request.id}}}\n`,
+      );
+      continue;
+    }
     if (
       name === 'tab_snapshot' &&
       (mode === 'public-shutdown' || mode === 'public-cancel')

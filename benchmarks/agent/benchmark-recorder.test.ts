@@ -215,13 +215,16 @@ test.each([
   ['EOF', 'public-shutdown'],
   ['SIGTERM', 'public-shutdown'],
   ['EOF', 'public-cancel'],
+  ['EOF', 'public-reacquire'],
 ] as const)(
   'the public recorder enforces scope and verifies release on %s (%s)',
   async (close, mode) => {
     const shutdownDuringGuard = mode === 'public-shutdown';
     const cancelsClick = mode === 'public-cancel';
     const holdsSnapshot = shutdownDuringGuard || cancelsClick;
-    const allowsClick = mode === 'public-ack' || mode === 'public-refuse';
+    const reacquires = mode === 'public-reacquire';
+    const allowsClick =
+      mode === 'public-ack' || mode === 'public-refuse' || reacquires;
     const directory = mkdtempSync(join(tmpdir(), 'stelz-test-recorder-'));
     const prefix = join(directory, 'phase-0');
     const trace = join(directory, 'server-trace');
@@ -273,6 +276,16 @@ test.each([
         request(3, 'tab_navigate', { ...args, url: publicRules(id).url }),
         3,
       );
+      if (reacquires) {
+        await send(
+          request(7, 'profile_acquire', { profileId }),
+          'fixture/acquire-pending',
+        );
+        await send(request(8, 'profile_acquire', { profileId }), 8);
+        await send(frame({ method: 'fixture/reply-acquire' }), 7);
+        await send(request(9, 'profile_acquire', { profileId: 'other' }), 9);
+        await send(request(10, 'profile_acquire', { profileId }), 10);
+      }
       const click = {
         ...args,
         target: { role: 'button', name: 'Run v3 Score Test' },
@@ -292,6 +305,14 @@ test.each([
       if (cancelsClick) {
         await send(`${cancel(6)}\n${cancel('6')}`, 'fixture/snapshot-replied');
       }
+      if (reacquires) {
+        await send(
+          request(11, 'profile_acquire', { profileId }),
+          '"requestId":11',
+        );
+        child.stdin.write(cancel(11) + '\n');
+        child.stdin.flush();
+      }
       expect(received.includes('The pre-action page check failed.')).toBe(
         !allowsClick && !holdsSnapshot,
       );
@@ -308,20 +329,31 @@ test.each([
         .split('\n')
         .map((line) => JSON.parse(line));
       expect(
-        forwarded.slice(2).map(({ method, params }) => params.name ?? method),
+        forwarded.slice(2).map(({ method, params }) => params?.name ?? method),
       ).toEqual([
         'profile_acquire',
         'tab_navigate',
+        ...(reacquires
+          ? ['profile_acquire', 'fixture/reply-acquire', 'profile_acquire']
+          : []),
         'tab_snapshot',
         ...(cancelsClick ? ['notifications/cancelled'] : []),
         ...(allowsClick ? ['tab_click'] : []),
+        ...(reacquires ? ['profile_acquire', 'notifications/cancelled'] : []),
         'profile_release',
       ]);
+      if (reacquires) {
+        expect(forwarded.at(-2)).toEqual(JSON.parse(cancel(11)));
+        expect(received).not.toContain('"id":11,');
+      }
       if (cancelsClick) {
         expect(forwarded[5]).toEqual(JSON.parse(cancel('6')));
         expect(received).not.toContain('"id":6,');
       }
-      expect(forwarded[4].params.arguments).toEqual(snapshot);
+      const privateCheck = forwarded.find(
+        ({ params }) => params?.name === 'tab_snapshot',
+      );
+      expect(privateCheck.params.arguments).toEqual(snapshot);
       expect(forwarded.at(-1).params.arguments).toEqual({
         profileId,
         controlHandle: handle,
@@ -330,7 +362,7 @@ test.each([
         /tab_snapshot|profile_release|Verify you are human/,
       );
       expect(received).not.toContain(privateSnapshotText);
-      expect(received).not.toContain(forwarded[4].id);
+      expect(received).not.toContain(privateCheck.id);
       expect(received).not.toContain(forwarded.at(-1).id);
       const journal = journalIdentity(statSync(hashes, { bigint: true }));
       const receipts = readFileSync(status, 'utf8');
@@ -347,6 +379,14 @@ test.each([
       ).toEqual([
         ['profile_acquire', 'success', {}],
         ['tab_navigate', 'success', {}],
+        ...(reacquires
+          ? [
+              ['profile_acquire', 'error', {}],
+              ['profile_acquire', 'success', {}],
+              ['profile_acquire', 'error', {}],
+              ['profile_acquire', 'error', {}],
+            ]
+          : []),
         ...(allowsClick ? Array(2).fill(['[out-of-scope]', 'error', {}]) : []),
         ...(holdsSnapshot
           ? []

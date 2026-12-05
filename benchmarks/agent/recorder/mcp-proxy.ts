@@ -128,7 +128,13 @@ async function main([prefix, ...command]: string[]) {
   let index = fingerprintIndex();
   let outsideScope = false;
   let acquired:
-    | { id: Id; profileId: string; pending: boolean; handle?: string }
+    | {
+        id: Id;
+        profileId: string;
+        pending: boolean;
+        handle?: string;
+        cancelled?: boolean;
+      }
     | undefined;
   let guard: { id: string; action?: Message & { id: Id } } | undefined;
   let navigated = false;
@@ -207,7 +213,9 @@ async function main([prefix, ...command]: string[]) {
       !inScope ||
       (!guard &&
         (name !== 'profile_acquire' ||
-          (!acquired && typeof args.profileId === 'string')) &&
+          (typeof args.profileId === 'string' &&
+            (!acquired ||
+              (!acquired.pending && acquired.profileId === args.profileId)))) &&
         (!name.startsWith('tab_') || name === 'tab_navigate' || navigated) &&
         inScope(name, args));
     requests.set(message.id, {
@@ -227,6 +235,7 @@ async function main([prefix, ...command]: string[]) {
         id: message.id,
         profileId: args.profileId as string,
         pending: true,
+        handle: acquired?.handle,
       };
     }
     if (publicSite && actsOnPage) {
@@ -325,7 +334,12 @@ async function main([prefix, ...command]: string[]) {
     return id;
   }
   function sendRelease() {
-    if (!shutdown || acquired?.pending || releaseId) {
+    // The server may suppress a cancelled reply. Release with the cached handle.
+    if (
+      !shutdown ||
+      releaseId ||
+      (acquired?.pending && !(acquired.cancelled && acquired.handle))
+    ) {
       return;
     }
     if (!acquired?.handle) {
@@ -370,14 +384,16 @@ async function main([prefix, ...command]: string[]) {
         if (!message || shutdown) {
           return;
         }
-        if (
-          message.method === 'notifications/cancelled' &&
-          guard?.action &&
-          message.params?.requestId === guard.action.id
-        ) {
-          requests.delete(guard.action.id);
-          guard.action = undefined;
-          return;
+        if (message.method === 'notifications/cancelled') {
+          const requestId = message.params?.requestId;
+          if (guard?.action && requestId === guard.action.id) {
+            requests.delete(guard.action.id);
+            guard.action = undefined;
+            return;
+          }
+          if (acquired?.pending && requestId === acquired.id) {
+            acquired.cancelled = true;
+          }
         }
         if (fromClient(message)) {
           server.stdin.write(line.toString('utf8') + '\n');
@@ -418,7 +434,8 @@ async function main([prefix, ...command]: string[]) {
         if (
           acquired?.pending &&
           message.id === acquired.id &&
-          !message.method
+          !message.method &&
+          ('result' in message || 'error' in message)
         ) {
           acquired.pending = false;
           const handle = toolData(message)?.controlHandle;
