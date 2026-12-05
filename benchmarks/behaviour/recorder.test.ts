@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import { createRecorder } from './recorder.ts';
 import { taskSample } from './validate.ts';
 
-test('records only the click approach and held drag, and projects timings without input payloads', () => {
+test('records click approach, typing and held drag timings without raw input', () => {
   const recorder = createRecorder();
   recorder.pageInput(5);
   recorder.lifecycle('load', 10, true);
@@ -15,7 +15,7 @@ test('records only the click approach and held drag, and projects timings withou
   recorder.down({ x: 40, y: 20, at: 360 }, true, true);
   recorder.up({ x: 40, y: 20, at: 367 }, true);
   recorder.click(368, true, 1);
-  const click = taskSample(recorder.finish(368));
+  const click = recorder.finish(368);
   expect(click.events.pointermove).toEqual({ count: 2, trusted: 2 });
   expect(click.measures.approachMoves?.median).toBe(2);
   expect(click.measures.approachPath?.median).toBe(7);
@@ -27,20 +27,19 @@ test('records only the click approach and held drag, and projects timings withou
   expect(click.measures.loadToFirstPageInput?.median).toBe(40);
   expect(click.measures.loadToFirstInput?.median).toBe(340);
   expect(click.measures.duration?.median).toBe(18);
-  expect(click.measures.actionGap?.count).toBe(0);
+  expect(click.measures.actionGap).toBeUndefined();
 
   recorder.key('keydown', 380, true, 'transient-key-identity');
   recorder.key('keyup', 400, true, 'transient-key-identity');
   const typed = recorder.finish(400);
+  expect(typed.measures.actionGap?.median).toBe(12);
+  expect(typed.measures.loadToFirstInput?.median).toBe(370);
+  expect(typed.measures.loadToFirstPageInput).toBeUndefined();
+  expect(typed.measures.keyHold?.median).toBe(20);
+  expect(typed.events.input).toEqual({ count: 0, trusted: 0 });
+  expect(JSON.stringify(typed)).not.toContain('transient-key-identity');
   const safe = taskSample({ ...typed, value: 'private-field-value' });
-  expect(safe.measures.actionGap?.median).toBe(12);
-  expect(safe.measures.loadToFirstInput?.median).toBe(370);
-  expect(safe.measures.loadToFirstPageInput?.median).toBeNull();
-  expect(safe.measures.keyHold?.median).toBe(20);
-  expect(safe.events.input).toEqual({ count: 0, trusted: 0 });
-  expect(JSON.stringify(safe)).not.toMatch(
-    /transient-key-identity|private-field-value/,
-  );
+  expect(safe).not.toHaveProperty('value');
 
   for (let index = 0; index < 4; index++) {
     recorder.finish(450);
@@ -51,9 +50,10 @@ test('records only the click approach and held drag, and projects timings withou
   recorder.move({ x: 70, y: 20, at: 530 }, true);
   recorder.up({ x: 70, y: 20, at: 550 }, true);
   recorder.move({ x: 400, y: 0, at: 551 }, true);
-  const dragged = taskSample(recorder.finish(551));
+  const dragged = recorder.finish(551);
   expect(dragged.events.pointermove?.count).toBe(2);
   expect(dragged.measures.dragPath?.median).toBe(30);
+  expect(dragged.measures.dragDuration?.median).toBe(40);
   expect(dragged.measures.dragAverageSpeed?.median).toBe(750);
   expect(dragged.measures.dragSegmentSpeed).toEqual({
     count: 2,
@@ -61,7 +61,7 @@ test('records only the click approach and held drag, and projects timings withou
     median: 1500,
     max: 2000,
   });
-  expect(JSON.stringify(dragged)).not.toMatch(/"x"|"y"/);
+  expect(JSON.stringify([click, dragged])).not.toMatch(/"x"|"y"|"at"/);
 });
 
 test('has no approach speed or straightness when time and distance are zero', () => {
@@ -69,8 +69,8 @@ test('has no approach speed or straightness when time and distance are zero', ()
   const point = { x: 40, y: 20, at: 25 };
   recorder.move(point, true);
   recorder.down(point, true, true);
-  const click = taskSample(recorder.finish(30));
+  const click = recorder.finish(30);
   expect(click.measures.approachMoves?.median).toBe(1);
-  expect(click.measures.approachAverageSpeed?.median).toBeNull();
-  expect(click.measures.approachStraightness?.median).toBeNull();
+  expect(click.measures.approachAverageSpeed).toBeUndefined();
+  expect(click.measures.approachStraightness).toBeUndefined();
 });

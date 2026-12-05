@@ -106,6 +106,8 @@ export function createStelzStack(
     run = command,
     prepareRuntime = useRuntimeCache,
     connect = withClient,
+    extraLocalTools = [] as readonly string[],
+    typingInstruction = 'For tab_type, pass mode: "instant" and the full text in one call.',
   } = {},
 ): ReturnType<StackFactory> {
   const profileId = `bench-${crypto.randomUUID()}`;
@@ -317,7 +319,9 @@ export function createStelzStack(
       }
       return {
         name: 'stelz',
-        command: mcpCommand(agentToolSelection(task.requires)),
+        command: mcpCommand(
+          [agentToolSelection(task.requires), ...extraLocalTools].join(','),
+        ),
         fileReferences,
         instructions: [
           `Call profile_list first. Use only profile ${profileId}, which the operator started.`,
@@ -325,7 +329,7 @@ export function createStelzStack(
           'Pass the tabId from tab_list and the full page URL to tab_navigate.',
           'Read a fresh snapshot after navigation or on a new tab. Read action diffs after actions.',
           'Use tab_wait for delayed changes. Keep scripts off.',
-          'For tab_select, pass option with the visible option label. For tab_type, pass mode: "instant" and the full text in one call.',
+          `For tab_select, pass option with the visible option label. ${typingInstruction}`,
           ...(upload
             ? [
                 'Call tab_upload on the file input. Pass the supplied file reference in the uploadIds array.',

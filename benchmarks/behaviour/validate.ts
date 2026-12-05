@@ -1,4 +1,9 @@
-import { check, count, object } from '#benchmarks/shared/benchmark-data.ts';
+import {
+  check,
+  count,
+  distribution,
+  object,
+} from '#benchmarks/shared/benchmark-data.ts';
 
 import { eventNames, lifecycleEvents, metricNames } from './metrics.ts';
 import type { Lifecycle, TaskSample } from './recorder.ts';
@@ -13,27 +18,6 @@ function eventCount(value: unknown, field: string) {
 
 const empty = { count: 0, min: null, median: null, max: null };
 
-function distribution(value: unknown, field: string) {
-  const { count: samples, min, median, max } = object(value, field);
-  const n = count(samples, field);
-  if (n === 0 && min === null && median === null && max === null) {
-    return empty;
-  }
-  check(n > 0, field);
-  const signed = /^(wheel|scroll)[XY]/.test(field);
-  const numeric = (n: unknown): n is number =>
-    typeof n === 'number' && Number.isFinite(n) && (signed || n >= 0);
-  check(
-    numeric(min) &&
-      numeric(median) &&
-      numeric(max) &&
-      min <= median &&
-      median <= max,
-    field,
-  );
-  return { count: n, min, median, max };
-}
-
 export function taskSample(value: unknown): TaskSample {
   const sample = object(value, 'task sample');
   const events = object(sample.events, 'events');
@@ -47,7 +31,9 @@ export function taskSample(value: unknown): TaskSample {
         name,
         measures[name] === undefined
           ? empty
-          : distribution(measures[name], name),
+          : distribution(measures[name], name, {
+              signed: /^(wheel|scroll)[XY]/.test(name),
+            }),
       ]),
     ),
   };

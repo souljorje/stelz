@@ -40,11 +40,17 @@ async function publish(done: object | null, label?: string) {
     method: 'POST',
     body: JSON.stringify(receipt),
   }).catch(() => null);
-  if (response?.ok && label) {
-    element(recorder.task()!).hidden = false;
+  if (!label) {
+    return;
+  }
+  if (response?.ok) {
     status.textContent = label;
-    armed = true;
-  } else if (!response?.ok && (label || !recorder.task())) {
+    const next = recorder.task();
+    if (next) {
+      element(next).hidden = false;
+      armed = true;
+    }
+  } else {
     status.textContent = 'Probe receipt failed';
   }
 }
@@ -58,10 +64,10 @@ function advance(at = now()) {
   const sample = recorder.finish(at);
   element(id).hidden = true;
   const next = recorder.task();
-  if (!next) {
-    status.textContent = completeLabel;
-  }
-  void publish({ id, sample, completed: true }, next && stepLabels[next]);
+  void publish(
+    { id, sample, completed: true },
+    next ? stepLabels[next] : completeLabel,
+  );
 }
 for (const name of lifecycleEvents) {
   const source = name === 'visibilitychange' ? document : window;

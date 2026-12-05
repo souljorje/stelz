@@ -52,21 +52,12 @@ Wait for "${completeLabel}". Call profile_release. Report the page result.
   },
 };
 
-// Extend the default tool selection for drag and keep both typing calls in default mode.
-export const createProbeStack: StackFactory = (input) => {
-  const stack = createStelzStack(input);
-  const start = stack.start.bind(stack);
-  stack.start = async (task) => {
-    const config = await start(task);
-    config.command[config.command.length - 1] += ',tab_drag';
-    config.instructions = config.instructions.replace(
-      'pass mode: "instant" and the full text',
-      'omit mode and pass the full text',
-    );
-    return config;
-  };
-  return stack;
-};
+export const createProbeStack: StackFactory = (input) =>
+  createStelzStack(input, {
+    extraLocalTools: ['tab_drag'],
+    typingInstruction:
+      'For tab_type, omit mode and pass the full text in one call.',
+  });
 
 export function createSession(signal: AbortSignal) {
   const workspace = mkdtempSync(join(tmpdir(), 'behaviour-session-'));
@@ -122,7 +113,6 @@ export async function runInput(
   mode: 'default' | 'keyboard' | 'balanced' | 'instant' | 'human',
   signal: AbortSignal,
 ) {
-  const done = () => fixture.evidence.checks.drag;
   const wait = (contains: string, timeout = 7000) =>
     session.action('tab_wait', { contains, timeout });
   async function observeReady(label: string, snapshot?: string) {
@@ -137,7 +127,12 @@ export async function runInput(
     console.log(
       'Use the probe window. Follow each step on the page. Type both texts by hand. Wait for “Probe complete”.',
     );
-    return waitFor(done, 900_000, signal, 'human_completion_timeout');
+    return waitFor(
+      () => fixture.evidence.checks.drag,
+      900_000,
+      signal,
+      'human_completion_timeout',
+    );
   }
   const typeMode = mode === 'default' ? undefined : mode;
   async function step(id: TaskId, name: string, args: Record<string, unknown>) {
@@ -178,5 +173,4 @@ export async function runInput(
   assert(snapshot?.includes('Drag handle'), 'drag_target_not_observed');
   await session.action('tab_drag', drag);
   await observeReady(completeLabel);
-  await waitFor(done, 7000, signal, 'task_drag_incomplete');
 }

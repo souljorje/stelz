@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { type Result, runBatch } from '#benchmarks/agent/core.ts';
+import { runBatch } from '#benchmarks/agent/core.ts';
 import { bbOpenCode } from '#benchmarks/agent/runners/bb-opencode.ts';
 import { command } from '#benchmarks/agent/runners/contracts.ts';
 import { oneOf } from '#benchmarks/shared/benchmark-data.ts';
@@ -61,8 +61,11 @@ async function agent(result: ModeResult, js: string, signal: AbortSignal) {
       gitCommit: result.environment.gitCommit as string | null,
       signal,
     });
-    const path = join(batch.directory, agentTask.id + '-1/result.json');
-    const run = (await Bun.file(path).json()) as Result;
+    const [run] = batch.results;
+    if (!run) {
+      trial.issue = issue(null, signal, 'agent_attempt_missing');
+      return;
+    }
     result.agent = agentMetadata(run);
     Object.assign(result.environment, run.environment);
     const success = batch.exitCode === 0 && run.outcome === 'auto';

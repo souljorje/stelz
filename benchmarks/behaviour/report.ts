@@ -104,6 +104,9 @@ function comparable(a: ModeResult, b: ModeResult) {
     'playwright',
     'camofoxBrowser',
     'camoufoxLauncher',
+    'profileSetup',
+    'networkMode',
+    'allowScripts',
     'os',
     'architecture',
   ];
@@ -162,9 +165,15 @@ export function publish(directory: string, result: ModeResult) {
     );
     return [data];
   });
-  const columns = passes.map((pass) =>
-    results.flatMap((r) => r.trials).find((t) => t.pass === pass),
-  );
+  const byPass = new Map<Pass, { trial: Trial; run: ModeResult }>();
+  for (const run of results) {
+    for (const trial of run.trials) {
+      if (!byPass.has(trial.pass)) {
+        byPass.set(trial.pass, { trial, run });
+      }
+    }
+  }
+  const columns = passes.map((pass) => byPass.get(pass)?.trial);
   const human = columns.at(-1);
   const pairs: [Pass, Pass][] = [
     ['default', 'agent'],
@@ -175,16 +184,13 @@ export function publish(directory: string, result: ModeResult) {
     pairs.push(['default', 'human'], ['agent', 'human']);
   }
   const comparisons = pairs.flatMap(([left, right]) => {
-    const a = columns[passes.indexOf(left)];
-    const b = columns[passes.indexOf(right)];
-    const runA = results.find((run) => a && run.trials.includes(a));
-    const runB = results.find((run) => b && run.trials.includes(b));
-    const compatible =
-      !runA || !runB || runA === runB || comparable(runA, runB);
+    const a = byPass.get(left);
+    const b = byPass.get(right);
+    const compatible = !a || !b || a.run === b.run || comparable(a.run, b.run);
     return differences(
       `${heading(left)} vs ${heading(right)}`,
-      runA?.issues.length ? undefined : a,
-      runB?.issues.length ? undefined : b,
+      a?.run.issues.length ? undefined : a?.trial,
+      b?.run.issues.length ? undefined : b?.trial,
       compatible,
     );
   });

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { serve } from '#benchmarks/agent/fixtures/local.ts';
 import { check, object } from '#benchmarks/shared/benchmark-data.ts';
 
 import type { Lifecycle, TaskSample } from './recorder.ts';
@@ -83,59 +84,53 @@ export function startProbe(js: string, manual: boolean) {
     final: null as ReturnType<typeof view> | null,
     lifecycle: null as Lifecycle | null,
   };
-  const base = '/' + crypto.randomUUID() + '/';
-  const server = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    maxRequestBodySize: 30_000,
-    async fetch(req) {
-      const path = new URL(req.url).pathname;
-      const page = path === base;
-      if (req.method === 'GET' && (page || path === base + 'page.js')) {
-        const body = page ? (manual ? markup.manual : markup.automatic) : js;
-        const type = page ? 'text/html; charset=utf-8' : 'text/javascript';
-        return new Response(body, { headers: { 'Content-Type': type } });
-      }
-      if (req.method !== 'POST' || path !== base + 'receipt') {
-        return new Response(null, { status: 404 });
-      }
-      try {
-        check(req.headers.get('origin') === server.url.origin, 'origin');
-        const body = object(await req.json(), 'receipt');
-        const final = view(body.final);
-        const life = lifecycle(body.lifecycle);
-        if (body.done === null) {
-          check(!evidence.ready && life.load?.count === 1, 'ready');
-          evidence.initial = view(body.initial);
-          evidence.ready = true;
-        } else {
-          const { id, completed, sample } = object(body.done, 'task receipt');
-          const task = tasks[index];
-          check(evidence.ready && task && task === id, 'receipt order');
-          check(
-            completed === true || (task === 'scroll' && completed === false),
-            'task checkpoint',
-          );
-          evidence.samples[task] = taskSample(sample);
-          if (completed) {
-            evidence.checks[task] = true;
-            index++;
-          }
+  async function receipt(req: Request) {
+    try {
+      check(req.headers.get('origin') === origin, 'origin');
+      const body = object(await req.json(), 'receipt');
+      const final = view(body.final);
+      const life = lifecycle(body.lifecycle);
+      if (body.done === null) {
+        check(!evidence.ready && life.load?.count === 1, 'ready');
+        evidence.initial = view(body.initial);
+        evidence.ready = true;
+      } else {
+        const { id, completed, sample } = object(body.done, 'task receipt');
+        const task = tasks[index];
+        check(evidence.ready && task && task === id, 'receipt order');
+        check(
+          completed === true || (task === 'scroll' && completed === false),
+          'task checkpoint',
+        );
+        evidence.samples[task] = taskSample(sample);
+        if (completed) {
+          evidence.checks[task] = true;
+          index++;
         }
-        evidence.final = final;
-        evidence.lifecycle = life;
-        return new Response(null, { status: 204 });
-      } catch {
-        return new Response(null, { status: 400 });
       }
+      evidence.final = final;
+      evidence.lifecycle = life;
+      return new Response(null, { status: 204 });
+    } catch {
+      return new Response(null, { status: 400 });
+    }
+  }
+  const state = () => ({ ready: evidence.ready, ...evidence.checks });
+  const { url, stop } = serve(
+    {
+      'GET /': () =>
+        new Response(manual ? markup.manual : markup.automatic, {
+          headers: { 'Content-Type': 'text/html; charset=utf-8' },
+        }),
+      'GET /page.js': () =>
+        new Response(js, { headers: { 'Content-Type': 'text/javascript' } }),
+      'POST /receipt': receipt,
     },
-  });
-  return {
-    url: server.url.origin + base,
-    stop: () => server.stop(true),
-    evidence,
-    state: () => ({ ready: evidence.ready, ...evidence.checks }),
-  };
+    state,
+    { basePath: '/' + crypto.randomUUID(), maxRequestBodySize: 30_000 },
+  );
+  const { origin } = new URL(url);
+  return { url, stop, evidence, state };
 }
 
 export async function waitFor(

@@ -1,3 +1,5 @@
+import { stats } from '#benchmarks/shared/stats.ts';
+
 import {
   type EventName,
   eventNames,
@@ -9,22 +11,7 @@ import { settledMs, tasks } from './tasks.ts';
 type LifeEvent = (typeof lifecycleEvents)[number];
 type Pointer = { x: number; y: number; at: number };
 const distance = (a: Pointer, b: Pointer) => Math.hypot(a.x - b.x, a.y - b.y);
-export type Distribution = ReturnType<typeof summarize>;
-
-function summarize(values: number[]) {
-  const count = values.length;
-  if (!count) {
-    return { count, min: null, median: null, max: null };
-  }
-  const sorted = values.toSorted((a, b) => a - b);
-  const middle = Math.floor(count / 2);
-  return {
-    count,
-    min: sorted[0]!,
-    median: (sorted[Math.floor((count - 1) / 2)]! + sorted[middle]!) / 2,
-    max: sorted.at(-1)!,
-  };
-}
+export type Distribution = ReturnType<typeof stats>;
 
 const blankCount = () => ({ count: 0, trusted: 0 });
 const counts = () =>
@@ -88,7 +75,7 @@ export function createRecorder() {
   }
   function snapshot(completion?: number) {
     const measures = Object.fromEntries(
-      [...values].map(([name, values]) => [name, summarize(values)]),
+      [...values].map(([name, values]) => [name, stats(values)]),
     );
     const times = {
       loadToFirstPageInput: task() === 'click' ? [loadAt, firstPageInput] : [],
@@ -98,7 +85,7 @@ export function createRecorder() {
     };
     for (const [name, [from, to]] of Object.entries(times)) {
       if (from != null && to != null) {
-        measures[name] = summarize([to - from]);
+        measures[name] = stats([to - from]);
       }
     }
     return { events, measures };
@@ -122,7 +109,7 @@ export function createRecorder() {
       return Object.fromEntries(
         Object.entries(life).map(([name, { times, ...counts }]) => [
           name,
-          { ...counts, fromNavigationMs: summarize(times) },
+          { ...counts, fromNavigationMs: stats(times) },
         ]),
       );
     },
