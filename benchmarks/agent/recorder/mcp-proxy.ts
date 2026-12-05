@@ -85,15 +85,27 @@ export const recordingPaths = (prefix: string) => ({
 
 export const journalIdentity = ({ dev, ino }: BigIntStats) => `${dev}:${ino}`;
 
-async function main([prefix, separator, executable, ...args]: string[]) {
+async function main([prefix, ...command]: string[]) {
+  const publicFlag = '--public-site=';
+  const siteId = command[0]?.startsWith(publicFlag)
+    ? command.shift()!.slice(publicFlag.length)
+    : null;
+  const [separator, executable, ...args] = command;
   if (!prefix || separator !== '--' || !executable) {
-    throw Error('Usage: mcp-proxy.ts <prefix> -- <command...>');
+    throw Error(
+      'Usage: mcp-proxy.ts <prefix> [--public-site=ID] -- <command...>',
+    );
   }
+  const publicSite = siteId
+    ? await import('#benchmarks/agent/tasks/public-sites.ts')
+    : null;
+  const inScope = publicSite?.publicScope(siteId!);
   const { trajectory, status, hashes } = recordingPaths(prefix);
   const requests = new Map<Id, Call>();
   const failures = new Set<number>();
   let journal: number | undefined;
   let index = fingerprintIndex();
+  let outsideScope = false;
   function receipt(mark: string) {
     const fd = openSync(status, fsConstants.O_WRONLY | fsConstants.O_APPEND);
     try {
@@ -124,12 +136,14 @@ async function main([prefix, separator, executable, ...args]: string[]) {
   }
   try {
     journal = openSync(hashes, fsConstants.O_RDWR | fsConstants.O_APPEND);
-    index = fingerprintIndex(readFileSync(journal, 'utf8').split('\n'));
+    if (!publicSite) {
+      index = fingerprintIndex(readFileSync(journal, 'utf8').split('\n'));
+    }
   } catch {
     writeFailed('redaction');
   }
   function remember(values: unknown[]) {
-    if (journal === undefined || failures.has(1)) {
+    if (publicSite || journal === undefined || failures.has(1)) {
       return;
     }
     try {
@@ -153,14 +167,27 @@ async function main([prefix, separator, executable, ...args]: string[]) {
     ) {
       return;
     }
-    const args = message.params.arguments;
-    remember([args]);
+    const value = message.params.arguments;
+    remember([value]);
+    const args =
+      value && typeof value === 'object' && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : {};
+    const name = message.params.name;
+    if (inScope && !outsideScope && !inScope(name, args)) {
+      outsideScope = true;
+      try {
+        receipt('!');
+      } catch {
+        writeFailed('trajectory');
+      }
+    }
     requests.set(message.id, {
-      tool: message.params.name,
-      arguments:
-        args && typeof args === 'object' && !Array.isArray(args)
-          ? (args as Record<string, unknown>)
-          : {},
+      tool:
+        publicSite && !publicSite.publicAgentTools.includes(name)
+          ? publicSite.publicOutOfScopeTool
+          : name,
+      arguments: publicSite ? {} : args,
       began: performance.now(),
     });
   }
@@ -211,7 +238,7 @@ async function main([prefix, separator, executable, ...args]: string[]) {
   }
 
   const server = spawn(executable!, args, {
-    stdio: ['pipe', 'pipe', 'inherit'],
+    stdio: ['pipe', 'pipe', publicSite ? 'ignore' : 'inherit'],
   });
   server.stdin.on('error', () => {
     /* The server can close its input first. */

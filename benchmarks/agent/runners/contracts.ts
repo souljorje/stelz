@@ -1,6 +1,8 @@
 // Shared benchmark types and the subprocess helper. See ../README.md for the adapter contracts.
 import { resolve } from 'node:path';
 
+import type { PublicVerdict } from '#benchmarks/agent/evaluators/public-site.ts';
+
 export const root = resolve(import.meta.dir, '../../..');
 
 export type Task = {
@@ -13,7 +15,11 @@ export type Task = {
   requires: string[];
   instruction: string;
   postRestartInstruction?: string;
-  evaluation: { type: 'fixture-state'; checks: string[]; description: string };
+  evaluation: {
+    type: 'fixture-state' | 'public-site';
+    checks: string[];
+    description: string;
+  };
 };
 
 export type Fixture = {
@@ -66,6 +72,7 @@ export type AgentAdapter = {
     workspace: string;
     title: string;
     signal: AbortSignal;
+    omitFinalAnswer?: boolean;
   }): Promise<AgentRun>;
 };
 
@@ -81,6 +88,7 @@ export type BrowserStack = {
   capturePhaseScreenshot?(
     steps: readonly NumberedStep[],
   ): Promise<PhaseScreenshot | null>;
+  evaluatePublicSite?(task: Task, deadline: number): Promise<PublicVerdict>;
   restart(): Promise<Record<string, unknown>>;
   stop(): Promise<void>;
 };

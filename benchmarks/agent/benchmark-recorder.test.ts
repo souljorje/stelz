@@ -15,6 +15,7 @@ import {
   journalIdentity,
   recordingPaths,
 } from '#benchmarks/agent/recorder/mcp-proxy.ts';
+import { publicOutOfScopeTool } from '#benchmarks/agent/tasks/public-sites.ts';
 
 import {
   errorText,
@@ -34,6 +35,7 @@ const frame = (message: object) =>
   JSON.stringify({ jsonrpc: '2.0', ...message });
 const request = (id: number, name: string, args: object = {}) =>
   frame({ id, method: 'tools/call', params: { name, arguments: args } });
+const requestOnlySecret = 'private-test-authorization';
 
 const handshake = [
   '  ' + frame({ id: 1, method: 'initialize', params: {} }) + '\r\n',
@@ -47,7 +49,7 @@ const calls = [
     ref: 'é1',
     text: [`Copy ${handle}`],
   }) + '\n',
-  request(4, handle) + '\n',
+  request(4, requestOnlySecret, [{ authorization: requestOnlySecret }]) + '\n',
   request(5, 'wait_for_eof') + '\n',
   frame({ method: 'notifications/cancelled', params: { requestId: 5 } }) + '\n',
   request(6, 'profile_status') + '\n',
@@ -114,17 +116,30 @@ async function transcript(
   }
 }
 
-test.each(['client', 'server'] as const)(
-  'the recorder preserves raw MCP traffic and completed calls (%s closes first)',
-  async (eofOrder) => {
+test.each([
+  ['client', 'local'],
+  ['server', 'local'],
+  ['client', 'public'],
+] as const)(
+  'the recorder preserves raw MCP traffic and completed calls (%s closes first, %s mode)',
+  async (eofOrder, mode) => {
     const directory = mkdtempSync(join(tmpdir(), 'stelz-test-recorder-'));
     const prefix = join(directory, 'phase-0');
     const { trajectory, status, hashes } = recordingPaths(prefix);
     try {
       writeFileSync(status, '00\n');
       writeFileSync(hashes, '');
+      const flags = mode === 'public' ? ['--public-site=rebrowser'] : [];
       const { code, sent, received } = await transcript(
-        [process.execPath, '--no-env-file', proxy, prefix, '--', ...server],
+        [
+          process.execPath,
+          '--no-env-file',
+          proxy,
+          prefix,
+          ...flags,
+          '--',
+          ...server,
+        ],
         join(directory, 'proxied'),
         eofOrder,
       );
@@ -138,15 +153,44 @@ test.each(['client', 'server'] as const)(
       expect(code).toBe(0);
       const jsonl = readFileSync(trajectory, 'utf8');
       expect(jsonl).not.toContain(handle);
+      expect(jsonl).not.toContain(requestOnlySecret);
       expect(jsonl).not.toContain('AAAA');
       expect(jsonl).not.toContain('Résultat');
       const id = journalIdentity(statSync(hashes, { bigint: true }));
-      expect(readFileSync(status, 'utf8')).toBe(`00\n+\n-${id}\n`);
-      expect(readFileSync(hashes, 'utf8')).toMatch(/^\d+:[a-f0-9]{64}\n$/);
+      const receipts = readFileSync(status, 'utf8');
+      const journal = readFileSync(hashes, 'utf8');
       const steps = jsonl
         .trimEnd()
         .split('\n')
         .map((line) => JSON.parse(line));
+      expect(steps[0]).toMatchObject({
+        status: 'success',
+        observationBytes: Buffer.byteLength(handleText + mixedText),
+        observationImages: 1,
+      });
+      expect(steps[1]).toMatchObject({
+        status: 'error',
+        observationBytes: Buffer.byteLength(errorText),
+        observationImages: 0,
+      });
+      if (mode === 'public') {
+        expect(receipts).toBe(`00\n+\n!\n-${id}\n`);
+        expect(journal).toBe('');
+        expect(jsonl).not.toContain(errorText);
+        expect(steps.map(({ tool }) => tool)).toEqual([
+          'tab_click',
+          publicOutOfScopeTool,
+          publicOutOfScopeTool,
+          publicOutOfScopeTool,
+          publicOutOfScopeTool,
+        ]);
+        for (const step of steps) {
+          expect(step.arguments).toEqual({});
+        }
+        return;
+      }
+      expect(receipts).toBe(`00\n+\n-${id}\n`);
+      expect(journal).toMatch(/^(\d+:[a-f0-9]{64}\n){2}$/);
       expect(steps).toMatchObject([
         {
           tool: 'tab_click',
@@ -155,15 +199,10 @@ test.each(['client', 'server'] as const)(
             ref: 'é1',
             text: ['Copy [redacted]'],
           },
-          status: 'success',
-          observationBytes: Buffer.byteLength(handleText + mixedText),
-          observationImages: 1,
         },
         {
           tool: '[redacted]',
-          status: 'error',
-          observationBytes: Buffer.byteLength(errorText),
-          observationImages: 0,
+          arguments: {},
         },
         {
           tool: 'profile_status',

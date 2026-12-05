@@ -20,17 +20,6 @@ export function evaluate(
   result: Evidence,
   state: Record<string, boolean>,
 ): Evaluation {
-  switch (task.evaluation.type) {
-    case 'fixture-state':
-      return fixtureState(task, result, state);
-  }
-}
-
-function fixtureState(
-  task: Task,
-  result: Evidence,
-  state: Record<string, boolean>,
-): Evaluation {
   const checks = Object.fromEntries(
     task.evaluation.checks.map((key) => [key, state[key] === true]),
   );

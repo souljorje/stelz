@@ -7,6 +7,7 @@ import { startFixture } from '#benchmarks/agent/fixtures/local.ts';
 import { bbOpenCode } from '#benchmarks/agent/runners/bb-opencode.ts';
 import { command } from '#benchmarks/agent/runners/contracts.ts';
 import { createStelzStack } from '#benchmarks/agent/runners/stelz.ts';
+import { publicTasks } from '#benchmarks/agent/tasks/public-sites.ts';
 
 import { loadTasks, runBatch } from './core.ts';
 
@@ -59,17 +60,20 @@ function options(args: string[]) {
     }
   }
   const directory = join(import.meta.dir, 'tasks', selected.suite);
-  if (!/^[a-z0-9-]+$/.test(selected.suite) || !existsSync(directory)) {
+  const isPublic = selected.suite === 'public-sites';
+  if (
+    !/^[a-z0-9-]+$/.test(selected.suite) ||
+    (!isPublic && !existsSync(directory))
+  ) {
     throw Error(`Unknown suite: ${selected.suite}.`);
   }
-  const all = loadTasks(directory);
+  const all = isPublic ? publicTasks() : loadTasks(directory);
   for (const id of tasks) {
     if (!all.some((task) => task.id === id)) {
       throw Error(`Unknown task ID: ${id}. Run with --list.`);
     }
   }
   return {
-    suite: selected.suite,
     agent: selected.agent,
     stack: selected.stack,
     model: selected.model,
@@ -104,7 +108,7 @@ async function main(args: string[]) {
       agent: adapters.agents[config.agent as keyof typeof adapters.agents](),
       createStack:
         adapters.stacks[config.stack as keyof typeof adapters.stacks],
-      createFixture: config.suite === 'local' ? startFixture : undefined,
+      createFixture: startFixture,
       runner: {
         agent: config.agent,
         stack: config.stack,

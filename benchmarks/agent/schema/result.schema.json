@@ -113,6 +113,19 @@
         }
       }
     },
+    "publicSite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["verdict", "reason"],
+      "properties": {
+        "verdict": {
+          "enum": ["PASS", "FAIL", "INCONCLUSIVE", "UNSUPPORTED", "ERROR"]
+        },
+        "reason": { "type": "string" },
+        "score": { "type": "number" },
+        "tokenIssued": { "type": "boolean" }
+      }
+    },
     "timing": {
       "type": "object",
       "additionalProperties": false,

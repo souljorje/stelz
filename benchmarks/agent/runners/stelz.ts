@@ -5,6 +5,15 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
+import {
+  evaluatePublicPage,
+  publicReadMarginMs,
+} from '#benchmarks/agent/evaluators/public-site.ts';
+import {
+  publicAgentTools,
+  publicReadTools,
+  publicRules,
+} from '#benchmarks/agent/tasks/public-sites.ts';
 import { readReportRuntime } from '#benchmarks/shared/run-report.ts';
 import { entries } from '#src/browser/catalog.ts';
 import { anyProfileAllowsScripts } from '#src/profiles/allow-scripts.ts';
@@ -19,6 +28,7 @@ import { assertTestHome, createTestHome } from '#tests/helpers/test-home.ts';
 
 import {
   command,
+  type CommandOptions,
   LifecycleFailure,
   root,
   type StackFactory,
@@ -103,7 +113,14 @@ async function releaseScreenshotControl(client: Client) {
   }
 }
 
-export const createStelzStack: StackFactory = ({ workspace, signal }) => {
+export function createStelzStack(
+  { workspace, signal }: Parameters<StackFactory>[0],
+  {
+    run = command,
+    prepareRuntime = useRuntimeCache,
+    connect = withClient,
+  } = {},
+): ReturnType<StackFactory> {
   const profileId = `bench-${crypto.randomUUID()}`;
   const env: Record<string, string> = {};
   const environment = {
@@ -114,23 +131,22 @@ export const createStelzStack: StackFactory = ({ workspace, signal }) => {
     allowScripts: null,
   };
   let home: string | null = null,
-    mcpCommand: string[] = [],
     instanceId: string | null = null;
 
-  async function stelz<T>(...args: string[]): Promise<T> {
+  async function stelz<T>(
+    args: string[],
+    options: CommandOptions = {
+      timeout: args[0] === 'setup' ? 180_000 : 90_000,
+      signal: args[0] === 'setup' ? signal : undefined,
+    },
+  ): Promise<T> {
     assertTestHome(home!);
-    return JSON.parse(
-      await command([...cli, ...args], {
-        env,
-        timeout: args[0] === 'setup' ? 180_000 : 90_000,
-        signal: args[0] === 'setup' ? signal : undefined,
-      }),
-    );
+    return JSON.parse(await run([...cli, ...args], { ...options, env }));
   }
   // Lifecycle commands finish even after an interruption. The next step does not start.
   async function active<T>(...args: string[]) {
     signal.throwIfAborted();
-    const result = await stelz<T>(...args);
+    const result = await stelz<T>(args);
     signal.throwIfAborted();
     return result;
   }
@@ -140,18 +156,33 @@ export const createStelzStack: StackFactory = ({ workspace, signal }) => {
     !status.controller && !status.controlError;
   async function verifyUncontrolled(
     field: 'phaseAgentReleased' | 'phaseEvidenceReleased',
+    options?: CommandOptions,
   ) {
     const status = await stelz<BrowserStatus>(
-      'status',
-      profileId,
-      '--json',
+      ['status', profileId, '--json'],
+      options,
     ).catch(() => null);
-    if (!status || !sameReadyBrowser(status) || !controlFree(status)) {
+    if (
+      !status ||
+      !sameReadyBrowser(status) ||
+      status.controller !== null ||
+      status.controlError
+    ) {
       throw new LifecycleFailure('phase_control_unverified', {
         [field]: false,
       });
     }
   }
+
+  const mcpCommand = (tools: 'full' | readonly string[]) => [
+    '/usr/bin/env',
+    '-i',
+    ...Object.entries(env).map(([key, value]) => `${key}=${value}`),
+    ...cli,
+    'mcp',
+    '--tools',
+    tools === 'full' ? tools : tools.join(','),
+  ];
 
   return {
     environment,
@@ -174,7 +205,7 @@ export const createStelzStack: StackFactory = ({ workspace, signal }) => {
           env[key] = process.env[key]!;
         }
       }
-      Object.assign(env, await useRuntimeCache(home, signal));
+      Object.assign(env, await prepareRuntime(home, signal));
       await active('setup', '--yes', '--json');
       Object.assign(environment, readReportRuntime(home));
       delete env.STELZ_RUNTIME;
@@ -195,17 +226,10 @@ export const createStelzStack: StackFactory = ({ workspace, signal }) => {
         networkMode: 'direct',
         allowScripts: false,
       });
-      mcpCommand = [
-        '/usr/bin/env',
-        '-i',
-        ...Object.entries(env).map(([key, value]) => `${key}=${value}`),
-        ...cli,
-        'mcp',
-        '--tools',
-      ];
     },
 
     async start(task) {
+      const isPublic = task.evaluation.type === 'public-site';
       const upload = task.requires.includes('file-upload');
       const download = task.requires.includes('file-download');
       if (upload || download) {
@@ -253,7 +277,7 @@ export const createStelzStack: StackFactory = ({ workspace, signal }) => {
       instanceId = status.instanceId!;
       return {
         name: 'stelz',
-        command: [...mcpCommand, agentToolSelection(task.requires)],
+        command: mcpCommand(isPublic ? publicAgentTools : 'full'),
         fileReferences,
         instructions: [
           `Call profile_list first. Use only profile ${profileId}, which the operator started.`,
@@ -261,7 +285,11 @@ export const createStelzStack: StackFactory = ({ workspace, signal }) => {
           'Pass the tabId from tab_list and the full page URL to tab_navigate.',
           'Read a fresh snapshot after navigation or on a new tab. Read action diffs after actions.',
           'Use tab_wait for delayed changes. Keep scripts off.',
-          'For tab_select, pass option with the visible option label. For tab_type, pass mode: "instant" and the full text in one call.',
+          ...(isPublic
+            ? []
+            : [
+                'For tab_select, pass option with the visible option label. For tab_type, pass mode: "instant" and the full text in one call.',
+              ]),
           ...(upload
             ? [
                 'Call tab_upload on the file input. Pass the supplied file reference in the uploadIds array.',
@@ -275,10 +303,54 @@ export const createStelzStack: StackFactory = ({ workspace, signal }) => {
           ...(task.requires.includes('context-click')
             ? ['For a page context menu, call tab_click with button "right".']
             : []),
-          'Call profile_release before you finish. Leave the browser open.',
+          `Call profile_release before you finish. Leave the ${isPublic ? 'target tab' : 'browser'} open.`,
           'Keep the control handle out of the final answer.',
         ].join('\n'),
       };
+    },
+
+    async evaluatePublicSite(task, deadline) {
+      const end = Math.max(deadline, performance.now()) + publicReadMarginMs;
+      const handoff = {
+        signal: AbortSignal.any([
+          signal,
+          AbortSignal.timeout(publicReadMarginMs),
+        ]),
+      };
+      await verifyUncontrolled('phaseAgentReleased', handoff);
+      const grant = await stelz<{
+        ok: boolean;
+        profile: { id: string; allowScripts: boolean };
+      }>(
+        ['profile', 'config', profileId, '--allow-scripts', '--json'],
+        handoff,
+      );
+      if (
+        !grant.ok ||
+        grant.profile?.id !== profileId ||
+        !grant.profile.allowScripts
+      ) {
+        throw Error('Script grant was not confirmed.');
+      }
+      try {
+        return await connect(
+          mcpCommand(publicReadTools),
+          'stelz-benchmark-public-read',
+          handoff.signal,
+          (client) =>
+            evaluatePublicPage({
+              client,
+              profileId,
+              instanceId: instanceId!,
+              rules: publicRules(task.id),
+              deadline,
+              end,
+              signal,
+            }),
+        );
+      } finally {
+        await verifyUncontrolled('phaseEvidenceReleased', { timeout: 2_000 });
+      }
     },
 
     async capturePhaseScreenshot(steps) {
@@ -298,7 +370,7 @@ export const createStelzStack: StackFactory = ({ workspace, signal }) => {
       signal.throwIfAborted();
       try {
         const png = await withClient(
-          [...mcpCommand, 'full'],
+          mcpCommand('full'),
           'stelz-benchmark-evidence',
           signal,
           async (client) => {
@@ -376,9 +448,9 @@ export const createStelzStack: StackFactory = ({ workspace, signal }) => {
     },
 
     async stop() {
-      if (home && !stopped(await stelz<BrowserStatus>('stop', profileId))) {
+      if (home && !stopped(await stelz<BrowserStatus>(['stop', profileId]))) {
         throw Error('browser_stop_unverified');
       }
     },
   };
-};
+}
