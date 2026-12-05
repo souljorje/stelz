@@ -58,13 +58,13 @@ On 2026-12-04 (Stelz 0.6.3), the bb-opencode agent with opencode-go/deepseek-v4.
 
 | Task | What it checks | Result | Median time |
 | --- | --- | --- | --- |
-| `context-menu` | Use a page context menu | 3/3 automatic | 35.0 s |
-| `download` | Read a downloaded file | 3/3 automatic | 56.0 s |
-| `dynamic-tabs` | Complete delayed actions across tabs | 3/3 automatic | 65.8 s |
-| `long-form` | Enter and confirm multiline text | 3/3 automatic | 91.0 s |
-| `session-restart` | Keep a signed-in session after restart | 3/3 automatic | 87.7 s |
-| `shortcut` | Send an exact key combination | 3/3 automatic | 48.2 s |
-| `upload` | Attach a file | 3/3 automatic | 44.3 s |
+| `context-menu` | Use a page context menu | 2/3 automatic | 39.3 s |
+| `download` | Read a downloaded file | 3/3 automatic | 40.7 s |
+| `dynamic-tabs` | Complete delayed actions across tabs | 3/3 automatic | 48.6 s |
+| `long-form` | Enter and confirm multiline text | 3/3 automatic | 61.7 s |
+| `session-restart` | Keep a signed-in session after restart | 3/3 automatic | 71.2 s |
+| `shortcut` | Send an exact key combination | 3/3 automatic | 39.1 s |
+| `upload` | Attach a file | 3/3 automatic | 38.5 s |
 
 ### Runtime
 
