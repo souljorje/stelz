@@ -46,24 +46,9 @@ export async function releaseControl(client: Client, timeout: number) {
   }
 }
 
-type Read<Site = Rules | typeof neal> = {
-  client: Client;
-  profileId: string;
-  instanceId: string;
-  targetTabId: string;
-  rules: Site;
-  deadline: number;
-  end: number;
-  signal: AbortSignal;
-  now?: () => number;
-  sleep?: (ms: number) => Promise<void>;
-};
-
 export type PublicResult =
   PublicVerdict | { level: number | null; reason?: 'final_read_off_origin' };
 
-export function evaluatePublicPage(input: Read<Rules>): Promise<PublicVerdict>;
-export function evaluatePublicPage(input: Read): Promise<PublicResult>;
 export async function evaluatePublicPage({
   client,
   profileId,
@@ -75,7 +60,18 @@ export async function evaluatePublicPage({
   signal,
   now = () => performance.now(),
   sleep = (ms: number) => delay(ms, undefined, { signal }),
-}: Read): Promise<PublicResult> {
+}: {
+  client: Client;
+  profileId: string;
+  instanceId: string;
+  targetTabId: string;
+  rules: Rules | typeof neal;
+  deadline: number;
+  end: number;
+  signal: AbortSignal;
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+}): Promise<PublicResult> {
   routeProfileTools(client, profileId);
   const request = (name: string, args: Record<string, unknown> = {}) => {
     signal.throwIfAborted();

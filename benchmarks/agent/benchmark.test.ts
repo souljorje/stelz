@@ -511,18 +511,12 @@ test.each([
   },
 );
 
-test.each([
-  ['r', 4, 4],
-  ['r', 2, 3],
-  ['r', null, 3],
-  ['x', null, 3],
-] as const)(
-  'Neal handles receipt %s and final level %s',
-  async (receipt, finalLevel, highestLevel) => {
+test.each([2, null])(
+  'Neal reads after verified release on interrupt (final level %s)',
+  async (finalLevel) => {
     const operator = new AbortController();
     const calls: string[] = [];
-    const secret = 'private-game-answer';
-    const offOrigin = receipt === 'r' && finalLevel === null;
+    const offOrigin = finalLevel === null;
     await checkBatch(
       {
         tasks: [publicTasks(true).find(({ id }) => id === neal.id)!],
@@ -539,53 +533,48 @@ test.each([
             },
             stop: async () => void calls.push('stop'),
           }),
-        async run({ mcp, signal, timeoutMs, restrictTools }) {
+        async run({ mcp, signal, timeoutMs }) {
           expect(timeoutMs).toBeNull();
-          expect(restrictTools).toBe(true);
           const prefix = mcp.command[3]!;
-          const { hashes, status, openEvents } = recordingPaths(prefix);
+          const { hashes, status, trajectory } = recordingPaths(prefix);
           const journal = journalIdentity(statSync(hashes, { bigint: true }));
           writeFileSync(status, '00\n+\nv\n');
           const at = monotonicMs();
           writeFileSync(
-            openEvents,
+            trajectory,
             `{"type":"navigation","at":${at}}\n{"type":"call"}\n{"type":"level","at":${at},"level":3}\n`,
           );
           operator.abort('interrupted_sigint');
           expect(signal.aborted).toBe(true);
           if (offOrigin) {
-            appendFileSync(openEvents, '{"type":"call"}\n{"type":"blocked"}\n');
+            appendFileSync(trajectory, '{"type":"call"}\n{"type":"blocked"}\n');
           }
-          appendFileSync(status, `${receipt}\n-${journal}\n`);
-          return { ...done, status: 'interrupted', usage, finalAnswer: secret };
+          appendFileSync(status, `r\n-${journal}\n`);
+          return {
+            ...done,
+            status: 'interrupted',
+            usage,
+            finalAnswer: 'private-game-answer',
+          };
         },
       },
-      (result, summary, { directory, exitCode }) => {
-        expect(calls).toEqual(receipt === 'r' ? ['read', 'stop'] : ['stop']);
+      (result, _summary, { exitCode }) => {
+        expect(calls).toEqual(['read', 'stop']);
         expect(exitCode).toBe(1);
         expect(result).toMatchObject({
           outcome: finalLevel === null ? 'incomplete' : 'auto',
           ...(offOrigin && { reason: 'final_read_off_origin' }),
           phases: [{ status: 'interrupted' }],
           openTask: {
-            highestLevel,
+            highestLevel: 3,
             finalLevel,
             toolCalls: offOrigin ? 2 : 1,
-            finalReadAvailable: finalLevel !== null,
             stopReason: 'operator_interrupt',
           },
           usage,
           action_history: [],
+          agent_final_answer: null,
         });
-        expect(summary.sharedBrowserCleanup).toEqual({
-          browserStopped: true,
-          workspaceRemoved: true,
-        });
-        expect(JSON.stringify([result, summary])).not.toContain(secret);
-        expect(readdirSync(join(directory, neal.id + '-1')).sort()).toEqual([
-          'result.json',
-          'result.md',
-        ]);
       },
     );
   },

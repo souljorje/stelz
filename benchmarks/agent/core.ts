@@ -376,7 +376,7 @@ async function attempt(
         let navigated = false;
         const monitor = open
           ? monitorOpenAttempt(
-              paths.openEvents,
+              paths.trajectory,
               signal,
               issues,
               remaining,
@@ -387,13 +387,15 @@ async function attempt(
         const finishAgent =
           monitor &&
           (() => {
-            if (!draining) {
-              monitor.end();
-              draining = drainOpenRecorder(paths, journalId!).catch(() => {
-                issues.push('recorder_status_unavailable');
-              });
+            if (draining) {
+              return draining;
             }
-            return draining;
+            monitor.end();
+            return (draining = drainOpenRecorder(paths, journalId!).catch(
+              () => {
+                issues.push('recorder_status_unavailable');
+              },
+            ));
           });
         try {
           phase.run = await agent.run({
@@ -413,11 +415,8 @@ async function attempt(
             timeoutMs: open ? null : remaining,
             workspace,
             title: `${task.id} #${repetition} phase ${index + 1}`,
-            signal: monitor ? monitor.signal : signal,
-            ...(monitor && {
-              restrictTools: true,
-              onAgentEnd: finishAgent,
-            }),
+            signal: monitor?.signal ?? signal,
+            onAgentEnd: finishAgent,
             ...(isPublic && { omitFinalAnswer: true }),
           });
         } finally {
@@ -426,13 +425,13 @@ async function attempt(
             openRun = monitor!.finish(phase.run?.status);
           }
           phase.durationMs = Math.round(performance.now() - runBegin);
-          phase.recording = readTrajectory(paths.trajectory, issues).map(
-            (step) => ({
-              ...step,
-              step: nextStep++,
-              screenshot: null,
-            }),
-          );
+          phase.recording = open
+            ? []
+            : readTrajectory(paths.trajectory, issues).map((step) => ({
+                ...step,
+                step: nextStep++,
+                screenshot: null,
+              }));
           try {
             const { flags, count, starts, ends, total } = readReceipts(
               paths.status,
@@ -728,7 +727,7 @@ async function attempt(
   const publicSite =
     !open && evaluation && 'verdict' in evaluation ? evaluation : undefined;
   const pageComplete = openTask
-    ? openTask.finalReadAvailable
+    ? openTask.finalLevel !== null
     : !signal.aborted &&
       (publicSite?.verdict === 'PASS' || publicSite?.verdict === 'FAIL');
   const { outcome, reason, checks } = isPublic

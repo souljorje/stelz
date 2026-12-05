@@ -54,6 +54,7 @@ export const evaluateLimit = (args: Record<string, unknown>) =>
 
 /** The service deadline for a control operation, such as an IP recheck. */
 export const SERVICE_DEADLINE_MS = ACTION_LIMIT_MS + SERVICE_MARGIN_MS;
+export const CONTROL_REPLY_MS = 120_000;
 /** The service deadline for one browser tool call. `limit` is the catalog deadline of that call. */
 export const serviceDeadline = (limit: number) => limit + SERVICE_MARGIN_MS;
 /** How long a caller of the service waits for one browser tool call. */

@@ -75,7 +75,6 @@ export type AgentAdapter = {
     title: string;
     signal: AbortSignal;
     omitFinalAnswer?: boolean;
-    restrictTools?: boolean;
     onAgentEnd?(): Promise<void>;
   }): Promise<AgentRun>;
 };

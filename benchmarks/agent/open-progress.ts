@@ -5,11 +5,11 @@ import {
   constants,
   fstatSync,
   openSync,
-  readFileSync,
+  readSync,
 } from 'node:fs';
+import { StringDecoder } from 'node:string_decoder';
 
 import type { RunStatus } from '#benchmarks/agent/runners/contracts.ts';
-import { neal } from '#benchmarks/agent/tasks/open-public.ts';
 
 export type OpenEvent =
   | { type: 'call' | 'blocked' }
@@ -109,7 +109,10 @@ export function monitorOpenAttempt(
   const signal = AbortSignal.any([operator, stop.signal]);
   const began = monotonicMs();
   let ended: { at: number; interrupted: boolean } | undefined;
-  let cursor = 0;
+  let offset = 0;
+  let partial = '';
+  const decoder = new StringDecoder();
+  const buffer = Buffer.alloc(4096);
 
   function issue(name: string) {
     if (!issues.includes(name)) {
@@ -141,17 +144,33 @@ export function monitorOpenAttempt(
     }
   });
   function read(active: boolean) {
+    let fd: number | undefined;
     try {
-      const tail = readFileSync(file, 'utf8').slice(cursor);
-      const lines = tail.split('\n');
-      lines.pop(); // Preserve a partial line for the next read.
-      for (const line of lines) {
-        cursor += line.length + 1;
-        clock.accept(JSON.parse(line) as OpenEvent, active);
+      fd = openSync(file, 'r');
+      for (
+        let bytes;
+        (bytes = readSync(fd, buffer, 0, buffer.length, offset));
+      ) {
+        offset += bytes;
+        const lines = (
+          partial + decoder.write(buffer.subarray(0, bytes))
+        ).split('\n');
+        partial = lines.pop()!;
+        for (const line of lines) {
+          try {
+            clock.accept(JSON.parse(line) as OpenEvent, active);
+          } catch {
+            issue('open_evidence_unavailable');
+          }
+        }
       }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
         issue('open_evidence_unavailable');
+      }
+    } finally {
+      if (fd !== undefined) {
+        closeSync(fd);
       }
     }
   }
@@ -192,9 +211,7 @@ export function monitorOpenAttempt(
             ? 'operator_interrupt'
             : status === 'completed'
               ? 'agent_completed'
-              : status === 'timeout'
-                ? 'agent_timeout'
-                : 'agent_failed'),
+              : 'agent_failed'),
       } as const;
     },
   };
@@ -211,7 +228,6 @@ export function openReport(
 ) {
   const highest = run?.highestLevel ?? null;
   return {
-    kind: neal.id,
     stopReason:
       run?.stopReason ?? (interrupted ? 'operator_interrupt' : 'setup_failed'),
     elapsedMs: run?.elapsedMs ?? 0,
@@ -219,7 +235,6 @@ export function openReport(
     highestLevel:
       finalLevel === null ? highest : Math.max(highest ?? 0, finalLevel),
     finalLevel,
-    finalReadAvailable: finalLevel !== null,
   };
 }
 

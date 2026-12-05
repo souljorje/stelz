@@ -1,7 +1,7 @@
 // Golden replies for the recorder's stdio test.
-import { appendFileSync, createWriteStream } from 'node:fs';
+import { appendFileSync, createWriteStream, existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
-import { setTimeout as sleep } from 'node:timers/promises';
+import { setImmediate } from 'node:timers/promises';
 
 import { openAgentTools } from '#benchmarks/agent/tasks/open-public.ts';
 
@@ -25,7 +25,11 @@ const replies = [
 
 export const goldenReplies = replies.join('');
 
-async function publicReplies(trace: string, mode: string) {
+async function publicReplies(
+  trace: string,
+  mode: string,
+  closeRequest: string,
+) {
   const open = mode.startsWith('open-');
   let url = '';
   let heldSnapshot: string | undefined;
@@ -130,7 +134,9 @@ async function publicReplies(trace: string, mode: string) {
       process.stdout.write(
         '{"jsonrpc":"2.0","method":"fixture/action-pending"}\n',
       );
-      await sleep(2_700);
+      while (!existsSync(closeRequest) && !process.stdin.readableEnded) {
+        await setImmediate();
+      }
     }
     if (recovering && (acquisitions === 2 || acquisitions === 4)) {
       heldAcquire = { id: request.id, response };
@@ -154,9 +160,9 @@ async function publicReplies(trace: string, mode: string) {
 }
 
 if (import.meta.main) {
-  const [trace, eofOrder] = process.argv.slice(2);
+  const [trace, eofOrder, closeRequest] = process.argv.slice(2);
   if (eofOrder?.startsWith('public') || eofOrder?.startsWith('open-')) {
-    await publicReplies(trace!, eofOrder);
+    await publicReplies(trace!, eofOrder, closeRequest!);
     process.exit(0);
   }
   const output = createWriteStream('', { fd: 1 });

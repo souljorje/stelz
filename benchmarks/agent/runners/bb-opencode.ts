@@ -406,7 +406,6 @@ export function bbOpenCode({
       title,
       signal,
       omitFinalAnswer,
-      restrictTools,
       onAgentEnd,
     }) {
       const deadline = performance.now() + (timeoutMs ?? Infinity);
@@ -433,7 +432,7 @@ export function bbOpenCode({
         return { ...noThread('failed'), issues };
       }
       writeReportJson(join(workspace, 'opencode.json'), {
-        ...(restrictTools && {
+        ...(mcp.publicTarget && {
           permissions: [
             { action: '*', resource: '*', effect: 'deny' },
             { action: dispatcher, resource: '*', effect: 'allow' },

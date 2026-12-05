@@ -33,11 +33,7 @@ import {
 } from '#benchmarks/agent/tasks/open-public.ts';
 import { parseAria } from '#src/browser/aria.ts';
 import { deadline } from '#src/browser/catalog.ts';
-import {
-  OBSERVE_LIMIT_MS,
-  replyTimeout,
-  TYPING_LIMIT_MS,
-} from '#src/browser/deadlines.ts';
+import { CONTROL_REPLY_MS, replyTimeout } from '#src/browser/deadlines.ts';
 import { parseToolText } from '#tests/helpers/mcp-client.ts';
 
 import {
@@ -119,7 +115,6 @@ function toolData(message: Message, parseText = JSON.parse) {
 
 export const recordingPaths = (prefix: string) => ({
   trajectory: prefix + '.jsonl',
-  openEvents: prefix + '.open.jsonl',
   closeRequest: prefix + '.close',
   status: prefix + '.status',
   hashes: join(dirname(prefix), 'recording.hashes'),
@@ -127,13 +122,9 @@ export const recordingPaths = (prefix: string) => ({
 
 export const journalIdentity = ({ dev, ino }: BigIntStats) => `${dev}:${ino}`;
 
-// The service binding allows two minutes for a control request.
-const controlReplyMs = 120_000;
 const closeMarginMs = 2_500;
 const maxOpenDrainMs =
-  replyTimeout(TYPING_LIMIT_MS + OBSERVE_LIMIT_MS) +
-  controlReplyMs +
-  2 * closeMarginMs;
+  replyTimeout(deadline('tab_type', {})) + CONTROL_REPLY_MS + 2 * closeMarginMs;
 
 export function readReceipts(status: string, journalId: string | undefined) {
   const [flags = '', ...marks] = readFileSync(status, 'utf8')
@@ -190,8 +181,7 @@ async function main([prefix, ...command]: string[]) {
     : null;
   const inScope = publicSite?.publicScope(siteId!, target);
   const agentTools = open ? openAgentTools : publicSite?.publicAgentTools;
-  const { trajectory, openEvents, closeRequest, status, hashes } =
-    recordingPaths(prefix);
+  const { trajectory, closeRequest, status, hashes } = recordingPaths(prefix);
   const requests = new Map<Id, Call | null>();
   const failures = new Set<number>();
   let journal: number | undefined;
@@ -248,9 +238,9 @@ async function main([prefix, ...command]: string[]) {
       process.stderr.write('Benchmark recorder could not update its status.\n');
     }
   }
-  function recordOpen(event: OpenEvent) {
+  function appendRecording(entry: OpenEvent | TrajectoryStep) {
     try {
-      appendFileSync(openEvents, JSON.stringify(event) + '\n', { mode: 0o600 });
+      appendFileSync(trajectory, JSON.stringify(entry) + '\n', { mode: 0o600 });
     } catch {
       writeFailed('trajectory');
     }
@@ -301,7 +291,7 @@ async function main([prefix, ...command]: string[]) {
     const name = message.params.name;
     const actsOnPage = name === 'tab_click' || name === 'tab_scroll';
     if (open) {
-      recordOpen({ type: 'call' });
+      appendRecording({ type: 'call' });
     }
     const allowed =
       !inScope ||
@@ -403,7 +393,7 @@ async function main([prefix, ...command]: string[]) {
         observationImages: content.filter((block) => block?.type === 'image')
           .length,
       };
-      appendFileSync(trajectory, JSON.stringify(step) + '\n', { mode: 0o600 });
+      appendRecording(step);
     } catch {
       writeFailed('trajectory');
     }
@@ -482,7 +472,7 @@ async function main([prefix, ...command]: string[]) {
       typeof url === 'string' && !onTaskOrigin(url);
     if (!blocked && (offOrigin(data?.url) || offOrigin(observation?.url))) {
       blocked = true;
-      recordOpen({ type: 'blocked' });
+      appendRecording({ type: 'blocked' });
     }
     const verified = snapshot
       ? typeof data?.url === 'string'
@@ -503,7 +493,7 @@ async function main([prefix, ...command]: string[]) {
     if (call.reply && call.name === 'tab_navigate') {
       navigated = true;
       receipt('v');
-      recordOpen({ type: 'navigation', at });
+      appendRecording({ type: 'navigation', at });
     }
     if (
       typeof observation?.url === 'string' &&
@@ -517,7 +507,7 @@ async function main([prefix, ...command]: string[]) {
           : observation.snapshot;
       const level = nealLevel(parseAria(text));
       if (level !== null) {
-        recordOpen({ type: 'level', level, at });
+        appendRecording({ type: 'level', level, at });
       }
     }
     if (!live) {
@@ -564,12 +554,12 @@ async function main([prefix, ...command]: string[]) {
     process.stdin.pause();
     let budget = closeMarginMs;
     if (open) {
-      budget += controlReplyMs;
+      budget += CONTROL_REPLY_MS;
       if (guard) {
         const tool = guard.snapshotId ? 'tab_snapshot' : guard.name;
         budget += replyTimeout(deadline(tool, guard.args));
       } else if (acquired?.pending) {
-        budget += controlReplyMs;
+        budget += CONTROL_REPLY_MS;
       }
     }
     shutdown = setTimeout(() => server.kill('SIGKILL'), budget);
