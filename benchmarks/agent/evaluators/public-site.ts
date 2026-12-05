@@ -4,6 +4,10 @@ import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 
 import { LifecycleFailure } from '#benchmarks/agent/runners/contracts.ts';
 import {
+  type neal,
+  onTaskOrigin,
+} from '#benchmarks/agent/tasks/open-public.ts';
+import {
   assessReading,
   humanChallenge,
   observePage,
@@ -17,6 +21,8 @@ import {
 import type { ToolReply } from '#benchmarks/public-sites/run.ts';
 import { type Assessment, pending } from '#benchmarks/public-sites/site.ts';
 import { parseToolText, routeProfileTools } from '#tests/helpers/mcp-client.ts';
+
+import { nealLevel } from './open-public.ts';
 
 export type PublicVerdict = Pick<
   Assessment,
@@ -40,6 +46,24 @@ export async function releaseControl(client: Client, timeout: number) {
   }
 }
 
+type Read<Site = Rules | typeof neal> = {
+  client: Client;
+  profileId: string;
+  instanceId: string;
+  targetTabId: string;
+  rules: Site;
+  deadline: number;
+  end: number;
+  signal: AbortSignal;
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+};
+
+export type PublicResult =
+  PublicVerdict | { level: number | null; reason?: 'final_read_off_origin' };
+
+export function evaluatePublicPage(input: Read<Rules>): Promise<PublicVerdict>;
+export function evaluatePublicPage(input: Read): Promise<PublicResult>;
 export async function evaluatePublicPage({
   client,
   profileId,
@@ -51,18 +75,7 @@ export async function evaluatePublicPage({
   signal,
   now = () => performance.now(),
   sleep = (ms: number) => delay(ms, undefined, { signal }),
-}: {
-  client: Client;
-  profileId: string;
-  instanceId: string;
-  targetTabId: string;
-  rules: Rules;
-  deadline: number;
-  end: number;
-  signal: AbortSignal;
-  now?: () => number;
-  sleep?: (ms: number) => Promise<void>;
-}): Promise<PublicVerdict> {
+}: Read): Promise<PublicResult> {
   routeProfileTools(client, profileId);
   const request = (name: string, args: Record<string, unknown> = {}) => {
     signal.throwIfAborted();
@@ -81,6 +94,12 @@ export async function evaluatePublicPage({
   try {
     if (status.phase !== 'ready' || status.instanceId !== instanceId) {
       return pending('The original browser is unavailable.');
+    }
+    if ('goal' in rules) {
+      const page = await observePage(request, targetTabId, onTaskOrigin);
+      return onTaskOrigin(page.url)
+        ? { level: nealLevel(page.nodes) }
+        : { level: null, reason: 'final_read_off_origin' };
     }
     const signals =
       rules.mode === 'once'

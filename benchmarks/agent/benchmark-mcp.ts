@@ -1,6 +1,9 @@
 // Golden replies for the recorder's stdio test.
 import { appendFileSync, createWriteStream } from 'node:fs';
 import { createInterface } from 'node:readline';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+import { openAgentTools } from '#benchmarks/agent/tasks/open-public.ts';
 
 export const handle = 'private-test-response-handle';
 export const handleText = '{"controlHandle":"private-test-response-handle"}';
@@ -23,6 +26,7 @@ const replies = [
 export const goldenReplies = replies.join('');
 
 async function publicReplies(trace: string, mode: string) {
+  const open = mode.startsWith('open-');
   let url = '';
   let heldSnapshot: string | undefined;
   let heldAcquire: { id: number; response: string } | undefined;
@@ -48,6 +52,9 @@ async function publicReplies(trace: string, mode: string) {
     const recoveryFailed = recovering && acquisitions === 3;
     if (name === 'tab_navigate') {
       url = args.url;
+    }
+    if (open && name === 'tab_screenshot' && args.fullPage) {
+      url = 'https://elsewhere.example/';
     }
     if (request.method === 'notifications/cancelled') {
       if (heldAcquire && request.params?.requestId === heldAcquire.id) {
@@ -81,30 +88,50 @@ async function publicReplies(trace: string, mode: string) {
               truncated: guardMode === 'public-truncated',
             }),
             `- heading "${privateSnapshotText}"`,
+            ...(open ? ['- generic: "Level 1: Checkbox"'] : []),
             ...(guardMode === 'public-challenge'
               ? ['- heading "Verify you are human"']
               : []),
           ].join('\n')
-        : JSON.stringify(body);
+        : open && name === 'tab_click'
+          ? [
+              JSON.stringify(body),
+              JSON.stringify({ url, truncated: false }),
+              '-- generic: "Level 1: Checkbox"',
+              '+- generic: "Level 3: Puzzle"',
+            ].join('\n')
+          : JSON.stringify(body);
     const result =
       request.method === 'initialize'
         ? { instructions: 'Call tab_list, tab_snapshot, and profile_release.' }
         : request.method === 'tools/list'
           ? {
-              tools: [
-                'profile_acquire',
-                'profile_release',
-                'tab_snapshot',
-                'tab_wait',
-                'tab_scroll',
-              ].map((name) => ({ name })),
+              tools: (open
+                ? [...openAgentTools, 'profile_release', 'tab_evaluate']
+                : [
+                    'profile_acquire',
+                    'profile_release',
+                    'tab_snapshot',
+                    'tab_wait',
+                    'tab_scroll',
+                  ]
+              ).map((name) => ({ name })),
             }
           : {
               isError: guardMode === 'public-unavailable' || recoveryFailed,
-              content: [{ type: 'text', text }],
+              content:
+                open && name === 'tab_screenshot'
+                  ? [{ type: 'image', data: 'AAAB' }]
+                  : [{ type: 'text', text }],
             };
     const response =
       JSON.stringify({ jsonrpc: '2.0', id: request.id, result }) + '\n';
+    if (mode === 'open-drain' && name === 'tab_click') {
+      process.stdout.write(
+        '{"jsonrpc":"2.0","method":"fixture/action-pending"}\n',
+      );
+      await sleep(2_700);
+    }
     if (recovering && (acquisitions === 2 || acquisitions === 4)) {
       heldAcquire = { id: request.id, response };
       process.stdout.write(
@@ -128,7 +155,7 @@ async function publicReplies(trace: string, mode: string) {
 
 if (import.meta.main) {
   const [trace, eofOrder] = process.argv.slice(2);
-  if (eofOrder?.startsWith('public')) {
+  if (eofOrder?.startsWith('public') || eofOrder?.startsWith('open-')) {
     await publicReplies(trace!, eofOrder);
     process.exit(0);
   }

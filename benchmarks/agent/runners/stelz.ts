@@ -11,6 +11,12 @@ import {
   releaseControl,
 } from '#benchmarks/agent/evaluators/public-site.ts';
 import {
+  isOpenPublic,
+  neal,
+  openAgentTools,
+} from '#benchmarks/agent/tasks/open-public.ts';
+import {
+  publicPageTools,
   publicReadTools,
   publicRules,
   publicTransportTools,
@@ -301,13 +307,20 @@ export function createStelzStack(
       }
       instanceId = status.instanceId!;
       if (isPublic) {
+        const open = isOpenPublic(task.id);
         if (anyProfileAllowsScripts(home!)) {
           throw Error('Scripts are still on.');
         }
         publicTabId ??= await initialTab();
         return {
           name: 'stelz',
-          command: mcpCommand(publicTransportTools.join(',')),
+          command: mcpCommand(
+            (open
+              ? [...openAgentTools, 'profile_release']
+              : publicTransportTools
+            ).join(','),
+          ),
+          ...(open && { publicTarget: { profileId, tabId: publicTabId } }),
           instructions: [
             `Call profile_acquire with profileId "${profileId}".`,
             'Pass that profileId and the returned controlHandle to each tab tool.',
@@ -346,12 +359,12 @@ export function createStelzStack(
     },
 
     async evaluatePublicSite(task, deadline) {
-      const end = Math.max(deadline, performance.now()) + publicReadMarginMs;
+      const open = isOpenPublic(task.id);
+      const now = performance.now();
+      const end = (open ? now : Math.max(deadline, now)) + publicReadMarginMs;
+      const timeout = AbortSignal.timeout(publicReadMarginMs);
       const handoff = {
-        signal: AbortSignal.any([
-          signal,
-          AbortSignal.timeout(publicReadMarginMs),
-        ]),
+        signal: open ? timeout : AbortSignal.any([signal, timeout]),
       };
       await verifyUncontrolled('phaseAgentReleased', handoff);
       async function setScripts(allowed: boolean, options: CommandOptions) {
@@ -369,9 +382,11 @@ export function createStelzStack(
         }
       }
       try {
-        await setScripts(true, handoff);
+        if (!open) {
+          await setScripts(true, handoff);
+        }
         return await connect(
-          mcpCommand(publicReadTools.join(',')),
+          mcpCommand((open ? publicPageTools : publicReadTools).join(',')),
           'stelz-benchmark-public-read',
           handoff.signal,
           (client) =>
@@ -380,18 +395,20 @@ export function createStelzStack(
               profileId,
               instanceId: instanceId!,
               targetTabId: publicTabId!,
-              rules: publicRules(task.id),
+              rules: open ? neal : publicRules(task.id),
               deadline,
               end,
-              signal,
+              signal: open ? handoff.signal : signal,
             }),
         );
       } finally {
-        await setScripts(false, { timeout: 5_000 }).catch(() => {
-          throw new LifecycleFailure('script_revocation_unverified', {
-            phaseScriptsRevoked: false,
+        if (!open) {
+          await setScripts(false, { timeout: 5_000 }).catch(() => {
+            throw new LifecycleFailure('script_revocation_unverified', {
+              phaseScriptsRevoked: false,
+            });
           });
-        });
+        }
         await verifyUncontrolled('phaseEvidenceReleased', { timeout: 2_000 });
       }
     },

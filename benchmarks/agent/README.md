@@ -17,7 +17,7 @@ The result links the PNG to the last recorded step for that tab.
 
 ## Results
 
-The [result schema](schema/result.schema.json) uses selected [Online-Mind2Web v2 fields](https://github.com/OSU-NLP-Group/Online-Mind2Web/tree/main/data/schema_v2).
+The [result schema](schema/result.schema.json#L116) uses selected [Online-Mind2Web v2 fields](https://github.com/OSU-NLP-Group/Online-Mind2Web/tree/main/data/schema_v2).
 See the [testing guide](../../docs/development/testing.md#shared-run-reports) for report paths and permissions.
 
 ## Public-site diagnostics
@@ -45,5 +45,20 @@ The runner revokes script access after each read. The batch summary records the 
 The [`publicSite` schema property](schema/result.schema.json#L116) describes the verdict and optional evidence.
 Both `PASS` and `FAIL` count as completed diagnostics.
 
-Public reports omit agent answers, tool arguments, screenshots, page content, error text, harness references, page identifiers, tokens, and control handles.
-The harness retention policy applies to its session history. See the [publication rules](../../docs/benchmarks/methodology.md#publication).
+Public reports omit agent answers, tool arguments, screenshots, page content, error text, harness references, page identifiers, verification tokens, and control handles.
+Agent runs leave their sessions in the local OpenCode session store. See the [publication rules](../../docs/benchmarks/methodology.md#publication).
+
+### Neal’s I’m Not a Robot
+
+Select Neal explicitly and use one repetition. See [Public-site diagnostics](#public-site-diagnostics) for shared setup and reporting.
+
+```sh
+lockf -k /tmp/stelz-browser.lock bun run bench:agent --suite public-sites --task neal-not-a-robot \
+  --progress-log "$TMPDIR/neal-progress.log"
+```
+
+`--timeout-seconds` limits setup. The agent phase ends after 180 seconds without a higher level, when the agent stops, or on interruption.
+The runner logs level changes and a progress row every 60 seconds without an update. Use `--progress-log` to append these rows to a private file.
+The recorder withholds replies when it detects that the tab left the task origin.
+After verified release, the runner reads the final level from the original tab, including after an interrupt.
+If the runner cannot read the final level, the result is incomplete.
