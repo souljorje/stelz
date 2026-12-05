@@ -28,6 +28,7 @@ import {
   handleText,
   mixedText,
   privateSnapshotText,
+  snapshotValidationText,
 } from './benchmark-mcp.ts';
 import { monotonicMs, type OpenEvent } from './open-progress.ts';
 
@@ -507,10 +508,16 @@ test.each(['open-scope', 'open-drain'])('Neal recorder %s', async (mode) => {
     if (mode === 'open-scope') {
       const { result } = await send(frame({ id: 0, method: 'tools/list' }), 0);
       expect(result.tools).toEqual(openAgentTools.map((name) => ({ name })));
-      await reject('profile_acquire', { profileId: 'other' });
     }
-    await call('profile_acquire', { profileId: args.profileId });
+    const profile = { profileId: args.profileId };
+    const first = await call('profile_acquire', profile);
     if (mode === 'open-scope') {
+      expect((await call('profile_acquire', profile)).result).toEqual(
+        first.result,
+      );
+      expect(first.result.content[0].text).toBe(handleText);
+      expect(readFileSync(status, 'utf8')).toBe('00\n+\n');
+      await reject('profile_acquire', { profileId: 'other' });
       for (const extra of [
         { tabId: 'other' },
         { url: neal.url + '#other' },
@@ -532,6 +539,36 @@ test.each(['open-scope', 'open-drain'])('Neal recorder %s', async (mode) => {
       const levels = events.filter((event) => event.type === 'level');
       expect(levels[0]?.at).toBe(nav.at);
       expect(levels.map(({ level }) => level)).toEqual([1, 1, 3, 1]);
+      const target = { role: 'button', name: 'https://example.org' };
+      expect((await call('tab_click', { ...args, target })).result).toEqual({
+        isError: true,
+        content: [
+          {
+            type: 'text',
+            text: 'No element matches the target: role "button" and name "[off-origin URL]".',
+          },
+        ],
+      });
+      expect(
+        (await call('tab_snapshot', { ...args, maxChars: 500 })).result,
+      ).toMatchObject({
+        isError: true,
+        content: [{ type: 'text', text: snapshotValidationText }],
+      });
+      expect(
+        (await call('tab_snapshot', { ...args, maxChars: 800 })).error,
+      ).toEqual({
+        code: -32603,
+        message: `Snapshot for "${neal.url}" failed at [off-origin URL] ([off-origin URL]).`,
+      });
+      for (const [tool, options] of [
+        ['tab_snapshot', { diff: true }],
+        ['tab_screenshot', { format: 'png' }],
+      ] as const) {
+        expect((await call(tool, { ...args, ...options })).error.message).toBe(
+          'The task origin could not be verified.',
+        );
+      }
       await reject('tab_evaluate', args);
       const screenshot = await call('tab_screenshot', args);
       expect(screenshot.result.content[0].type).toBe('image');
@@ -562,8 +599,24 @@ test.each(['open-scope', 'open-drain'])('Neal recorder %s', async (mode) => {
       expect(readFileSync(trajectory, 'utf8')).toContain('"level":3,');
     }
     expect(await child.exited).toBe(0);
-    expect(readFileSync(trajectory, 'utf8')).not.toMatch(
-      /AAAB|elsewhere|private-test|original/,
+    const recording = readFileSync(trajectory, 'utf8');
+    const events: OpenEvent[] = jsonLines(recording);
+    const forwarded = jsonLines(recorder.received()).flatMap(
+      ({ result }) => result?.content ?? [],
+    );
+    const replies = events.filter((event) => event.type === 'reply');
+    expect(events.filter(({ type }) => type === 'call')).toHaveLength(serial);
+    expect(replies.reduce((n, e) => n + e.observationBytes, 0)).toBe(
+      forwarded.reduce(
+        (n, b) => n + (b.type === 'text' ? Buffer.byteLength(b.text) : 0),
+        0,
+      ),
+    );
+    expect(replies.reduce((n, e) => n + e.observationImages, 0)).toBe(
+      mode === 'open-scope' ? 1 : 0,
+    );
+    expect(recording).not.toMatch(
+      /AAAB|elsewhere|example\.org|private-test|original|Échec/,
     );
     expect(readFileSync(status, 'utf8')).toBe(
       `00\n+\n${mode === 'open-scope' ? '!\nv' : 'v\n!'}\nr\n-${journal}\n`,

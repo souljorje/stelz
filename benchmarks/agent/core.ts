@@ -400,9 +400,11 @@ async function attempt(
         try {
           phase.run = await agent.run({
             instruction: [
-              isPublic
-                ? `Use only the ${mcp.name} MCP tools. Search for the needed tools together in the dispatcher.`
-                : preamble(mcp.name),
+              open
+                ? `Use only the ${mcp.name} MCP tools.`
+                : isPublic
+                  ? `Use only the ${mcp.name} MCP tools. Search for the needed tools together in the dispatcher.`
+                  : preamble(mcp.name),
               mcp.instructions,
               instructions[index],
             ].join('\n'),
@@ -709,14 +711,12 @@ async function attempt(
     exclusions.add('interrupted');
   }
   const metrics = {
-    observationBytes: history.reduce(
-      (total, step) => total + step.observationBytes,
-      0,
-    ),
-    observationImages: history.reduce(
-      (total, step) => total + step.observationImages,
-      0,
-    ),
+    observationBytes:
+      openRun?.observationBytes ??
+      history.reduce((total, step) => total + step.observationBytes, 0),
+    observationImages:
+      openRun?.observationImages ??
+      history.reduce((total, step) => total + step.observationImages, 0),
     humanInterventions: sum(runs, (run) => run.humanInterventions),
   };
   const openRead =
@@ -797,6 +797,7 @@ async function attempt(
         ? [
             `Game. Highest level ${openTask.highestLevel ?? 'unknown'}. Final level ${openTask.finalLevel ?? 'unknown'}.`,
             `Stop reason ${openTask.stopReason}. Elapsed ${(openTask.elapsedMs / 1000).toFixed(1)} s. Tokens ${usage?.totalTokens ?? 'unavailable'}.`,
+            `Observation bytes ${metrics.observationBytes}. Images ${metrics.observationImages}.`,
           ]
         : [
             `Steps ${history.length}. Observation bytes ${metrics.observationBytes}. Images ${metrics.observationImages}. ` +

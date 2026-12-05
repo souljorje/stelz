@@ -374,10 +374,10 @@ async function resolveContext(bb: BbClient, signal: AbortSignal) {
 }
 
 const provider = 'acp-opencode';
-const harnessNotes = (namespace: string) =>
+const harnessNotes = (namespace: string, open: boolean) =>
   [
     'In OpenCode, call MCP tools only through the tool dispatcher.',
-    `For every dispatcher search, set namespace to "${namespace}". Read the tool schema before you call an unfamiliar tool.`,
+    `For every dispatcher search, set namespace to "${namespace}".${open ? '' : ' Read the tool schema before you call an unfamiliar tool.'}`,
   ].join('\n');
 
 function openCodeDatabase() {
@@ -499,7 +499,10 @@ export function bbOpenCode({
                 '-',
               ],
               {
-                input: harnessNotes(mcp.name) + '\n' + instruction,
+                input: [
+                  harnessNotes(mcp.name, !!mcp.publicTarget),
+                  instruction,
+                ].join('\n'),
                 timeout: spawnTimeout,
                 signal,
               },

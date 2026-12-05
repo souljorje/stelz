@@ -52,7 +52,7 @@ type Message = {
     tools?: { name: string }[];
     instructions?: string;
   };
-  error?: unknown;
+  error?: { code: number; message: string; data?: unknown };
 };
 type Id = NonNullable<Message['id']>;
 type Call = {
@@ -98,13 +98,22 @@ function parse<T = Message>(line?: Buffer | string): T | null {
   }
 }
 
+const isToolError = (message: Message) =>
+  'error' in message || !!message.result?.isError;
+
+function redactErrorUrls(text: string) {
+  return text.replace(/\bhttps?:\/\/[^\s"'`<>\\]+/gi, (match) => {
+    if (onTaskOrigin(match.replace(/[),;!?\]}]+$/, ''))) {
+      return match;
+    }
+    const punctuation = match.match(/[),.;!?\]}]+$/)?.[0] ?? '';
+    return '[off-origin URL]' + punctuation;
+  });
+}
+
 function toolData(message: Message, parseText = JSON.parse) {
   const block = message.result?.content?.[0];
-  if (
-    !('error' in message) &&
-    !message.result?.isError &&
-    block?.type === 'text'
-  ) {
+  if (!isToolError(message) && block?.type === 'text') {
     try {
       return parseText(block.text ?? '');
     } catch {
@@ -296,16 +305,13 @@ async function main([prefix, ...command]: string[]) {
     const allowed =
       !inScope ||
       (!guard &&
+        !blocked &&
         (name === 'profile_acquire'
           ? typeof args.profileId === 'string' &&
             (!acquired ||
-              (!open &&
-                !acquired.pending &&
-                acquired.profileId === args.profileId))
+              (!acquired.pending && acquired.profileId === args.profileId))
           : !open ||
-            (!blocked &&
-              !!acquired?.handle &&
-              args.controlHandle === acquired.handle)) &&
+            (!!acquired?.handle && args.controlHandle === acquired.handle)) &&
         inScope(name, args, navigated));
     requests.set(message.id, {
       tool:
@@ -352,7 +358,7 @@ async function main([prefix, ...command]: string[]) {
     if (!call) {
       return;
     }
-    const success = !('error' in message || message.result?.isError);
+    const success = !isToolError(message);
     if (publicSite && !open && success && call.tool === 'tab_navigate') {
       const data = toolData(message);
       navigated =
@@ -366,14 +372,22 @@ async function main([prefix, ...command]: string[]) {
       delete wait.matched;
       content[0].text = JSON.stringify(wait);
     }
-    if (open) {
-      return;
-    }
     const texts = content.flatMap((block) =>
       block?.type === 'text' && typeof block.text === 'string'
         ? [block.text]
         : [],
     );
+    const counts = {
+      observationBytes: texts.reduce(
+        (total, text) => total + Buffer.byteLength(text),
+        0,
+      ),
+      observationImages: content.filter((block) => block?.type === 'image')
+        .length,
+    };
+    if (open) {
+      return { type: 'reply', ...counts } as const;
+    }
     remember([message.result, message.error, ...texts.map(parse)]);
     try {
       if (navigated && success && call.tool === 'tab_navigate') {
@@ -386,12 +400,7 @@ async function main([prefix, ...command]: string[]) {
         arguments: safe ? redactArguments(call.arguments, redactText) : {},
         status: success ? 'success' : 'error',
         durationMs,
-        observationBytes: texts.reduce(
-          (total, text) => total + Buffer.byteLength(text),
-          0,
-        ),
-        observationImages: content.filter((block) => block?.type === 'image')
-          .length,
+        ...counts,
       };
       appendRecording(step);
     } catch {
@@ -461,8 +470,10 @@ async function main([prefix, ...command]: string[]) {
       }
       return true;
     }
-    const snapshot =
-      call.snapshotId !== undefined || call.name === 'tab_snapshot';
+    const failed = isToolError(message);
+    const privateCheck = call.snapshotId !== undefined;
+    const snapshot = privateCheck || call.name === 'tab_snapshot';
+    const navigation = call.name === 'tab_navigate';
     const observation = snapshot
       ? data
       : toolData(message, (text: string) =>
@@ -474,10 +485,11 @@ async function main([prefix, ...command]: string[]) {
       blocked = true;
       appendRecording({ type: 'blocked' });
     }
-    const verified = snapshot
-      ? typeof data?.url === 'string'
-      : call.name !== 'tab_navigate' || data?.ok === true;
-    if (blocked || !verified) {
+    const missingOrigin = (snapshot || navigation) && !onTaskOrigin(data?.url);
+    const unverified = privateCheck
+      ? failed || missingOrigin
+      : !failed && (missingOrigin || (navigation && data?.ok !== true));
+    if (blocked || unverified) {
       if (live) {
         rejectCall(
           id,
@@ -490,12 +502,13 @@ async function main([prefix, ...command]: string[]) {
       return true;
     }
     const at = monotonicMs();
-    if (call.reply && call.name === 'tab_navigate') {
+    if (call.reply && navigation) {
       navigated = true;
       receipt('v');
       appendRecording({ type: 'navigation', at });
     }
     if (
+      !failed &&
       typeof observation?.url === 'string' &&
       observation.truncated === false &&
       typeof observation.snapshot === 'string'
@@ -513,7 +526,7 @@ async function main([prefix, ...command]: string[]) {
     if (!live) {
       return true;
     }
-    if (!snapshot) {
+    if (!snapshot && !(failed && navigation)) {
       call.reply = message;
       call.snapshotId = guardSnapshot(call.args);
       guard = call;
@@ -522,9 +535,7 @@ async function main([prefix, ...command]: string[]) {
       guard = call;
       send(call.request);
     } else {
-      const reply = call.reply ?? message;
-      fromServer(reply);
-      write(reply);
+      write(call.reply ?? message);
     }
     return true;
   }
@@ -571,8 +582,43 @@ async function main([prefix, ...command]: string[]) {
     }
   }
   const closePoll = open ? setInterval(checkCloseRequest, 100) : undefined;
-  const write = (message: object) =>
-    output.write(JSON.stringify(message) + '\n');
+  function write(message: Message) {
+    const { id } = message;
+    if (
+      open &&
+      id != null &&
+      !message.method &&
+      (!requests.has(id) || (shutdown && requests.get(id)))
+    ) {
+      return;
+    }
+    if (open && isToolError(message)) {
+      for (const block of message.result?.content ?? []) {
+        if (block?.type === 'text' && typeof block.text === 'string') {
+          block.text = redactErrorUrls(block.text);
+        }
+      }
+      if (message.error) {
+        message.error = JSON.parse(
+          JSON.stringify(message.error, (_key, value: unknown) =>
+            typeof value === 'string' ? redactErrorUrls(value) : value,
+          ),
+        );
+      }
+    }
+    const event = fromServer(message);
+    if (!output.writableEnded) {
+      output.write(
+        JSON.stringify(message) + '\n',
+        event &&
+          ((error) => {
+            if (!error) {
+              appendRecording(event);
+            }
+          }),
+      );
+    }
+  }
   function rejectCall(id: Id, message: string, outOfScope = true) {
     if (outOfScope && !outsideScope) {
       outsideScope = true;
@@ -583,7 +629,6 @@ async function main([prefix, ...command]: string[]) {
       }
     }
     const error = { jsonrpc: '2.0', id, error: { code: -32602, message } };
-    fromServer(error);
     write(error);
   }
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
@@ -607,6 +652,9 @@ async function main([prefix, ...command]: string[]) {
           }
           if (acquired?.pending && requestId === acquired.id) {
             acquired.cancelled = true;
+            if (open) {
+              requests.delete(acquired.id);
+            }
           }
         }
         if (fromClient(message)) {
@@ -641,7 +689,6 @@ async function main([prefix, ...command]: string[]) {
           }
           sendRelease();
         }
-        fromServer(message);
         if (Array.isArray(message.result?.tools)) {
           message.result.tools = message.result.tools.filter(({ name }) =>
             agentTools!.includes(name),
@@ -651,9 +698,7 @@ async function main([prefix, ...command]: string[]) {
           message.result.instructions =
             'Use the profile, tab, and steps in the benchmark prompt. The recorder releases control.';
         }
-        if (!output.writableEnded) {
-          write(message);
-        }
+        write(message);
       });
       server.stdout.once('end', () => output.end());
       process.stdin.once('end', closePublic);

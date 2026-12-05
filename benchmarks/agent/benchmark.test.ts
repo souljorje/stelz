@@ -533,8 +533,14 @@ test.each([2, null])(
             },
             stop: async () => void calls.push('stop'),
           }),
-        async run({ mcp, signal, timeoutMs }) {
+        async run({ instruction, mcp, signal, timeoutMs }) {
           expect(timeoutMs).toBeNull();
+          expect(instruction).not.toMatch(/search|schema/i);
+          expect(instruction).toContain('default options');
+          expect(instruction).toContain(
+            'targets that you observed in a snapshot',
+          );
+          expect(instruction).toContain('names the missing action');
           const prefix = mcp.command[3]!;
           const { hashes, status, trajectory } = recordingPaths(prefix);
           const journal = journalIdentity(statSync(hashes, { bigint: true }));
@@ -542,7 +548,7 @@ test.each([2, null])(
           const at = monotonicMs();
           writeFileSync(
             trajectory,
-            `{"type":"navigation","at":${at}}\n{"type":"call"}\n{"type":"level","at":${at},"level":3}\n`,
+            `{"type":"navigation","at":${at}}\n{"type":"call"}\n{"type":"reply","observationBytes":19,"observationImages":1}\n{"type":"level","at":${at},"level":3}\n`,
           );
           operator.abort('interrupted_sigint');
           expect(signal.aborted).toBe(true);
@@ -558,7 +564,7 @@ test.each([2, null])(
           };
         },
       },
-      (result, _summary, { exitCode }) => {
+      (result, _summary, { exitCode, directory }) => {
         expect(calls).toEqual(['read', 'stop']);
         expect(exitCode).toBe(1);
         expect(result).toMatchObject({
@@ -572,9 +578,16 @@ test.each([2, null])(
             stopReason: 'operator_interrupt',
           },
           usage,
+          metrics: { observationBytes: 19, observationImages: 1 },
           action_history: [],
           agent_final_answer: null,
         });
+        const markdown = readFileSync(
+          join(directory, `${neal.id}-1/result.md`),
+          'utf8',
+        );
+        expect(markdown).toContain('Observation bytes 19. Images 1.');
+        expect(markdown).not.toContain('private-game-answer');
       },
     );
   },
@@ -1168,6 +1181,11 @@ test.each([
         calls.push(action!);
         switch (action) {
           case 'spawn':
+            expect(config?.input).toContain('only through the tool dispatcher');
+            expect(config?.input).toContain('set namespace to "fake"');
+            expect(config?.input?.includes('Read the tool schema')).toBe(
+              scenario !== 'completed',
+            );
             thread.title = args[args.indexOf('--title') + 1]!;
             startedAt = Date.now();
             if (scenario === 'lost' || scenario === 'unowned') {
@@ -1269,7 +1287,14 @@ test.each([
     try {
       const run = await agent.run({
         instruction: 'Do the task.',
-        mcp: { name: 'fake', command: ['true'], instructions: '' },
+        mcp: {
+          name: 'fake',
+          command: ['true'],
+          instructions: '',
+          ...(scenario === 'completed' && {
+            publicTarget: { profileId: 'p', tabId: 't' },
+          }),
+        },
         model: 'm',
         effort: 'low',
         timeoutMs: deadlineElapsed ? 100 : 10_000,

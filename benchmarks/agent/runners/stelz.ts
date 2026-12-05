@@ -322,8 +322,10 @@ export function createStelzStack(
           ),
           ...(open && { publicTarget: { profileId, tabId: publicTabId } }),
           instructions: [
-            `Call profile_acquire with profileId "${profileId}".`,
-            'Pass that profileId and the returned controlHandle to each tab tool.',
+            `Call profile_acquire with profileId "${profileId}"${open ? ' once' : ''}.`,
+            open
+              ? 'Reuse that profileId and the same controlHandle for each tab tool.'
+              : 'Pass that profileId and the returned controlHandle to each tab tool.',
             `The initial tab and target tab are both "${publicTabId}".`,
           ].join('\n'),
         };

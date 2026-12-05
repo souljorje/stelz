@@ -55,7 +55,12 @@ test('Neal counts split events once across the active read and final drain', () 
   const file = join(dir, 'events.jsonl');
   const issues: string[] = [];
   try {
-    writeFileSync(file, '{"type":"call"}\n' + ' '.repeat(5000) + '{"type":"ca');
+    writeFileSync(
+      file,
+      '{"type":"call"}\n{"type":"reply","observationBytes":13,"observationImages":1}\n' +
+        ' '.repeat(5000) +
+        '{"type":"ca',
+    );
     const monitor = monitorOpenAttempt(
       file,
       AbortSignal.any([]),
@@ -65,10 +70,12 @@ test('Neal counts split events once across the active read and final drain', () 
     monitor.end();
     appendFileSync(
       file,
-      'll"}\n{"type":"call"}\n{"type":"blocked"}\n{"type":"call"}',
+      'll"}\n{"type":"call"}\n{"type":"reply","observationBytes":5,"observationImages":2}\n{"type":"blocked"}\n{"type":"call"}',
     );
     expect(monitor.finish('completed')).toMatchObject({
       toolCalls: 3,
+      observationBytes: 18,
+      observationImages: 3,
       stopReason: 'agent_completed',
     });
     expect(issues).toEqual([]);
@@ -83,7 +90,14 @@ test('Neal promotes the highest level after the final read', () => {
     toolCalls: 2,
     stopReason: 'operator_interrupt',
   } as const;
-  expect(openReport(4, { ...counts, highestLevel: 3 })).toEqual({
+  expect(
+    openReport(4, {
+      ...counts,
+      highestLevel: 3,
+      observationBytes: 10,
+      observationImages: 1,
+    }),
+  ).toEqual({
     ...counts,
     highestLevel: 4,
     finalLevel: 4,

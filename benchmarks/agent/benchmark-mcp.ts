@@ -9,6 +9,7 @@ export const handle = 'private-test-response-handle';
 export const handleText = '{"controlHandle":"private-test-response-handle"}';
 export const mixedText = 'Résultat ✓\n日本語';
 export const errorText = 'Échec — 完了';
+export const snapshotValidationText = 'maxChars must be at least 1000.';
 export const privateSnapshotText = 'private-test-snapshot';
 
 const replies = [
@@ -32,6 +33,7 @@ async function publicReplies(
 ) {
   const open = mode.startsWith('open-');
   let url = '';
+  let guardError = false;
   let heldSnapshot: string | undefined;
   let heldAcquire: { id: number; response: string } | undefined;
   let acquisitions = 0;
@@ -60,6 +62,9 @@ async function publicReplies(
     if (open && name === 'tab_screenshot' && args.fullPage) {
       url = 'https://elsewhere.example/';
     }
+    if (open && name === 'tab_screenshot' && args.format === 'png') {
+      guardError = true;
+    }
     if (request.method === 'notifications/cancelled') {
       if (heldAcquire && request.params?.requestId === heldAcquire.id) {
         heldAcquire = undefined;
@@ -86,9 +91,11 @@ async function publicReplies(
         ? [
             JSON.stringify({
               url:
-                guardMode === 'public-other-page'
-                  ? 'https://other.example/'
-                  : url,
+                open && args.diff
+                  ? undefined
+                  : guardMode === 'public-other-page'
+                    ? 'https://other.example/'
+                    : url,
               truncated: guardMode === 'public-truncated',
             }),
             `- heading "${privateSnapshotText}"`,
@@ -105,6 +112,12 @@ async function publicReplies(
               '+- generic: "Level 3: Puzzle"',
             ].join('\n')
           : JSON.stringify(body);
+    const selectorError =
+      open && name === 'tab_click' && args.target
+        ? `No element matches the target: role "${args.target.role}" and name "${args.target.name}".`
+        : undefined;
+    const invalidSnapshot =
+      open && name === 'tab_snapshot' && args.maxChars === 500;
     const result =
       request.method === 'initialize'
         ? { instructions: 'Call tab_list, tab_snapshot, and profile_release.' }
@@ -122,14 +135,40 @@ async function publicReplies(
               ).map((name) => ({ name })),
             }
           : {
-              isError: guardMode === 'public-unavailable' || recoveryFailed,
+              isError:
+                guardMode === 'public-unavailable' ||
+                recoveryFailed ||
+                selectorError !== undefined ||
+                (name === 'tab_snapshot' && guardError) ||
+                invalidSnapshot,
               content:
                 open && name === 'tab_screenshot'
                   ? [{ type: 'image', data: 'AAAB' }]
-                  : [{ type: 'text', text }],
+                  : [
+                      {
+                        type: 'text',
+                        text:
+                          selectorError ??
+                          (invalidSnapshot ? snapshotValidationText : text),
+                      },
+                    ],
             };
     const response =
-      JSON.stringify({ jsonrpc: '2.0', id: request.id, result }) + '\n';
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: request.id,
+        ...(open && args?.maxChars === 800
+          ? {
+              error: {
+                code: -32603,
+                message: `Snapshot for "${url}" failed at https://elsewhere.example/private-page (http://other.example/path).`,
+              },
+            }
+          : { result }),
+      }) + '\n';
+    if (name === 'tab_snapshot') {
+      guardError = false;
+    }
     if (mode === 'open-drain' && name === 'tab_click') {
       process.stdout.write(
         '{"jsonrpc":"2.0","method":"fixture/action-pending"}\n',

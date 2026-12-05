@@ -13,6 +13,7 @@ import type { RunStatus } from '#benchmarks/agent/runners/contracts.ts';
 
 export type OpenEvent =
   | { type: 'call' | 'blocked' }
+  | { type: 'reply'; observationBytes: number; observationImages: number }
   | { type: 'navigation'; at: number }
   | { type: 'level'; at: number; level: number };
 
@@ -47,6 +48,8 @@ export function openClock(
   let level: number | null = null;
   let highestLevel: number | null = null;
   let toolCalls = 0;
+  let observationBytes = 0;
+  let observationImages = 0;
   let timeout: Timeout = 'setup_failed';
   let deadline = began + setupMs;
   let heartbeat = Infinity;
@@ -64,6 +67,9 @@ export function openClock(
     accept(event: OpenEvent, active = true) {
       if (event.type === 'call') {
         toolCalls++;
+      } else if (event.type === 'reply') {
+        observationBytes += event.observationBytes;
+        observationImages += event.observationImages;
       } else if (event.type === 'blocked') {
         if (active) {
           reason ??= 'left-page';
@@ -94,7 +100,13 @@ export function openClock(
       }
       return check(at);
     },
-    result: () => ({ highestLevel, toolCalls, reason }),
+    result: () => ({
+      highestLevel,
+      toolCalls,
+      observationBytes,
+      observationImages,
+      reason,
+    }),
   };
 }
 

@@ -52,4 +52,5 @@ lockf -k /tmp/stelz-browser.lock bun run bench:agent --suite public-sites --task
 Use one repetition. `--timeout-seconds` limits setup. The agent has 180 seconds after navigation or a new highest level to reach a higher level.
 The runner logs level changes and reports progress every 60 seconds without a change. `--progress-log` saves these rows to a private file.
 The recorder withholds replies if the tab leaves the task origin. Press Ctrl-C to interrupt the run.
+On main, `tab_click` accepts element targets only. Coordinate clicks are a separate change in progress.
 After verified release, the runner reads the final level from the original tab, even after an interruption. An unread level makes the result incomplete.

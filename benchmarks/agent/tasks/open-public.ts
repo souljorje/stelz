@@ -4,9 +4,12 @@ export const neal = {
   url: 'https://neal.fun/not-a-robot/',
   checks: 'Read the visible game level number.',
   goal: [
-    'Read a full tab_snapshot after navigation.',
+    'After navigation, call tab_snapshot with its default options to read the full snapshot.',
     'Play the I’m Not a Robot game. Solve as many game levels as you can.',
+    'Use only element targets that you observed in a snapshot.',
     'Use a screenshot when a puzzle needs visual input.',
+    'If only a screenshot shows the control and no tool can act on it, stop.',
+    'In that case, give a short finding that names the missing action.',
     'Use only the visible puzzle UI on this page. Stay in the supplied tab.',
     'Call one browser tool at a time.',
     'Stop when you finish the game or cannot proceed.',
