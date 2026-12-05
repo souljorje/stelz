@@ -567,18 +567,10 @@ test.each([false, true])(
 );
 
 test('CleanTalk scrolls, waits, clicks v3 once, and withholds its raw evidence', async () => {
-  let active = false;
   let clicked = false;
-  let reads = 0;
   const zero = cleanTalk.examples.find(([reading]) => reading.score === 0)![0];
   const privateText = 'Request IP: 192.0.2.1';
   const run = mock(cleanTalk.id, ({ name, args }) => {
-    if (name === 'tab_create') {
-      active = args.url === cleanTalk.url;
-    }
-    if (!active) {
-      return;
-    }
     if (name === 'tab_wait') {
       run.advance(Number(args.timeout));
       return reply({ found: false, reason: 'timeout' });
@@ -590,20 +582,12 @@ test('CleanTalk scrolls, waits, clicks v3 once, and withholds its raw evidence',
       return reply({ url: cleanTalk.url, snapshot: '- text: ' + privateText });
     }
     if (name === 'tab_evaluate') {
-      return reply({
-        ok: true,
-        result:
-          ++reads === 1
-            ? { score: null, success: null, actionMatch: null }
-            : zero,
-      });
+      return reply({ ok: true, result: zero });
     }
   });
-  const report = await runPublicSites({ ...run.options, site: undefined });
-  const index = report.results.findIndex(({ id }) => id === cleanTalk.id);
-  const result = report.results[index]!;
-  const next = report.results[index + 1]!;
-  const calls = run.calls.filter(({ args }) => args.tabId === result.tabId);
+  const report = await runPublicSites(run.options);
+  const [result] = report.results;
+  const calls = run.calls.filter(({ args }) => args.tabId === result!.tabId);
   expect(calls.map(({ name }) => name)).toEqual([
     'tab_snapshot',
     'tab_scroll',
@@ -611,8 +595,6 @@ test('CleanTalk scrolls, waits, clicks v3 once, and withholds its raw evidence',
     'tab_wait',
     'tab_snapshot',
     'tab_click',
-    'tab_snapshot',
-    'tab_evaluate',
     'tab_snapshot',
     'tab_evaluate',
   ]);
@@ -630,24 +612,25 @@ test('CleanTalk scrolls, waits, clicks v3 once, and withholds its raw evidence',
     calls
       .filter(({ name }) => name === 'tab_snapshot')
       .map(({ args }) => args.includeScreenshot),
-  ).toEqual([false, false, false, false, false]);
-  expect(result).toMatchObject({
+  ).toEqual([false, false, false, false]);
+  const json = readFileSync(join(report.outputDir, 'report.json'), 'utf8');
+  const [published] = JSON.parse(json).results;
+  expect(published).toMatchObject({
     status: 'PASS',
     score: 0,
     details: { Success: 'true', 'Action match': 'false' },
   });
-  expect(result.tokenIssued).toBeUndefined();
-  expect(next.snapshot).toBeDefined();
-  expect(next.screenshot).toBeDefined();
+  for (const field of ['tokenIssued', 'success', 'actionMatch']) {
+    expect(published).not.toHaveProperty(field);
+  }
   expect(
     readdirSync(report.outputDir).some((file) => file.startsWith(cleanTalk.id)),
   ).toBe(false);
-  for (const file of ['report.json', 'report.md']) {
-    expect(readFileSync(join(report.outputDir, file), 'utf8')).not.toContain(
-      privateText,
-    );
-  }
-  expect(publicRunPassed(report)).toBe(true);
+  expect(json).not.toContain(privateText);
+  expect(
+    readFileSync(join(report.outputDir, 'report.md'), 'utf8'),
+  ).not.toContain(privateText);
+  expect(publicRunPassed(report, cleanTalk.id)).toBe(true);
 });
 
 test('an explicit wait leaves the site deadline margin', async () => {

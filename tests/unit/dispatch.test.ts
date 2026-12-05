@@ -217,31 +217,25 @@ test('an unknown, held, or excluded tool name fails at startup', () => {
 
 test('a tool that the connection does not list is unknown, so the tool list stays fixed', async () => {
   const profile = { id: 'alpha', port: 9401 };
-  const tools = 'core';
-  const beforeGrant = fixture({ tools, profiles: [profile] });
-  const profiles = [{ ...profile, allowScripts: true }];
-  beforeGrant.directory.save(profiles);
-  for (const f of [beforeGrant, fixture({ tools, profiles })]) {
-    const { controlHandle } = await f.acquire(profile.id);
-    const count = f.s.sent.length;
-    expect(f.dispatch.tools.map(({ name }) => name)).toEqual([
-      ...profileTools,
-      ...coreTabs,
-    ]);
-    for (const name of [
-      ...scriptTools,
-      'tab_forward',
-      'tab_activate',
-      'camofox_snapshot',
-      'camofox_evaluate',
-      'camofox_upload',
-    ]) {
-      await expect(
-        f.dispatch.call(name, { profileId: profile.id, controlHandle, tabId }),
-      ).rejects.toThrow('Unknown tool.');
-    }
-    expect(f.s.sent).toHaveLength(count);
+  const f = fixture({ tools: 'core', profiles: [profile] });
+  expect(f.names).toEqual([...profileTools, ...coreTabs]);
+  f.directory.save([{ ...profile, allowScripts: true }]);
+  const { controlHandle } = await f.acquire(profile.id);
+  const count = f.s.sent.length;
+  expect(f.dispatch.tools.map(({ name }) => name)).toEqual(f.names);
+  for (const name of [
+    ...scriptTools,
+    'tab_forward',
+    'tab_activate',
+    'camofox_snapshot',
+    'camofox_evaluate',
+    'camofox_upload',
+  ]) {
+    await expect(
+      f.dispatch.call(name, { profileId: profile.id, controlHandle, tabId }),
+    ).rejects.toThrow('Unknown tool.');
   }
+  expect(f.s.sent).toHaveLength(count);
 });
 
 test('an owned tool needs a well-formed profileId and controlHandle', async () => {

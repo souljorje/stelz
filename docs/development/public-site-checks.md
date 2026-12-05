@@ -60,11 +60,8 @@ The read-only `tab_evaluate` call reads the DOM in Camoufox's isolated world. It
 
 Use `once` after a script-free completion signal if a script could change the result. Use `poll` to repeat the same read while the verdict is inconclusive.
 
-The CleanTalk check scrolls up once to bring the tab to the front.
-It waits up to 10 seconds for **Your reCAPTCHA score is ready**.
-It clicks **Run v3 Score Test** once even if the text is absent.
-It polls the Result panel for a numeric score.
-It records the score, success flag, and action match flag when available. It saves no raw snapshot or screenshot for this site.
+The CleanTalk check records any available score and flags for success and action match and omits raw snapshots and screenshots.
+See the [site definition](../../benchmarks/public-sites/sites/cleantalk-recaptcha.ts).
 
 ## Results
 

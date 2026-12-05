@@ -15,8 +15,6 @@ export default site({
     { click: { role: 'button', name: 'Run v3 Score Test' } },
   ],
   privateEvidence: true,
-  agentGoal:
-    'Run only the v3 test. Set observe: "none" for the click. End page actions after the click. The private evaluator reads the result.',
   mode: 'poll',
   read: () => {
     const field = (id: string) =>
@@ -35,10 +33,8 @@ export default site({
   },
   verdict: ({ score, success, actionMatch }) => ({
     ...scoreVerdict({ score }),
-    details: {
-      ...(success !== null && { Success: String(success) }),
-      ...(actionMatch !== null && { 'Action match': String(actionMatch) }),
-    },
+    ...(typeof success === 'boolean' && { success }),
+    ...(typeof actionMatch === 'boolean' && { actionMatch }),
   }),
   examples: [
     // Captured after the foreground wait.
@@ -46,21 +42,20 @@ export default site({
       { score: 1, success: true, actionMatch: true },
       'PASS',
       'published a numeric score',
-      { score: 1, details: { Success: 'true', 'Action match': 'true' } },
+      { score: 1, success: true, actionMatch: true },
     ],
     // Synthetic boundary case for a numeric score of zero.
     [
       { score: 0, success: true, actionMatch: false },
       'PASS',
       'published a numeric score',
-      { score: 0, details: { Success: 'true', 'Action match': 'false' } },
+      { score: 0, success: true, actionMatch: false },
     ],
     // The stability run captured this reading in all three trials. It produced no scores.
     [
       { score: null, success: null, actionMatch: null },
       'INCONCLUSIVE',
       'published no numeric score',
-      { details: {} },
     ],
   ],
 });

@@ -20,11 +20,8 @@ import { parseToolText, routeProfileTools } from '#tests/helpers/mcp-client.ts';
 
 export type PublicVerdict = Pick<
   Assessment,
-  'verdict' | 'reason' | 'score' | 'tokenIssued'
-> & { success?: boolean; actionMatch?: boolean };
-
-const flag = (value: string | undefined) =>
-  value === 'true' ? true : value === 'false' ? false : undefined;
+  'verdict' | 'reason' | 'score' | 'tokenIssued' | 'success' | 'actionMatch'
+>;
 
 export const publicReadMarginMs = 5_000;
 const intervalMs = 1_000;
@@ -153,13 +150,9 @@ export async function evaluatePublicPage({
       }
       const finalRead = remaining() <= 0;
       const reading = await readPage(call, tabId, rules);
-      const { verdict, reason, score, tokenIssued, details } = assessReading(
-        rules,
-        reading,
-      );
+      const { verdict, reason, score, tokenIssued, success, actionMatch } =
+        assessReading(rules, reading);
       if (verdict !== 'INCONCLUSIVE' || rules.mode === 'once' || finalRead) {
-        const success = flag(details?.Success);
-        const actionMatch = flag(details?.['Action match']);
         return {
           verdict,
           reason,

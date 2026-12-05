@@ -79,12 +79,11 @@ export function publicTasks(): Task[] {
     instruction: [
       'Call tab_navigate on the supplied tab with URL {{url}}.',
       `The private evaluator checks ${rules.checks}.`,
-      ...(rules.agentGoal ? [rules.agentGoal] : []),
       'Stop if the page requests human authentication or an action fails. Do not retry an action.',
       ...(rules.steps ?? []).map((step) =>
         instruction(step, rules.privateEvidence),
       ),
-      'Leave the tab open for the private evaluator. Give a short status. Omit identifiers, tokens, and page text.',
+      'After the declared steps, stop page actions. Leave the tab open for the private evaluator. Give a short status. Omit identifiers, tokens, and page text.',
     ].join('\n'),
     evaluation: { type: 'public-site', checks: [], description: rules.checks },
   }));

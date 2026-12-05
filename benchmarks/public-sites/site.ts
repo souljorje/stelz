@@ -8,6 +8,8 @@ export type Assessment = {
   warnings?: string[];
   score?: number;
   tokenIssued?: boolean;
+  success?: boolean;
+  actionMatch?: boolean;
 };
 
 type Target = { role: string; name: string };
@@ -33,7 +35,6 @@ type Site<Id extends string, R extends Reading> = {
   checks: string;
   url: string;
   privateEvidence?: true;
-  agentGoal?: string;
   steps?: readonly Step[];
   mode: 'once' | 'poll';
   read: () => R;

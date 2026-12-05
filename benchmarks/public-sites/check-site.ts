@@ -496,10 +496,16 @@ export async function checkSite({
     warnings,
     score,
     tokenIssued,
+    success,
+    actionMatch,
   }: Assessment) => {
     site.observedVerdict = site.status = verdict;
     site.reason = lastObservation = reason;
-    site.details = details ?? {};
+    site.details = {
+      ...details,
+      ...(success !== undefined && { Success: String(success) }),
+      ...(actionMatch !== undefined && { 'Action match': String(actionMatch) }),
+    };
     site.warnings = handoffWarning
       ? [handoffWarning, ...(warnings ?? [])]
       : warnings;
