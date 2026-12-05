@@ -4,7 +4,7 @@ const modules = await Promise.all([
   import('./pixelscan.ts'),
   import('./rebrowser.ts'),
   import('./recaptcha-demo.ts'),
-  import('./2captcha-demo.ts'),
+  import('./cleantalk-recaptcha.ts'),
   import('./turnstile-demo.ts'),
 ]);
 

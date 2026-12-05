@@ -405,6 +405,7 @@ export function bbOpenCode({
       workspace,
       title,
       signal,
+      omitFinalAnswer,
     }) {
       const deadline = performance.now() + timeoutMs;
       const eventDeadline = Date.now() + timeoutMs;
@@ -558,7 +559,7 @@ export function bbOpenCode({
         issues.push('bb_events_unavailable');
       }
       let finalAnswer: string | null = null;
-      if (status === 'completed') {
+      if (status === 'completed' && !omitFinalAnswer) {
         try {
           finalAnswer =
             (

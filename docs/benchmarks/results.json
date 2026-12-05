@@ -534,9 +534,9 @@
   },
   "c": {
     "provenance": {
-      "runDateUtc": "2026-12-04",
-      "stelzVersion": "0.6.3",
-      "gitCommit": "af55fa350d3d36b95ff1740decc3181c5e12377f",
+      "runDateUtc": "2026-12-05",
+      "stelzVersion": "0.7.0",
+      "gitCommit": "1fff683cf720588070d44590b5bcdab77b52404f",
       "browserBuild": "v158.0.1-beta.41",
       "architecture": "arm64",
       "cpuModel": "Apple M1 Max",
@@ -551,12 +551,12 @@
       }
     },
     "outcomes": {
-      "auto": 7,
+      "auto": 6,
       "human-assisted": 0,
       "incomplete": 0
     },
     "verdicts": {
-      "PASS": 7,
+      "PASS": 6,
       "FAIL": 0,
       "INCONCLUSIVE": 0,
       "UNSUPPORTED": 0,
@@ -567,55 +567,39 @@
         "id": "fingerprint-playground",
         "outcome": "auto",
         "verdict": "PASS",
-        "durationMs": 6036
+        "durationMs": 6190
       },
       {
         "id": "fingerprint-web-scraping",
         "outcome": "auto",
         "verdict": "PASS",
-        "durationMs": 5480
-      },
-      {
-        "id": "pixelscan",
-        "outcome": "auto",
-        "verdict": "PASS",
-        "durationMs": 5727,
-        "clearCards": [
-          "Browser",
-          "Location",
-          "Proxy",
-          "Bot check"
-        ],
-        "failedCards": [
-          "Fingerprint"
-        ],
-        "pendingCards": []
+        "durationMs": 5537
       },
       {
         "id": "rebrowser",
         "outcome": "auto",
         "verdict": "PASS",
-        "durationMs": 2593
+        "durationMs": 2602
       },
       {
         "id": "recaptcha-demo",
         "outcome": "auto",
         "verdict": "PASS",
-        "durationMs": 3229,
+        "durationMs": 3641,
         "score": 0.9
       },
       {
-        "id": "2captcha-demo",
+        "id": "cleantalk-recaptcha",
         "outcome": "auto",
         "verdict": "PASS",
-        "durationMs": 5304,
-        "score": 0.7
+        "durationMs": 18378,
+        "score": 0.9
       },
       {
         "id": "turnstile-demo",
         "outcome": "auto",
         "verdict": "PASS",
-        "durationMs": 4616
+        "durationMs": 4178
       }
     ]
   },

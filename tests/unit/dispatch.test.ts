@@ -216,11 +216,15 @@ test('an unknown, held, or excluded tool name fails at startup', () => {
 });
 
 test('a tool that the connection does not list is unknown, so the tool list stays fixed', async () => {
-  const f = fixture(),
-    { controlHandle } = await f.acquire('alpha');
+  const profile = { id: 'alpha', port: 9401 };
+  const f = fixture({ tools: 'core', profiles: [profile] });
+  expect(f.names).toEqual([...profileTools, ...coreTabs]);
+  f.directory.save([{ ...profile, allowScripts: true }]);
+  const { controlHandle } = await f.acquire(profile.id);
   const count = f.s.sent.length;
+  expect(f.dispatch.tools.map(({ name }) => name)).toEqual(f.names);
   for (const name of [
-    'tab_evaluate',
+    ...scriptTools,
     'tab_forward',
     'tab_activate',
     'camofox_snapshot',
@@ -228,7 +232,7 @@ test('a tool that the connection does not list is unknown, so the tool list stay
     'camofox_upload',
   ]) {
     await expect(
-      f.dispatch.call(name, { profileId: 'alpha', controlHandle, tabId }),
+      f.dispatch.call(name, { profileId: profile.id, controlHandle, tabId }),
     ).rejects.toThrow('Unknown tool.');
   }
   expect(f.s.sent).toHaveLength(count);

@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
 import {
+  existsSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -23,12 +25,17 @@ import {
   outOfScope,
   usageOf,
 } from '#benchmarks/agent/runners/bb-opencode.ts';
-import type {
-  AgentAdapter,
-  AgentRun,
-  BrowserStack,
-  Task,
+import {
+  type AgentAdapter,
+  type AgentRun,
+  type BrowserStack,
+  LifecycleFailure,
+  type Task,
 } from '#benchmarks/agent/runners/contracts.ts';
+import {
+  publicOutOfScopeTool,
+  publicTasks,
+} from '#benchmarks/agent/tasks/public-sites.ts';
 
 import {
   type BatchInput,
@@ -42,6 +49,9 @@ import {
 const taskDirectory = join(import.meta.dir, 'tasks/local');
 const loadedTasks = loadTasks(taskDirectory);
 const tasks = Object.fromEntries(loadedTasks.map((task) => [task.id, task]));
+const publicCases = Object.fromEntries(
+  publicTasks().map((task) => [task.id, task]),
+);
 
 type Site = ReturnType<typeof startFixture>;
 const visit = (site: Site, path = '') =>
@@ -367,6 +377,328 @@ async function checkBatch(
     rmSync(batch.directory, { recursive: true, force: true });
   }
 }
+
+test.each([
+  [
+    'completed',
+    'cleantalk-recaptcha',
+    { verdict: 'PASS', score: 0, success: true, actionMatch: false },
+  ],
+  ['timeout', 'fingerprint-web-scraping', { verdict: 'FAIL' }],
+] as const)(
+  'the core evaluates privately after a public %s phase',
+  async (status, id, verdict) => {
+    const task = publicCases[id]!;
+    const events: string[] = [];
+    const privatePrefix = 'synthetic-private-';
+    const tool = status === 'completed' ? privatePrefix + 'tool' : 'tab_click';
+    const publicSite = { ...verdict, reason: 'Synthetic verdict.' };
+    await checkBatch(
+      {
+        tasks: [task],
+        createStack: () =>
+          fakeStack({
+            async start() {
+              return {
+                name: 'fake',
+                command: ['true'],
+                instructions: `${privatePrefix}profile ${privatePrefix}tab`,
+              };
+            },
+            async evaluatePublicSite(input, deadline) {
+              expect(input).toBe(task);
+              expect(deadline).toBeGreaterThan(0);
+              events.push('read');
+              return publicSite;
+            },
+            async capturePhaseScreenshot() {
+              events.push('capture');
+              return null;
+            },
+            async stop() {
+              events.push('stop');
+            },
+          }),
+        async run({ mcp, instruction, omitFinalAnswer }) {
+          expect(omitFinalAnswer).toBe(true);
+          expect(instruction).toContain(task.startUrl!);
+          expect(instruction).toContain(
+            `${privatePrefix}profile ${privatePrefix}tab`,
+          );
+          expect(mcp.command.slice(4, 6)).toEqual([
+            `--public-site=${id}`,
+            '--',
+          ]);
+          const paths = recordingPaths(mcp.command[3]!);
+          const journal = journalIdentity(
+            statSync(paths.hashes, { bigint: true }),
+          );
+          writeFileSync(paths.status, `00\n+\n!\nv\nr\n-${journal}\n`);
+          writeFileSync(
+            paths.trajectory,
+            JSON.stringify({
+              tool,
+              arguments: {
+                controlHandle: privatePrefix + 'handle',
+                tabId: privatePrefix + 'tab',
+                token: privatePrefix + 'token',
+              },
+              status: 'error',
+              durationMs: 1,
+              observationBytes: 9,
+              observationImages: 1,
+            }) + '\n',
+          );
+          events.push('agent-cleaned');
+          return {
+            ...done,
+            status,
+            usage,
+            finalAnswer: privatePrefix + 'answer',
+            harnessRef: privatePrefix + 'session',
+          };
+        },
+      },
+      (result, summary, { directory, exitCode, summaryPath }) => {
+        expect(events).toEqual(['agent-cleaned', 'read', 'stop']);
+        expect(exitCode).toBe(1);
+        expect(validResult(result)).toBe(true);
+        expect(summary).toMatchObject({
+          complete: 1,
+          excluded: 1,
+          sharedBrowserCleanup: {
+            browserStopped: true,
+            workspaceRemoved: true,
+          },
+        });
+        expect(result).toMatchObject({
+          outcome: 'auto',
+          phases: [{ status, harnessRef: null }],
+          agent_final_answer: null,
+          publicSite,
+          usage,
+          issues: ['out_of_scope_tool'],
+          rankingExclusions: ['out_of_scope_tool'],
+        });
+        expect(result.action_history).toEqual([
+          {
+            step: 0,
+            phase: 0,
+            tool: status === 'completed' ? publicOutOfScopeTool : 'tab_click',
+            arguments: {},
+            action_status: 'FAILED',
+            durationMs: 1,
+            observationBytes: 9,
+            observationImages: 1,
+            screenshot: null,
+          },
+        ]);
+        const dir = join(directory, `${id}-1`);
+        const files = readdirSync(dir).sort();
+        expect(files).toEqual(['result.json', 'result.md']);
+        for (const path of [
+          ...files.map((file) => join(dir, file)),
+          summaryPath,
+          join(directory, 'summary.md'),
+        ]) {
+          expect(readFileSync(path, 'utf8')).not.toContain(privatePrefix);
+        }
+      },
+    );
+  },
+);
+
+test.each([
+  ['recorder_cleanup_unverified', '00\n+\n', true],
+  ['phase_control_unverified', '00\n+\nv\nx\n-ID\n', true],
+  ['recorder_status_unavailable', null, true],
+  ['agent_cleanup_unverified', '00\n', false],
+] as const)(
+  'public handoff requires verified cleanup (%s)',
+  async (issue, receipt, cleanedUp) => {
+    const events: string[] = [];
+    let workDir: string | undefined;
+    try {
+      await checkBatch(
+        {
+          tasks: [publicCases.rebrowser!],
+          repetitions: cleanedUp ? 1 : 2,
+          createStack: () =>
+            fakeStack({
+              async evaluatePublicSite() {
+                events.push('evaluate');
+                throw Error('Unexpected evaluation');
+              },
+              async stop() {
+                events.push('stop');
+              },
+            }),
+          async run({ mcp, workspace }) {
+            workDir = workspace;
+            const { status, hashes } = recordingPaths(mcp.command[3]!);
+            if (receipt === null) {
+              rmSync(status);
+            } else {
+              writeFileSync(
+                status,
+                receipt.replace(
+                  '-ID',
+                  '-' + journalIdentity(statSync(hashes, { bigint: true })),
+                ),
+              );
+            }
+            return { ...done, cleanedUp };
+          },
+        },
+        (result, summary, { exitCode }) => {
+          expect(events).toEqual(['stop']);
+          expect(summary).toMatchObject({
+            attempted: 1,
+            sharedBrowserCleanup: {
+              browserStopped: true,
+              workspaceRemoved: true,
+            },
+          });
+          expect(exitCode).toBe(1);
+          expect(existsSync(workDir!)).toBe(false);
+          expect(result).toMatchObject({
+            outcome: 'incomplete',
+            publicSite: {
+              verdict: 'INCONCLUSIVE',
+              reason:
+                issue === 'phase_control_unverified'
+                  ? 'Control release is unverified.'
+                  : `${cleanedUp ? 'Recorder' : 'Agent'} cleanup is unverified.`,
+            },
+            issues: [issue],
+            rankingExclusions: [issue],
+            cleanup: {
+              agentCleanedUp: cleanedUp,
+              browserStopped: null,
+              workspaceRemoved: true,
+            },
+          });
+        },
+      );
+    } finally {
+      if (workDir) {
+        rmSync(workDir, { recursive: true, force: true });
+      }
+    }
+  },
+);
+
+test.each(['complete', 'interrupted', 'stop failure'] as const)(
+  'the public batch shares a suite workspace and reports final cleanup (%s)',
+  async (end) => {
+    const controller = new AbortController();
+    const events: string[] = [];
+    let suiteWorkspace: string | undefined;
+    const workspaces: string[] = [];
+    try {
+      await checkBatch(
+        {
+          tasks: [publicCases.rebrowser!],
+          repetitions: 2,
+          signal: controller.signal,
+          createStack({ workspace }) {
+            expect(suiteWorkspace).toBeUndefined();
+            suiteWorkspace = workspace;
+            return fakeStack({
+              async prepare() {
+                events.push('prepare');
+              },
+              async stop() {
+                events.push('stop');
+                if (end === 'stop failure') {
+                  throw Error('Synthetic stop failure');
+                }
+              },
+            });
+          },
+          async run({ workspace }) {
+            workspaces.push(workspace);
+            events.push('agent');
+            if (end === 'interrupted') {
+              controller.abort('synthetic interruption');
+            }
+            return done;
+          },
+        },
+        (result, summary) => {
+          const attempted = end === 'interrupted' ? 1 : 2;
+          expect(events).toEqual([
+            'prepare',
+            ...Array.from({ length: attempted }, () => 'agent'),
+            'stop',
+          ]);
+          expect(new Set(workspaces).size).toBe(attempted);
+          expect(workspaces).not.toContain(suiteWorkspace);
+          expect(workspaces.every((workspace) => !existsSync(workspace))).toBe(
+            true,
+          );
+          expect(existsSync(suiteWorkspace!)).toBe(end === 'stop failure');
+          expect(result.cleanup).toMatchObject({
+            browserStopped: null,
+            workspaceRemoved: true,
+          });
+          expect(summary).toMatchObject({
+            attempted,
+            aborted: end === 'interrupted',
+            sharedBrowserCleanup: {
+              browserStopped: end !== 'stop failure',
+              workspaceRemoved: end !== 'stop failure',
+            },
+          });
+        },
+      );
+    } finally {
+      if (suiteWorkspace) {
+        rmSync(suiteWorkspace, { recursive: true, force: true });
+      }
+    }
+  },
+);
+
+test('a public script revocation failure is reported and stops the batch', async () => {
+  const evidence = { phaseScriptsRevoked: false };
+  const issue = 'script_revocation_unverified';
+  await checkBatch(
+    {
+      tasks: [publicCases.rebrowser!],
+      repetitions: 2,
+      createStack: () =>
+        fakeStack({
+          async evaluatePublicSite() {
+            throw new LifecycleFailure(issue, evidence);
+          },
+        }),
+      async run({ mcp }) {
+        const { status, hashes } = recordingPaths(mcp.command[3]!);
+        const journal = journalIdentity(statSync(hashes, { bigint: true }));
+        writeFileSync(status, `00\n+\nv\nr\n-${journal}\n`);
+        return done;
+      },
+    },
+    (result, summary, { exitCode }) => {
+      expect(result).toMatchObject({
+        publicSite: {
+          verdict: 'INCONCLUSIVE',
+          reason: 'Script revocation is unverified.',
+        },
+        lifecycle: [evidence],
+        issues: [issue],
+        rankingExclusions: [issue],
+      });
+      expect(summary).toMatchObject({
+        attempted: 1,
+        aborted: true,
+        sharedBrowserCleanup: { browserStopped: true, workspaceRemoved: true },
+      });
+      expect(exitCode).toBe(1);
+    },
+  );
+});
 
 test('the core validates and reports two phases with an exact restart and private screenshots', async () => {
   const task = tasks['session-restart']!;

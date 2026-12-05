@@ -77,7 +77,7 @@ function screenshotBytes(reply: ToolReply): Buffer {
   return bytes;
 }
 
-function samePage(requested: string, actual: string): boolean {
+export function samePage(requested: string, actual: string): boolean {
   try {
     const a = new URL(requested),
       b = new URL(actual);
@@ -202,7 +202,7 @@ function challengeNodes(nodes: AriaNode[]) {
 }
 
 // Use the accessibility snapshot so the profile can pause before any page script runs.
-function humanChallenge(nodes: AriaNode[]): boolean {
+export function humanChallenge(nodes: AriaNode[]): boolean {
   const verify =
     /^(?:please )?(?:(?:verify|confirm) (?:that )?you(?: are|'re) (?:a )?human|verify (?:that )?you(?: are|'re) not a (?:robot|bot)|human verification|complete (?:the )?(?:captcha|security check)|authentication required|sign in to continue|log in to continue|verify your profile|enter (?:your |the )?(?:verification|authentication|security|one-time) code)$/i;
   const actionLabel =
@@ -254,7 +254,7 @@ function humanChallenge(nodes: AriaNode[]): boolean {
   });
 }
 
-type Rules = (typeof SITES)[number];
+export type Rules = (typeof SITES)[number];
 export type Call = (
   name: string,
   args?: Record<string, unknown>,
@@ -265,13 +265,104 @@ type Request = (
   args?: Record<string, unknown>,
 ) => Promise<ToolReply>;
 
+export const waitCondition = (
+  target: Extract<Step, { waitFor: unknown }>['waitFor'],
+) => ('text' in target ? { contains: target.text } : { target });
+
+export async function readPage(call: Call, tabId: string, rules: Rules) {
+  const output = await call('tab_evaluate', {
+    tabId,
+    expression: readExpression(rules.read),
+    timeoutMs: 1_000,
+  });
+  if (output.ok !== true || !Object.hasOwn(output, 'result')) {
+    throw Error('Invalid DOM read response.');
+  }
+  return output.result as Reading;
+}
+
+export function assessReading(rules: Rules, reading: Reading) {
+  // The read and verdict share a type in the site definition. MCP transports the reading as JSON.
+  return (rules.verdict as (reading: Reading) => Assessment)(reading);
+}
+
+export async function observePage(
+  request: Request,
+  tabId: string | undefined,
+  capture?: (reply: ToolReply) => void,
+) {
+  const pages: {
+    url: string;
+    snapshot: string;
+    offset: number;
+    hasMore: boolean;
+    nextOffset: unknown;
+  }[] = [];
+  let text = '';
+  let end = 0;
+  let offset = 0;
+  let viewId: string | undefined;
+  for (;;) {
+    const reply = await request('tab_snapshot', {
+      tabId,
+      maxChars: 80_000,
+      ...(offset
+        ? { offset, viewId }
+        : { collapse: false, includeScreenshot: !!capture }),
+    });
+    const {
+      snapshot,
+      url,
+      nextOffset,
+      viewId: currentView,
+    } = textResult(reply);
+    if (
+      typeof snapshot !== 'string' ||
+      typeof url !== 'string' ||
+      (offset > 0 && (url !== pages[0]?.url || currentView !== viewId))
+    ) {
+      throw Error('MCP returned an invalid or changed snapshot.');
+    }
+    if (!offset) {
+      capture?.(reply);
+    }
+    const hasMore = nextOffset !== null && nextOffset !== undefined;
+    pages.push({ url, snapshot, offset, hasMore, nextOffset });
+    const note = NO_REF_NOTE + '\n';
+    const slice = snapshot.startsWith(note)
+      ? snapshot.slice(note.length)
+      : snapshot;
+    text += (offset > end ? '\n' : '') + slice;
+    end = offset + slice.length;
+    if (!hasMore) {
+      break;
+    }
+    if (
+      typeof currentView !== 'string' ||
+      typeof nextOffset !== 'number' ||
+      !Number.isInteger(nextOffset) ||
+      nextOffset <= offset ||
+      nextOffset < end ||
+      nextOffset > end + 1 ||
+      pages.length >= 100
+    ) {
+      throw Error('MCP snapshot pagination did not advance.');
+    }
+    offset = nextOffset;
+    viewId = currentView;
+  }
+  return { url: pages[0]!.url, nodes: parseAria(text), pages };
+}
+
 function makeEvidence(
   site: SiteResult,
+  privateEvidence: boolean,
   outputDir: string,
   stamp: () => string,
   message: (error: unknown) => string,
 ) {
   let imageError: string | undefined;
+  const withheld = () => privateEvidence || site.evidenceWithheld;
   function capture(reply: ToolReply) {
     const path = join(outputDir, site.id + '.png');
     try {
@@ -284,77 +375,26 @@ function makeEvidence(
   }
 
   async function observe(request: Request) {
-    const pages: {
-      url: string;
-      snapshot: string;
-      offset: number;
-      hasMore: boolean;
-      nextOffset: unknown;
-    }[] = [];
-    let text = '';
-    let end = 0;
-    let offset = 0;
-    let viewId: string | undefined;
-    for (;;) {
-      const reply = await request('tab_snapshot', {
-        tabId: site.tabId,
-        maxChars: 80_000,
-        ...(offset
-          ? { offset, viewId }
-          : { collapse: false, includeScreenshot: !site.evidenceWithheld }),
-      });
-      const {
-        snapshot,
-        url,
-        nextOffset,
-        viewId: currentView,
-      } = textResult(reply);
-      if (
-        typeof snapshot !== 'string' ||
-        typeof url !== 'string' ||
-        (offset > 0 && (url !== pages[0]?.url || currentView !== viewId))
-      ) {
-        throw Error('MCP returned an invalid or changed snapshot.');
-      }
-      if (!site.evidenceWithheld && !offset) {
-        site.screenshot = undefined;
-        capture(reply);
-      }
-      const hasMore = nextOffset !== null && nextOffset !== undefined;
-      pages.push({ url, snapshot, offset, hasMore, nextOffset });
-      const note = NO_REF_NOTE + '\n';
-      const slice = snapshot.startsWith(note)
-        ? snapshot.slice(note.length)
-        : snapshot;
-      text += (offset > end ? '\n' : '') + slice;
-      end = offset + slice.length;
-      if (!hasMore) {
-        break;
-      }
-      if (
-        typeof currentView !== 'string' ||
-        typeof nextOffset !== 'number' ||
-        !Number.isInteger(nextOffset) ||
-        nextOffset <= offset ||
-        nextOffset < end ||
-        nextOffset > end + 1 ||
-        pages.length >= 100
-      ) {
-        throw Error('MCP snapshot pagination did not advance.');
-      }
-      offset = nextOffset;
-      viewId = currentView;
-    }
-    if (!site.evidenceWithheld) {
+    const { url, nodes, pages } = await observePage(
+      request,
+      site.tabId,
+      withheld()
+        ? undefined
+        : (reply) => {
+            site.screenshot = undefined;
+            capture(reply);
+          },
+    );
+    if (!withheld()) {
       site.snapshot = join(outputDir, site.id + '.snapshot.json');
       writeReportJson(site.snapshot + '.tmp', { capturedAt: stamp(), pages });
       renameSync(site.snapshot + '.tmp', site.snapshot);
     }
-    return { url: pages[0]!.url, nodes: parseAria(text) };
+    return { url, nodes };
   }
 
   async function fallbackScreenshot(request: Request) {
-    if (!site.evidenceWithheld && !site.screenshot && site.tabId) {
+    if (!withheld() && !site.screenshot && site.tabId) {
       try {
         capture(await request('tab_screenshot', { tabId: site.tabId }));
       } catch (error) {
@@ -364,6 +404,7 @@ function makeEvidence(
   }
 
   return {
+    withheld,
     observe,
     fallbackScreenshot,
     imageProblem: () => imageError ?? 'No screenshot was captured.',
@@ -407,11 +448,14 @@ export async function checkSite({
   };
   const call: Call = async (name, args) =>
     textResult(await request(name, args));
-  const waitFor = async (condition: Record<string, unknown>) => {
+  const waitFor = async (
+    condition: Record<string, unknown>,
+    durationMs = pollMs,
+  ) => {
     const { found, reason } = await call('tab_wait', {
       tabId: site.tabId,
       ...condition,
-      timeout: Math.max(0, Math.min(pollMs, remaining() - 250)),
+      timeout: Math.max(0, Math.min(durationMs, remaining() - 250)),
     });
     if (reason === 'paused' || reason === 'releasing') {
       throw Error('The page wait ended while the profile was ' + reason + '.');
@@ -434,6 +478,7 @@ export async function checkSite({
   };
   const evidence = makeEvidence(
     site,
+    rules.privateEvidence === true,
     report.outputDir,
     () => new Date(now()).toISOString(),
     message,
@@ -451,10 +496,16 @@ export async function checkSite({
     warnings,
     score,
     tokenIssued,
+    success,
+    actionMatch,
   }: Assessment) => {
     site.observedVerdict = site.status = verdict;
     site.reason = lastObservation = reason;
-    site.details = details ?? {};
+    site.details = {
+      ...details,
+      ...(success !== undefined && { Success: String(success) }),
+      ...(actionMatch !== undefined && { 'Action match': String(actionMatch) }),
+    };
     site.warnings = handoffWarning
       ? [handoffWarning, ...(warnings ?? [])]
       : warnings;
@@ -472,7 +523,7 @@ export async function checkSite({
     const prompt = 'Human authentication is required.';
     apply(pending(prompt));
     await captureFallback();
-    if (!site.evidenceWithheld && !site.screenshot) {
+    if (!evidence.withheld() && !site.screenshot) {
       handoffWarning = 'Handoff screenshot: ' + evidence.imageProblem();
       site.warnings = [handoffWarning];
     }
@@ -506,7 +557,6 @@ export async function checkSite({
       throw Error('MCP returned an invalid tab ID.');
     }
     site.tabId = tabId;
-    const expression = readExpression(rules.read);
     while (remaining() > 0) {
       const { url, nodes } = await evidence.observe(request);
       if (humanChallenge(nodes)) {
@@ -556,9 +606,7 @@ export async function checkSite({
         const label = 'text' in target ? target.text : target.name;
         apply(pending(`Waiting for "${label}".`));
         if (
-          (await waitFor(
-            'text' in target ? { contains: target.text } : { target },
-          )) ||
+          (await waitFor(waitCondition(target), step.timeoutMs)) ||
           step.optional
         ) {
           stepIndex++;
@@ -566,23 +614,11 @@ export async function checkSite({
         continue;
       }
       readingDom = true;
-      const output = await call('tab_evaluate', {
-        tabId,
-        expression,
-        timeoutMs: 1_000,
-      });
-      if (output.ok !== true || !Object.hasOwn(output, 'result')) {
-        throw Error('Invalid DOM read response.');
-      }
+      const reading = await readPage(call, tabId, rules);
       if (remaining() <= 0) {
         break;
       }
-      // The read and verdict share a type in the site definition. MCP transports the reading as JSON.
-      apply(
-        (rules.verdict as (reading: Reading) => Assessment)(
-          output.result as Reading,
-        ),
-      );
+      apply(assessReading(rules, reading));
       readingDom = false;
       if (site.status !== 'INCONCLUSIVE' || rules.mode === 'once') {
         break;
@@ -594,7 +630,7 @@ export async function checkSite({
       if (site.status === 'ERROR') {
         site.errors.push(site.reason);
       }
-      if (!site.evidenceWithheld && !site.screenshot) {
+      if (!evidence.withheld() && !site.screenshot) {
         const error = 'Screenshot: ' + evidence.imageProblem();
         site.errors.push(error);
         site.status = 'ERROR';
