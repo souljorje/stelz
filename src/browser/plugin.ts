@@ -10,16 +10,17 @@ import {
   type AcquireControlRequest,
   type ControlIdentity,
   type OwnedControlRequest,
-} from '../mcp/control-protocol.ts';
-import { createControllerLease } from '../mcp/controller.ts';
-import { assertScriptsAllowed } from '../profiles/allow-scripts.ts';
+} from '#src/mcp/control-protocol.ts';
+import { createControllerLease } from '#src/mcp/controller.ts';
+import { assertScriptsAllowed } from '#src/profiles/allow-scripts.ts';
 import {
   assertFilesAllowed,
   FileError,
   filesAllowed,
-} from '../profiles/file-contract.ts';
-import { createFileStore } from '../profiles/file-store.ts';
-import { profileTypingMode } from '../profiles/typing-mode.ts';
+} from '#src/profiles/file-contract.ts';
+import { createFileStore } from '#src/profiles/file-store.ts';
+import { profileTypingMode } from '#src/profiles/typing-mode.ts';
+
 import { loadAriaHelpers, parseAria } from './aria.ts';
 import {
   actionDeadline,

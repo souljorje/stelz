@@ -3,13 +3,13 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import type { UiModel } from '../../src/api/contracts.ts';
-import { createProfileTransferManager } from '../../src/api/profile-transfers.ts';
-import { createUiApp, createUiSessionState } from '../../src/api/ui-app.ts';
+import type { UiModel } from '#src/api/contracts.ts';
+import { createProfileTransferManager } from '#src/api/profile-transfers.ts';
+import { createUiApp, createUiSessionState } from '#src/api/ui-app.ts';
 import type {
   ProfileArchiveManifest,
   TransferFingerprintDiagnostic,
-} from '../../src/profiles/profile-transfer-types.ts';
+} from '#src/profiles/profile-transfer-types.ts';
 
 const cleanups: (() => Promise<unknown>)[] = [];
 afterEach(async () => {

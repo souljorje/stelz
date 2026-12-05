@@ -1,7 +1,8 @@
 import { renameSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { writeReportPair } from '../shared/run-report.ts';
+import { writeReportPair } from '#benchmarks/shared/run-report.ts';
+
 import { type PublicReport } from './run.ts';
 
 const md = (value: string) =>

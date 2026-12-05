@@ -1,7 +1,10 @@
+import type { Result } from '#benchmarks/agent/core.ts';
+import type { Task } from '#benchmarks/agent/runners/contracts.ts';
 // Evaluate fixture state before writing the report.
-import { classifyOutcome, type RunOutcome } from '../../shared/run-report.ts';
-import type { Result } from '../core.ts';
-import type { Task } from '../runners/contracts.ts';
+import {
+  classifyOutcome,
+  type RunOutcome,
+} from '#benchmarks/shared/run-report.ts';
 
 type Evaluation = {
   outcome: RunOutcome;

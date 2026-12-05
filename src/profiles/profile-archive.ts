@@ -27,7 +27,8 @@ import { createInflateRaw } from 'node:zlib';
 import * as yauzl from 'yauzl';
 import { ZipFile } from 'yazl';
 
-import { isTypingMode } from '../browser/typing.ts';
+import { isTypingMode } from '#src/browser/typing.ts';
+
 import {
   type ArchiveFile,
   type ArchiveMetadata,

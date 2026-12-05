@@ -16,22 +16,22 @@ import { dirname, join } from 'node:path';
 import {
   prepareBrowser,
   readBrowserRelease,
-} from '../../src/browser/browser-setup.ts';
+} from '#src/browser/browser-setup.ts';
 import {
   browserAssetPattern,
   browserExecutable,
   browserPin,
   pairedBrowser,
-} from '../../src/browser/camoufox.ts';
-import { hash } from '../../src/browser/location.ts';
+} from '#src/browser/camoufox.ts';
+import { hash } from '#src/browser/location.ts';
 import {
   downloadReleaseAsset,
   readRelease,
   type ReleaseAssetRequest,
   withReleaseFallback,
-} from '../../src/browser/release-asset.ts';
-import releaseSources from '../../src/browser/release-sources.json' with { type: 'json' };
-import { prepareCachedBrowser } from '../helpers/runtime-cache.ts';
+} from '#src/browser/release-asset.ts';
+import releaseSources from '#src/browser/release-sources.json' with { type: 'json' };
+import { prepareCachedBrowser } from '#tests/helpers/runtime-cache.ts';
 
 const { ZipFile } = createRequire(
   new URL('../../package.json', import.meta.url),

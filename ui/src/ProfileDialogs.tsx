@@ -5,7 +5,8 @@ import type {
   UiProfile,
   UiProfileCreate,
   UiSnapshot,
-} from '../../src/api/contracts.ts';
+} from '#src/api/contracts.ts';
+
 import { errorMessage } from './api.ts';
 import { Modal, Notice } from './components';
 import { type ActionContext, deleteReason } from './model.ts';

@@ -8,22 +8,23 @@ import { dirname, join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
-import type {
-  DownloadFile,
-  UploadFile,
-} from '../../src/profiles/file-contract.ts';
-import { attachmentText, blobText, fixture } from '../helpers/fixture.ts';
+import type { DownloadFile, UploadFile } from '#src/profiles/file-contract.ts';
+import { attachmentText, blobText, fixture } from '#tests/helpers/fixture.ts';
 import {
   fileMcpArgs,
   parseToolText,
   routeProfileTools,
-} from '../helpers/mcp-client.ts';
-import { compareObservations } from '../helpers/observations.ts';
-import { hasPngHeader } from '../helpers/png.ts';
-import { unusedPorts } from '../helpers/ports.ts';
-import { saveRuntimeCache, useRuntimeCache } from '../helpers/runtime-cache.ts';
-import { assertSingleStartupWindow } from '../helpers/startup-window.ts';
-import { assertTestHome, createTestHome } from '../helpers/test-home.ts';
+} from '#tests/helpers/mcp-client.ts';
+import { compareObservations } from '#tests/helpers/observations.ts';
+import { hasPngHeader } from '#tests/helpers/png.ts';
+import { unusedPorts } from '#tests/helpers/ports.ts';
+import {
+  saveRuntimeCache,
+  useRuntimeCache,
+} from '#tests/helpers/runtime-cache.ts';
+import { assertSingleStartupWindow } from '#tests/helpers/startup-window.ts';
+import { assertTestHome, createTestHome } from '#tests/helpers/test-home.ts';
+
 import { runTyping } from './typing.ts';
 const root = resolve(import.meta.dir, '../..');
 // Package acceptance lends a home that the installed CLI prepared.

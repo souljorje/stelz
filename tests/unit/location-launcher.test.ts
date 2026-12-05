@@ -15,7 +15,7 @@ import {
   fingerprintModel,
   launcher,
   pairedBrowser,
-} from '../../src/browser/camoufox.ts';
+} from '#src/browser/camoufox.ts';
 
 const proxies: string[] = [];
 let reply: (url: string, init: RequestInit) => Promise<Response>;
@@ -29,9 +29,9 @@ mock.module('impit', () => ({
     }
   },
 }));
-const { publicIP } = await import('../../src/runtime/public-ip.ts');
+const { publicIP } = await import('#src/runtime/public-ip.ts');
 const { engineVersion, prepareProfileLaunch } =
-  await import('../../src/browser/location-launch.ts');
+  await import('#src/browser/location-launch.ts');
 
 test('the exit-IP check keeps every retry on the configured proxy and rejects malformed addresses', async () => {
   const requests: string[] = [],

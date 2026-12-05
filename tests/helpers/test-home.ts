@@ -91,7 +91,7 @@ export function assertTestHome(directory: string): string {
 
 /** Create the service files with the production initializer, without a full setup. */
 export function initializeHome(home: string) {
-  const config = resolve(import.meta.dir, '../../src/profiles/config.ts');
+  const config = import.meta.resolve('#src/profiles/config.ts');
   const result = Bun.spawnSync(
     [
       process.execPath,

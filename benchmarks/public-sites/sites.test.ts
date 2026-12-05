@@ -1,11 +1,12 @@
 import { expect, test } from 'bun:test';
 
+import playground from '#benchmarks/public-sites/sites/fingerprint-playground.ts';
+import flights from '#benchmarks/public-sites/sites/fingerprint-web-scraping.ts';
+import { type SiteId, SITES } from '#benchmarks/public-sites/sites/index.ts';
+import rebrowser from '#benchmarks/public-sites/sites/rebrowser.ts';
+import turnstile from '#benchmarks/public-sites/sites/turnstile-demo.ts';
+
 import { type Assessment, readExpression, type Reading } from './site.ts';
-import playground from './sites/fingerprint-playground.ts';
-import flights from './sites/fingerprint-web-scraping.ts';
-import { type SiteId, SITES } from './sites/index.ts';
-import rebrowser from './sites/rebrowser.ts';
-import turnstile from './sites/turnstile-demo.ts';
 
 function checkFields(value: unknown) {
   if (Array.isArray(value)) {

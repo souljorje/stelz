@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import type { ProfileWindows } from '../../src/browser/profile-appearance.ts';
+import type { ProfileWindows } from '#src/browser/profile-appearance.ts';
+
 import { assertTestHome } from './test-home.ts';
 
 /** Inspect native windows as well as MCP tabs, so unregistered diagnostic pages cannot hide. */

@@ -5,10 +5,10 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
-import type { TypingMode } from '../../src/browser/typing.ts';
-import type { fixture, InputSample } from '../helpers/fixture.ts';
-import { parseToolText, routeProfileTools } from '../helpers/mcp-client.ts';
-import { assertTestHome } from '../helpers/test-home.ts';
+import type { TypingMode } from '#src/browser/typing.ts';
+import type { fixture, InputSample } from '#tests/helpers/fixture.ts';
+import { parseToolText, routeProfileTools } from '#tests/helpers/mcp-client.ts';
+import { assertTestHome } from '#tests/helpers/test-home.ts';
 
 /** Create, start, and stop the typing profile in a test home that setup prepared. The typing fields are on the fixture page. */
 export async function runTyping({

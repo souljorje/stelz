@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { deadline } from '../browser/catalog.ts';
-import { replyTimeout } from '../browser/deadlines.ts';
-import { dir } from '../profiles/config.ts';
-import { type ActionState, FileError } from '../profiles/file-contract.ts';
-import { ownership } from '../runtime/profile-process.ts';
-import { assertRunning, type Running, running } from '../runtime/runtime.ts';
+import { deadline } from '#src/browser/catalog.ts';
+import { replyTimeout } from '#src/browser/deadlines.ts';
+import { dir } from '#src/profiles/config.ts';
+import { type ActionState, FileError } from '#src/profiles/file-contract.ts';
+import { ownership } from '#src/runtime/profile-process.ts';
+import { assertRunning, type Running, running } from '#src/runtime/runtime.ts';
+
 import type { ControlTransport } from './control-registry.ts';
 
 type ServiceBinding = {

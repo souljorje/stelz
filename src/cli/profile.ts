@@ -1,13 +1,14 @@
 import { existsSync } from 'node:fs';
 
-import { CONFIG_FILE, HOME_DIR, STATE } from '../profiles/config.ts';
+import { CONFIG_FILE, HOME_DIR, STATE } from '#src/profiles/config.ts';
 import {
   ensureProfile,
   ProfileCatalogError,
   ProfileConfigurationError,
   updateFiles,
   updateScripts,
-} from '../profiles/profile-configuration.ts';
+} from '#src/profiles/profile-configuration.ts';
+
 import { filesUsage, runFiles } from './files.ts';
 import { runProfileTransfer, transferUsage } from './profile-transfer.ts';
 

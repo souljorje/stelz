@@ -20,27 +20,27 @@ import { pathToFileURL } from 'node:url';
 import {
   UNCERTAIN_CLICK,
   uncertainClickError,
-} from '../../src/browser/click-guard.ts';
+} from '#src/browser/click-guard.ts';
 import {
   commitFingerprint,
   readFingerprintJournal,
   stageFingerprint,
   writeInitialized,
-} from '../../src/browser/fingerprint-transaction.ts';
+} from '#src/browser/fingerprint-transaction.ts';
 import {
   applyProxyLocale,
   freezeDevice,
   launchPreferences,
   readChunks,
   replayFingerprint,
-} from '../../src/browser/fingerprint.ts';
-import { locationResult } from '../../src/browser/location.ts';
-import { register } from '../../src/browser/plugin.ts';
-import { createFileStore } from '../../src/profiles/file-store.ts';
-import { annotate, shop } from '../helpers/aria-fixtures.ts';
-import { mockLauncherResources } from '../helpers/launcher-resources.ts';
-import { fakeBrowserUpload, TestInput } from '../helpers/upload-fixture.ts';
-import { upstreamTyping } from '../helpers/upstream-typing.ts';
+} from '#src/browser/fingerprint.ts';
+import { locationResult } from '#src/browser/location.ts';
+import { register } from '#src/browser/plugin.ts';
+import { createFileStore } from '#src/profiles/file-store.ts';
+import { annotate, shop } from '#tests/helpers/aria-fixtures.ts';
+import { mockLauncherResources } from '#tests/helpers/launcher-resources.ts';
+import { fakeBrowserUpload, TestInput } from '#tests/helpers/upload-fixture.ts';
+import { upstreamTyping } from '#tests/helpers/upstream-typing.ts';
 
 mockLauncherResources();
 

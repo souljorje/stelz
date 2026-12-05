@@ -15,7 +15,8 @@ import { isIP } from 'node:net';
 import { join } from 'node:path';
 import { isDeepStrictEqual, parseEnv } from 'node:util';
 
-import { assertStoppedProfile, lock } from '../runtime/profile-process.ts';
+import { assertStoppedProfile, lock } from '#src/runtime/profile-process.ts';
+
 import {
   CONFIG_FILE,
   dir,

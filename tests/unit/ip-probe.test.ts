@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm';
 import {
   type ProbeProxyAuth,
   profileIpProbeMain,
-} from '../../src/browser/ip-probe.ts';
+} from '#src/browser/ip-probe.ts';
 
 async function harness(
   probeOptions: {

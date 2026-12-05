@@ -10,8 +10,9 @@ import {
   type ActionState,
   type DownloadFile,
   FileError,
-} from '../profiles/file-contract.ts';
-import type { createFileStore } from '../profiles/file-store.ts';
+} from '#src/profiles/file-contract.ts';
+import type { createFileStore } from '#src/profiles/file-store.ts';
+
 import { clickOnce } from './click-guard.ts';
 import { ACTION_LIMIT_MS } from './deadlines.ts';
 

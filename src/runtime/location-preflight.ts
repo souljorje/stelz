@@ -1,7 +1,7 @@
 import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { assertLocationPatches } from '../browser/camofox-adapter.ts';
+import { assertLocationPatches } from '#src/browser/camofox-adapter.ts';
 import {
   assertCredibleLocation,
   evidenceMessage,
@@ -20,7 +20,7 @@ import {
   readLocationRecord,
   resolveLocation,
   writeLocationRecord,
-} from '../browser/location.ts';
+} from '#src/browser/location.ts';
 import {
   configurationHash,
   dir,
@@ -32,8 +32,9 @@ import {
   secret,
   upstream,
   validateProxy,
-} from '../profiles/config.ts';
-import { prepareProfileConfiguration } from '../profiles/profile-configuration.ts';
+} from '#src/profiles/config.ts';
+import { prepareProfileConfiguration } from '#src/profiles/profile-configuration.ts';
+
 import { publicIP } from './public-ip.ts';
 import { assertRuntimePlugin } from './runtime-plugin.ts';
 

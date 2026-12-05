@@ -13,15 +13,15 @@ import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
-import { pairedBrowser } from '../../src/browser/camoufox.ts';
-import { UPSTREAM_VERSION } from '../../src/versions.ts';
+import { pairedBrowser } from '#src/browser/camoufox.ts';
+import { UPSTREAM_VERSION } from '#src/versions.ts';
 import {
   fixtureLocation,
   fixtureModel,
   geoipFixture,
   managedFixture,
-} from '../helpers/geoip-fixture.ts';
-import { createMockPackage } from '../helpers/mock-package.ts';
+} from '#tests/helpers/geoip-fixture.ts';
+import { createMockPackage } from '#tests/helpers/mock-package.ts';
 
 const homes: string[] = [];
 afterEach(() => {

@@ -13,22 +13,22 @@ import { cpus, loadavg, tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import type { ToolResult } from '../../src/browser/catalog.ts';
-import {
-  readDarwinBsdInfo,
-  readDarwinPidInfo,
-} from '../../src/runtime/darwin-process.ts';
-import type { Running } from '../../src/runtime/runtime.ts';
-import type { Link, ProfileStatus } from '../../src/sdk/client.ts';
-import { STELZ_VERSION } from '../../src/versions.ts';
-import { fixture } from '../../tests/helpers/fixture.ts';
-import { createTestHome } from '../../tests/helpers/test-home.ts';
 import {
   classifyOutcome,
   readReportRuntime,
   reportEnvironment,
   writeReportPair,
-} from '../shared/run-report.ts';
+} from '#benchmarks/shared/run-report.ts';
+import type { ToolResult } from '#src/browser/catalog.ts';
+import {
+  readDarwinBsdInfo,
+  readDarwinPidInfo,
+} from '#src/runtime/darwin-process.ts';
+import type { Running } from '#src/runtime/runtime.ts';
+import type { Link, ProfileStatus } from '#src/sdk/client.ts';
+import { STELZ_VERSION } from '#src/versions.ts';
+import { fixture } from '#tests/helpers/fixture.ts';
+import { createTestHome } from '#tests/helpers/test-home.ts';
 
 const ROOT = resolve(import.meta.dir, '../..');
 const WINDOW_MS = 15_000;
@@ -509,12 +509,12 @@ try {
   runPhase = 'setup';
   const serviceHome = (home = createTestHome('service', output));
   process.env.STELZ_HOME = serviceHome;
-  const { projectCache } = await import('../../tests/helpers/runtime-cache.ts');
+  const { projectCache } = await import('#tests/helpers/runtime-cache.ts');
   const cache = projectCache();
   const { browserExecutable, isPreparedModel, pairedBrowser } =
-    await import('../../src/browser/camoufox.ts');
-  const { prepareGeoip } = await import('../../src/browser/geoip-setup.ts');
-  const { setup } = await import('../../src/browser/setup.ts');
+    await import('#src/browser/camoufox.ts');
+  const { prepareGeoip } = await import('#src/browser/geoip-setup.ts');
+  const { setup } = await import('#src/browser/setup.ts');
   process.env.CAMOUFOX_EXECUTABLE = browserExecutable(
     join(cache, 'browsers', pairedBrowser()),
   );
@@ -560,17 +560,17 @@ try {
   runPhase = 'fixture';
   http = await fixture(0);
   const origin = http.url;
-  const sdk = await import('../../src/sdk/index.ts');
-  const { createSdk } = await import('../../src/sdk/client.ts');
-  const { connectLocal } = await import('../../src/sdk/local-connection.ts');
+  const sdk = await import('#src/sdk/index.ts');
+  const { createSdk } = await import('#src/sdk/client.ts');
+  const { connectLocal } = await import('#src/sdk/local-connection.ts');
   const { ensureProfile } =
-    await import('../../src/profiles/profile-configuration.ts');
+    await import('#src/profiles/profile-configuration.ts');
   const {
     assertRunning,
     running,
     status: runtimeStatus,
     stop: stopRuntime,
-  } = await import('../../src/runtime/runtime.ts');
+  } = await import('#src/runtime/runtime.ts');
 
   async function create(profileId: string) {
     interruption.signal.throwIfAborted();

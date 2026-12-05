@@ -9,7 +9,8 @@ import type {
   UiScriptsUpdate,
   UiSnapshot,
   UiTypingUpdate,
-} from '../../src/api/contracts.ts';
+} from '#src/api/contracts.ts';
+
 import { profilePath } from './api.ts';
 import {
   ActionButton,

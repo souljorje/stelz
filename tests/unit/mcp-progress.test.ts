@@ -10,7 +10,7 @@ import {
   type ServerNotification,
 } from '@modelcontextprotocol/sdk/types.js';
 
-import { withProgress } from '../../src/mcp/progress.ts';
+import { withProgress } from '#src/mcp/progress.ts';
 
 const interval = 20;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

@@ -14,9 +14,12 @@ import { join, resolve } from 'node:path';
 
 import { chromium } from 'playwright-core';
 
-import type { UiAction } from '../../src/api/contracts.ts';
-import { UPSTREAM_VERSION } from '../../src/versions.ts';
-import { fixtureLocation, managedFixture } from '../helpers/geoip-fixture.ts';
+import type { UiAction } from '#src/api/contracts.ts';
+import { UPSTREAM_VERSION } from '#src/versions.ts';
+import {
+  fixtureLocation,
+  managedFixture,
+} from '#tests/helpers/geoip-fixture.ts';
 
 const root = resolve(import.meta.dir, '../..'),
   home = mkdtempSync(join(tmpdir(), 'stelz-ui-browser-'));
@@ -38,11 +41,11 @@ Bun.plugin({
     }));
   },
 });
-const { processStart } = await import('../../src/runtime/runtime.ts');
+const { processStart } = await import('#src/runtime/runtime.ts');
 const { createUiServer, createUiSessionState } =
-  await import('../../src/api/ui-server.ts');
+  await import('#src/api/ui-server.ts');
 const { stageFingerprint, commitFingerprint, writeInitialized } =
-  await import('../../src/browser/fingerprint-transaction.ts');
+  await import('#src/browser/fingerprint-transaction.ts');
 const reports = mkdtempSync(join(tmpdir(), 'stelz-ui-browser-'));
 const commands: string[] = [];
 const windowSelections: { id: string; windowId?: number; tabId?: number }[] =
@@ -302,7 +305,7 @@ const ui = createUiServer({
   sessionState,
   async lifecycle(action: UiAction, id: string) {
     if (action === 'recheck' && states.get(id)?.phase === 'stopped') {
-      await (await import('../../src/runtime/runtime.ts')).recheck(id);
+      await (await import('#src/runtime/runtime.ts')).recheck(id);
       return;
     }
     commands.push(`${action}:${id}`);

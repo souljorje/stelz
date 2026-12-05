@@ -8,11 +8,9 @@ import {
   parseProxyInput,
   parseProxyList,
   proxyFromFields,
-} from '../../src/profiles/proxy-input.ts';
-import type {
-  ParsedProxy,
-  ProxyFields,
-} from '../../src/profiles/proxy-input.ts';
+} from '#src/profiles/proxy-input.ts';
+import type { ParsedProxy, ProxyFields } from '#src/profiles/proxy-input.ts';
+
 import { Modal, Notice, Select } from './components';
 
 export function ProxyField({

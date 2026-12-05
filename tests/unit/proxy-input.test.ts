@@ -6,8 +6,8 @@ import {
   parseProxyInput,
   parseProxyList,
   proxyFromFields,
-} from '../../src/profiles/proxy-input.ts';
-import { validateProxy } from '../../src/profiles/proxy-url.ts';
+} from '#src/profiles/proxy-input.ts';
+import { validateProxy } from '#src/profiles/proxy-url.ts';
 
 describe('provider proxy input', () => {
   test.each([

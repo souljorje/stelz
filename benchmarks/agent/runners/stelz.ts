@@ -5,22 +5,14 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
-import { entries } from '../../../src/browser/catalog.ts';
-import { anyProfileAllowsScripts } from '../../../src/profiles/allow-scripts.ts';
-import {
-  FILE_ID,
-  type UploadFile,
-} from '../../../src/profiles/file-contract.ts';
-import {
-  parseToolText,
-  routeProfileTools,
-} from '../../../tests/helpers/mcp-client.ts';
-import { useRuntimeCache } from '../../../tests/helpers/runtime-cache.ts';
-import {
-  assertTestHome,
-  createTestHome,
-} from '../../../tests/helpers/test-home.ts';
-import { readReportRuntime } from '../../shared/run-report.ts';
+import { readReportRuntime } from '#benchmarks/shared/run-report.ts';
+import { entries } from '#src/browser/catalog.ts';
+import { anyProfileAllowsScripts } from '#src/profiles/allow-scripts.ts';
+import { FILE_ID, type UploadFile } from '#src/profiles/file-contract.ts';
+import { parseToolText, routeProfileTools } from '#tests/helpers/mcp-client.ts';
+import { useRuntimeCache } from '#tests/helpers/runtime-cache.ts';
+import { assertTestHome, createTestHome } from '#tests/helpers/test-home.ts';
+
 import {
   command,
   LifecycleFailure,

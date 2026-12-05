@@ -5,15 +5,15 @@ import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
-import { dedicatedProxyInputs } from '../helpers/dedicated-proxy.ts';
-import { fixture } from '../helpers/fixture.ts';
-import { parseToolText, routeProfileTools } from '../helpers/mcp-client.ts';
+import { dedicatedProxyInputs } from '#tests/helpers/dedicated-proxy.ts';
+import { fixture } from '#tests/helpers/fixture.ts';
+import { parseToolText, routeProfileTools } from '#tests/helpers/mcp-client.ts';
 import {
   compareObservations,
   type Observation,
-} from '../helpers/observations.ts';
-import { unusedPorts } from '../helpers/ports.ts';
-import { cleanupProxyAcceptance } from '../helpers/proxy-acceptance-cleanup.ts';
+} from '#tests/helpers/observations.ts';
+import { unusedPorts } from '#tests/helpers/ports.ts';
+import { cleanupProxyAcceptance } from '#tests/helpers/proxy-acceptance-cleanup.ts';
 import {
   assert,
   assertDistinctExits,
@@ -29,16 +29,19 @@ import {
   proxyRedactor,
   proxyTestConfiguration,
   suppliedProxyEndpoints,
-} from '../helpers/proxy-acceptance-helpers.ts';
+} from '#tests/helpers/proxy-acceptance-helpers.ts';
 import {
   assertRelayTraffic,
   networkProbe,
   probeExit,
   proxyRelay,
-} from '../helpers/proxy-network-fixture.ts';
-import { saveRuntimeCache, useRuntimeCache } from '../helpers/runtime-cache.ts';
-import { assertSingleStartupWindow } from '../helpers/startup-window.ts';
-import { createTestHome } from '../helpers/test-home.ts';
+} from '#tests/helpers/proxy-network-fixture.ts';
+import {
+  saveRuntimeCache,
+  useRuntimeCache,
+} from '#tests/helpers/runtime-cache.ts';
+import { assertSingleStartupWindow } from '#tests/helpers/startup-window.ts';
+import { createTestHome } from '#tests/helpers/test-home.ts';
 
 const root = resolve(import.meta.dir, '../..'),
   cli = process.env.STELZ_TEST_CLI || join(root, 'src/cli/cli.ts');

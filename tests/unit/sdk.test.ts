@@ -10,35 +10,29 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { parseAria } from '../../src/browser/aria.ts';
-import type { Contracts } from '../../src/browser/catalog.ts';
-import { LocationError, locationResult } from '../../src/browser/location.ts';
+import { parseAria } from '#src/browser/aria.ts';
+import type { Contracts } from '#src/browser/catalog.ts';
+import { LocationError, locationResult } from '#src/browser/location.ts';
 import {
   buildView,
   NO_REF_NOTE,
   type Row,
   windowView,
-} from '../../src/browser/snapshot-view.ts';
-import type {
-  Binding,
-  ControlTransport,
-} from '../../src/mcp/control-registry.ts';
+} from '#src/browser/snapshot-view.ts';
+import type { Binding, ControlTransport } from '#src/mcp/control-registry.ts';
 import {
   type Browser,
   type Connect,
   createLink,
   createSdk,
-} from '../../src/sdk/client.ts';
-import { annotate, helpers } from '../helpers/aria-fixtures.ts';
-import { service } from '../helpers/control-service.ts';
+} from '#src/sdk/client.ts';
+import { annotate, helpers } from '#tests/helpers/aria-fixtures.ts';
+import { service } from '#tests/helpers/control-service.ts';
 
 // The SDK runs over the real control registry and the real dispatch. The fake service answers the requests of the tools.
 // profile_status and profile_start read the live runtime, so the connection answers those two itself.
 const upstream = (await import(
-  new URL(
-    '../../node_modules/@askjo/camofox-browser/mcp/lib/tool-contracts.mjs',
-    import.meta.url,
-  ).href
+  import.meta.resolve('@askjo/camofox-browser/mcp/lib/tool-contracts.mjs')
 )) as Contracts;
 const tab = '79bed5c4-d5b8-4369-9d13-b159451ece91',
   other = '11111111-1111-4111-8111-111111111111';

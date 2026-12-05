@@ -3,11 +3,16 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { type AriaNode, parseAria } from '../../src/browser/aria.ts';
-import { NO_REF_NOTE } from '../../src/browser/snapshot-view.ts';
-import { parseToolText } from '../../tests/helpers/mcp-client.ts';
-import { hasPngHeader } from '../../tests/helpers/png.ts';
-import { classifyOutcome, writeReportJson } from '../shared/run-report.ts';
+import { SITES } from '#benchmarks/public-sites/sites/index.ts';
+import {
+  classifyOutcome,
+  writeReportJson,
+} from '#benchmarks/shared/run-report.ts';
+import { type AriaNode, parseAria } from '#src/browser/aria.ts';
+import { NO_REF_NOTE } from '#src/browser/snapshot-view.ts';
+import { parseToolText } from '#tests/helpers/mcp-client.ts';
+import { hasPngHeader } from '#tests/helpers/png.ts';
+
 import { persist } from './report.ts';
 import {
   type PublicConnection,
@@ -23,7 +28,6 @@ import {
   type Reading,
   type Step,
 } from './site.ts';
-import { SITES } from './sites/index.ts';
 
 export const SITE_DEADLINE_MS = 120_000;
 

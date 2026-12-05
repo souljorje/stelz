@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
-import { NO_MEMORY_RESTART } from '../../src/profiles/config.ts';
+import { NO_MEMORY_RESTART } from '#src/profiles/config.ts';
 
 // Run the installed memory-pressure timer with huge process readings and record which closers it calls.
 // The timer reads its limits from the upstream configuration, so the test loads that with the supervisor limits.
@@ -15,10 +15,7 @@ const source = readFileSync(
   'utf8',
 );
 const { loadConfig } = await import(
-  new URL(
-    '../../node_modules/@askjo/camofox-browser/lib/config.js',
-    import.meta.url,
-  ).href
+  import.meta.resolve('@askjo/camofox-browser/lib/config.js')
 );
 const start = source.indexOf('const MEM_PRESSURE_RESTART_COOLDOWN_MS'),
   end = source.indexOf('}, 30_000);', start) + '}, 30_000);'.length;

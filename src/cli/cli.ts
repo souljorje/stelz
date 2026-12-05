@@ -1,8 +1,8 @@
 #!/usr/bin/env -S bun --no-env-file
-import type { UiAction } from '../api/contracts.ts';
-import { LocationError } from '../browser/location.ts';
-import type { PlannedDownload } from '../browser/setup.ts';
-import { STELZ_VERSION } from '../versions.ts';
+import type { UiAction } from '#src/api/contracts.ts';
+import { LocationError } from '#src/browser/location.ts';
+import type { PlannedDownload } from '#src/browser/setup.ts';
+import { STELZ_VERSION } from '#src/versions.ts';
 
 const [command = 'help', ...rawArgs] = process.argv.slice(2);
 const rootJsonMode =
@@ -45,7 +45,7 @@ async function confirmDownloads(
   unsupported?: string,
 ) {
   const { createInterface } = await import('node:readline/promises');
-  const { downloadList } = await import('../browser/setup.ts');
+  const { downloadList } = await import('#src/browser/setup.ts');
   const prompt = createInterface({
     input: process.stdin,
     output: process.stdout,
@@ -64,12 +64,12 @@ async function confirmDownloads(
 }
 try {
   // Configuration paths can fail during module initialization. Keep CLI errors structured too.
-  const { HOME_DIR, settings } = await import('../profiles/config.ts');
+  const { HOME_DIR, settings } = await import('#src/profiles/config.ts');
   const { recover, doctor, logs, running } =
-    await import('../runtime/runtime.ts');
-  const { runLifecycle } = await import('../runtime/operations.ts');
-  const { setup, setupSummary } = await import('../browser/setup.ts');
-  const { runMcp } = await import('../mcp/mcp.ts');
+    await import('#src/runtime/runtime.ts');
+  const { runLifecycle } = await import('#src/runtime/operations.ts');
+  const { setup, setupSummary } = await import('#src/browser/setup.ts');
+  const { runMcp } = await import('#src/mcp/mcp.ts');
   if (command === '--version' || command === 'version') {
     console.log(STELZ_VERSION);
   } else if (command === 'help' || command === '--help') {
@@ -96,7 +96,7 @@ try {
         : setupSummary(report),
     );
   } else if (command === 'ui') {
-    (await import('../api/ui-server.ts')).runUi(args);
+    (await import('#src/api/ui-server.ts')).runUi(args);
   } else if (command === 'doctor') {
     if (args.length > 1) {
       throw Error('Use: stelz doctor [ID|all]');

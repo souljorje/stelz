@@ -8,7 +8,7 @@ import {
   validateNewFingerprint,
   validateRuntimeObservation,
   validateSavedFingerprint,
-} from '../../src/browser/fingerprint-validation.ts';
+} from '#src/browser/fingerprint-validation.ts';
 
 const identity = {
   'navigator.userAgent':

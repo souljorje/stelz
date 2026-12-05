@@ -12,21 +12,22 @@ import {
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 
-import { alive, HOME_DIR } from '../profiles/config.ts';
-import { readProfileArchive } from '../profiles/profile-archive.ts';
-import { exportProfileArchive } from '../profiles/profile-export.ts';
-import { ProfileImportTransactionError } from '../profiles/profile-import-transaction.ts';
+import { alive, HOME_DIR } from '#src/profiles/config.ts';
+import { readProfileArchive } from '#src/profiles/profile-archive.ts';
+import { exportProfileArchive } from '#src/profiles/profile-export.ts';
+import { ProfileImportTransactionError } from '#src/profiles/profile-import-transaction.ts';
 import {
   commitProfileImport,
   inspectProfileImport,
-} from '../profiles/profile-import.ts';
+} from '#src/profiles/profile-import.ts';
 import {
   type ProfileArchiveManifest,
   ProfileTransferError,
   transferLimits,
   type TransferProgress,
-} from '../profiles/profile-transfer-types.ts';
-import { processStart } from '../runtime/profile-process.ts';
+} from '#src/profiles/profile-transfer-types.ts';
+import { processStart } from '#src/runtime/profile-process.ts';
+
 import { mediaType } from './media-type.ts';
 import type { ImportSelection, UiTransfer } from './transfer-contracts.ts';
 

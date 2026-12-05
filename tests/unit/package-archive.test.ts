@@ -9,12 +9,12 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { inspectBundledDependencies } from '../../scripts/bundled-dependencies.ts';
+import { inspectBundledDependencies } from '#scripts/bundled-dependencies.ts';
 import {
   assertArchiveUnchanged,
   inspectPackageArchive,
   packageArguments,
-} from '../../scripts/package-archive.ts';
+} from '#scripts/package-archive.ts';
 
 test('package installation accepts an explicit archive and rejects ambiguous arguments', () => {
   expect(

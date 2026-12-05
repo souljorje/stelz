@@ -3,7 +3,8 @@ import type {
   UiDiagnostics,
   UiProfile,
   UiSnapshot,
-} from '../../src/api/contracts.ts';
+} from '#src/api/contracts.ts';
+
 import {
   ActionButton,
   CopyCommand,

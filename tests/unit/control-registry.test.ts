@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
-import { createControlRegistry } from '../../src/mcp/control-registry.ts';
-import { service } from '../helpers/control-service.ts';
+import { createControlRegistry } from '#src/mcp/control-registry.ts';
+import { service } from '#tests/helpers/control-service.ts';
 
 test('handles route multiple profiles, use separate credentials, and reject mismatches before dispatch', async () => {
   const s = service(),

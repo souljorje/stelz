@@ -15,8 +15,9 @@ import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { parseEnv } from 'node:util';
 
-import { assertStoppedProfile, lock } from '../runtime/profile-process.ts';
-import { STELZ_VERSION } from '../versions.ts';
+import { assertStoppedProfile, lock } from '#src/runtime/profile-process.ts';
+import { STELZ_VERSION } from '#src/versions.ts';
+
 import {
   dir,
   executable,

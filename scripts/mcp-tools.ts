@@ -1,12 +1,10 @@
 #!/usr/bin/env bun
 // Print the table of listed browser tools for docs/mcp.md. The unit test checks that the document holds this table.
-import { browserTools, type Contracts } from '../src/browser/catalog.ts';
+import { browserTools, type Contracts } from '#src/browser/catalog.ts';
 
 // The package manifest pins Camofox, and tests read the same file. A prepared runtime is not needed.
-const contracts = new URL(
-  '../node_modules/@askjo/camofox-browser/mcp/lib/tool-contracts.mjs',
-  import.meta.url,
-).href;
+const contracts = import.meta
+  .resolve('@askjo/camofox-browser/mcp/lib/tool-contracts.mjs');
 const brief = (text: string) =>
   (text.match(/^.*?[.!?](?=\s|$)/s)?.[0] ?? text)
     .replace(/\s+/g, ' ')

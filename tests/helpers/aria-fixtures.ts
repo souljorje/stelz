@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { loadAriaHelpers } from '../../src/browser/aria.ts';
+import { loadAriaHelpers } from '#src/browser/aria.ts';
 
 const upstreamDir = dirname(
   createRequire(import.meta.url).resolve('@askjo/camofox-browser/package.json'),

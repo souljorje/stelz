@@ -19,10 +19,11 @@ import { dirname, join, relative } from 'node:path';
 import {
   assertArchiveUnchanged,
   packageArguments,
-} from '../../scripts/package-archive.ts';
-import { readBrowserRelease } from '../../src/browser/browser-setup.ts';
-import { browserPackage, pairedBrowser } from '../../src/browser/camoufox.ts';
-import { createTestHome } from '../helpers/test-home.ts';
+} from '#scripts/package-archive.ts';
+import { readBrowserRelease } from '#src/browser/browser-setup.ts';
+import { browserPackage, pairedBrowser } from '#src/browser/camoufox.ts';
+import { createTestHome } from '#tests/helpers/test-home.ts';
+
 import { installPackage } from './install.ts';
 
 type Run = { code: number; out: string; err: string };

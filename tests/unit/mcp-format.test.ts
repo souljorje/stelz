@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test';
 
-import { createSnapshotTracker } from '../../src/browser/snapshot-tracker.ts';
-import { identityKey } from '../../src/browser/tab-state.ts';
-import { formatResult } from '../../src/mcp/mcp.ts';
-import { annotate, helpers, shop } from '../helpers/aria-fixtures.ts';
-import { parseToolText } from '../helpers/mcp-client.ts';
+import { createSnapshotTracker } from '#src/browser/snapshot-tracker.ts';
+import { identityKey } from '#src/browser/tab-state.ts';
+import { formatResult } from '#src/mcp/mcp.ts';
+import { annotate, helpers, shop } from '#tests/helpers/aria-fixtures.ts';
+import { parseToolText } from '#tests/helpers/mcp-client.ts';
 
 const yaml =
   '- heading "Title" [e1]\n  - link "Next \\"page\\"" [e2]:\n    - /url: https://example.test/next\n- button "Save" [e3]';

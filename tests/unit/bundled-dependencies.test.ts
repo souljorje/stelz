@@ -14,11 +14,11 @@ import { runInNewContext } from 'node:vm';
 import {
   checkBundledArchive,
   inspectBundledDependencies,
-} from '../../scripts/bundled-dependencies.ts';
+} from '#scripts/bundled-dependencies.ts';
 import {
   externalizeNativeDependencies,
   pruneUnreachableDependencies,
-} from '../../scripts/prepare-package.ts';
+} from '#scripts/prepare-package.ts';
 
 const required = [
   'node_modules/@askjo/camofox-browser/package.json',

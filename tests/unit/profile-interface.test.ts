@@ -1,7 +1,6 @@
 import { expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -10,14 +9,14 @@ import {
   commitFingerprint,
   stageFingerprint,
   writeInitialized,
-} from '../../src/browser/fingerprint-transaction.ts';
-import { processStart } from '../../src/runtime/profile-process.ts';
-import { UPSTREAM_VERSION } from '../../src/versions.ts';
+} from '#src/browser/fingerprint-transaction.ts';
+import { processStart } from '#src/runtime/profile-process.ts';
+import { UPSTREAM_VERSION } from '#src/versions.ts';
 import {
   assertTestHome,
   createTestHome,
   initializeHome,
-} from '../helpers/test-home.ts';
+} from '#tests/helpers/test-home.ts';
 
 const cli = resolve(import.meta.dir, '../../src/cli/cli.ts');
 type Result = Awaited<ReturnType<Client['callTool']>>;
@@ -55,12 +54,8 @@ async function fixture() {
   initializeHome(home);
   const contracts = join(home, `runtime/camofox-${UPSTREAM_VERSION}/mcp/lib`);
   mkdirSync(contracts, { recursive: true });
-  const canonical = pathToFileURL(
-    resolve(
-      import.meta.dir,
-      '../../node_modules/@askjo/camofox-browser/mcp/lib/tool-contracts.mjs',
-    ),
-  ).href;
+  const canonical = import.meta
+    .resolve('@askjo/camofox-browser/mcp/lib/tool-contracts.mjs');
   writeFileSync(
     join(contracts, 'tool-contracts.mjs'),
     `export { TOOL_DEFS } from ${JSON.stringify(canonical)};\n`,

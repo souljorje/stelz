@@ -6,16 +6,18 @@ import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
-import { STELZ_VERSION } from '../../src/versions.ts';
-import { dedicatedProxyInputs } from '../../tests/helpers/dedicated-proxy.ts';
-import { routeProfileTools } from '../../tests/helpers/mcp-client.ts';
-import { proxyRedactor } from '../../tests/helpers/proxy-acceptance-helpers.ts';
-import { assertTestHome } from '../../tests/helpers/test-home.ts';
+import { type SiteId, SITES } from '#benchmarks/public-sites/sites/index.ts';
 import {
   readReportRuntime,
   reportEnvironment,
   type RunOutcome,
-} from '../shared/run-report.ts';
+} from '#benchmarks/shared/run-report.ts';
+import { STELZ_VERSION } from '#src/versions.ts';
+import { dedicatedProxyInputs } from '#tests/helpers/dedicated-proxy.ts';
+import { routeProfileTools } from '#tests/helpers/mcp-client.ts';
+import { proxyRedactor } from '#tests/helpers/proxy-acceptance-helpers.ts';
+import { assertTestHome } from '#tests/helpers/test-home.ts';
+
 import {
   type Call,
   checkSite,
@@ -32,7 +34,6 @@ import {
 } from './profile.ts';
 import { persist } from './report.ts';
 import { type Verdict } from './site.ts';
-import { type SiteId, SITES } from './sites/index.ts';
 
 const ROOT = resolve(import.meta.dir, '../..');
 const cliArgs = [

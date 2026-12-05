@@ -2,9 +2,9 @@ import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { zstdCompressSync } from 'node:zlib';
 
-import { fingerprintModel } from '../../src/browser/camoufox.ts';
-import { GEOIP_SOURCES, geoipFile, hash } from '../../src/browser/location.ts';
-import { UPSTREAM_VERSION } from '../../src/versions.ts';
+import { fingerprintModel } from '#src/browser/camoufox.ts';
+import { GEOIP_SOURCES, geoipFile, hash } from '#src/browser/location.ts';
+import { UPSTREAM_VERSION } from '#src/versions.ts';
 
 // Minimal real MMDB: one node maps every IP to the same synthetic location.
 // It exercises the pinned reader without downloading production data in unit tests.

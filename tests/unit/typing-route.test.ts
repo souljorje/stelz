@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { upstreamTyping } from '../helpers/upstream-typing.ts';
+import { upstreamTyping } from '#tests/helpers/upstream-typing.ts';
 
 test('Stelz typing retains its upstream tab lock beyond the handler deadline', async () => {
   let finish!: () => void;

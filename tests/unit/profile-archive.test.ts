@@ -24,13 +24,13 @@ import { deflateRawSync } from 'node:zlib';
 import {
   readProfileArchive,
   writeProfileArchive,
-} from '../../src/profiles/profile-archive.ts';
+} from '#src/profiles/profile-archive.ts';
 import {
   type ArchiveMetadata,
   type ProfileArchiveManifest,
   ProfileTransferError,
   type TransferProgress,
-} from '../../src/profiles/profile-transfer-types.ts';
+} from '#src/profiles/profile-transfer-types.ts';
 
 // The runtime dependencies belong to the publishable workspace package.
 const { ZipFile } = createRequire(

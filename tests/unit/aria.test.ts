@@ -1,13 +1,13 @@
 import { expect, test } from 'bun:test';
 
-import { parseAria } from '../../src/browser/aria.ts';
+import { parseAria } from '#src/browser/aria.ts';
 import {
   annotate,
   google,
   helpers,
   shop,
   withFrame,
-} from '../helpers/aria-fixtures.ts';
+} from '#tests/helpers/aria-fixtures.ts';
 
 const pick = (yaml: string, role: string, name?: string) =>
   parseAria(yaml).find(

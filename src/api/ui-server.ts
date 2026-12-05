@@ -1,4 +1,5 @@
-import { transferLimits } from '../profiles/profile-transfer-types.ts';
+import { transferLimits } from '#src/profiles/profile-transfer-types.ts';
+
 import {
   createUiApp,
   createUiSessionState,

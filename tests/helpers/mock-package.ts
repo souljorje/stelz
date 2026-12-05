@@ -8,7 +8,7 @@ import {
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { ROOT } from '../../src/paths.ts';
+import { ROOT } from '#src/paths.ts';
 
 /** Exercise the real source CLI against a fixture package with a mock compiled plugin. */
 export function createMockPackage(parent: string) {

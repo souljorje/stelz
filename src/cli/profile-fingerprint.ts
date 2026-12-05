@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import type { FingerprintValidationResult } from '../browser/fingerprint-validation.ts';
+import type { FingerprintValidationResult } from '#src/browser/fingerprint-validation.ts';
 import {
   CONFIG_FILE,
   dir,
@@ -10,17 +10,17 @@ import {
   type Profile,
   STATE,
   validateSettings,
-} from '../profiles/config.ts';
+} from '#src/profiles/config.ts';
 import {
   checkSavedFingerprint,
   engineFileSha256,
   isEngineHashMismatch,
   readSavedFingerprint,
-} from '../profiles/fingerprint-check.ts';
+} from '#src/profiles/fingerprint-check.ts';
 import {
   checkCatalogDirectory,
   readCatalogFiles,
-} from '../profiles/profile-catalog.ts';
+} from '#src/profiles/profile-catalog.ts';
 
 export const fingerprintUsage =
   'stelz profile fingerprint check PROFILE [--json]';

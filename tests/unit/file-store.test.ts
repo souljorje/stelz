@@ -17,7 +17,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { createFileStore, FILE_LIMITS } from '../../src/profiles/file-store.ts';
+import { createFileStore, FILE_LIMITS } from '#src/profiles/file-store.ts';
 
 const homes: string[] = [];
 function fixture() {
@@ -235,10 +235,7 @@ test('competing processes share the file-count quota and reclaim interrupted par
   try {
     const line = await node.stdout.getReader().read();
     expect(Buffer.from(line.value!).toString()).toBe('locked\n');
-    const storeUrl = new URL(
-      '../../src/profiles/file-store.ts',
-      import.meta.url,
-    ).href;
+    const storeUrl = import.meta.resolve('#src/profiles/file-store.ts');
     const workers = [1, 2].map(() =>
       Bun.spawn(
         [

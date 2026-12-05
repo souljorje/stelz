@@ -3,13 +3,13 @@ import { describe, expect, test } from 'bun:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { UI_ACTIONS } from '../../src/api/contracts.ts';
+import { UI_ACTIONS } from '#src/api/contracts.ts';
 import type {
   UiNetwork,
   UiPhase,
   UiProfile,
   UiSnapshot,
-} from '../../src/api/contracts.ts';
+} from '#src/api/contracts.ts';
 import {
   actionReason,
   boundedLog,
@@ -22,11 +22,11 @@ import {
   proxyDisplay,
   redact,
   shellQuote,
-} from '../../ui/src/model.ts';
-import { ProfileDetail } from '../../ui/src/ProfileDetail.tsx';
-import { ProxyField } from '../../ui/src/ProxyField.tsx';
-import { ProfileGrantForm } from '../../ui/src/ScriptsForm.tsx';
-import { TypingForm } from '../../ui/src/TypingForm.tsx';
+} from '#ui/src/model.ts';
+import { ProfileDetail } from '#ui/src/ProfileDetail.tsx';
+import { ProxyField } from '#ui/src/ProxyField.tsx';
+import { ProfileGrantForm } from '#ui/src/ScriptsForm.tsx';
+import { TypingForm } from '#ui/src/TypingForm.tsx';
 
 const network: UiNetwork = {
   revision: 'revision-1',

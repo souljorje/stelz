@@ -11,7 +11,7 @@ import {
   fingerprintModel,
   launcher,
   pairedBrowser,
-} from '../../src/browser/camoufox.ts';
+} from '#src/browser/camoufox.ts';
 
 test('the exactly pinned camoufox still exports every internal that Stelz uses', () => {
   const pinned = JSON.parse(readFileSync('package.json', 'utf8')).dependencies

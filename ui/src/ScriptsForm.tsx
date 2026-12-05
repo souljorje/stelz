@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
-import type { UiProfile, UiScriptsUpdate } from '../../src/api/contracts.ts';
+import type { UiProfile, UiScriptsUpdate } from '#src/api/contracts.ts';
+
 import { errorMessage } from './api.ts';
 import { Notice } from './components';
 

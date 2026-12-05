@@ -17,7 +17,8 @@ import {
   isRuntimeId,
   json,
   type Profile,
-} from '../profiles/config.ts';
+} from '#src/profiles/config.ts';
+
 import { readDarwinBsdInfo } from './darwin-process.ts';
 
 // Keep the lock inode in place. The kernel releases flock when a process dies,

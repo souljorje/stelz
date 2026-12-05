@@ -1,5 +1,5 @@
-import type { FingerprintValidationResult } from '../browser/fingerprint-validation.ts';
-import type { TypingMode } from '../browser/typing.ts';
+import type { FingerprintValidationResult } from '#src/browser/fingerprint-validation.ts';
+import type { TypingMode } from '#src/browser/typing.ts';
 
 export type TransferFingerprint =
   | { status: 'uninitialized' }

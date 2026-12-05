@@ -8,7 +8,7 @@ import {
   type FingerprintValidationResult,
   normalizeFingerprintDiagnostics,
   validateSavedFingerprint,
-} from '../browser/fingerprint-validation.ts';
+} from '#src/browser/fingerprint-validation.ts';
 
 const MAX_PIN_BYTES = 16 * 1024 ** 2;
 

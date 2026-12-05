@@ -17,9 +17,9 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { isPreparedModel } from '../../src/browser/camoufox.ts';
-import { prepareModel } from '../../src/browser/setup.ts';
-import { fixtureModel } from '../helpers/geoip-fixture.ts';
+import { isPreparedModel } from '#src/browser/camoufox.ts';
+import { prepareModel } from '#src/browser/setup.ts';
+import { fixtureModel } from '#tests/helpers/geoip-fixture.ts';
 
 const root = resolve(import.meta.dir, '../..'),
   temporary: string[] = [];
@@ -45,10 +45,10 @@ function fixture() {
   cpSync(join(root, 'src'), join(project, 'src'), { recursive: true });
   file(
     join(project, 'src/setup-driver.ts'),
-    `import { setup } from "./browser/setup.ts";
+    `import { setup } from "#src/browser/setup.ts";
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import { start } from "./runtime/runtime.ts";
+import { start } from "#src/runtime/runtime.ts";
 const prepareBrowser = process.env.SETUP_TEST_BROWSER ? async () => ({ executable: process.env.SETUP_TEST_BROWSER!, source: "downloaded" as const }) : undefined;
 if (process.argv[2] === "setup") console.log(JSON.stringify(await setup({ yes: true, prepareBrowser, prepareModel: async stage => {
   if(process.env.SETUP_TEST_MODEL_FAIL) {
@@ -67,10 +67,14 @@ else if (process.argv[2] === "setup-unconfirmed") await setup({ confirm: async d
 else await start(process.argv[3]!);
 `,
   );
+  const { imports } = JSON.parse(
+    readFileSync(join(root, 'package.json'), 'utf8'),
+  );
   file(
     join(project, 'package.json'),
     JSON.stringify({
       type: 'module',
+      imports,
       version: '0.2.0',
       dependencies: {
         '@askjo/camofox-browser': '1.18.1',

@@ -1,12 +1,12 @@
 import { expect, test } from 'bun:test';
 
-import { deadline, entries } from '../../src/browser/catalog.ts';
+import { deadline, entries } from '#src/browser/catalog.ts';
 import {
   EVALUATE_MAX_MS,
   replyTimeout,
   serviceDeadline,
   WAIT_MAX_MS,
-} from '../../src/browser/deadlines.ts';
+} from '#src/browser/deadlines.ts';
 
 test('each layer waits longer than the layer that it calls', () => {
   for (const [tool, args] of [

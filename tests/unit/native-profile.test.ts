@@ -8,7 +8,7 @@ import { setImmediate } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 
-import { applyFingerprint } from '../../src/browser/fingerprint.ts';
+import { applyFingerprint } from '#src/browser/fingerprint.ts';
 import {
   claimProfileContext,
   createProfilePage,
@@ -16,26 +16,20 @@ import {
   protectProfileStartup,
   validateStartupGeometry,
   verifyProfileFingerprint,
-} from '../../src/browser/native-profile.ts';
-import * as ownership from '../../src/browser/page-ownership.ts';
-import type { StartupWindowObservation } from '../../src/browser/profile-windows.ts';
-import { UPSTREAM_VERSION } from '../../src/versions.ts';
-import { mockLauncherResources } from '../helpers/launcher-resources.ts';
+} from '#src/browser/native-profile.ts';
+import * as ownership from '#src/browser/page-ownership.ts';
+import type { StartupWindowObservation } from '#src/browser/profile-windows.ts';
+import { UPSTREAM_VERSION } from '#src/versions.ts';
+import { mockLauncherResources } from '#tests/helpers/launcher-resources.ts';
 
 mockLauncherResources();
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const leaseApi = await import(
-  new URL(
-    '../../node_modules/@askjo/camofox-browser/lib/page-lease.js',
-    import.meta.url,
-  ).href
+  import.meta.resolve('@askjo/camofox-browser/lib/page-lease.js')
 );
 const errors = await import(
-  new URL(
-    '../../node_modules/@askjo/camofox-browser/lib/browser-errors.js',
-    import.meta.url,
-  ).href
+  import.meta.resolve('@askjo/camofox-browser/lib/browser-errors.js')
 );
 
 // Exercise the pending patch without changing the shared dependency installation.

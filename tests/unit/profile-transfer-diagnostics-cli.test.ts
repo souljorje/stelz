@@ -9,8 +9,8 @@ import {
 } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import type { TransferFingerprintDiagnostic } from '../../src/profiles/profile-transfer-types.ts';
-import { createTestHome } from '../helpers/test-home.ts';
+import type { TransferFingerprintDiagnostic } from '#src/profiles/profile-transfer-types.ts';
+import { createTestHome } from '#tests/helpers/test-home.ts';
 
 const root = resolve(import.meta.dir, '../..');
 const cli = process.env.STELZ_TEST_CLI || join(root, 'src/cli/cli.ts');

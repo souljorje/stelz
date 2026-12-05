@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { launcher } from '../../src/browser/camoufox.ts';
+import { launcher } from '#src/browser/camoufox.ts';
 
 /** Tests use local launcher resources, never an installed browser or the user's cache. */
 export function mockLauncherResources() {

@@ -5,7 +5,7 @@ import {
   isTypingMode,
   parseTypingMode,
   type TypingMode,
-} from '../browser/typing.ts';
+} from '#src/browser/typing.ts';
 
 // Resolve defaults inside the service action queue, including edits made while running.
 export function profileTypingMode(

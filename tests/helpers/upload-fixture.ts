@@ -2,10 +2,7 @@ import { createContext, runInContext } from 'node:vm';
 
 import type { Locator, Page } from 'playwright-core';
 
-import {
-  fileActionBudget,
-  uploadInPage,
-} from '../../src/browser/file-actions.ts';
+import { fileActionBudget, uploadInPage } from '#src/browser/file-actions.ts';
 
 export const staged = ['one', 'two'].map((name) => ({
   file: { uploadId: crypto.randomUUID(), name, bytes: 1 },

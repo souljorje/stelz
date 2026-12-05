@@ -1,4 +1,4 @@
-import { scoreVerdict, site } from '../site.ts';
+import { scoreVerdict, site } from '#benchmarks/public-sites/site.ts';
 
 export default site({
   id: 'recaptcha-demo',

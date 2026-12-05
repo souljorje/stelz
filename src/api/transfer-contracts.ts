@@ -4,7 +4,7 @@ import type {
   ProfileImportResult,
   TransferFingerprintDiagnostic,
   TransferProgress,
-} from '../profiles/profile-transfer-types.ts';
+} from '#src/profiles/profile-transfer-types.ts';
 export type { ImportSelection, ProfileImportPreview, ProfileImportResult };
 export type UiTransfer = {
   id: string;

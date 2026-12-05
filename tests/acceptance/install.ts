@@ -12,12 +12,12 @@ import {
   assertArchiveUnchanged,
   inspectPackageArchive,
   packageArguments,
-} from '../../scripts/package-archive.ts';
-import { pairedBrowser } from '../../src/browser/camoufox.ts';
-import { STELZ_VERSION } from '../../src/versions.ts';
-import { fixtureModel, managedFixture } from '../helpers/geoip-fixture.ts';
-import { nativeSmoke } from '../helpers/native-dependencies.ts';
-import { createTestHome } from '../helpers/test-home.ts';
+} from '#scripts/package-archive.ts';
+import { pairedBrowser } from '#src/browser/camoufox.ts';
+import { STELZ_VERSION } from '#src/versions.ts';
+import { fixtureModel, managedFixture } from '#tests/helpers/geoip-fixture.ts';
+import { nativeSmoke } from '#tests/helpers/native-dependencies.ts';
+import { createTestHome } from '#tests/helpers/test-home.ts';
 
 // Each run installs into a new prefix.
 export async function installPackage(

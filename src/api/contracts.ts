@@ -1,6 +1,6 @@
-import type { LocationResult } from '../browser/location.ts';
-import type { TypingMode } from '../browser/typing.ts';
-export type { TypingMode } from '../browser/typing.ts';
+import type { LocationResult } from '#src/browser/location.ts';
+import type { TypingMode } from '#src/browser/typing.ts';
+export type { TypingMode } from '#src/browser/typing.ts';
 
 export const UI_ACTIONS = [
   'start',
@@ -128,12 +128,12 @@ export type UiDiagnostics = {
 export type {
   NetworkUpdate as UiNetworkUpdate,
   ProfileCreate as UiProfileCreate,
-} from '../profiles/profile-configuration-types.ts';
+} from '#src/profiles/profile-configuration-types.ts';
 export type {
   TypingUpdate as UiTypingUpdate,
   ScriptsUpdate as UiScriptsUpdate,
-} from '../profiles/profile-configuration-types.ts';
-export type { ProfileRename as UiProfileRename } from '../profiles/profile-configuration-types.ts';
+} from '#src/profiles/profile-configuration-types.ts';
+export type { ProfileRename as UiProfileRename } from '#src/profiles/profile-configuration-types.ts';
 export type UiModel = {
   snapshot(): Promise<UiSnapshot>;
   hasProfile(id: string): Promise<boolean>;

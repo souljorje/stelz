@@ -1,4 +1,5 @@
-import { FILE_COUNT, FILE_ID } from '../profiles/file-contract.ts';
+import { FILE_COUNT, FILE_ID } from '#src/profiles/file-contract.ts';
+
 import {
   ACTION_LIMIT_MS,
   EVALUATE_DEFAULT_MS,

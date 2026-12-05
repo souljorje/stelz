@@ -1,17 +1,17 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { ACTION_LIMIT_MS } from '../browser/deadlines.ts';
+import { ACTION_LIMIT_MS } from '#src/browser/deadlines.ts';
 import {
   commitFingerprint,
   type FingerprintOwner,
   writeInitialized,
-} from '../browser/fingerprint-transaction.ts';
+} from '#src/browser/fingerprint-transaction.ts';
 import {
   locationFailure,
   readLocationRecord,
   writeLocationRecord,
-} from '../browser/location.ts';
+} from '#src/browser/location.ts';
 import {
   base,
   configurationHash,
@@ -30,7 +30,8 @@ import {
   STATE,
   typingMode,
   upstream,
-} from '../profiles/config.ts';
+} from '#src/profiles/config.ts';
+
 import { assertLocationCurrent } from './location-preflight.ts';
 import { assertRuntimePlugin } from './runtime-plugin.ts';
 import { key, lock, processStart, rotateLog, type Running } from './runtime.ts';

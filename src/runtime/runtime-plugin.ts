@@ -1,7 +1,7 @@
 import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { ROOT, upstream as currentUpstream } from '../profiles/config.ts';
+import { ROOT, upstream as currentUpstream } from '#src/profiles/config.ts';
 
 // The installed plugin must match the current supervisor's launch fields.
 export function assertRuntimePlugin(

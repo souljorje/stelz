@@ -6,13 +6,13 @@ import type {
   UiModel,
   UiProfile,
   UiSnapshot,
-} from '../../src/api/contracts.ts';
+} from '#src/api/contracts.ts';
 import {
   createUiApp,
   createUiServer,
   createUiSessionState,
-} from '../../src/api/ui-server.ts';
-import { isTypingMode } from '../../src/browser/typing.ts';
+} from '#src/api/ui-server.ts';
+import { isTypingMode } from '#src/browser/typing.ts';
 
 function profile(id = 'profile-02'): UiProfile {
   return {

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { UiProfile } from '../../src/api/contracts.ts';
+import type { UiProfile } from '#src/api/contracts.ts';
 import type {
   UiTransfer,
   UiTransferImport,
-} from '../../src/api/transfer-contracts.ts';
+} from '#src/api/transfer-contracts.ts';
+
 import { ApiError, errorMessage, request } from './api.ts';
 
 type Intent =

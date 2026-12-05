@@ -10,14 +10,11 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { NO_MEMORY_RESTART } from '../../src/profiles/config.ts';
-import {
-  processStart,
-  type Running,
-} from '../../src/runtime/profile-process.ts';
-import { UPSTREAM_VERSION } from '../../src/versions.ts';
-import { fixtureLocation } from '../helpers/geoip-fixture.ts';
-import { createMockPackage } from '../helpers/mock-package.ts';
+import { NO_MEMORY_RESTART } from '#src/profiles/config.ts';
+import { processStart, type Running } from '#src/runtime/profile-process.ts';
+import { UPSTREAM_VERSION } from '#src/versions.ts';
+import { fixtureLocation } from '#tests/helpers/geoip-fixture.ts';
+import { createMockPackage } from '#tests/helpers/mock-package.ts';
 
 function fixture() {
   const home = mkdtempSync(join(tmpdir(), 'stelz-concurrency-'));

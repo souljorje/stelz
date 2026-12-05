@@ -33,10 +33,11 @@ import {
   secret,
   STATE,
   UPSTREAM_VERSION,
-} from '../profiles/config.ts';
-import { removeSecret } from '../profiles/profile-configuration.ts';
-import { lock, type Running, running } from '../runtime/runtime.ts';
-import { STELZ_VERSION } from '../versions.ts';
+} from '#src/profiles/config.ts';
+import { removeSecret } from '#src/profiles/profile-configuration.ts';
+import { lock, type Running, running } from '#src/runtime/runtime.ts';
+import { STELZ_VERSION } from '#src/versions.ts';
+
 import {
   browserPlan,
   browserReleaseSources,

@@ -1,5 +1,9 @@
 // One loopback fixture per local task. Expected values come from the task file, so data and checks cannot drift.
-import type { Fixture, FixtureFactory, Task } from '../runners/contracts.ts';
+import type {
+  Fixture,
+  FixtureFactory,
+  Task,
+} from '#benchmarks/agent/runners/contracts.ts';
 
 const token = () => crypto.randomUUID();
 const escape = (text: string) =>

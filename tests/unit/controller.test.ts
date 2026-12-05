@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { createControllerLease } from '../../src/mcp/controller.ts';
+import { createControllerLease } from '#src/mcp/controller.ts';
 const a = { id: 'connection-a', pid: 10, label: 'Client A' },
   b = { id: 'connection-b', pid: 20, label: 'Client B' };
 test('one profile rejects a second controller until release', async () => {
