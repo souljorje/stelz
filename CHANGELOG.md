@@ -1,5 +1,17 @@
 # stelz
 
+## 0.7.0
+
+### Minor Changes
+
+- 076a157: Profiles use this machine's real GPU when Camoufox selects native rendering. Profiles on the same host share its graphics output. Stelz ignores saved GPU claims during Start.
+- 1d876ee: Add **Allow files** to control uploads and downloads in a profile's own `files/` folder. Stage local files with `stelz profile files stage`. Use file IDs in MCP and SDK calls. Upload to an exact file input or through a native file chooser. Save browser downloads even when an explicit wait expires. Add trusted right click for page context menus.
+- 76c174e: Upgrade to Node.js 26 or later before you run `stelz setup`.
+
+### Patch Changes
+
+- 045c4f9: Start profiles faster by reusing Camoufox's host GPU reading when the probe inputs match.
+
 ## 0.6.3
 
 ### Patch Changes
