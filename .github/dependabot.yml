@@ -14,6 +14,12 @@ updates:
       other-packages:
         patterns:
           - "*"
+    ignore:
+      # camoufox 0.5.9 supports playwright-core below 1.63. Upgrade the browser stack together.
+      - dependency-name: "playwright-core"
+        versions: [">=1.63"]
+      # camofox-browser pins better-sqlite3 exactly. Change it only with camofox-browser.
+      - dependency-name: "better-sqlite3"
     commit-message:
       prefix: "chore(deps)"
 
