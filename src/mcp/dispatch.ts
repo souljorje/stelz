@@ -25,7 +25,7 @@ const profileProperty = {
 const handleProperty = {
   type: 'string',
   minLength: 1,
-  description: 'Acquired control handle.',
+  description: 'Save the exact handle from profile_acquire for later calls.',
 };
 const profileId = /^[a-z][a-z0-9-]{0,63}$/;
 
