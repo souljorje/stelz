@@ -49,12 +49,15 @@ export function oneOf<T extends string>(
   return selected;
 }
 
-export function number(value: unknown, field: string) {
-  check(
-    typeof value === 'number' && Number.isFinite(value) && value >= 0,
-    field,
-  );
+function finiteNumber(value: unknown, field: string) {
+  check(typeof value === 'number' && Number.isFinite(value), field);
   return value;
+}
+
+export function number(value: unknown, field: string) {
+  const n = finiteNumber(value, field);
+  check(n >= 0, field);
+  return n;
 }
 
 export function count(value: unknown, field: string) {
@@ -70,7 +73,11 @@ export function nullable<T>(
   return value === null ? null : project(value);
 }
 
-export function distribution(value: unknown, field: string) {
+export function distribution(
+  value: unknown,
+  field: string,
+  { signed = false } = {},
+) {
   const {
     count: samples,
     min: low,
@@ -82,9 +89,10 @@ export function distribution(value: unknown, field: string) {
     check(low === null && middle === null && high === null, field);
     return { count: 0, median: null, min: null, max: null };
   }
-  const min = number(low, field);
-  const median = number(middle, field);
-  const max = number(high, field);
+  const parse = signed ? finiteNumber : number;
+  const min = parse(low, field);
+  const median = parse(middle, field);
+  const max = parse(high, field);
   check(min <= median && median <= max, field);
   return { count: n, median, min, max };
 }

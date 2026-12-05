@@ -38,19 +38,35 @@ type Routes = Record<
   (request: Request) => Response | Promise<Response>
 >;
 
-function serve(routes: Routes, state: () => Record<string, boolean>): Fixture {
+export function serve(
+  routes: Routes,
+  state: () => Record<string, boolean>,
+  {
+    basePath = '',
+    maxRequestBodySize,
+  }: {
+    basePath?: string;
+    maxRequestBodySize?: number;
+  } = {},
+): Fixture {
   let visited = false;
+  const rootPath = basePath + '/';
   const server = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
+    maxRequestBodySize,
     fetch(request) {
-      const path = new URL(request.url).pathname;
+      const pathname = new URL(request.url).pathname;
+      if (!pathname.startsWith(rootPath)) {
+        return missing();
+      }
+      const path = pathname.slice(basePath.length);
       visited ||= request.method === 'GET' && path === '/';
       return routes[`${request.method} ${path}`]?.(request) ?? missing();
     },
   });
   return {
-    url: server.url.href,
+    url: server.url.origin + rootPath,
     stop: () => server.stop(true),
     state: () => ({ visited, ...state() }),
   };

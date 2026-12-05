@@ -921,5 +921,5 @@ export async function runBatch(input: BatchInput) {
     )
       ? 1
       : 0;
-  return { directory, summaryPath: paths.json, exitCode };
+  return { directory, summaryPath: paths.json, exitCode, results };
 }
