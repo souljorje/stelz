@@ -536,7 +536,7 @@
     "provenance": {
       "runDateUtc": "2026-12-05",
       "stelzVersion": "0.7.0",
-      "gitCommit": "47a7906bb6adc6ac908b660f6d28cde78190d36e",
+      "gitCommit": "1fff683cf720588070d44590b5bcdab77b52404f",
       "browserBuild": "v158.0.1-beta.41",
       "architecture": "arm64",
       "cpuModel": "Apple M1 Max",
@@ -551,12 +551,12 @@
       }
     },
     "outcomes": {
-      "auto": 5,
+      "auto": 6,
       "human-assisted": 0,
       "incomplete": 0
     },
     "verdicts": {
-      "PASS": 5,
+      "PASS": 6,
       "FAIL": 0,
       "INCONCLUSIVE": 0,
       "UNSUPPORTED": 0,
@@ -567,32 +567,39 @@
         "id": "fingerprint-playground",
         "outcome": "auto",
         "verdict": "PASS",
-        "durationMs": 6222
+        "durationMs": 6190
       },
       {
         "id": "fingerprint-web-scraping",
         "outcome": "auto",
         "verdict": "PASS",
-        "durationMs": 5910
+        "durationMs": 5537
       },
       {
         "id": "rebrowser",
         "outcome": "auto",
         "verdict": "PASS",
-        "durationMs": 2784
+        "durationMs": 2602
       },
       {
         "id": "recaptcha-demo",
         "outcome": "auto",
         "verdict": "PASS",
-        "durationMs": 3250,
+        "durationMs": 3641,
+        "score": 0.9
+      },
+      {
+        "id": "cleantalk-recaptcha",
+        "outcome": "auto",
+        "verdict": "PASS",
+        "durationMs": 18378,
         "score": 0.9
       },
       {
         "id": "turnstile-demo",
         "outcome": "auto",
         "verdict": "PASS",
-        "durationMs": 4332
+        "durationMs": 4178
       }
     ]
   },
