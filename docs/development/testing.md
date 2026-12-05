@@ -39,6 +39,7 @@ modified: 2026-11-18T08:35:49Z
 | `tests/acceptance/` | Package, setup, proxy, and human checks | [Acceptance](acceptance.md) |
 | `tests/helpers/` | Shared product test helpers | When a test imports them |
 | `benchmarks/agent/` | Agent tasks and runner tests | `bench:agent` on demand. `bun run check` runs the tests. |
+| [`benchmarks/behaviour/`](../../benchmarks/behaviour/README.md) | Local input and window measurements | `bench:behaviour` on demand |
 | `benchmarks/public-sites/` | Site verdict checks and runner tests | `bench:public` on demand. `bun run check` runs the tests. |
 | `benchmarks/runtime-performance/` | Runtime timing and resource measurements | `bench:runtime` on demand |
 | `benchmarks/shared/` | Shared benchmark report helpers | When a suite imports them |
