@@ -122,7 +122,7 @@ async function main([prefix, ...command]: string[]) {
     : null;
   const inScope = publicSite?.publicScope(siteId!);
   const { trajectory, status, hashes } = recordingPaths(prefix);
-  const requests = new Map<Id, Call>();
+  const requests = new Map<Id, Call | null>();
   const failures = new Set<number>();
   let journal: number | undefined;
   let index = fingerprintIndex();
@@ -194,6 +194,12 @@ async function main([prefix, ...command]: string[]) {
   }
 
   function fromClient(message: Message | null) {
+    if (publicSite && message?.id != null && message.method !== undefined) {
+      if (requests.has(message.id)) {
+        return false;
+      }
+      requests.set(message.id, null);
+    }
     if (
       message?.id == null ||
       message.method !== 'tools/call' ||
@@ -264,10 +270,10 @@ async function main([prefix, ...command]: string[]) {
       return;
     }
     const call = requests.get(message.id);
+    requests.delete(message.id);
     if (!call) {
       return;
     }
-    requests.delete(message.id);
     const success = !('error' in message || message.result?.isError);
     if (publicSite && success && call.tool === 'tab_navigate') {
       const data = toolData(message);
@@ -277,6 +283,11 @@ async function main([prefix, ...command]: string[]) {
     const durationMs = Math.round(performance.now() - call.began);
     const blocks = message.result?.content;
     const content = Array.isArray(blocks) ? blocks : [];
+    const wait = publicSite && call.tool === 'tab_wait' && toolData(message);
+    if (content[0] && wait && Object.hasOwn(wait, 'matched')) {
+      delete wait.matched;
+      content[0].text = JSON.stringify(wait);
+    }
     const texts = content.flatMap((block) =>
       block?.type === 'text' && typeof block.text === 'string'
         ? [block.text]

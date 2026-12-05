@@ -448,11 +448,14 @@ export async function checkSite({
   };
   const call: Call = async (name, args) =>
     textResult(await request(name, args));
-  const waitFor = async (condition: Record<string, unknown>) => {
+  const waitFor = async (
+    condition: Record<string, unknown>,
+    durationMs = pollMs,
+  ) => {
     const { found, reason } = await call('tab_wait', {
       tabId: site.tabId,
       ...condition,
-      timeout: Math.max(0, Math.min(pollMs, remaining() - 250)),
+      timeout: Math.max(0, Math.min(durationMs, remaining() - 250)),
     });
     if (reason === 'paused' || reason === 'releasing') {
       throw Error('The page wait ended while the profile was ' + reason + '.');
@@ -596,7 +599,10 @@ export async function checkSite({
         const target = step.waitFor;
         const label = 'text' in target ? target.text : target.name;
         apply(pending(`Waiting for "${label}".`));
-        if ((await waitFor(waitCondition(target))) || step.optional) {
+        if (
+          (await waitFor(waitCondition(target), step.timeoutMs)) ||
+          step.optional
+        ) {
           stepIndex++;
         }
         continue;

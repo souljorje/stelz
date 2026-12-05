@@ -5,7 +5,15 @@ export default site({
   name: 'CleanTalk reCAPTCHA v3 score test',
   checks: 'reCAPTCHA v3 score',
   url: 'https://cleantalk.org/recaptcha-v3-score-test',
-  steps: [{ click: { role: 'button', name: 'Run v3 Score Test' } }],
+  steps: [
+    { scroll: { direction: 'up', amount: 1 } },
+    {
+      waitFor: { text: 'Your reCAPTCHA score is ready' },
+      optional: true,
+      timeoutMs: 10_000,
+    },
+    { click: { role: 'button', name: 'Run v3 Score Test' } },
+  ],
   privateEvidence: true,
   agentGoal:
     'Run only the v3 test. Set observe: "none" for the click. End page actions after the click. The private evaluator reads the result.',
@@ -33,6 +41,13 @@ export default site({
     },
   }),
   examples: [
+    // Captured after the foreground wait.
+    [
+      { score: 1, success: true, actionMatch: true },
+      'PASS',
+      'published a numeric score',
+      { score: 1, details: { Success: 'true', 'Action match': 'true' } },
+    ],
     // Synthetic boundary case for a numeric score of zero.
     [
       { score: 0, success: true, actionMatch: false },

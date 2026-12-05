@@ -120,7 +120,7 @@ function mock(site: SiteId = 'turnstile-demo', handle?: Handler) {
           }
           case 'tab_snapshot': {
             const site = tabs.get(String(args.tabId))!;
-            const step = site.steps?.[0];
+            const step = site.steps?.find((step) => 'click' in step);
             return reply(
               {
                 url: site.url,
@@ -566,10 +566,11 @@ test.each([false, true])(
   },
 );
 
-test('CleanTalk clicks v3 once, polls for zero, and withholds only its raw evidence', async () => {
+test('CleanTalk scrolls, waits, clicks v3 once, and withholds its raw evidence', async () => {
   let active = false;
   let clicked = false;
   let reads = 0;
+  const zero = cleanTalk.examples.find(([reading]) => reading.score === 0)![0];
   const privateText = 'Request IP: 192.0.2.1';
   const run = mock(cleanTalk.id, ({ name, args }) => {
     if (name === 'tab_create') {
@@ -577,6 +578,10 @@ test('CleanTalk clicks v3 once, polls for zero, and withholds only its raw evide
     }
     if (!active) {
       return;
+    }
+    if (name === 'tab_wait') {
+      run.advance(Number(args.timeout));
+      return reply({ found: false, reason: 'timeout' });
     }
     if (name === 'tab_click') {
       clicked = true;
@@ -587,7 +592,10 @@ test('CleanTalk clicks v3 once, polls for zero, and withholds only its raw evide
     if (name === 'tab_evaluate') {
       return reply({
         ok: true,
-        result: cleanTalk.examples[++reads === 1 ? 1 : 0]![0],
+        result:
+          ++reads === 1
+            ? { score: null, success: null, actionMatch: null }
+            : zero,
       });
     }
   });
@@ -598,13 +606,23 @@ test('CleanTalk clicks v3 once, polls for zero, and withholds only its raw evide
   const calls = run.calls.filter(({ args }) => args.tabId === result.tabId);
   expect(calls.map(({ name }) => name)).toEqual([
     'tab_snapshot',
+    'tab_scroll',
+    'tab_snapshot',
+    'tab_wait',
+    'tab_snapshot',
     'tab_click',
     'tab_snapshot',
     'tab_evaluate',
     'tab_snapshot',
     'tab_evaluate',
   ]);
-  expect(calls[1]!.args).toMatchObject({
+  expect(calls[1]!.args).toMatchObject({ direction: 'up', amount: 1 });
+  expect(calls[3]!.args).toMatchObject({
+    contains: 'Your reCAPTCHA score is ready',
+    timeout: 10_000,
+  });
+  expect(calls[5]!.timeout).toBe(SITE_DEADLINE_MS - 10_000);
+  expect(calls[5]!.args).toMatchObject({
     target: { role: 'button', name: 'Run v3 Score Test' },
     observe: 'none',
   });
@@ -612,7 +630,7 @@ test('CleanTalk clicks v3 once, polls for zero, and withholds only its raw evide
     calls
       .filter(({ name }) => name === 'tab_snapshot')
       .map(({ args }) => args.includeScreenshot),
-  ).toEqual([false, false, false]);
+  ).toEqual([false, false, false, false, false]);
   expect(result).toMatchObject({
     status: 'PASS',
     score: 0,
@@ -630,6 +648,19 @@ test('CleanTalk clicks v3 once, polls for zero, and withholds only its raw evide
     );
   }
   expect(publicRunPassed(report)).toBe(true);
+});
+
+test('an explicit wait leaves the site deadline margin', async () => {
+  const run = mock(cleanTalk.id, ({ name }) => {
+    if (name === 'tab_scroll') {
+      run.advance(1_000);
+    }
+  });
+  await runPublicSites({ ...run.options, timeoutMs: 8_000 });
+  expect(run.calls.find(({ name }) => name === 'tab_wait')).toMatchObject({
+    args: { timeout: 6_750 },
+    timeout: 7_000,
+  });
 });
 
 test('poll mode waits between reads and stops at the first verdict', async () => {

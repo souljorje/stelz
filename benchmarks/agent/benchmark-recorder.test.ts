@@ -286,6 +286,19 @@ test.each([
         await send(request(9, 'profile_acquire', { profileId: 'other' }), 9);
         await send(request(10, 'profile_acquire', { profileId }), 10);
       }
+      await send(
+        request(12, 'tab_scroll', { ...args, direction: 'up', amount: 1 }),
+        12,
+      );
+      await send(
+        request(13, 'tab_wait', {
+          ...args,
+          contains: 'Your reCAPTCHA score is ready',
+          timeout: 10_000,
+        }).concat('\n', request(13, 'tab_snapshot')),
+        13,
+      );
+      expect(received).toContain('{\\"found\\":true,\\"waitedMs\\":15}');
       const click = {
         ...args,
         target: { role: 'button', name: 'Run v3 Score Test' },
@@ -337,6 +350,9 @@ test.each([
           ? ['profile_acquire', 'fixture/reply-acquire', 'profile_acquire']
           : []),
         'tab_snapshot',
+        'tab_scroll',
+        'tab_wait',
+        'tab_snapshot',
         ...(cancelsClick ? ['notifications/cancelled'] : []),
         ...(allowsClick ? ['tab_click'] : []),
         ...(reacquires ? ['profile_acquire', 'notifications/cancelled'] : []),
@@ -347,13 +363,16 @@ test.each([
         expect(received).not.toContain('"id":11,');
       }
       if (cancelsClick) {
-        expect(forwarded[5]).toEqual(JSON.parse(cancel('6')));
+        expect(forwarded.at(-2)).toEqual(JSON.parse(cancel('6')));
         expect(received).not.toContain('"id":6,');
       }
-      const privateCheck = forwarded.find(
+      const privateChecks = forwarded.filter(
         ({ params }) => params?.name === 'tab_snapshot',
       );
-      expect(privateCheck.params.arguments).toEqual(snapshot);
+      for (const check of privateChecks) {
+        expect(check.params.arguments).toEqual(snapshot);
+        expect(received).not.toContain(check.id);
+      }
       expect(forwarded.at(-1).params.arguments).toEqual({
         profileId,
         controlHandle: handle,
@@ -362,7 +381,6 @@ test.each([
         /tab_snapshot|profile_release|Verify you are human/,
       );
       expect(received).not.toContain(privateSnapshotText);
-      expect(received).not.toContain(privateCheck.id);
       expect(received).not.toContain(forwarded.at(-1).id);
       const journal = journalIdentity(statSync(hashes, { bigint: true }));
       const receipts = readFileSync(status, 'utf8');
@@ -387,6 +405,8 @@ test.each([
               ['profile_acquire', 'error', {}],
             ]
           : []),
+        ['tab_scroll', 'success', {}],
+        ['tab_wait', 'success', {}],
         ...(allowsClick ? Array(2).fill(['[out-of-scope]', 'error', {}]) : []),
         ...(holdsSnapshot
           ? []

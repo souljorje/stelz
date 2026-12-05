@@ -65,9 +65,9 @@ function instruction(step: Step, privateEvidence?: true) {
     return `Call tab_scroll ${direction} once${amount === undefined ? '' : ` with amount ${amount}`}.`;
   }
   const condition = JSON.stringify(waitCondition(step.waitFor));
-  return step.optional
-    ? `Call tab_wait once with ${condition} and timeout 2000. Continue if absent.`
-    : `Call tab_wait once with ${condition} and timeout 10000. Report if absent.`;
+  const timeout = step.timeoutMs ?? (step.optional ? 2_000 : 10_000);
+  const ifAbsent = step.optional ? 'Continue' : 'Report';
+  return `Call tab_wait once with ${condition} and timeout ${timeout}. ${ifAbsent} if absent.`;
 }
 
 export function publicTasks(): Task[] {
@@ -92,6 +92,9 @@ export function publicTasks(): Task[] {
 
 export function publicScope(id: string) {
   const { url, steps = [], privateEvidence } = publicRules(id);
+  const ordered = steps.some(
+    (step) => 'waitFor' in step && step.timeoutMs !== undefined,
+  );
   const remaining = [...steps];
   let tabId: string | undefined;
   return (name: string, args: Record<string, unknown>) => {
@@ -114,11 +117,14 @@ export function publicScope(id: string) {
     if (!tabId || args.tabId !== tabId) {
       return false;
     }
-    const target = args.target as
-      { role?: unknown; name?: unknown } | undefined;
     const index = remaining.findIndex((step) => {
+      const target = args.target as
+        { role?: unknown; name?: unknown } | undefined;
       if (name === 'tab_wait') {
-        if (!('waitFor' in step)) {
+        if (
+          !('waitFor' in step) ||
+          (step.timeoutMs !== undefined && args.timeout !== step.timeoutMs)
+        ) {
           return false;
         }
         const expected = step.waitFor;
@@ -147,7 +153,7 @@ export function publicScope(id: string) {
         (args.button === undefined || args.button === 'left')
       );
     });
-    if (index < 0) {
+    if (index < 0 || (ordered && index !== 0)) {
       return false;
     }
     remaining.splice(index, 1);

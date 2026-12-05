@@ -75,7 +75,7 @@ test('a declared click is in scope only once', () => {
   expect(inScope('tab_click', args)).toBe(false);
 });
 
-test('Pixelscan permits one declared scroll and one declared wait on the target tab', () => {
+test('Pixelscan permits its declared wait before its declared scroll, once each', () => {
   const inScope = publicScope('pixelscan');
   const scroll = { tabId, direction: 'up', amount: 1 };
   const wait = { tabId, target: { role: 'button', name: 'Restart' } };
@@ -84,21 +84,55 @@ test('Pixelscan permits one declared scroll and one declared wait on the target 
   ).toBe(true);
   expect(inScope('tab_scroll', { ...scroll, tabId: otherTabId })).toBe(false);
   expect(inScope('tab_scroll', { ...scroll, amount: 2 })).toBe(false);
-  expect(inScope('tab_scroll', scroll)).toBe(true);
-  expect(inScope('tab_scroll', scroll)).toBe(false);
   expect(inScope('tab_wait', wait)).toBe(true);
   expect(inScope('tab_wait', wait)).toBe(false);
+  expect(inScope('tab_scroll', scroll)).toBe(true);
+  expect(inScope('tab_scroll', scroll)).toBe(false);
 });
 
-test('CleanTalk permits a v3 click with no result observation', () => {
+test('CleanTalk declares a scroll and optional wait before one private v3 click', () => {
   const id = 'cleantalk-recaptcha';
   const { url } = publicRules(id);
+  const task = tasks.find((task) => task.id === id)!;
+  expect(
+    task.instruction
+      .split('\n')
+      .filter((line) => /^Call tab_(scroll|wait|click)\b/.test(line)),
+  ).toEqual([
+    'Call tab_scroll up once with amount 1.',
+    'Call tab_wait once with {"contains":"Your reCAPTCHA score is ready"} and timeout 10000. Continue if absent.',
+    'Call tab_click once with target {"role":"button","name":"Run v3 Score Test"} and observe "none".',
+  ]);
   const inScope = publicScope(id);
   expect(inScope('tab_navigate', { url, tabId })).toBe(true);
-  const args = { tabId, target: { role: 'button', name: 'Run v3 Score Test' } };
-  expect(inScope('tab_click', args)).toBe(false);
-  expect(inScope('tab_click', { ...args, observe: 'none' })).toBe(true);
-  expect(inScope('tab_wait', { tabId, contains: 'Request IP' })).toBe(false);
+  const scroll = { tabId, direction: 'up', amount: 1 };
+  const wait = { tabId, contains: 'Your reCAPTCHA score is ready' };
+  const click = {
+    tabId,
+    target: { role: 'button', name: 'Run v3 Score Test' },
+    observe: 'none',
+  };
+  expect(inScope('tab_click', click)).toBe(false);
+  expect(inScope('tab_wait', { ...wait, timeout: 10_000 })).toBe(false);
+  expect(inScope('tab_scroll', scroll)).toBe(true);
+  expect(inScope('tab_scroll', scroll)).toBe(false);
+  expect(inScope('tab_click', click)).toBe(false);
+  expect(inScope('tab_wait', wait)).toBe(false);
+  expect(inScope('tab_wait', { ...wait, timeout: 2_000 })).toBe(false);
+  expect(
+    inScope('tab_wait', { tabId, contains: 'Request IP', timeout: 10_000 }),
+  ).toBe(false);
+  expect(inScope('tab_wait', { ...wait, timeout: 10_000 })).toBe(true);
+  expect(inScope('tab_wait', { ...wait, timeout: 10_000 })).toBe(false);
+  expect(inScope('tab_click', { tabId, target: click.target })).toBe(false);
+  expect(
+    inScope('tab_click', {
+      ...click,
+      target: { role: 'button', name: 'Run v2 Checkbox Test' },
+    }),
+  ).toBe(false);
+  expect(inScope('tab_click', click)).toBe(true);
+  expect(inScope('tab_click', click)).toBe(false);
 });
 
 test('Stelz reuses the public lifetime and revokes scripts before the next agent', async () => {

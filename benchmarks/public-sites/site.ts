@@ -15,7 +15,7 @@ type Target = { role: string; name: string };
 export type Step =
   | { click: Target }
   | { scroll: { direction: 'up' | 'down' | 'left' | 'right'; amount?: number } }
-  | { waitFor: Target | { text: string }; optional?: true };
+  | { waitFor: Target | { text: string }; optional?: true; timeoutMs?: number };
 
 export type Reading =
   | string
