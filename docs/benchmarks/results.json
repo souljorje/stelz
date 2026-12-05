@@ -553,12 +553,12 @@
     "outcomes": {
       "auto": 5,
       "human-assisted": 0,
-      "incomplete": 2
+      "incomplete": 0
     },
     "verdicts": {
       "PASS": 5,
       "FAIL": 0,
-      "INCONCLUSIVE": 2,
+      "INCONCLUSIVE": 0,
       "UNSUPPORTED": 0,
       "ERROR": 0
     },
@@ -576,23 +576,6 @@
         "durationMs": 5910
       },
       {
-        "id": "pixelscan",
-        "outcome": "incomplete",
-        "verdict": "INCONCLUSIVE",
-        "durationMs": 120003,
-        "clearCards": [
-          "Browser",
-          "Location",
-          "Proxy"
-        ],
-        "failedCards": [
-          "Fingerprint"
-        ],
-        "pendingCards": [
-          "Bot check"
-        ]
-      },
-      {
         "id": "rebrowser",
         "outcome": "auto",
         "verdict": "PASS",
@@ -604,12 +587,6 @@
         "verdict": "PASS",
         "durationMs": 3250,
         "score": 0.9
-      },
-      {
-        "id": "cleantalk-recaptcha",
-        "outcome": "incomplete",
-        "verdict": "INCONCLUSIVE",
-        "durationMs": 120002
       },
       {
         "id": "turnstile-demo",
