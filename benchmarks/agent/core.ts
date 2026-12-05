@@ -236,11 +236,14 @@ type Phase = {
   recording?: (NumberedStep & { screenshot: string | null })[];
 };
 
+type SharedStack = { workspace: string; stack?: ReturnType<StackFactory> };
+
 async function attempt(
   task: Task,
   repetition: number,
   directory: string,
   input: BatchInput,
+  shared?: SharedStack,
 ): Promise<Result> {
   const { agent, signal } = input;
   const isPublic = task.evaluation.type === 'public-site';
@@ -287,11 +290,18 @@ async function attempt(
   let journalId: string | undefined;
 
   try {
-    stack = input.createStack({ workspace, signal });
+    stack =
+      shared?.stack ??
+      input.createStack({ workspace: shared?.workspace ?? workspace, signal });
     journal = openSync(hashes, 'wx+', 0o600);
     journalId = journalIdentity(fstatSync(journal, { bigint: true }));
     signal.throwIfAborted();
-    await stack.prepare();
+    if (!shared?.stack) {
+      await stack.prepare();
+      if (shared) {
+        shared.stack = stack;
+      }
+    }
     const capabilities = [...stack.capabilities];
     environment.capabilities = capabilities;
     signal.throwIfAborted();
@@ -340,10 +350,14 @@ async function attempt(
         stage = 'agent';
         const runBegin = performance.now();
         let recorderCleanedUp = false;
+        let agentReleased: boolean | null = null;
+        let navigated = false;
         try {
           phase.run = await agent.run({
             instruction: [
-              preamble(mcp.name),
+              isPublic
+                ? `Use only the ${mcp.name} MCP tools. Search for the needed tools together in the dispatcher.`
+                : preamble(mcp.name),
               mcp.instructions,
               instructions[index],
             ].join('\n'),
@@ -383,17 +397,23 @@ async function attempt(
               const ends = receipts.filter(
                 (mark) => mark === `-${journalId}`,
               ).length;
-              const scopeMarks = isPublic
-                ? receipts.filter((mark) => mark === '!').length
-                : 0;
-              if (scopeMarks) {
+              const publicMarks = isPublic
+                ? receipts.filter((mark) => /^[!rvx]$/.test(mark))
+                : [];
+              const count = (mark: string) =>
+                publicMarks.filter((entry) => entry === mark).length;
+              agentReleased = count('x') ? false : count('r') ? true : null;
+              navigated = count('v') > 0;
+              if (count('!')) {
                 issues.push('out_of_scope_tool');
               }
               if (
                 status[1] === '1' ||
                 starts !== ends ||
-                scopeMarks > starts ||
-                starts + ends + scopeMarks !== receipts.length ||
+                count('!') > starts ||
+                count('r') + count('x') > starts ||
+                count('v') > starts ||
+                starts + ends + publicMarks.length !== receipts.length ||
                 (!starts &&
                   (phase.recording.length ||
                     (!isPublic && phase.run?.finalAnswer != null)))
@@ -423,6 +443,17 @@ async function attempt(
             publicSite = pending('Agent cleanup is unverified.');
           } else if (!recorderCleanedUp) {
             publicSite = pending('Recorder cleanup is unverified.');
+          } else if (!agentReleased) {
+            if (
+              agentReleased === false ||
+              phase.recording.length ||
+              navigated
+            ) {
+              issues.push('phase_control_unverified');
+            }
+            publicSite = pending('Control release is unverified.');
+          } else if (!navigated) {
+            publicSite = pending('The agent did not confirm navigation.');
           } else if (phase.status !== 'interrupted') {
             try {
               if (!stack.evaluatePublicSite) {
@@ -432,8 +463,13 @@ async function attempt(
             } catch (error) {
               if (error instanceof LifecycleFailure) {
                 lifecycle.push(error.evidence);
-                issues.push('phase_control_unverified');
-                publicSite = pending('Control release is unverified.');
+                if (error.message === 'script_revocation_unverified') {
+                  issues.push('script_revocation_unverified');
+                  publicSite = pending('Script revocation is unverified.');
+                } else {
+                  issues.push('phase_control_unverified');
+                  publicSite = pending('Control release is unverified.');
+                }
               } else if (!signal.aborted) {
                 issues.push('public_site_read_failed');
                 publicSite = pending('The read-only page check failed.');
@@ -504,7 +540,7 @@ async function attempt(
   } catch {
     issues.push('fixture_stop_failed');
   }
-  if (started && stack) {
+  if (started && stack && !shared) {
     try {
       await stack.stop();
       cleanup.browserStopped = true;
@@ -567,7 +603,7 @@ async function attempt(
   const answer =
     redactText && finalAnswer !== null ? redactText(finalAnswer) : null;
 
-  // Once the browser has stopped, discard raw public-site service logs even if agent cleanup failed.
+  // The shared browser keeps its service files in the suite workspace.
   if (
     cleanup.browserStopped !== false &&
     (isPublic || cleanup.agentCleanedUp !== false)
@@ -601,6 +637,7 @@ async function attempt(
       'agent_cleanup_unverified',
       'browser_stop_unverified',
       'phase_control_unverified',
+      'script_revocation_unverified',
       'recorder_cleanup_unverified',
       'recorder_status_unavailable',
       'trajectory_write_failed',
@@ -783,22 +820,57 @@ export async function runBatch(input: BatchInput) {
   );
   const results: Result[] = [];
   let aborted = false;
-  attempts: for (const task of input.tasks) {
-    for (let n = 1; n <= input.repetitions; n++) {
-      await setImmediate();
-      if (input.signal.aborted) {
-        break attempts;
+  const shared: SharedStack | undefined =
+    input.tasks.length &&
+    input.tasks.every(({ evaluation }) => evaluation.type === 'public-site')
+      ? { workspace: mkdtempSync(join(tmpdir(), 'benchmark-public-')) }
+      : undefined;
+  const sharedBrowserCleanup = {
+    browserStopped: null as boolean | null,
+    workspaceRemoved: false,
+  };
+  const reuseBlocked =
+    /^(start_failed|prepare_failed|phase_control_unverified|script_revocation_unverified|recorder_(cleanup_unverified|status_unavailable))$/;
+  try {
+    attempts: for (const task of input.tasks) {
+      for (let n = 1; n <= input.repetitions; n++) {
+        await setImmediate();
+        if (input.signal.aborted) {
+          break attempts;
+        }
+        console.error(`Running ${task.id} #${n}`);
+        const result = await attempt(task, n, directory, input, shared);
+        results.push(result);
+        // A cleanup failure can leave a browser or an agent session behind.
+        if (
+          result.cleanup.browserStopped === false ||
+          result.cleanup.agentCleanedUp === false ||
+          (shared &&
+            (!result.cleanup.workspaceRemoved ||
+              result.issues.some((issue) => reuseBlocked.test(issue))))
+        ) {
+          aborted = true;
+          break attempts;
+        }
       }
-      console.error(`Running ${task.id} #${n}`);
-      const result = await attempt(task, n, directory, input);
-      results.push(result);
-      // A cleanup failure can leave a browser or an agent session behind.
-      if (
-        result.cleanup.browserStopped === false ||
-        result.cleanup.agentCleanedUp === false
-      ) {
-        aborted = true;
-        break attempts;
+    }
+  } finally {
+    if (shared) {
+      sharedBrowserCleanup.browserStopped =
+        (await shared.stack?.stop().then(
+          () => true,
+          () => false,
+        )) ?? null;
+      if (sharedBrowserCleanup.browserStopped !== false) {
+        try {
+          rmSync(shared.workspace, { recursive: true, force: true });
+          sharedBrowserCleanup.workspaceRemoved = true;
+        } catch {
+          // Report the retained workspace below.
+        }
+      }
+      if (!sharedBrowserCleanup.workspaceRemoved) {
+        console.error(`Retained public suite workspace ${shared.workspace}.`);
       }
     }
   }
@@ -813,6 +885,7 @@ export async function runBatch(input: BatchInput) {
       aborted,
       interruption: input.signal.aborted ? String(input.signal.reason) : null,
       plannedAttempts: input.tasks.length * input.repetitions,
+      ...(shared && { sharedBrowserCleanup }),
       ...summary,
       attempts: results.map(({ task_id, repetition, outcome, reason }) => ({
         task_id,
@@ -826,7 +899,7 @@ export async function runBatch(input: BatchInput) {
       `# Benchmark summary`,
       '',
       `Agent ${input.runner.agent}, model ${input.runner.model} (${input.runner.effort}), stack ${input.runner.stack}.`,
-      ...(aborted ? ['', '**The batch stopped early.**'] : []),
+      ...(aborted ? ['', '**The batch was aborted.**'] : []),
       '',
       '| Task | Attempted | Complete | Unsupported | Excluded | Completion rate | Mean tokens |',
       '| --- | --- | --- | --- | --- | --- | --- |',
@@ -842,6 +915,7 @@ export async function runBatch(input: BatchInput) {
   console.log(paths.markdown);
   const exitCode =
     aborted ||
+    (shared && !sharedBrowserCleanup.workspaceRemoved) ||
     results.some(
       ({ outcome, issues }) => outcome === 'incomplete' || issues.length,
     )

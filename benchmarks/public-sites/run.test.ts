@@ -2,6 +2,7 @@ import { afterEach, expect, test } from 'bun:test';
 import {
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -9,6 +10,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import cleanTalk from '#benchmarks/public-sites/sites/cleantalk-recaptcha.ts';
 import { type SiteId, SITES } from '#benchmarks/public-sites/sites/index.ts';
 import pixelscan from '#benchmarks/public-sites/sites/pixelscan.ts';
 import { createTestHome } from '#tests/helpers/test-home.ts';
@@ -564,42 +566,71 @@ test.each([false, true])(
   },
 );
 
-test.each([
-  [0, 'PASS', 'The demo published a numeric score.'],
-  [null, 'INCONCLUSIVE', 'The demo published no numeric score.'],
-] as const)(
-  '2Captcha clicks Check and waits for a delayed result (score %j, %s)',
-  async (score, status, reason) => {
-    let waits = 0;
-    const run = mock('2captcha-demo', ({ name }) => {
-      if (name === 'tab_wait') {
-        return reply({ found: ++waits === 2 });
-      }
-      if (name === 'tab_evaluate') {
-        return reply({
-          ok: true,
-          result: { score: waits === 2 ? score : null, tokenIssued: false },
-        });
-      }
-    });
-    const result = (await runPublicSites(run.options)).results[0]!;
-    const steps = run.calls.filter(({ name }) =>
-      /^(?:tab_click|tab_wait|tab_evaluate)$/.test(name),
+test('CleanTalk clicks v3 once, polls for zero, and withholds only its raw evidence', async () => {
+  let active = false;
+  let clicked = false;
+  let reads = 0;
+  const privateText = 'Request IP: 192.0.2.1';
+  const run = mock(cleanTalk.id, ({ name, args }) => {
+    if (name === 'tab_create') {
+      active = args.url === cleanTalk.url;
+    }
+    if (!active) {
+      return;
+    }
+    if (name === 'tab_click') {
+      clicked = true;
+    }
+    if (name === 'tab_snapshot' && clicked) {
+      return reply({ url: cleanTalk.url, snapshot: '- text: ' + privateText });
+    }
+    if (name === 'tab_evaluate') {
+      return reply({
+        ok: true,
+        result: cleanTalk.examples[++reads === 1 ? 1 : 0]![0],
+      });
+    }
+  });
+  const report = await runPublicSites({ ...run.options, site: undefined });
+  const index = report.results.findIndex(({ id }) => id === cleanTalk.id);
+  const result = report.results[index]!;
+  const next = report.results[index + 1]!;
+  const calls = run.calls.filter(({ args }) => args.tabId === result.tabId);
+  expect(calls.map(({ name }) => name)).toEqual([
+    'tab_snapshot',
+    'tab_click',
+    'tab_snapshot',
+    'tab_evaluate',
+    'tab_snapshot',
+    'tab_evaluate',
+  ]);
+  expect(calls[1]!.args).toMatchObject({
+    target: { role: 'button', name: 'Run v3 Score Test' },
+    observe: 'none',
+  });
+  expect(
+    calls
+      .filter(({ name }) => name === 'tab_snapshot')
+      .map(({ args }) => args.includeScreenshot),
+  ).toEqual([false, false, false]);
+  expect(result).toMatchObject({
+    status: 'PASS',
+    score: 0,
+    details: { Success: 'true', 'Action match': 'false' },
+  });
+  expect(result.tokenIssued).toBeUndefined();
+  expect(next.snapshot).toBeDefined();
+  expect(next.screenshot).toBeDefined();
+  expect(
+    readdirSync(report.outputDir).some((file) => file.startsWith(cleanTalk.id)),
+  ).toBe(false);
+  for (const file of ['report.json', 'report.md']) {
+    expect(readFileSync(join(report.outputDir, file), 'utf8')).not.toContain(
+      privateText,
     );
-    expect(steps.map(({ name }) => name)).toEqual([
-      'tab_click',
-      'tab_wait',
-      'tab_wait',
-      'tab_evaluate',
-    ]);
-    expect(steps[0]!.args).toMatchObject({
-      target: { role: 'button', name: 'Check' },
-      observe: 'none',
-    });
-    expect(steps[1]!.args.contains).toBe('Captcha is passed successfully!');
-    expect(result).toMatchObject({ status, reason, score: score ?? undefined });
-  },
-);
+  }
+  expect(publicRunPassed(report)).toBe(true);
+});
 
 test('poll mode waits between reads and stops at the first verdict', async () => {
   let reads = 0;

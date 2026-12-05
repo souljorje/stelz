@@ -6,6 +6,7 @@ export const handle = 'private-test-response-handle';
 export const handleText = '{"controlHandle":"private-test-response-handle"}';
 export const mixedText = 'Résultat ✓\n日本語';
 export const errorText = 'Échec — 完了';
+export const privateSnapshotText = 'private-test-snapshot';
 
 const replies = [
   '{"jsonrpc":"2.0","id":1,"result":{"capabilities":{"tools":{}}}}\r\n',
@@ -21,8 +22,89 @@ const replies = [
 
 export const goldenReplies = replies.join('');
 
+async function publicReplies(trace: string, mode: string) {
+  let url = '';
+  let heldSnapshot: string | undefined;
+  for await (const line of createInterface({ input: process.stdin })) {
+    const request = JSON.parse(line);
+    appendFileSync(trace, line + '\n');
+    const name = request.params?.name;
+    const args = request.params?.arguments;
+    if (name === 'tab_navigate') {
+      url = args.url;
+    }
+    if (request.method === 'notifications/cancelled') {
+      if (mode === 'public-cancel' && heldSnapshot) {
+        process.stdout.write(heldSnapshot);
+        heldSnapshot = undefined;
+        process.stdout.write(
+          '{"jsonrpc":"2.0","method":"fixture/snapshot-replied"}\n',
+        );
+      }
+      continue;
+    }
+    const body =
+      name === 'profile_acquire'
+        ? { controlHandle: handle }
+        : name === 'profile_release'
+          ? { released: mode !== 'public-refuse' }
+          : { ok: true, url: args?.url };
+    const text =
+      name === 'tab_snapshot'
+        ? [
+            JSON.stringify({
+              url:
+                mode === 'public-other-page' ? 'https://other.example/' : url,
+              truncated: mode === 'public-truncated',
+            }),
+            `- heading "${privateSnapshotText}"`,
+            '- button "Run v3 Score Test" [ref=e1]',
+            ...(mode === 'public-challenge'
+              ? ['- heading "Verify you are human"']
+              : []),
+          ].join('\n')
+        : JSON.stringify(body);
+    const result =
+      request.method === 'initialize'
+        ? { instructions: 'Call tab_list, tab_snapshot, and profile_release.' }
+        : request.method === 'tools/list'
+          ? {
+              tools: [
+                'profile_acquire',
+                'profile_release',
+                'tab_snapshot',
+                'tab_click',
+              ].map((name) => ({ name })),
+            }
+          : {
+              isError: name === 'tab_snapshot' && mode === 'public-unavailable',
+              content: [{ type: 'text', text }],
+            };
+    const response =
+      JSON.stringify({ jsonrpc: '2.0', id: request.id, result }) + '\n';
+    if (
+      name === 'tab_snapshot' &&
+      (mode === 'public-shutdown' || mode === 'public-cancel')
+    ) {
+      heldSnapshot = response;
+      process.stdout.write(
+        '{"jsonrpc":"2.0","method":"fixture/snapshot-pending"}\n',
+      );
+      continue;
+    }
+    if (name === 'profile_release' && heldSnapshot) {
+      process.stdout.write(heldSnapshot);
+    }
+    process.stdout.write(response);
+  }
+}
+
 if (import.meta.main) {
   const [trace, eofOrder] = process.argv.slice(2);
+  if (eofOrder?.startsWith('public')) {
+    await publicReplies(trace!, eofOrder);
+    process.exit(0);
+  }
   const output = createWriteStream('', { fd: 1 });
   process.stdin.on('data', (chunk) => appendFileSync(trace!, chunk));
   const frames = new Map(

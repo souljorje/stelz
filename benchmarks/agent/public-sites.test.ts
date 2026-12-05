@@ -8,18 +8,17 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { evaluatePublicPage } from '#benchmarks/agent/evaluators/public-site.ts';
 import { createStelzStack } from '#benchmarks/agent/runners/stelz.ts';
 import {
-  publicAgentTools,
   publicReadTools,
   publicRules,
   publicScope,
   publicTasks,
+  publicTransportTools,
 } from '#benchmarks/agent/tasks/public-sites.ts';
 import { readExpression } from '#benchmarks/public-sites/site.ts';
 import { SITES } from '#benchmarks/public-sites/sites/index.ts';
 import { assertTestHome } from '#tests/helpers/test-home.ts';
 
 import { mixedText } from './benchmark-mcp.ts';
-import { loadTasks } from './core.ts';
 
 const tasks = publicTasks();
 const profileId = 'public-fixture';
@@ -39,6 +38,7 @@ test('public tasks derive their URL, actions, and goal from each site', () => {
   for (const task of tasks) {
     const rules = publicRules(task.id);
     expect(task.instruction).toContain(rules.checks);
+    expect(task.instruction).not.toMatch(/tab_snapshot|profile_release/);
     for (const step of rules.steps ?? []) {
       const label =
         'click' in step
@@ -56,26 +56,61 @@ test('public tasks derive their URL, actions, and goal from each site', () => {
 test('a navigation macro is out of scope even with the declared URL', () => {
   const { id, url } = SITES[0]!;
   const inScope = publicScope(id);
-  expect(inScope('tab_navigate', { url, macro: '@google_search' })).toBe(false);
-  expect(inScope('tab_navigate', { url })).toBe(true);
+  expect(inScope('tab_navigate', { url, tabId, macro: '@google_search' })).toBe(
+    false,
+  );
+  expect(inScope('tab_navigate', { url, tabId })).toBe(true);
 });
 
 test('a declared click is in scope only once', () => {
   const inScope = publicScope('fingerprint-web-scraping');
-  const args = { target: { role: 'button', name: 'Search' } };
+  const args = { tabId, target: { role: 'button', name: 'Search' } };
+  expect(
+    inScope('tab_navigate', {
+      tabId,
+      url: publicRules('fingerprint-web-scraping').url,
+    }),
+  ).toBe(true);
   expect(inScope('tab_click', args)).toBe(true);
   expect(inScope('tab_click', args)).toBe(false);
 });
 
-test('Stelz verifies agent release before granting scripts and releases the private evaluator', async () => {
+test('Pixelscan permits one declared scroll and one declared wait on the target tab', () => {
+  const inScope = publicScope('pixelscan');
+  const scroll = { tabId, direction: 'up', amount: 1 };
+  const wait = { tabId, target: { role: 'button', name: 'Restart' } };
+  expect(
+    inScope('tab_navigate', { tabId, url: publicRules('pixelscan').url }),
+  ).toBe(true);
+  expect(inScope('tab_scroll', { ...scroll, tabId: otherTabId })).toBe(false);
+  expect(inScope('tab_scroll', { ...scroll, amount: 2 })).toBe(false);
+  expect(inScope('tab_scroll', scroll)).toBe(true);
+  expect(inScope('tab_scroll', scroll)).toBe(false);
+  expect(inScope('tab_wait', wait)).toBe(true);
+  expect(inScope('tab_wait', wait)).toBe(false);
+});
+
+test('CleanTalk permits a v3 click with no result observation', () => {
+  const id = 'cleantalk-recaptcha';
+  const { url } = publicRules(id);
+  const inScope = publicScope(id);
+  expect(inScope('tab_navigate', { url, tabId })).toBe(true);
+  const args = { tabId, target: { role: 'button', name: 'Run v3 Score Test' } };
+  expect(inScope('tab_click', args)).toBe(false);
+  expect(inScope('tab_click', { ...args, observe: 'none' })).toBe(true);
+  expect(inScope('tab_wait', { tabId, contains: 'Request IP' })).toBe(false);
+});
+
+test('Stelz reuses the public lifetime and revokes scripts before the next agent', async () => {
   const task = tasks.find(({ id }) => id === 'turnstile-demo')!;
   const rules = publicRules(task.id);
   const workspace = mkdtempSync(join(tmpdir(), 'benchmark-handoff-'));
   const signal = new AbortController().signal;
   const events: string[] = [];
   let profile: string;
-  let controller: string | null = 'agent';
+  let controller: string | null = null;
   let scripts = false;
+  let connections = 0;
   const ready = { phase: 'ready', instanceId };
   const deps: NonNullable<Parameters<typeof createStelzStack>[1]> = {
     prepareRuntime: async () => ({}),
@@ -104,23 +139,26 @@ test('Stelz verifies agent release before granting scripts and releases the priv
         });
       }
       if (args[0] === 'profile') {
-        expect(args).toEqual([
-          'profile',
-          'config',
-          profile,
-          '--allow-scripts',
-          '--json',
-        ]);
+        const flag = args[3];
+        expect(args).toEqual(['profile', 'config', profile, flag, '--json']);
         expect(controller).toBeNull();
-        events.push('grant');
-        scripts = true;
+        expect(['--allow-scripts', '--no-allow-scripts']).toContain(flag);
+        scripts = flag === '--allow-scripts';
+        events.push(scripts ? 'grant' : 'revoke');
+        writeFileSync(
+          join(home, 'profiles.json'),
+          JSON.stringify({
+            profiles: [{ id: profile, allowScripts: scripts }],
+          }),
+        );
         return JSON.stringify({
           ok: true,
-          profile: { id: profile, allowScripts: true },
+          profile: { id: profile, allowScripts: scripts },
         });
       }
       expect(args[1]).toBe(profile);
       if (args[0] === 'start') {
+        events.push('start');
         return JSON.stringify(ready);
       }
       if (args[0] === 'status') {
@@ -135,16 +173,22 @@ test('Stelz verifies agent release before granting scripts and releases the priv
       return '{"phase":"stopped"}';
     },
     async connect(command, name, _, work) {
-      expect(scripts).toBe(true);
+      const read = name === 'stelz-benchmark-public-read';
+      expect(scripts).toBe(read);
       expect(command.slice(-3)).toEqual([
         'mcp',
         '--tools',
-        publicReadTools.join(','),
+        read
+          ? publicReadTools.join(',')
+          : 'profile_acquire,tab_list,profile_release',
       ]);
       const client = new Client({ name, version: '1' });
+      const handle = `${privateHandle}-${++connections}`;
       const replies: Record<string, object> = {
-        profile_acquire: { ...ready, controlHandle: privateHandle },
-        tab_list: { tabs: [{ tabId, url: rules.url }] },
+        profile_acquire: { ...ready, controlHandle: handle },
+        tab_list: {
+          tabs: [{ tabId, url: read ? rules.url : 'about:blank' }],
+        },
         tab_snapshot: { url: rules.url, snapshot: '- heading "Demo"' },
         tab_evaluate: { ok: true, result: 'issued' },
         profile_release: { released: true },
@@ -156,67 +200,71 @@ test('Stelz verifies agent release before granting scripts and releases the priv
           expect(args?.controlHandle).toBeUndefined();
           controller = 'reader';
         } else {
-          expect(args?.controlHandle).toBe(privateHandle);
+          expect(args?.controlHandle).toBe(handle);
         }
         if (name === 'profile_release') {
           controller = null;
         }
         return reply(replies[name]!);
       };
-      events.push('connect');
+      events.push(read ? 'connect-read' : 'connect-tab');
       return work(client);
     },
   };
   try {
-    const local = createStelzStack(
-      { workspace: join(workspace, 'local'), signal },
-      deps,
-    );
-    await local.prepare();
-    const localTask = loadTasks(join(import.meta.dir, 'tasks/local')).find(
-      ({ id }) => id === 'dynamic-tabs',
-    )!;
-    const localMcp = await local.start(localTask);
-    expect(localMcp.command.slice(-3)).toEqual(['mcp', '--tools', 'full']);
-    expect(localMcp.instructions).toContain(
-      'For tab_select, pass option with the visible option label.',
-    );
-    await local.stop();
-    events.length = 0;
-
     const stack = createStelzStack({ workspace, signal }, deps);
     await stack.prepare();
     const mcp = await stack.start(task);
     expect(mcp.command.slice(-3)).toEqual([
       'mcp',
       '--tools',
-      publicAgentTools.join(','),
+      publicTransportTools.join(','),
     ]);
-    expect(scripts).toBe(false);
+    expect(mcp.instructions).toContain(profile!);
+    expect(mcp.instructions).toContain(tabId);
+    expect(mcp.instructions).not.toMatch(/profile_list|tab_list|tab_snapshot/);
+    expect(mcp.command.join(' ')).not.toMatch(/profile_list|(?:^|,)tab_list/);
+    controller = 'agent';
     const deadline = performance.now() + 2_000;
     await expect(
       stack.evaluatePublicSite!(task, deadline),
     ).rejects.toMatchObject({
       evidence: { phaseAgentReleased: false },
     });
-    expect(events).toEqual(['status']);
+    expect(events).toEqual([
+      'start',
+      'connect-tab',
+      'profile_acquire',
+      'tab_list',
+      'profile_release',
+      'status',
+    ]);
 
     controller = null;
     expect(await stack.evaluatePublicSite!(task, deadline)).toMatchObject({
       verdict: 'PASS',
       tokenIssued: true,
     });
+    expect((await stack.start(task)).instructions).toBe(mcp.instructions);
+    expect(scripts).toBe(false);
     await stack.stop();
     expect(events).toEqual([
+      'start',
+      'connect-tab',
+      'profile_acquire',
+      'tab_list',
+      'profile_release',
       'status',
       'status',
       'grant',
-      'connect',
+      'connect-read',
       'profile_acquire',
       'tab_list',
       'tab_snapshot',
       'tab_evaluate',
       'profile_release',
+      'revoke',
+      'status',
       'status',
       'stop',
     ]);
@@ -303,6 +351,7 @@ function page(
         client,
         profileId,
         instanceId,
+        targetTabId: tabId,
         rules,
         deadline,
         end,
@@ -365,9 +414,30 @@ test.each([
   },
 );
 
+test('the private CleanTalk reader publishes zero and boolean flags only', async () => {
+  const target = page('cleantalk-recaptcha', {
+    readings: [
+      { score: null, success: null, actionMatch: null },
+      { score: 0, success: true, actionMatch: false, requestIp: 'private-ip' },
+    ],
+  });
+  expect(await target.run()).toEqual({
+    verdict: 'PASS',
+    reason: 'The demo published a numeric score.',
+    score: 0,
+    success: true,
+    actionMatch: false,
+  });
+  expect(target.readAt).toEqual([0, 1_000]);
+});
+
 test.each([
   [{ tabs: [] }, 'No tab matches'],
   [{ tabs: [{ tabId, url: wrongUrl }] }, 'No tab matches'],
+  [
+    { tabs: [{ tabId: otherTabId, url: publicRules('rebrowser').url }] },
+    'original target tab',
+  ],
   [
     {
       tabs: [

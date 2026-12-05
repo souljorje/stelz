@@ -8,12 +8,15 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import {
   evaluatePublicPage,
   publicReadMarginMs,
+  releaseControl,
 } from '#benchmarks/agent/evaluators/public-site.ts';
 import {
-  publicAgentTools,
   publicReadTools,
   publicRules,
+  publicTransportTools,
 } from '#benchmarks/agent/tasks/public-sites.ts';
+import { textResult, uuid } from '#benchmarks/public-sites/check-site.ts';
+import type { ToolReply } from '#benchmarks/public-sites/run.ts';
 import { readReportRuntime } from '#benchmarks/shared/run-report.ts';
 import { entries } from '#src/browser/catalog.ts';
 import { anyProfileAllowsScripts } from '#src/profiles/allow-scripts.ts';
@@ -22,7 +25,7 @@ import {
   FILE_TOOLS,
   type UploadFile,
 } from '#src/profiles/file-contract.ts';
-import { parseToolText, routeProfileTools } from '#tests/helpers/mcp-client.ts';
+import { routeProfileTools } from '#tests/helpers/mcp-client.ts';
 import { useRuntimeCache } from '#tests/helpers/runtime-cache.ts';
 import { assertTestHome, createTestHome } from '#tests/helpers/test-home.ts';
 
@@ -97,22 +100,6 @@ async function withClient<T>(
   }
 }
 
-async function releaseScreenshotControl(client: Client) {
-  const reply = await client.callTool(
-    { name: 'profile_release' },
-    undefined,
-    mcpTimeout,
-  );
-  const block = Array.isArray(reply.content) ? reply.content[0] : undefined;
-  if (
-    reply.isError ||
-    block?.type !== 'text' ||
-    parseToolText(block.text).released !== true
-  ) {
-    throw Error('Screenshot release was not acknowledged');
-  }
-}
-
 export function createStelzStack(
   { workspace, signal }: Parameters<StackFactory>[0],
   {
@@ -132,6 +119,7 @@ export function createStelzStack(
   };
   let home: string | null = null,
     instanceId: string | null = null;
+  let publicTabId: string | undefined;
 
   async function stelz<T>(
     args: string[],
@@ -174,15 +162,50 @@ export function createStelzStack(
     }
   }
 
-  const mcpCommand = (tools: 'full' | readonly string[]) => [
+  const mcpCommand = (tools: string) => [
     '/usr/bin/env',
     '-i',
     ...Object.entries(env).map(([key, value]) => `${key}=${value}`),
     ...cli,
     'mcp',
     '--tools',
-    tools === 'full' ? tools : tools.join(','),
+    tools,
   ];
+
+  function initialTab() {
+    return connect(
+      mcpCommand('profile_acquire,tab_list,profile_release'),
+      'stelz-benchmark-public-tab',
+      signal,
+      async (client) => {
+        routeProfileTools(client, profileId);
+        const call = async (name: string) =>
+          textResult(
+            (await client.callTool({ name }, undefined, {
+              ...mcpTimeout,
+              signal,
+            })) as ToolReply,
+          );
+        const status = await call('profile_acquire');
+        try {
+          if (status.phase !== 'ready' || status.instanceId !== instanceId) {
+            throw Error('The original browser is unavailable.');
+          }
+          const { tabs } = await call('tab_list');
+          const matches =
+            Array.isArray(tabs) &&
+            tabs.filter((tab) => tab?.url === 'about:blank');
+          const id = matches && matches.length === 1 && matches[0]?.tabId;
+          if (typeof id !== 'string' || !uuid.test(id)) {
+            throw Error('The initial tab is unavailable.');
+          }
+          return id;
+        } finally {
+          await releaseControl(client, 2_000);
+        }
+      },
+    );
+  }
 
   return {
     environment,
@@ -270,14 +293,31 @@ export function createStelzStack(
         }
         fileReferences[key] = staged.uploadId;
       }
-      const status = await active<BrowserStatus>('start', profileId, '--json');
-      if (!ready(status)) {
+      const reuse = isPublic && instanceId !== null;
+      const verb = reuse ? 'status' : 'start';
+      const status = await active<BrowserStatus>(verb, profileId, '--json');
+      if (!ready(status) || (reuse && status.instanceId !== instanceId)) {
         throw Error('browser_not_ready');
       }
       instanceId = status.instanceId!;
+      if (isPublic) {
+        if (anyProfileAllowsScripts(home!)) {
+          throw Error('Scripts are still on.');
+        }
+        publicTabId ??= await initialTab();
+        return {
+          name: 'stelz',
+          command: mcpCommand(publicTransportTools.join(',')),
+          instructions: [
+            `Call profile_acquire with profileId "${profileId}".`,
+            'Pass that profileId and the returned controlHandle to each tab tool.',
+            `The initial tab and target tab are both "${publicTabId}".`,
+          ].join('\n'),
+        };
+      }
       return {
         name: 'stelz',
-        command: mcpCommand(isPublic ? publicAgentTools : 'full'),
+        command: mcpCommand(agentToolSelection(task.requires)),
         fileReferences,
         instructions: [
           `Call profile_list first. Use only profile ${profileId}, which the operator started.`,
@@ -285,11 +325,7 @@ export function createStelzStack(
           'Pass the tabId from tab_list and the full page URL to tab_navigate.',
           'Read a fresh snapshot after navigation or on a new tab. Read action diffs after actions.',
           'Use tab_wait for delayed changes. Keep scripts off.',
-          ...(isPublic
-            ? []
-            : [
-                'For tab_select, pass option with the visible option label. For tab_type, pass mode: "instant" and the full text in one call.',
-              ]),
+          'For tab_select, pass option with the visible option label. For tab_type, pass mode: "instant" and the full text in one call.',
           ...(upload
             ? [
                 'Call tab_upload on the file input. Pass the supplied file reference in the uploadIds array.',
@@ -303,7 +339,7 @@ export function createStelzStack(
           ...(task.requires.includes('context-click')
             ? ['For a page context menu, call tab_click with button "right".']
             : []),
-          `Call profile_release before you finish. Leave the ${isPublic ? 'target tab' : 'browser'} open.`,
+          'Call profile_release before you finish. Leave the browser open.',
           'Keep the control handle out of the final answer.',
         ].join('\n'),
       };
@@ -318,23 +354,24 @@ export function createStelzStack(
         ]),
       };
       await verifyUncontrolled('phaseAgentReleased', handoff);
-      const grant = await stelz<{
-        ok: boolean;
-        profile: { id: string; allowScripts: boolean };
-      }>(
-        ['profile', 'config', profileId, '--allow-scripts', '--json'],
-        handoff,
-      );
-      if (
-        !grant.ok ||
-        grant.profile?.id !== profileId ||
-        !grant.profile.allowScripts
-      ) {
-        throw Error('Script grant was not confirmed.');
+      async function setScripts(allowed: boolean, options: CommandOptions) {
+        const flag = allowed ? '--allow-scripts' : '--no-allow-scripts';
+        const grant = await stelz<{
+          ok: boolean;
+          profile: { id: string; allowScripts: boolean };
+        }>(['profile', 'config', profileId, flag, '--json'], options);
+        if (
+          !grant.ok ||
+          grant.profile?.id !== profileId ||
+          grant.profile.allowScripts !== allowed
+        ) {
+          throw Error('Script configuration is unverified.');
+        }
       }
       try {
+        await setScripts(true, handoff);
         return await connect(
-          mcpCommand(publicReadTools),
+          mcpCommand(publicReadTools.join(',')),
           'stelz-benchmark-public-read',
           handoff.signal,
           (client) =>
@@ -342,6 +379,7 @@ export function createStelzStack(
               client,
               profileId,
               instanceId: instanceId!,
+              targetTabId: publicTabId!,
               rules: publicRules(task.id),
               deadline,
               end,
@@ -349,6 +387,11 @@ export function createStelzStack(
             }),
         );
       } finally {
+        await setScripts(false, { timeout: 5_000 }).catch(() => {
+          throw new LifecycleFailure('script_revocation_unverified', {
+            phaseScriptsRevoked: false,
+          });
+        });
         await verifyUncontrolled('phaseEvidenceReleased', { timeout: 2_000 });
       }
     },
@@ -405,7 +448,7 @@ export function createStelzStack(
               }
               return Buffer.from(image.data, 'base64');
             } finally {
-              await releaseScreenshotControl(client);
+              await releaseControl(client, mcpTimeout.timeout);
             }
           },
         );

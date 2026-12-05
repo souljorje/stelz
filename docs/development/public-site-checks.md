@@ -60,6 +60,9 @@ The read-only `tab_evaluate` call reads the DOM in Camoufox's isolated world. It
 
 Use `once` after a script-free completion signal if a script could change the result. Use `poll` to repeat the same read while the verdict is inconclusive.
 
+The CleanTalk check clicks **Run v3 Score Test** once and polls the Result panel for a numeric score.
+It records the score, success flag, and action match flag when available. It saves no raw snapshot or screenshot for this site.
+
 ## Results
 
 | Verdict | Meaning |

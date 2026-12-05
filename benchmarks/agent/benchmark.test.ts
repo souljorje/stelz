@@ -25,11 +25,12 @@ import {
   outOfScope,
   usageOf,
 } from '#benchmarks/agent/runners/bb-opencode.ts';
-import type {
-  AgentAdapter,
-  AgentRun,
-  BrowserStack,
-  Task,
+import {
+  type AgentAdapter,
+  type AgentRun,
+  type BrowserStack,
+  LifecycleFailure,
+  type Task,
 } from '#benchmarks/agent/runners/contracts.ts';
 import {
   publicOutOfScopeTool,
@@ -380,8 +381,8 @@ async function checkBatch(
 test.each([
   [
     'completed',
-    'recaptcha-demo',
-    { verdict: 'PASS', score: 0.75, tokenIssued: true },
+    'cleantalk-recaptcha',
+    { verdict: 'PASS', score: 0, success: true, actionMatch: false },
   ],
   ['timeout', 'fingerprint-web-scraping', { verdict: 'FAIL' }],
 ] as const)(
@@ -397,6 +398,13 @@ test.each([
         tasks: [task],
         createStack: () =>
           fakeStack({
+            async start() {
+              return {
+                name: 'fake',
+                command: ['true'],
+                instructions: `${privatePrefix}profile ${privatePrefix}tab`,
+              };
+            },
             async evaluatePublicSite(input, deadline) {
               expect(input).toBe(task);
               expect(deadline).toBeGreaterThan(0);
@@ -414,6 +422,9 @@ test.each([
         async run({ mcp, instruction, omitFinalAnswer }) {
           expect(omitFinalAnswer).toBe(true);
           expect(instruction).toContain(task.startUrl!);
+          expect(instruction).toContain(
+            `${privatePrefix}profile ${privatePrefix}tab`,
+          );
           expect(mcp.command.slice(4, 6)).toEqual([
             `--public-site=${id}`,
             '--',
@@ -422,7 +433,7 @@ test.each([
           const journal = journalIdentity(
             statSync(paths.hashes, { bigint: true }),
           );
-          writeFileSync(paths.status, `00\n+\n!\n-${journal}\n`);
+          writeFileSync(paths.status, `00\n+\n!\nv\nr\n-${journal}\n`);
           writeFileSync(
             paths.trajectory,
             JSON.stringify({
@@ -452,7 +463,14 @@ test.each([
         expect(events).toEqual(['agent-cleaned', 'read', 'stop']);
         expect(exitCode).toBe(1);
         expect(validResult(result)).toBe(true);
-        expect(summary).toMatchObject({ complete: 1, excluded: 1 });
+        expect(summary).toMatchObject({
+          complete: 1,
+          excluded: 1,
+          sharedBrowserCleanup: {
+            browserStopped: true,
+            workspaceRemoved: true,
+          },
+        });
         expect(result).toMatchObject({
           outcome: 'auto',
           phases: [{ status, harnessRef: null }],
@@ -492,6 +510,7 @@ test.each([
 
 test.each([
   ['recorder_cleanup_unverified', '00\n+\n', true],
+  ['phase_control_unverified', '00\n+\nv\nx\n-ID\n', true],
   ['recorder_status_unavailable', null, true],
   ['agent_cleanup_unverified', '00\n', false],
 ] as const)(
@@ -516,31 +535,46 @@ test.each([
             }),
           async run({ mcp, workspace }) {
             workDir = workspace;
-            const { status } = recordingPaths(mcp.command[3]!);
+            const { status, hashes } = recordingPaths(mcp.command[3]!);
             if (receipt === null) {
               rmSync(status);
             } else {
-              writeFileSync(status, receipt);
+              writeFileSync(
+                status,
+                receipt.replace(
+                  '-ID',
+                  '-' + journalIdentity(statSync(hashes, { bigint: true })),
+                ),
+              );
             }
             return { ...done, cleanedUp };
           },
         },
         (result, summary, { exitCode }) => {
           expect(events).toEqual(['stop']);
-          expect(summary).toMatchObject({ attempted: 1 });
+          expect(summary).toMatchObject({
+            attempted: 1,
+            sharedBrowserCleanup: {
+              browserStopped: true,
+              workspaceRemoved: true,
+            },
+          });
           expect(exitCode).toBe(1);
           expect(existsSync(workDir!)).toBe(false);
           expect(result).toMatchObject({
             outcome: 'incomplete',
             publicSite: {
               verdict: 'INCONCLUSIVE',
-              reason: `${cleanedUp ? 'Recorder' : 'Agent'} cleanup is unverified.`,
+              reason:
+                issue === 'phase_control_unverified'
+                  ? 'Control release is unverified.'
+                  : `${cleanedUp ? 'Recorder' : 'Agent'} cleanup is unverified.`,
             },
             issues: [issue],
             rankingExclusions: [issue],
             cleanup: {
               agentCleanedUp: cleanedUp,
-              browserStopped: true,
+              browserStopped: null,
               workspaceRemoved: true,
             },
           });
@@ -553,6 +587,118 @@ test.each([
     }
   },
 );
+
+test.each(['complete', 'interrupted', 'stop failure'] as const)(
+  'the public batch shares a suite workspace and reports final cleanup (%s)',
+  async (end) => {
+    const controller = new AbortController();
+    const events: string[] = [];
+    let suiteWorkspace: string | undefined;
+    const workspaces: string[] = [];
+    try {
+      await checkBatch(
+        {
+          tasks: [publicCases.rebrowser!],
+          repetitions: 2,
+          signal: controller.signal,
+          createStack({ workspace }) {
+            expect(suiteWorkspace).toBeUndefined();
+            suiteWorkspace = workspace;
+            return fakeStack({
+              async prepare() {
+                events.push('prepare');
+              },
+              async stop() {
+                events.push('stop');
+                if (end === 'stop failure') {
+                  throw Error('Synthetic stop failure');
+                }
+              },
+            });
+          },
+          async run({ workspace }) {
+            workspaces.push(workspace);
+            events.push('agent');
+            if (end === 'interrupted') {
+              controller.abort('synthetic interruption');
+            }
+            return done;
+          },
+        },
+        (result, summary) => {
+          const attempted = end === 'interrupted' ? 1 : 2;
+          expect(events).toEqual([
+            'prepare',
+            ...Array.from({ length: attempted }, () => 'agent'),
+            'stop',
+          ]);
+          expect(new Set(workspaces).size).toBe(attempted);
+          expect(workspaces).not.toContain(suiteWorkspace);
+          expect(workspaces.every((workspace) => !existsSync(workspace))).toBe(
+            true,
+          );
+          expect(existsSync(suiteWorkspace!)).toBe(end === 'stop failure');
+          expect(result.cleanup).toMatchObject({
+            browserStopped: null,
+            workspaceRemoved: true,
+          });
+          expect(summary).toMatchObject({
+            attempted,
+            aborted: end === 'interrupted',
+            sharedBrowserCleanup: {
+              browserStopped: end !== 'stop failure',
+              workspaceRemoved: end !== 'stop failure',
+            },
+          });
+        },
+      );
+    } finally {
+      if (suiteWorkspace) {
+        rmSync(suiteWorkspace, { recursive: true, force: true });
+      }
+    }
+  },
+);
+
+test('a public script revocation failure is reported and stops the batch', async () => {
+  const evidence = { phaseScriptsRevoked: false };
+  const issue = 'script_revocation_unverified';
+  await checkBatch(
+    {
+      tasks: [publicCases.rebrowser!],
+      repetitions: 2,
+      createStack: () =>
+        fakeStack({
+          async evaluatePublicSite() {
+            throw new LifecycleFailure(issue, evidence);
+          },
+        }),
+      async run({ mcp }) {
+        const { status, hashes } = recordingPaths(mcp.command[3]!);
+        const journal = journalIdentity(statSync(hashes, { bigint: true }));
+        writeFileSync(status, `00\n+\nv\nr\n-${journal}\n`);
+        return done;
+      },
+    },
+    (result, summary, { exitCode }) => {
+      expect(result).toMatchObject({
+        publicSite: {
+          verdict: 'INCONCLUSIVE',
+          reason: 'Script revocation is unverified.',
+        },
+        lifecycle: [evidence],
+        issues: [issue],
+        rankingExclusions: [issue],
+      });
+      expect(summary).toMatchObject({
+        attempted: 1,
+        aborted: true,
+        sharedBrowserCleanup: { browserStopped: true, workspaceRemoved: true },
+      });
+      expect(exitCode).toBe(1);
+    },
+  );
+});
 
 test('the core validates and reports two phases with an exact restart and private screenshots', async () => {
   const task = tasks['session-restart']!;

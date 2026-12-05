@@ -32,6 +32,8 @@ type Site<Id extends string, R extends Reading> = {
   name: string;
   checks: string;
   url: string;
+  privateEvidence?: true;
+  agentGoal?: string;
   steps?: readonly Step[];
   mode: 'once' | 'poll';
   read: () => R;
@@ -68,11 +70,15 @@ export function scoreVerdict({
   tokenIssued,
 }: {
   score: number | null;
-  tokenIssued: boolean;
+  tokenIssued?: boolean;
 }): Assessment {
-  return score !== null && Number.isFinite(score)
-    ? { ...pass('The demo published a numeric score.'), score, tokenIssued }
-    : { ...pending('The demo published no numeric score.'), tokenIssued };
+  const assessment =
+    score !== null && Number.isFinite(score)
+      ? { ...pass('The demo published a numeric score.'), score }
+      : pending('The demo published no numeric score.');
+  return tokenIssued === undefined
+    ? assessment
+    : { ...assessment, tokenIssued };
 }
 
 export const readExpression = (read: () => Reading) =>

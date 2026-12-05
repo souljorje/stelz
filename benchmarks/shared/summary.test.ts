@@ -237,7 +237,7 @@ function fixture(host = {}, runnerOverrides: Partial<Result['runner']> = {}) {
     },
     results: [
       {
-        id: '2captcha-demo',
+        id: 'cleantalk-recaptcha',
         status: 'PASS',
         outcome: 'auto',
         score: 0.1,
@@ -247,7 +247,7 @@ function fixture(host = {}, runnerOverrides: Partial<Result['runner']> = {}) {
         url: secret,
         tokenIssued: true,
         reason: secret,
-        details: privateFields,
+        details: { ...privateFields, Success: 'true', 'Action match': 'false' },
         ...privateFields,
       },
       {
@@ -394,7 +394,7 @@ test('benchmark projection publishes only the allowed fields across all three su
   expect(data.c.provenance.scriptsOptIn).toBe(true);
   expect(data.c.checks).toStrictEqual([
     {
-      id: '2captcha-demo',
+      id: 'cleantalk-recaptcha',
       verdict: 'PASS',
       outcome: 'auto',
       score: 0.1,

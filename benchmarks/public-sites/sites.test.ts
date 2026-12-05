@@ -125,29 +125,26 @@ test.each([null, 0.9])(
   },
 );
 
-test.each(['pre', 'article'])(
-  '2Captcha scores come from the result code, with %s after the marker',
-  (tag) => {
-    const code = {
-      ...text('{"score":0.9}'),
-      matches: (selector: string) => selector === 'code',
-    };
-    const marker = {
-      ...text('Captcha is passed successfully!'),
-      nextElementSibling: {
-        matches: (selector: string) => selector === tag,
-        querySelector: () => code,
-      },
-    };
-    const elements: Record<string, unknown[]> = {
-      'main p': [marker],
-      code: [code],
-    };
+test.each([
+  ['—', '—', '—', { score: null, success: null, actionMatch: null }],
+  ['0.00', 'false', 'true', { score: 0, success: false, actionMatch: true }],
+] as const)(
+  'CleanTalk reads only the result fields when the score shows %s',
+  (score, success, actionMatch, expected) => {
+    // The captured HTML starts with a Not Tested badge and em dash values.
+    const fields = new Map([
+      ['ct-rst-score', score],
+      ['ct-rst-success', success],
+      ['ct-rst-action-match', actionMatch],
+    ]);
     expect(
-      read('2captcha-demo', {
-        querySelectorAll: (selector: string) => elements[selector] ?? [],
+      read('cleantalk-recaptcha', {
+        getElementById(id: string) {
+          expect(fields.has(id)).toBe(true);
+          return text(fields.get(id)!);
+        },
       }),
-    ).toEqual({ score: tag === 'pre' ? 0.9 : null, tokenIssued: false });
+    ).toEqual(expected);
   },
 );
 

@@ -356,11 +356,13 @@ export async function observePage(
 
 function makeEvidence(
   site: SiteResult,
+  privateEvidence: boolean,
   outputDir: string,
   stamp: () => string,
   message: (error: unknown) => string,
 ) {
   let imageError: string | undefined;
+  const withheld = () => privateEvidence || site.evidenceWithheld;
   function capture(reply: ToolReply) {
     const path = join(outputDir, site.id + '.png');
     try {
@@ -376,14 +378,14 @@ function makeEvidence(
     const { url, nodes, pages } = await observePage(
       request,
       site.tabId,
-      site.evidenceWithheld
+      withheld()
         ? undefined
         : (reply) => {
             site.screenshot = undefined;
             capture(reply);
           },
     );
-    if (!site.evidenceWithheld) {
+    if (!withheld()) {
       site.snapshot = join(outputDir, site.id + '.snapshot.json');
       writeReportJson(site.snapshot + '.tmp', { capturedAt: stamp(), pages });
       renameSync(site.snapshot + '.tmp', site.snapshot);
@@ -392,7 +394,7 @@ function makeEvidence(
   }
 
   async function fallbackScreenshot(request: Request) {
-    if (!site.evidenceWithheld && !site.screenshot && site.tabId) {
+    if (!withheld() && !site.screenshot && site.tabId) {
       try {
         capture(await request('tab_screenshot', { tabId: site.tabId }));
       } catch (error) {
@@ -402,6 +404,7 @@ function makeEvidence(
   }
 
   return {
+    withheld,
     observe,
     fallbackScreenshot,
     imageProblem: () => imageError ?? 'No screenshot was captured.',
@@ -472,6 +475,7 @@ export async function checkSite({
   };
   const evidence = makeEvidence(
     site,
+    rules.privateEvidence === true,
     report.outputDir,
     () => new Date(now()).toISOString(),
     message,
@@ -510,7 +514,7 @@ export async function checkSite({
     const prompt = 'Human authentication is required.';
     apply(pending(prompt));
     await captureFallback();
-    if (!site.evidenceWithheld && !site.screenshot) {
+    if (!evidence.withheld() && !site.screenshot) {
       handoffWarning = 'Handoff screenshot: ' + evidence.imageProblem();
       site.warnings = [handoffWarning];
     }
@@ -614,7 +618,7 @@ export async function checkSite({
       if (site.status === 'ERROR') {
         site.errors.push(site.reason);
       }
-      if (!site.evidenceWithheld && !site.screenshot) {
+      if (!evidence.withheld() && !site.screenshot) {
         const error = 'Screenshot: ' + evidence.imageProblem();
         site.errors.push(error);
         site.status = 'ERROR';

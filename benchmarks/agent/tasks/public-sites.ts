@@ -1,20 +1,27 @@
 import type { Task } from '#benchmarks/agent/runners/contracts.ts';
-import { type Rules, samePage } from '#benchmarks/public-sites/check-site.ts';
+import {
+  humanChallenge,
+  type Rules,
+  samePage,
+  waitCondition,
+} from '#benchmarks/public-sites/check-site.ts';
 import type { Step } from '#benchmarks/public-sites/site.ts';
 import { SITES } from '#benchmarks/public-sites/sites/index.ts';
+import { parseAria } from '#src/browser/aria.ts';
 
 export const publicAgentTools: readonly string[] = [
-  'profile_list',
   'profile_acquire',
-  'profile_release',
-  'tab_list',
   'tab_navigate',
-  'tab_snapshot',
   'tab_click',
   'tab_scroll',
   'tab_wait',
 ];
 export const publicOutOfScopeTool = '[out-of-scope]';
+export const publicTransportTools = [
+  ...publicAgentTools,
+  'tab_snapshot',
+  'profile_release',
+];
 
 export const publicReadTools = [
   'profile_acquire',
@@ -33,22 +40,34 @@ export function publicRules(id: string): Rules {
   return rules;
 }
 
-function instruction(step: Step) {
+export function reachedPublicPage(id: string, url: unknown) {
+  return typeof url === 'string' && samePage(publicRules(id).url, url);
+}
+
+export function clearPublicSnapshot(
+  id: string,
+  data?: { url?: unknown; snapshot?: unknown; truncated?: unknown },
+) {
+  return (
+    data?.truncated === false &&
+    typeof data.snapshot === 'string' &&
+    reachedPublicPage(id, data.url) &&
+    !humanChallenge(parseAria(data.snapshot))
+  );
+}
+
+function instruction(step: Step, privateEvidence?: true) {
   if ('click' in step) {
-    return `Click the ${step.click.role} named "${step.click.name}" once.`;
+    return `Call tab_click once with target ${JSON.stringify(step.click)}${privateEvidence ? ' and observe "none"' : ''}.`;
   }
   if ('scroll' in step) {
     const { direction, amount } = step.scroll;
-    return `Scroll ${direction} once${amount === undefined ? '' : ` with amount ${amount}`}.`;
+    return `Call tab_scroll ${direction} once${amount === undefined ? '' : ` with amount ${amount}`}.`;
   }
-  const target = step.waitFor;
-  const condition =
-    'text' in target
-      ? `the text "${target.text}"`
-      : `the ${target.role} named "${target.name}"`;
+  const condition = JSON.stringify(waitCondition(step.waitFor));
   return step.optional
-    ? `Wait briefly for ${condition}. Continue if it stays absent.`
-    : `Wait for ${condition}.`;
+    ? `Call tab_wait once with ${condition} and timeout 2000. Continue if absent.`
+    : `Call tab_wait once with ${condition} and timeout 10000. Report if absent.`;
 }
 
 export function publicTasks(): Task[] {
@@ -58,40 +77,58 @@ export function publicTasks(): Task[] {
     startUrl: rules.url,
     requires: [],
     instruction: [
-      'Navigate the startup tab to {{url}}.',
-      'Stop interacting with the page if it asks for human authentication.',
-      'Use role and name for clicks. Use only the actions specified below.',
-      ...(rules.steps ?? []).map(instruction),
-      `Observe the result for this check: ${rules.checks}.`,
-      'Give a short status. Omit identifiers, tokens, and copied page text.',
+      'Call tab_navigate on the supplied tab with URL {{url}}.',
+      `The private evaluator checks ${rules.checks}.`,
+      ...(rules.agentGoal ? [rules.agentGoal] : []),
+      'Stop if the page requests human authentication or an action fails. Do not retry an action.',
+      ...(rules.steps ?? []).map((step) =>
+        instruction(step, rules.privateEvidence),
+      ),
+      'Leave the tab open for the private evaluator. Give a short status. Omit identifiers, tokens, and page text.',
     ].join('\n'),
     evaluation: { type: 'public-site', checks: [], description: rules.checks },
   }));
 }
 
 export function publicScope(id: string) {
-  const { url, steps = [] } = publicRules(id);
+  const { url, steps = [], privateEvidence } = publicRules(id);
   const remaining = [...steps];
-  let navigated = false;
+  let tabId: string | undefined;
   return (name: string, args: Record<string, unknown>) => {
+    if (name === 'profile_acquire') {
+      return true;
+    }
     if (name === 'tab_navigate') {
       if (
-        navigated ||
+        tabId ||
         Object.hasOwn(args, 'macro') ||
-        typeof args.url !== 'string' ||
-        !samePage(url, args.url)
+        typeof args.tabId !== 'string' ||
+        !args.tabId ||
+        args.url !== url
       ) {
         return false;
       }
-      navigated = true;
+      tabId = args.tabId;
       return true;
     }
-    if (name !== 'tab_click' && name !== 'tab_scroll') {
-      return publicAgentTools.includes(name);
+    if (!tabId || args.tabId !== tabId) {
+      return false;
     }
     const target = args.target as
       { role?: unknown; name?: unknown } | undefined;
     const index = remaining.findIndex((step) => {
+      if (name === 'tab_wait') {
+        if (!('waitFor' in step)) {
+          return false;
+        }
+        const expected = step.waitFor;
+        return 'text' in expected
+          ? !target && args.contains === expected.text
+          : args.contains === undefined &&
+              target?.role === expected.role &&
+              target.name === expected.name &&
+              !Object.hasOwn(target, 'nth');
+      }
       if (name === 'tab_scroll') {
         return (
           'scroll' in step &&
@@ -101,9 +138,12 @@ export function publicScope(id: string) {
         );
       }
       return (
+        name === 'tab_click' &&
         'click' in step &&
         target?.role === step.click.role &&
         target.name === step.click.name &&
+        !Object.hasOwn(target, 'nth') &&
+        (!privateEvidence || args.observe === 'none') &&
         (args.button === undefined || args.button === 'left')
       );
     });

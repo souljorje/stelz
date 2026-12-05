@@ -16,20 +16,38 @@ import {
 } from '#benchmarks/public-sites/check-site.ts';
 import type { ToolReply } from '#benchmarks/public-sites/run.ts';
 import { type Assessment, pending } from '#benchmarks/public-sites/site.ts';
-import { routeProfileTools } from '#tests/helpers/mcp-client.ts';
+import { parseToolText, routeProfileTools } from '#tests/helpers/mcp-client.ts';
 
 export type PublicVerdict = Pick<
   Assessment,
   'verdict' | 'reason' | 'score' | 'tokenIssued'
->;
+> & { success?: boolean; actionMatch?: boolean };
+
+const flag = (value: string | undefined) =>
+  value === 'true' ? true : value === 'false' ? false : undefined;
 
 export const publicReadMarginMs = 5_000;
 const intervalMs = 1_000;
+
+export async function releaseControl(client: Client, timeout: number) {
+  const reply = await client.callTool({ name: 'profile_release' }, undefined, {
+    timeout,
+  });
+  const block = Array.isArray(reply.content) ? reply.content[0] : undefined;
+  if (
+    reply.isError ||
+    block?.type !== 'text' ||
+    parseToolText(block.text).released !== true
+  ) {
+    throw Error('Control release was not acknowledged');
+  }
+}
 
 export async function evaluatePublicPage({
   client,
   profileId,
   instanceId,
+  targetTabId,
   rules,
   deadline,
   end,
@@ -40,6 +58,7 @@ export async function evaluatePublicPage({
   client: Client;
   profileId: string;
   instanceId: string;
+  targetTabId: string;
   rules: Rules;
   deadline: number;
   end: number;
@@ -48,42 +67,20 @@ export async function evaluatePublicPage({
   sleep?: (ms: number) => Promise<void>;
 }): Promise<PublicVerdict> {
   routeProfileTools(client, profileId);
-  const send = async (
-    name: string,
-    args: Record<string, unknown>,
-    timeout: number,
-    signal?: AbortSignal,
-  ) =>
-    (await client.callTool({ name, arguments: args }, undefined, {
-      timeout,
-      signal,
-    })) as ToolReply;
   const request = (name: string, args: Record<string, unknown> = {}) => {
     signal.throwIfAborted();
     const remaining = Math.ceil(end - now());
     if (remaining <= 0) {
       throw Error('The public read budget expired.');
     }
-    return send(name, args, remaining, signal);
+    return client.callTool({ name, arguments: args }, undefined, {
+      timeout: remaining,
+      signal,
+    }) as Promise<ToolReply>;
   };
   const status = textResult(await request('profile_acquire'));
   const call = async (name: string, args?: Record<string, unknown>) =>
     textResult(await request(name, args));
-  async function release() {
-    try {
-      if (
-        textResult(await send('profile_release', {}, 2_000)).released === true
-      ) {
-        return;
-      }
-    } catch {
-      // The release may have reached the service without an acknowledgement.
-    }
-    throw new LifecycleFailure('phase_control_unverified', {
-      phaseEvidenceReleased: false,
-    });
-  }
-
   try {
     if (status.phase !== 'ready' || status.instanceId !== instanceId) {
       return pending('The original browser is unavailable.');
@@ -97,7 +94,6 @@ export async function evaluatePublicPage({
           )
         : [];
     const remaining = () => deadline - now();
-    let observedTab: string | undefined;
     let nextSignal = 0;
     for (;;) {
       const { tabs } = await call('tab_list');
@@ -121,10 +117,9 @@ export async function evaluatePublicPage({
         );
       }
       const { tabId } = matches[0]!;
-      if (!uuid.test(tabId) || (observedTab && observedTab !== tabId)) {
+      if (!uuid.test(tabId) || tabId !== targetTabId) {
         return pending('The original target tab is unavailable.');
       }
-      observedTab = tabId;
       const { url, nodes } = await observePage(request, tabId);
       if (humanChallenge(nodes)) {
         return pending('Human authentication is unconfirmed.');
@@ -158,21 +153,29 @@ export async function evaluatePublicPage({
       }
       const finalRead = remaining() <= 0;
       const reading = await readPage(call, tabId, rules);
-      const { verdict, reason, score, tokenIssued } = assessReading(
+      const { verdict, reason, score, tokenIssued, details } = assessReading(
         rules,
         reading,
       );
       if (verdict !== 'INCONCLUSIVE' || rules.mode === 'once' || finalRead) {
+        const success = flag(details?.Success);
+        const actionMatch = flag(details?.['Action match']);
         return {
           verdict,
           reason,
           ...(typeof score === 'number' && Number.isFinite(score) && { score }),
           ...(typeof tokenIssued === 'boolean' && { tokenIssued }),
+          ...(success !== undefined && { success }),
+          ...(actionMatch !== undefined && { actionMatch }),
         };
       }
       await sleep(Math.max(0, Math.min(intervalMs, remaining())));
     }
   } finally {
-    await release();
+    await releaseControl(client, 2_000).catch(() => {
+      throw new LifecycleFailure('phase_control_unverified', {
+        phaseEvidenceReleased: false,
+      });
+    });
   }
 }

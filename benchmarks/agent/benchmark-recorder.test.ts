@@ -15,7 +15,7 @@ import {
   journalIdentity,
   recordingPaths,
 } from '#benchmarks/agent/recorder/mcp-proxy.ts';
-import { publicOutOfScopeTool } from '#benchmarks/agent/tasks/public-sites.ts';
+import { publicRules } from '#benchmarks/agent/tasks/public-sites.ts';
 
 import {
   errorText,
@@ -23,6 +23,7 @@ import {
   handle,
   handleText,
   mixedText,
+  privateSnapshotText,
 } from './benchmark-mcp.ts';
 
 const server = [
@@ -35,6 +36,8 @@ const frame = (message: object) =>
   JSON.stringify({ jsonrpc: '2.0', ...message });
 const request = (id: number, name: string, args: object = {}) =>
   frame({ id, method: 'tools/call', params: { name, arguments: args } });
+const cancel = (requestId: number | string) =>
+  frame({ method: 'notifications/cancelled', params: { requestId } });
 const requestOnlySecret = 'private-test-authorization';
 
 const handshake = [
@@ -51,7 +54,7 @@ const calls = [
   }) + '\n',
   request(4, requestOnlySecret, [{ authorization: requestOnlySecret }]) + '\n',
   request(5, 'wait_for_eof') + '\n',
-  frame({ method: 'notifications/cancelled', params: { requestId: 5 } }) + '\n',
+  cancel(5) + '\n',
   request(6, 'profile_status') + '\n',
 ].join('');
 const tail = request(7, 'profile_status', { tabId: 'final-tab' });
@@ -116,30 +119,17 @@ async function transcript(
   }
 }
 
-test.each([
-  ['client', 'local'],
-  ['server', 'local'],
-  ['client', 'public'],
-] as const)(
-  'the recorder preserves raw MCP traffic and completed calls (%s closes first, %s mode)',
-  async (eofOrder, mode) => {
+test.each(['client', 'server'] as const)(
+  'the local recorder preserves raw MCP traffic and completed calls (%s closes first)',
+  async (eofOrder) => {
     const directory = mkdtempSync(join(tmpdir(), 'stelz-test-recorder-'));
     const prefix = join(directory, 'phase-0');
     const { trajectory, status, hashes } = recordingPaths(prefix);
     try {
       writeFileSync(status, '00\n');
       writeFileSync(hashes, '');
-      const flags = mode === 'public' ? ['--public-site=rebrowser'] : [];
       const { code, sent, received } = await transcript(
-        [
-          process.execPath,
-          '--no-env-file',
-          proxy,
-          prefix,
-          ...flags,
-          '--',
-          ...server,
-        ],
+        [process.execPath, '--no-env-file', proxy, prefix, '--', ...server],
         join(directory, 'proxied'),
         eofOrder,
       );
@@ -173,22 +163,6 @@ test.each([
         observationBytes: Buffer.byteLength(errorText),
         observationImages: 0,
       });
-      if (mode === 'public') {
-        expect(receipts).toBe(`00\n+\n!\n-${id}\n`);
-        expect(journal).toBe('');
-        expect(jsonl).not.toContain(errorText);
-        expect(steps.map(({ tool }) => tool)).toEqual([
-          'tab_click',
-          publicOutOfScopeTool,
-          publicOutOfScopeTool,
-          publicOutOfScopeTool,
-          publicOutOfScopeTool,
-        ]);
-        for (const step of steps) {
-          expect(step.arguments).toEqual({});
-        }
-        return;
-      }
       expect(receipts).toBe(`00\n+\n-${id}\n`);
       expect(journal).toMatch(/^(\d+:[a-f0-9]{64}\n){2}$/);
       expect(steps).toMatchObject([
@@ -225,6 +199,161 @@ test.each([
         expect(step.durationMs).toBeGreaterThanOrEqual(0);
       }
     } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  },
+);
+
+test.each([
+  ['EOF', 'public-ack'],
+  ['SIGTERM', 'public-ack'],
+  ['EOF', 'public-refuse'],
+  ['EOF', 'public-challenge'],
+  ['EOF', 'public-truncated'],
+  ['EOF', 'public-other-page'],
+  ['EOF', 'public-unavailable'],
+  ['EOF', 'public-shutdown'],
+  ['SIGTERM', 'public-shutdown'],
+  ['EOF', 'public-cancel'],
+] as const)(
+  'the public recorder enforces scope and verifies release on %s (%s)',
+  async (close, mode) => {
+    const shutdownDuringGuard = mode === 'public-shutdown';
+    const cancelsClick = mode === 'public-cancel';
+    const holdsSnapshot = shutdownDuringGuard || cancelsClick;
+    const allowsClick = mode === 'public-ack' || mode === 'public-refuse';
+    const directory = mkdtempSync(join(tmpdir(), 'stelz-test-recorder-'));
+    const prefix = join(directory, 'phase-0');
+    const trace = join(directory, 'server-trace');
+    const { trajectory, status, hashes } = recordingPaths(prefix);
+    const id = 'cleantalk-recaptcha';
+    writeFileSync(status, '00\n');
+    writeFileSync(hashes, '');
+    const child = Bun.spawn(
+      [
+        process.execPath,
+        '--no-env-file',
+        proxy,
+        prefix,
+        `--public-site=${id}`,
+        '--',
+        ...server,
+        trace,
+        mode,
+      ],
+      {
+        stdin: 'pipe',
+        stdout: 'pipe',
+        signal: AbortSignal.timeout(5_000),
+      },
+    );
+    const output = child.stdout.getReader();
+    let received = '';
+    async function send(line: string, replyMarker: number | string) {
+      child.stdin.write(line + '\n');
+      child.stdin.flush();
+      const marker =
+        typeof replyMarker === 'number' ? `"id":${replyMarker},` : replyMarker;
+      while (!received.includes(marker)) {
+        const { value, done } = await output.read();
+        if (done) {
+          throw Error('Missing synthetic response');
+        }
+        received += Buffer.from(value).toString('utf8');
+      }
+    }
+    try {
+      const profileId = 'private-test-profile';
+      const tabId = 'private-test-tab';
+      const args = { profileId, tabId, controlHandle: handle };
+      await send(frame({ id: 0, method: 'initialize' }), 0);
+      await send(frame({ id: 1, method: 'tools/list' }), 1);
+      await send(request(2, 'profile_acquire', { profileId }), 2);
+      await send(
+        request(3, 'tab_navigate', { ...args, url: publicRules(id).url }),
+        3,
+      );
+      const click = {
+        ...args,
+        target: { role: 'button', name: 'Run v3 Score Test' },
+        observe: 'none',
+      };
+      const snapshot = { ...args, collapse: false, maxChars: 80_000 };
+      if (allowsClick) {
+        // Try both private tools while the declared click is still available.
+        await send(request(4, 'tab_snapshot', snapshot), 4);
+        await send(request(5, 'profile_release', args), 5);
+        expect(received).toContain('outside the declared task');
+      }
+      await send(
+        request(6, 'tab_click', click),
+        holdsSnapshot ? 'fixture/snapshot-pending' : 6,
+      );
+      if (cancelsClick) {
+        await send(`${cancel(6)}\n${cancel('6')}`, 'fixture/snapshot-replied');
+      }
+      expect(received.includes('The pre-action page check failed.')).toBe(
+        !allowsClick && !holdsSnapshot,
+      );
+      expect(received).toContain('The recorder releases control.');
+      if (close === 'EOF') {
+        child.stdin.end();
+      } else {
+        child.kill(close);
+      }
+      expect((await output.read()).done).toBe(true);
+      expect(await child.exited).toBe(0);
+      const forwarded = readFileSync(trace, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line));
+      expect(
+        forwarded.slice(2).map(({ method, params }) => params.name ?? method),
+      ).toEqual([
+        'profile_acquire',
+        'tab_navigate',
+        'tab_snapshot',
+        ...(cancelsClick ? ['notifications/cancelled'] : []),
+        ...(allowsClick ? ['tab_click'] : []),
+        'profile_release',
+      ]);
+      if (cancelsClick) {
+        expect(forwarded[5]).toEqual(JSON.parse(cancel('6')));
+        expect(received).not.toContain('"id":6,');
+      }
+      expect(forwarded[4].params.arguments).toEqual(snapshot);
+      expect(forwarded.at(-1).params.arguments).toEqual({
+        profileId,
+        controlHandle: handle,
+      });
+      expect(received).not.toMatch(
+        /tab_snapshot|profile_release|Verify you are human/,
+      );
+      expect(received).not.toContain(privateSnapshotText);
+      expect(received).not.toContain(forwarded[4].id);
+      expect(received).not.toContain(forwarded.at(-1).id);
+      const journal = journalIdentity(statSync(hashes, { bigint: true }));
+      const receipts = readFileSync(status, 'utf8');
+      expect(receipts).toBe(
+        `00\n+\nv\n${holdsSnapshot ? '' : '!\n'}${mode === 'public-refuse' ? 'x' : 'r'}\n-${journal}\n`,
+      );
+      expect(readFileSync(hashes, 'utf8')).toBe('');
+      const steps = readFileSync(trajectory, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line));
+      expect(
+        steps.map(({ tool, status, arguments: args }) => [tool, status, args]),
+      ).toEqual([
+        ['profile_acquire', 'success', {}],
+        ['tab_navigate', 'success', {}],
+        ...(allowsClick ? Array(2).fill(['[out-of-scope]', 'error', {}]) : []),
+        ...(holdsSnapshot
+          ? []
+          : [['tab_click', allowsClick ? 'success' : 'error', {}]]),
+      ]);
+    } finally {
+      child.kill();
       rmSync(directory, { recursive: true, force: true });
     }
   },

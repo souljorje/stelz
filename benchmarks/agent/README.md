@@ -11,7 +11,7 @@ The local fixture reads expected values from the task. See the [adapter contract
 
 ## Recordings
 
-The recorder forwards MCP bytes unchanged. It records one step per completed tool call with a redacted name and arguments.
+For local tasks, the recorder forwards MCP bytes unchanged. It records one step per completed tool call with a redacted name and arguments.
 For local tasks, the adapter can capture a screenshot after agent cleanup. It checks control release before and after capture.
 The result links the PNG to the last recorded step for that tab.
 
@@ -27,11 +27,20 @@ bun run bench:agent --suite public-sites --list
 lockf -k /tmp/stelz-browser.lock bun run bench:agent --suite public-sites
 ```
 
-Each attempt uses a fresh direct profile. Tasks use the site declarations from the [scripted public suite](../../docs/development/public-site-checks.md).
+Each public batch starts one fresh direct profile and reuses its browser and startup tab.
+Each attempt has its own agent workspace and MCP connections.
+Tasks use the site declarations from the [scripted public suite](../../docs/development/public-site-checks.md).
 
-The agent uses visible page controls with scripts off. The runner verifies agent and recorder cleanup and control release before it enables scripts.
-A private connection reads the same page in the same browser. The reader uses the remaining attempt time plus a short margin.
+The prompt gives the agent the profile and tab IDs, the page controls, and the declared wait conditions.
+The agent uses visible controls with scripts off. It stops if an action fails.
+Before each click or scroll, the recorder checks a fresh snapshot on the agent's connection.
+The recorder blocks input if the snapshot is incomplete, unavailable, or shows a human authentication prompt.
+The recorder also blocks input if the snapshot shows a different page.
+At EOF or stop, the recorder requests release on the agent's connection and checks the acknowledgement.
+The runner confirms navigation, agent cleanup, recorder cleanup, and control release before it enables scripts.
+A private connection reads the same tab in the same browser. The reader uses the remaining attempt time plus a short margin.
 If the agent times out, the phase keeps its `timeout` status. The reader can still return a verdict.
+The runner revokes script access after each read. The batch summary records the browser stop and suite workspace cleanup.
 
 The [`publicSite` schema property](schema/result.schema.json#L116) describes the verdict and optional evidence.
 Both `PASS` and `FAIL` count as completed diagnostics.
