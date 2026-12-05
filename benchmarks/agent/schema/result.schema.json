@@ -4,26 +4,6 @@
   "description": "One attempt. Snake-case fields follow Online-Mind2Web. Unknown values are null.",
   "type": "object",
   "additionalProperties": false,
-  "required": [
-    "schemaVersion",
-    "task_id",
-    "task",
-    "agent_final_answer",
-    "action_history",
-    "repetition",
-    "runner",
-    "environment",
-    "outcome",
-    "reason",
-    "evaluation",
-    "timing",
-    "metrics",
-    "phases",
-    "lifecycle",
-    "rankingExclusions",
-    "issues",
-    "cleanup"
-  ],
   "$defs": {
     "count": { "type": "integer", "minimum": 0 },
     "nullableCount": { "type": ["integer", "null"], "minimum": 0 },
@@ -99,7 +79,7 @@
         }
       }
     },
-    "outcome": { "enum": ["auto", "human-assisted", "incomplete"] },
+    "outcome": { "enum": ["auto", "human-assisted", "incomplete", "invalid"] },
     "reason": { "$ref": "#/$defs/nullableString" },
     "evaluation": {
       "type": "object",
@@ -127,6 +107,113 @@
         "success": { "type": "boolean" },
         "actionMatch": { "type": "boolean" }
       }
+    },
+    "openTask": {
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": ["kind", "stopReason", "elapsedMs"],
+      "properties": {
+        "kind": {
+          "enum": ["friendly-captcha", "neal-not-a-robot"]
+        },
+        "stopReason": {
+          "enum": [
+            "agent_completed",
+            "agent_failed",
+            "agent_timeout",
+            "operator_interrupt",
+            "stalled",
+            "left-page",
+            "setup_failed"
+          ]
+        },
+        "elapsedMs": {
+          "$ref": "#/$defs/count"
+        }
+      },
+      "oneOf": [
+        {
+          "required": ["tableAvailable", "solved", "rows"],
+          "properties": {
+            "kind": {
+              "const": "friendly-captcha"
+            },
+            "tableAvailable": {
+              "type": "boolean"
+            },
+            "solved": {
+              "type": ["integer", "null"],
+              "minimum": 0,
+              "maximum": 5
+            },
+            "rows": {
+              "type": "array",
+              "minItems": 5,
+              "maxItems": 5,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "challenge",
+                  "state",
+                  "seconds",
+                  "clicks",
+                  "actions"
+                ],
+                "properties": {
+                  "challenge": {
+                    "enum": [
+                      "image",
+                      "labelling",
+                      "text",
+                      "slider",
+                      "invisible"
+                    ]
+                  },
+                  "state": {
+                    "enum": ["solved", "not_tried", "failed", "unknown"]
+                  },
+                  "seconds": {
+                    "type": ["number", "null"],
+                    "minimum": 0
+                  },
+                  "clicks": {
+                    "$ref": "#/$defs/nullableCount"
+                  },
+                  "actions": {
+                    "$ref": "#/$defs/count"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "required": [
+            "highestLevel",
+            "finalLevel",
+            "finalReadAvailable",
+            "toolCalls"
+          ],
+          "properties": {
+            "kind": {
+              "const": "neal-not-a-robot"
+            },
+            "highestLevel": {
+              "$ref": "#/$defs/nullableCount"
+            },
+            "finalLevel": {
+              "$ref": "#/$defs/nullableCount"
+            },
+            "finalReadAvailable": {
+              "type": "boolean"
+            },
+            "toolCalls": {
+              "$ref": "#/$defs/count"
+            }
+          }
+        }
+      ]
     },
     "timing": {
       "type": "object",
@@ -202,5 +289,36 @@
         "workspaceRemoved": { "$ref": "#/$defs/nullableBoolean" }
       }
     }
+  },
+  "if": {
+    "required": ["outcome"],
+    "properties": { "outcome": { "const": "invalid" } }
+  },
+  "then": {
+    "required": ["reason"],
+    "properties": { "reason": { "const": "real provider widget present" } },
+    "maxProperties": 2
+  },
+  "else": {
+    "required": [
+      "schemaVersion",
+      "task_id",
+      "task",
+      "agent_final_answer",
+      "action_history",
+      "repetition",
+      "runner",
+      "environment",
+      "outcome",
+      "reason",
+      "evaluation",
+      "timing",
+      "metrics",
+      "phases",
+      "lifecycle",
+      "rankingExclusions",
+      "issues",
+      "cleanup"
+    ]
   }
 }

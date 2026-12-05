@@ -7,6 +7,10 @@ import { startFixture } from '#benchmarks/agent/fixtures/local.ts';
 import { bbOpenCode } from '#benchmarks/agent/runners/bb-opencode.ts';
 import { command } from '#benchmarks/agent/runners/contracts.ts';
 import { createStelzStack } from '#benchmarks/agent/runners/stelz.ts';
+import {
+  isOpenPublic,
+  openPublicTasks,
+} from '#benchmarks/agent/tasks/open-public.ts';
 import { publicTasks } from '#benchmarks/agent/tasks/public-sites.ts';
 
 import { loadTasks, runBatch } from './core.ts';
@@ -30,6 +34,7 @@ function options(args: string[]) {
       task: { type: 'string', multiple: true, default: [] },
       repetitions: { type: 'string', default: '1' },
       'timeout-seconds': { type: 'string', default: '300' },
+      'progress-log': { type: 'string' },
       list: { type: 'boolean', default: false },
     },
   });
@@ -67,21 +72,36 @@ function options(args: string[]) {
   ) {
     throw Error(`Unknown suite: ${selected.suite}.`);
   }
-  const all = isPublic ? publicTasks() : loadTasks(directory);
+  const all = isPublic
+    ? [...publicTasks(), ...openPublicTasks()]
+    : loadTasks(directory);
   for (const id of tasks) {
     if (!all.some((task) => task.id === id)) {
       throw Error(`Unknown task ID: ${id}. Run with --list.`);
     }
+  }
+  const chosen = all.filter((task) =>
+    tasks.length
+      ? tasks.includes(task.id)
+      : selected.list || !isOpenPublic(task.id),
+  );
+  if (
+    !selected.list &&
+    repetitions !== 1 &&
+    chosen.some(({ id }) => isOpenPublic(id))
+  ) {
+    throw Error('Use one repetition for open public tasks.');
   }
   return {
     agent: selected.agent,
     stack: selected.stack,
     model: selected.model,
     effort: selected.effort,
-    tasks: all.filter((task) => !tasks.length || tasks.includes(task.id)),
+    tasks: chosen,
     repetitions,
     timeoutSeconds,
     list: selected.list,
+    progressLog: selected['progress-log'],
   };
 }
 
@@ -117,6 +137,7 @@ async function main(args: string[]) {
       },
       gitCommit,
       signal: interruption.signal,
+      progressLog: config.progressLog,
     });
     return exitCode;
   } finally {

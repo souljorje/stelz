@@ -1,7 +1,9 @@
 // Shared benchmark types and the subprocess helper. See ../README.md for the adapter contracts.
 import { resolve } from 'node:path';
 
+import type { OpenRead } from '#benchmarks/agent/evaluators/open-public.ts';
 import type { PublicVerdict } from '#benchmarks/agent/evaluators/public-site.ts';
+import type { PublicTarget } from '#benchmarks/agent/tasks/open-public.ts';
 
 export const root = resolve(import.meta.dir, '../../..');
 
@@ -35,6 +37,7 @@ export type McpConfig = {
   name: string;
   command: string[];
   instructions: string;
+  publicTarget?: PublicTarget;
 };
 
 export type Usage = {
@@ -68,12 +71,19 @@ export type AgentAdapter = {
     mcp: McpConfig;
     model: string;
     effort: string;
-    timeoutMs: number;
+    timeoutMs: number | null;
     workspace: string;
     title: string;
     signal: AbortSignal;
     omitFinalAnswer?: boolean;
+    restrictTools?: boolean;
+    onAgentEnd?(): Promise<void>;
   }): Promise<AgentRun>;
+};
+
+export type PublicReadOptions = {
+  beforeAgent?: boolean;
+  onProviderPresent?(): void;
 };
 
 export type BrowserStack = {
@@ -88,7 +98,11 @@ export type BrowserStack = {
   capturePhaseScreenshot?(
     steps: readonly NumberedStep[],
   ): Promise<PhaseScreenshot | null>;
-  evaluatePublicSite?(task: Task, deadline: number): Promise<PublicVerdict>;
+  evaluatePublicSite?(
+    task: Task,
+    deadline: number,
+    options?: PublicReadOptions,
+  ): Promise<PublicVerdict | OpenRead>;
   restart(): Promise<Record<string, unknown>>;
   stop(): Promise<void>;
 };

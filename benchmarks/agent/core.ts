@@ -17,8 +17,17 @@ import { basename, join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 
 import { evaluate } from '#benchmarks/agent/evaluators/fixture-state.ts';
-import type { PublicVerdict } from '#benchmarks/agent/evaluators/public-site.ts';
+import { invalidFriendly } from '#benchmarks/agent/evaluators/friendly.ts';
 import {
+  openActivity,
+  type OpenRead,
+  type OpenReport,
+  type OpenStopReason,
+} from '#benchmarks/agent/evaluators/open-public.ts';
+import type { PublicVerdict } from '#benchmarks/agent/evaluators/public-site.ts';
+import { monitorOpenAttempt } from '#benchmarks/agent/open-progress.ts';
+import {
+  drainOpenRecorder,
   journalIdentity,
   recordingPaths,
 } from '#benchmarks/agent/recorder/mcp-proxy.ts';
@@ -43,6 +52,7 @@ import {
 import resultSchema from '#benchmarks/agent/schema/result.schema.json';
 import taskSchema from '#benchmarks/agent/schema/task.schema.json';
 import { Ajv2020 } from '#benchmarks/agent/schema/validator.ts';
+import { isOpenPublic } from '#benchmarks/agent/tasks/open-public.ts';
 import {
   publicAgentTools,
   publicOutOfScopeTool,
@@ -59,7 +69,9 @@ const schemaVersion = 2;
 const recorder = join(import.meta.dir, 'recorder/mcp-proxy.ts');
 const ajv = new Ajv2020();
 const validTask = ajv.compile<Task>(taskSchema);
-export const validResult = ajv.compile<Result>(resultSchema);
+export const validResult = ajv.compile<Result | typeof invalidFriendly>(
+  resultSchema,
+);
 
 function assertTask(task: unknown, label: string): asserts task is Task {
   if (!validTask(task)) {
@@ -93,6 +105,7 @@ export type Result = {
   reason: string | null;
   evaluation: { type: string; checks: Record<string, boolean> };
   publicSite?: PublicVerdict;
+  openTask?: OpenReport;
   timing: { startedAt: string; elapsedMs: number };
   usage?: Usage;
   metrics: {
@@ -115,6 +128,12 @@ export type Result = {
   };
 };
 
+type InvalidAttempt = Pick<
+  Result,
+  'task_id' | 'repetition' | 'runner' | 'cleanup' | 'issues'
+> &
+  typeof invalidFriendly;
+
 export type BatchInput = {
   tasks: Task[];
   repetitions: number;
@@ -125,6 +144,7 @@ export type BatchInput = {
   runner: { agent: string; stack: string; model: string; effort: string };
   gitCommit: string | null;
   signal: AbortSignal;
+  progressLog?: string;
 };
 
 /** Load the task files of one directory in file-name order. */
@@ -185,6 +205,12 @@ const recorded = (mcp: McpConfig, prefix: string, publicSite?: string) => [
   recorder,
   prefix,
   ...(publicSite ? [`--public-site=${publicSite}`] : []),
+  ...(mcp.publicTarget
+    ? [
+        `--public-profile=${mcp.publicTarget.profileId}`,
+        `--public-tab=${mcp.publicTarget.tabId}`,
+      ]
+    : []),
   '--',
   ...mcp.command,
 ];
@@ -244,12 +270,17 @@ async function attempt(
   directory: string,
   input: BatchInput,
   shared?: SharedStack,
-): Promise<Result> {
+): Promise<Result | InvalidAttempt> {
   const { agent, signal } = input;
   const isPublic = task.evaluation.type === 'public-site';
-  let publicSite: PublicVerdict | undefined = isPublic
-    ? pending('The page check did not run.')
-    : undefined;
+  const openId = isPublic && isOpenPublic(task.id) ? task.id : undefined;
+  let publicSite: PublicVerdict | undefined =
+    isPublic && !openId ? pending('The page check did not run.') : undefined;
+  let openRead: OpenRead | undefined;
+  let invalid = false;
+  let activity: ReturnType<typeof openActivity> | undefined;
+  let openElapsed = 0;
+  let stopReason: OpenStopReason = 'setup_failed';
   const startedAt = new Date().toISOString();
   const begin = performance.now();
   const base = join(directory, `${task.id}-${repetition}`);
@@ -289,6 +320,45 @@ async function attempt(
   let journal: number | undefined;
   let journalId: string | undefined;
 
+  async function readPublic(deadline: number, beforeAgent = false) {
+    try {
+      if (!stack?.evaluatePublicSite) {
+        throw Error('Public site evaluation is unavailable.');
+      }
+      const result = await stack.evaluatePublicSite(
+        task,
+        deadline,
+        openId === 'friendly-captcha'
+          ? {
+              beforeAgent,
+              onProviderPresent: () => {
+                invalid = true;
+              },
+            }
+          : undefined,
+      );
+      invalid ||=
+        'kind' in result &&
+        result.kind === 'friendly-captcha' &&
+        result.provider === 'present';
+      return result;
+    } catch (error) {
+      if (error instanceof LifecycleFailure) {
+        lifecycle.push(error.evidence);
+        if (error.message === 'script_revocation_unverified') {
+          issues.push('script_revocation_unverified');
+          return pending('Script revocation is unverified.');
+        }
+        issues.push('phase_control_unverified');
+        return pending('Control release is unverified.');
+      }
+      if (openId || !signal.aborted) {
+        issues.push('public_site_read_failed');
+      }
+      return pending('The read-only page check failed.');
+    }
+  }
+
   try {
     stack =
       shared?.stack ??
@@ -323,7 +393,16 @@ async function attempt(
       );
       instructions = templates.map((template) => render(template, values));
       const deadline = performance.now() + input.timeoutMs;
-      for (const [index, phase] of phases.entries()) {
+      let readyForAgent = true;
+      if (openId === 'friendly-captcha') {
+        const before = await readPublic(deadline, true);
+        readyForAgent =
+          !invalid &&
+          'kind' in before &&
+          before.kind === openId &&
+          before.provider === 'clear';
+      }
+      for (const [index, phase] of readyForAgent ? phases.entries() : []) {
         current = phase;
         stage = 'phase';
         signal.throwIfAborted();
@@ -351,7 +430,31 @@ async function attempt(
         const runBegin = performance.now();
         let recorderCleanedUp = false;
         let agentReleased: boolean | null = null;
-        let navigated = false;
+        let navigated = openId === 'friendly-captcha';
+        const monitor =
+          openId &&
+          monitorOpenAttempt(
+            openId,
+            paths.openEvents,
+            signal,
+            issues,
+            remaining,
+            input.progressLog,
+          );
+        let draining: Promise<void> | undefined;
+        const finishAgent =
+          monitor &&
+          (() => {
+            monitor.end();
+            return (draining ??= drainOpenRecorder(paths, journalId!).catch(
+              () => {
+                issues.push('recorder_status_unavailable');
+              },
+            ));
+          });
+        if (monitor) {
+          activity = monitor.activity;
+        }
         try {
           phase.run = await agent.run({
             instruction: [
@@ -367,13 +470,29 @@ async function attempt(
             },
             model: input.runner.model,
             effort: input.runner.effort,
-            timeoutMs: remaining,
+            timeoutMs: openId === 'neal-not-a-robot' ? null : remaining,
             workspace,
             title: `${task.id} #${repetition} phase ${index + 1}`,
-            signal,
+            signal: monitor ? monitor.signal : signal,
+            ...(monitor && {
+              restrictTools: true,
+              onAgentEnd: finishAgent,
+            }),
             ...(isPublic && { omitFinalAnswer: true }),
           });
         } finally {
+          if (monitor) {
+            await finishAgent!();
+            const { reason, elapsedMs } = monitor.finish();
+            openElapsed = elapsedMs;
+            stopReason =
+              reason ??
+              (phase.run?.status === 'completed'
+                ? 'agent_completed'
+                : phase.run?.status === 'timeout'
+                  ? 'agent_timeout'
+                  : 'agent_failed');
+          }
           phase.durationMs = Math.round(performance.now() - runBegin);
           phase.recording = readTrajectory(paths.trajectory, issues).map(
             (step) => ({
@@ -403,7 +522,7 @@ async function attempt(
               const count = (mark: string) =>
                 publicMarks.filter((entry) => entry === mark).length;
               agentReleased = count('x') ? false : count('r') ? true : null;
-              navigated = count('v') > 0;
+              navigated ||= count('v') > 0;
               if (count('!')) {
                 issues.push('out_of_scope_tool');
               }
@@ -434,7 +553,12 @@ async function attempt(
           }
         }
         const { run } = phase;
-        phase.status = signal.aborted ? 'interrupted' : run.status;
+        phase.status =
+          signal.aborted || stopReason === 'left-page'
+            ? 'interrupted'
+            : openId === 'neal-not-a-robot' && stopReason === 'setup_failed'
+              ? 'timeout'
+              : run.status;
         issues.push(...(run.issues ?? []));
         cleanup.agentCleanedUp =
           (cleanup.agentCleanedUp ?? true) && run.cleanedUp;
@@ -454,26 +578,16 @@ async function attempt(
             publicSite = pending('Control release is unverified.');
           } else if (!navigated) {
             publicSite = pending('The agent did not confirm navigation.');
-          } else if (phase.status !== 'interrupted') {
-            try {
-              if (!stack.evaluatePublicSite) {
-                throw Error('Public site evaluation is unavailable.');
+          } else if (openId || phase.status !== 'interrupted') {
+            const result = await readPublic(
+              openId ? performance.now() : deadline,
+            );
+            if ('kind' in result) {
+              if (stopReason !== 'left-page') {
+                openRead = result;
               }
-              publicSite = await stack.evaluatePublicSite(task, deadline);
-            } catch (error) {
-              if (error instanceof LifecycleFailure) {
-                lifecycle.push(error.evidence);
-                if (error.message === 'script_revocation_unverified') {
-                  issues.push('script_revocation_unverified');
-                  publicSite = pending('Script revocation is unverified.');
-                } else {
-                  issues.push('phase_control_unverified');
-                  publicSite = pending('Control release is unverified.');
-                }
-              } else if (!signal.aborted) {
-                issues.push('public_site_read_failed');
-                publicSite = pending('The read-only page check failed.');
-              }
+            } else {
+              publicSite = result;
             }
           }
           break;
@@ -550,16 +664,17 @@ async function attempt(
     }
   }
   const runs = phases.flatMap(({ run }) => (run ? [run] : []));
-  const usage = runs.some((run) => run.usage)
-    ? (Object.fromEntries(
-        usageKeys.map((key) => [
-          key,
-          runs.length === phases.length
-            ? sum(runs, (run) => run.usage?.[key])
-            : null,
-        ]),
-      ) as Usage)
-    : null;
+  const usage =
+    !openId && runs.some((run) => run.usage)
+      ? (Object.fromEntries(
+          usageKeys.map((key) => [
+            key,
+            runs.length === phases.length
+              ? sum(runs, (run) => run.usage?.[key])
+              : null,
+          ]),
+        ) as Usage)
+      : null;
   let redactText: ((text: string) => string) | undefined;
   if (journal !== undefined) {
     try {
@@ -617,9 +732,11 @@ async function attempt(
   }
   if (!cleanup.workspaceRemoved) {
     cleanup.workspaceRemoved = false;
-    console.error(
-      `Retained workspace ${workspace}. It can contain private page data and logs. Stop the browser, then delete the folder.`,
-    );
+    if (!invalid) {
+      console.error(
+        `Retained workspace ${workspace}. It can contain private page data and logs. Stop the browser, then delete the folder.`,
+      );
+    }
   }
   await setImmediate();
   if (started && signal.aborted) {
@@ -628,6 +745,13 @@ async function attempt(
   const exclusions = new Set(
     runs.flatMap((run) => run.rankingExclusions ?? []),
   );
+  if (openId) {
+    exclusions.add('open_task');
+    publicSite = undefined;
+    if (stopReason === 'setup_failed' && signal.aborted) {
+      stopReason = 'operator_interrupt';
+    }
+  }
   if (isPublic) {
     if (cleanup.agentCleanedUp === false) {
       issues.push('agent_cleanup_unverified');
@@ -650,7 +774,10 @@ async function attempt(
       }
     }
   }
-  if (phases.some(({ status }) => status === 'interrupted')) {
+  if (
+    (!openId || signal.aborted) &&
+    phases.some(({ status }) => status === 'interrupted')
+  ) {
     exclusions.add('interrupted');
   }
   const metrics = {
@@ -664,10 +791,21 @@ async function attempt(
     ),
     humanInterventions: sum(runs, (run) => run.humanInterventions),
   };
-  const pageComplete =
-    !signal.aborted &&
-    (publicSite?.verdict === 'PASS' || publicSite?.verdict === 'FAIL');
-  const { outcome, reason, checks } = publicSite
+  const openTask = openId
+    ? (activity ?? openActivity()).report(
+        openId,
+        openRead,
+        stopReason,
+        openElapsed,
+      )
+    : undefined;
+  const pageComplete = openTask
+    ? openTask.kind === 'friendly-captcha'
+      ? openTask.tableAvailable
+      : openTask.finalReadAvailable
+    : !signal.aborted &&
+      (publicSite?.verdict === 'PASS' || publicSite?.verdict === 'FAIL');
+  const { outcome, reason, checks } = isPublic
     ? {
         outcome: classifyOutcome(
           pageComplete,
@@ -680,7 +818,7 @@ async function attempt(
   const result: Result = {
     schemaVersion,
     task_id: task.id,
-    task: instructions.join('\n\n'),
+    task: openId ? (task.summary ?? task.id) : instructions.join('\n\n'),
     agent_final_answer: answer,
     action_history: history,
     repetition,
@@ -694,6 +832,7 @@ async function attempt(
     reason,
     evaluation: { type: task.evaluation.type, checks },
     ...(publicSite && { publicSite }),
+    ...(openTask && { openTask }),
     timing: { startedAt, elapsedMs },
     ...(usage && { usage }),
     metrics,
@@ -707,10 +846,23 @@ async function attempt(
     issues: [...new Set(issues)],
     cleanup,
   };
-  if (!validResult(result)) {
+  if (!validResult(invalid ? invalidFriendly : result)) {
     throw Error(
       `Invalid result for ${task.id}: ${ajv.errorsText(validResult.errors)}.`,
     );
+  }
+  if (invalid) {
+    const message = `INVALID (${invalidFriendly.reason}).`;
+    writeReportPair(join(base, 'result'), invalidFriendly, message + '\n');
+    console.error(message);
+    return {
+      ...invalidFriendly,
+      task_id: task.id,
+      repetition,
+      runner: result.runner,
+      cleanup,
+      issues: result.issues,
+    };
   }
   const paths = writeReportPair(
     join(base, 'result'),
@@ -728,8 +880,32 @@ async function attempt(
             `Agent phase ${phases[0]!.status}.`,
           ]
         : []),
-      `Steps ${history.length}. Observation bytes ${result.metrics.observationBytes}. Images ${result.metrics.observationImages}. ` +
-        `Tokens ${usage?.totalTokens ?? 'unavailable'}. Elapsed ${(elapsedMs / 1000).toFixed(1)} s.`,
+      ...(openTask
+        ? [
+            openTask.kind === 'friendly-captcha'
+              ? `Comparison simulation. Solved ${openTask.solved ?? 'unknown'} of 5.`
+              : `Game. Highest level ${openTask.highestLevel ?? 'unknown'}. Final level ${openTask.finalLevel ?? 'unknown'}.`,
+            `Stop reason ${openTask.stopReason}.`,
+          ]
+        : []),
+      ...(openTask?.kind === 'friendly-captcha'
+        ? [
+            '',
+            '| Demo | State | Seconds | Clicks | Agent actions |',
+            '| --- | --- | --- | --- | --- |',
+            ...openTask.rows.map(
+              ({ challenge, state, seconds, clicks, actions }) =>
+                `| ${challenge} | ${state} | ${seconds ?? 'unknown'} | ${clicks ?? 'unknown'} | ${actions} |`,
+            ),
+            '',
+          ]
+        : []),
+      ...(!openId
+        ? [
+            `Steps ${history.length}. Observation bytes ${result.metrics.observationBytes}. Images ${result.metrics.observationImages}. ` +
+              `Tokens ${usage?.totalTokens ?? 'unavailable'}. Elapsed ${(elapsedMs / 1000).toFixed(1)} s.`,
+          ]
+        : []),
       ...(result.issues.length ? [`Issues ${result.issues.join(', ')}.`] : []),
       ...(result.rankingExclusions.length
         ? [`Ranking exclusions ${result.rankingExclusions.join(', ')}.`]
@@ -815,10 +991,16 @@ export async function runBatch(input: BatchInput) {
   for (const [index, task] of input.tasks.entries()) {
     assertTask(task, `#${index + 1}`);
   }
+  if (
+    input.repetitions !== 1 &&
+    input.tasks.some(({ id }) => isOpenPublic(id))
+  ) {
+    throw Error('Use one repetition for open public tasks.');
+  }
   const directory = realpathSync(
     mkdtempSync(join(tmpdir(), 'benchmark-results-')),
   );
-  const results: Result[] = [];
+  const results: (Result | InvalidAttempt)[] = [];
   let aborted = false;
   const shared: SharedStack | undefined =
     input.tasks.length &&
@@ -838,7 +1020,9 @@ export async function runBatch(input: BatchInput) {
         if (input.signal.aborted) {
           break attempts;
         }
-        console.error(`Running ${task.id} #${n}`);
+        if (task.id !== 'friendly-captcha') {
+          console.error(`Running ${task.id} #${n}`);
+        }
         const result = await attempt(task, n, directory, input, shared);
         results.push(result);
         // A cleanup failure can leave a browser or an agent session behind.
@@ -875,7 +1059,9 @@ export async function runBatch(input: BatchInput) {
     }
   }
   aborted ||= input.signal.aborted;
-  const summary = summarize(results);
+  const summary = summarize(
+    results.filter((result): result is Result => result.outcome !== 'invalid'),
+  );
   const base = join(directory, 'summary');
   const paths = writeReportPair(
     base,
@@ -900,6 +1086,9 @@ export async function runBatch(input: BatchInput) {
       '',
       `Agent ${input.runner.agent}, model ${input.runner.model} (${input.runner.effort}), stack ${input.runner.stack}.`,
       ...(aborted ? ['', '**The batch was aborted.**'] : []),
+      ...results
+        .filter(({ outcome }) => outcome === 'invalid')
+        .map(() => `INVALID (${invalidFriendly.reason}).`),
       '',
       '| Task | Attempted | Complete | Unsupported | Excluded | Completion rate | Mean tokens |',
       '| --- | --- | --- | --- | --- | --- | --- |',
@@ -917,7 +1106,8 @@ export async function runBatch(input: BatchInput) {
     aborted ||
     (shared && !sharedBrowserCleanup.workspaceRemoved) ||
     results.some(
-      ({ outcome, issues }) => outcome === 'incomplete' || issues.length,
+      ({ outcome, issues }) =>
+        outcome === 'incomplete' || outcome === 'invalid' || issues.length,
     )
       ? 1
       : 0;

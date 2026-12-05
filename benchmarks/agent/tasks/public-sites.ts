@@ -23,14 +23,14 @@ export const publicTransportTools = [
   'profile_release',
 ];
 
-export const publicReadTools = [
+export const publicPageTools = [
   'profile_acquire',
   'profile_release',
   'tab_list',
   'tab_snapshot',
-  'tab_wait',
-  'tab_evaluate',
 ];
+
+export const publicReadTools = [...publicPageTools, 'tab_wait', 'tab_evaluate'];
 
 export function publicRules(id: string): Rules {
   const rules = SITES.find((site) => site.id === id);

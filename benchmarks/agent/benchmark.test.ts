@@ -14,6 +14,7 @@ import { join } from 'node:path';
 
 import { evaluate } from '#benchmarks/agent/evaluators/fixture-state.ts';
 import { startFixture } from '#benchmarks/agent/fixtures/local.ts';
+import { monotonicMs } from '#benchmarks/agent/open-progress.ts';
 import {
   journalIdentity,
   recordingPaths,
@@ -32,11 +33,13 @@ import {
   LifecycleFailure,
   type Task,
 } from '#benchmarks/agent/runners/contracts.ts';
+import { openPublicTasks } from '#benchmarks/agent/tasks/open-public.ts';
 import {
   publicOutOfScopeTool,
   publicTasks,
 } from '#benchmarks/agent/tasks/public-sites.ts';
 
+import { handle, openFixtureClient } from './benchmark-mcp.ts';
 import {
   type BatchInput,
   loadTasks,
@@ -429,6 +432,7 @@ test.each([
             `--public-site=${id}`,
             '--',
           ]);
+
           const paths = recordingPaths(mcp.command[3]!);
           const journal = journalIdentity(
             statSync(paths.hashes, { bigint: true }),
@@ -503,6 +507,137 @@ test.each([
         ]) {
           expect(readFileSync(path, 'utf8')).not.toContain(privatePrefix);
         }
+      },
+    );
+  },
+);
+
+test.each([
+  [true, 4],
+  [true, null],
+  [false, null],
+] as const)(
+  'Neal waits without a phase cap and evaluates after an interrupt only with verified release (%s, final level %s)',
+  async (released, finalLevel) => {
+    const task = openPublicTasks().find(({ id }) => id === 'neal-not-a-robot')!;
+    const operator = new AbortController();
+    const calls: string[] = [];
+    await checkBatch(
+      {
+        tasks: [task],
+        signal: operator.signal,
+        createStack: ({ workspace }) =>
+          fakeStack({
+            async start() {
+              return {
+                name: 'fake',
+                command: [
+                  process.execPath,
+                  '--no-env-file',
+                  join(import.meta.dir, 'benchmark-mcp.ts'),
+                  join(workspace, 'fixture-requests'),
+                  'open-interrupt',
+                ],
+                instructions: 'Private controller routing.',
+                publicTarget: {
+                  profileId: 'private-profile',
+                  tabId: 'private-tab',
+                },
+              };
+            },
+            async evaluatePublicSite() {
+              expect(operator.signal.aborted).toBe(true);
+              calls.push('read');
+              return { kind: 'neal-not-a-robot', level: finalLevel };
+            },
+            async stop() {
+              expect(operator.signal.aborted).toBe(true);
+              calls.push('stop');
+            },
+          }),
+        async run({ mcp, signal, timeoutMs, restrictTools, onAgentEnd }) {
+          expect(timeoutMs).toBeNull();
+          expect(restrictTools).toBe(true);
+          const paths = recordingPaths(mcp.command[3]!);
+          if (released && finalLevel !== null) {
+            const { child, call, send, receive } = openFixtureClient(
+              mcp.command,
+            );
+            const args = {
+              profileId: 'private-profile',
+              tabId: 'private-tab',
+              controlHandle: handle,
+            };
+            try {
+              await call('profile_acquire', { profileId: args.profileId });
+              await call('tab_navigate', { ...args, url: task.startUrl });
+              await call('tab_snapshot', args);
+              send('tools/call', {
+                name: 'tab_click',
+                arguments: { ...args, ref: 'e1' },
+              });
+              expect((await receive()).method).toBe('fixture/action-pending');
+              operator.abort('interrupted_sigint');
+              expect(signal.aborted).toBe(true);
+              await onAgentEnd!();
+              expect(await child.exited).toBe(0);
+              expect(readFileSync(paths.status, 'utf8')).toContain('\nr\n');
+              calls.push('cleaned');
+              return { ...done, status: 'interrupted', usage };
+            } finally {
+              child.kill();
+            }
+          }
+          const journal = journalIdentity(
+            statSync(paths.hashes, { bigint: true }),
+          );
+          writeFileSync(
+            paths.status,
+            `00\n+\nv\n${released ? 'r' : 'x'}\n-${journal}\n`,
+          );
+          const at = monotonicMs();
+          const rows = [
+            { type: 'navigation', at },
+            { type: 'call', at },
+            { type: 'level', at, level: 3 },
+          ];
+          writeFileSync(
+            paths.openEvents,
+            rows.map((row) => JSON.stringify(row)).join('\n') + '\n',
+          );
+          operator.abort('interrupted_sigint');
+          expect(signal.aborted).toBe(true);
+          calls.push('cleaned');
+          return { ...done, status: 'interrupted', usage };
+        },
+      },
+      (result, summary, { exitCode }) => {
+        expect(calls).toEqual(
+          released ? ['cleaned', 'read', 'stop'] : ['cleaned', 'stop'],
+        );
+        expect(exitCode).toBe(1);
+        expect(validResult(result)).toBe(true);
+        expect(result.publicSite).toBeUndefined();
+        expect(result).toMatchObject({
+          outcome: finalLevel === null ? 'incomplete' : 'auto',
+          openTask: {
+            highestLevel: finalLevel ?? 3,
+            finalLevel,
+            finalReadAvailable: finalLevel !== null,
+            stopReason: 'operator_interrupt',
+            toolCalls: finalLevel === null ? 1 : 4,
+          },
+        });
+        expect(result.usage).toBeUndefined();
+        expect(JSON.stringify(result)).not.toMatch(
+          /private-profile|private-tab|Private controller routing/,
+        );
+        expect(summary).toMatchObject({
+          sharedBrowserCleanup: {
+            browserStopped: true,
+            workspaceRemoved: true,
+          },
+        });
       },
     );
   },
@@ -763,7 +898,7 @@ test('the core validates and reports two phases with an exact restart and privat
         );
         expect(instruction).not.toContain('{{');
         if (!index) {
-          deadline = timeoutMs;
+          deadline = timeoutMs!;
           await Bun.sleep(5);
         } else {
           expect(timeoutMs).toBeLessThan(deadline);
@@ -1051,6 +1186,7 @@ test('an unverified stop after failed startup retains the workspace and stops th
 
 test.each([
   'completed',
+  'uncapped',
   'failed',
   'interrupted',
   'timeout',
@@ -1071,12 +1207,14 @@ test.each([
     const title = 'shortcut #1 phase 1';
     const deadlineElapsed =
       scenario === 'timeout' || scenario === 'missed-failure';
+    const uncapped = scenario === 'uncapped';
     const postStopUnverified =
       scenario === 'post-stop-unowned' || scenario === 'post-stop-show-failed';
     let stopped = false;
     let startedAt = 0;
     let stoppedAt = 0;
     let cancelled = false;
+    let recorderDrained = false;
     const thread = {
       id,
       projectId: 'p',
@@ -1096,6 +1234,22 @@ test.each([
         calls.push(action!);
         switch (action) {
           case 'spawn':
+            if (uncapped) {
+              expect(config?.timeout).toBe(60_000);
+              const workspaceConfig = JSON.parse(
+                readFileSync(join(workspace, 'opencode.json'), 'utf8'),
+              );
+              expect(workspaceConfig).toMatchObject({
+                permissions: [
+                  { action: '*', resource: '*', effect: 'deny' },
+                  { action: 'execute', resource: '*', effect: 'allow' },
+                  { action: 'fake_*', resource: '*', effect: 'allow' },
+                ],
+                policies: [
+                  { action: 'tool.use', resource: 'shell:*', effect: 'deny' },
+                ],
+              });
+            }
             thread.title = args[args.indexOf('--title') + 1]!;
             startedAt = Date.now();
             if (scenario === 'lost' || scenario === 'unowned') {
@@ -1107,11 +1261,16 @@ test.each([
             expect(args).toContain('--machine');
             return JSON.stringify([thread]);
           case 'wait': {
+            if (uncapped) {
+              expect(config?.timeout).toBeGreaterThan(0);
+              expect(config?.timeout).toBeLessThanOrEqual(60_000);
+            }
             const eventType = args[args.indexOf('--event') + 1];
             if (
               eventType === 'turn/completed' &&
               (scenario === 'failed' ||
                 scenario === 'completed' ||
+                uncapped ||
                 postStopUnverified)
             ) {
               // Completion from an automatic retry can win the CLI race.
@@ -1156,7 +1315,7 @@ test.each([
             return JSON.stringify(
               scenario === 'failed'
                 ? [failed, completed]
-                : scenario === 'completed' || postStopUnverified
+                : scenario === 'completed' || uncapped || postStopUnverified
                   ? [completed]
                   : deadlineElapsed
                     ? [failed]
@@ -1181,6 +1340,9 @@ test.each([
               },
             });
           case 'stop':
+            if (scenario === 'interrupted') {
+              expect(recorderDrained).toBe(true);
+            }
             stopped = true;
             stoppedAt = Date.now();
             return '{}';
@@ -1200,10 +1362,18 @@ test.each([
         mcp: { name: 'fake', command: ['true'], instructions: '' },
         model: 'm',
         effort: 'low',
-        timeoutMs: deadlineElapsed ? 100 : 10_000,
+        timeoutMs: uncapped ? null : deadlineElapsed ? 100 : 10_000,
+        restrictTools: uncapped,
+        omitFinalAnswer: uncapped,
         workspace,
         title,
         signal: controller.signal,
+        ...(scenario === 'interrupted' && {
+          async onAgentEnd() {
+            await Bun.sleep(1);
+            recorderDrained = true;
+          },
+        }),
       });
       expect(thread.title).toMatch(
         /^bench: shortcut #1 phase 1 \([a-f0-9-]+\)$/,
@@ -1224,7 +1394,9 @@ test.each([
       expect(run.status).toBe(
         scenario === 'lost' || scenario === 'missed-failure'
           ? 'failed'
-          : scenario,
+          : uncapped
+            ? 'completed'
+            : scenario,
       );
       expect(run.cleanedUp).toBe(true);
       expect(calls.filter((action) => action === 'log')).toHaveLength(1);
@@ -1234,6 +1406,7 @@ test.each([
       expect(calls.at(-1)).toBe('archive');
       if (
         scenario === 'completed' ||
+        uncapped ||
         scenario === 'failed' ||
         scenario === 'interrupted'
       ) {

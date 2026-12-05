@@ -7,6 +7,7 @@ import {
   closeSync,
   constants as fsConstants,
   createWriteStream,
+  existsSync,
   fstatSync,
   openSync,
   readFileSync,
@@ -17,8 +18,29 @@ import {
 import { constants } from 'node:os';
 import { dirname, join } from 'node:path';
 import { finished } from 'node:stream/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
 
+import {
+  activeFriendlyDemo,
+  type OpenEvent,
+} from '#benchmarks/agent/evaluators/open-public.ts';
+import { monotonicMs } from '#benchmarks/agent/open-progress.ts';
 import type { TrajectoryStep } from '#benchmarks/agent/runners/contracts.ts';
+import {
+  isOpenPublic,
+  nealLevel,
+  onTaskOrigin,
+  openActions,
+  openAgentTools,
+  openScope,
+} from '#benchmarks/agent/tasks/open-public.ts';
+import { parseAria } from '#src/browser/aria.ts';
+import { deadline } from '#src/browser/catalog.ts';
+import {
+  OBSERVE_LIMIT_MS,
+  replyTimeout,
+  TYPING_LIMIT_MS,
+} from '#src/browser/deadlines.ts';
 import { parseToolText } from '#tests/helpers/mcp-client.ts';
 
 import {
@@ -34,7 +56,9 @@ type Message = {
   result?: {
     isError?: unknown;
     content?: { type?: string; text?: string }[];
-    tools?: { name: string }[];
+    tools?: {
+      name: string;
+    }[];
     instructions?: string;
   };
   error?: unknown;
@@ -98,21 +122,70 @@ function toolData(message: Message, parseText = JSON.parse) {
   }
 }
 
+function actionHeader(
+  line: string | undefined,
+): { ok?: unknown; url?: unknown } | undefined {
+  try {
+    return line ? JSON.parse(line) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export const recordingPaths = (prefix: string) => ({
   trajectory: prefix + '.jsonl',
+  openEvents: prefix + '.open.jsonl',
+  closeRequest: prefix + '.close',
   status: prefix + '.status',
   hashes: join(dirname(prefix), 'recording.hashes'),
 });
 
 export const journalIdentity = ({ dev, ino }: BigIntStats) => `${dev}:${ino}`;
 
+// The service binding allows two minutes for a control request.
+const controlReplyMs = 120_000;
+const closeMarginMs = 2_500;
+const maxOpenDrainMs =
+  replyTimeout(TYPING_LIMIT_MS + OBSERVE_LIMIT_MS) +
+  controlReplyMs +
+  2 * closeMarginMs;
+
+export async function drainOpenRecorder(
+  { closeRequest, status }: ReturnType<typeof recordingPaths>,
+  journalId: string,
+) {
+  // Request release before the harness can close the MCP pipes or kill the proxy.
+  writeFileSync(closeRequest, '', { mode: 0o600 });
+  const until = monotonicMs() + maxOpenDrainMs;
+  while (monotonicMs() < until) {
+    const [, ...marks] = readFileSync(status, 'utf8').trimEnd().split('\n');
+    const starts = marks.filter((mark) => mark === '+').length;
+    if (marks.filter((mark) => mark === `-${journalId}`).length === starts) {
+      return;
+    }
+    await sleep(100);
+  }
+}
+
 async function main([prefix, ...command]: string[]) {
   const publicFlag = '--public-site=';
   const siteId = command[0]?.startsWith(publicFlag)
     ? command.shift()!.slice(publicFlag.length)
     : null;
+  const openId = siteId && isOpenPublic(siteId) ? siteId : undefined;
+  const target = openId
+    ? {
+        profileId: command.shift()?.match(/^--public-profile=(.+)$/)?.[1] ?? '',
+        tabId: command.shift()?.match(/^--public-tab=(.+)$/)?.[1] ?? '',
+      }
+    : undefined;
   const [separator, executable, ...args] = command;
-  if (!prefix || separator !== '--' || !executable) {
+  if (
+    !prefix ||
+    separator !== '--' ||
+    !executable ||
+    (target && (!target.profileId || !target.tabId))
+  ) {
     throw Error(
       'Usage: mcp-proxy.ts <prefix> [--public-site=ID] -- <command...>',
     );
@@ -120,8 +193,14 @@ async function main([prefix, ...command]: string[]) {
   const publicSite = siteId
     ? await import('#benchmarks/agent/tasks/public-sites.ts')
     : null;
-  const inScope = publicSite?.publicScope(siteId!);
-  const { trajectory, status, hashes } = recordingPaths(prefix);
+  const inScope = openId
+    ? openScope(openId, target!)
+    : publicSite?.publicScope(siteId!);
+  const agentTools = openId
+    ? openAgentTools(openId)
+    : publicSite?.publicAgentTools;
+  const { trajectory, openEvents, closeRequest, status, hashes } =
+    recordingPaths(prefix);
   const requests = new Map<Id, Call | null>();
   const failures = new Set<number>();
   let journal: number | undefined;
@@ -137,7 +216,18 @@ async function main([prefix, ...command]: string[]) {
       }
     | undefined;
   let guard: { id: string; action?: Message & { id: Id } } | undefined;
-  let navigated = false;
+  type OpenCall = {
+    request: Message & { id: Id };
+    name: string;
+    args: Record<string, unknown>;
+    phase: 'before' | 'action' | 'after';
+    guardId?: Id;
+    reply?: Message;
+    demo?: ReturnType<typeof activeFriendlyDemo>;
+  };
+  let openCall: OpenCall | undefined;
+  let blocked = false;
+  let navigated = openId === 'friendly-captcha';
   let releaseId: string | undefined;
   let released = false;
   let shutdown: ReturnType<typeof setTimeout> | undefined;
@@ -167,6 +257,13 @@ async function main([prefix, ...command]: string[]) {
       }
     } catch {
       process.stderr.write('Benchmark recorder could not update its status.\n');
+    }
+  }
+  function recordOpen(event: OpenEvent) {
+    try {
+      appendFileSync(openEvents, JSON.stringify(event) + '\n', { mode: 0o600 });
+    } catch {
+      writeFailed('trajectory');
     }
   }
   try {
@@ -215,9 +312,20 @@ async function main([prefix, ...command]: string[]) {
         : {};
     const name = message.params.name;
     const actsOnPage = name === 'tab_click' || name === 'tab_scroll';
+    if (openId === 'neal-not-a-robot') {
+      recordOpen({ type: 'call', at: monotonicMs() });
+    }
     const allowed =
       !inScope ||
       (!guard &&
+        (!openId ||
+          (!openCall &&
+            !blocked &&
+            (name !== 'tab_navigate' || !navigated) &&
+            (name === 'profile_acquire'
+              ? !acquired
+              : args.controlHandle === acquired?.handle &&
+                !!acquired?.handle))) &&
         (name !== 'profile_acquire' ||
           (typeof args.profileId === 'string' &&
             (!acquired ||
@@ -226,14 +334,14 @@ async function main([prefix, ...command]: string[]) {
         inScope(name, args));
     requests.set(message.id, {
       tool:
-        publicSite && !publicSite.publicAgentTools.includes(name)
+        publicSite && !agentTools!.includes(name)
           ? publicSite.publicOutOfScopeTool
           : name,
       arguments: publicSite ? {} : args,
       began: performance.now(),
     });
     if (!allowed) {
-      rejectCall(message.id, 'Call is outside the declared task.');
+      rejectCall(message.id, 'Call is outside the declared task.', !blocked);
       return false;
     }
     if (publicSite && name === 'profile_acquire') {
@@ -244,16 +352,24 @@ async function main([prefix, ...command]: string[]) {
         handle: acquired?.handle,
       };
     }
+    if (openId && name.startsWith('tab_')) {
+      const direct = name === 'tab_navigate' || name === 'tab_snapshot';
+      openCall = {
+        request: { ...message, id: message.id },
+        name,
+        args,
+        phase: direct ? 'action' : 'before',
+      };
+      if (direct) {
+        send(message);
+      } else {
+        openCall.guardId = guardSnapshot(args);
+      }
+      return false;
+    }
     if (publicSite && actsOnPage) {
-      const { profileId, controlHandle, tabId } = args;
       guard = {
-        id: sendTool('tab_snapshot', {
-          profileId,
-          controlHandle,
-          tabId,
-          collapse: false,
-          maxChars: 80_000,
-        }),
+        id: guardSnapshot(args),
         action: { ...message, id: message.id },
       };
       return false;
@@ -275,7 +391,7 @@ async function main([prefix, ...command]: string[]) {
       return;
     }
     const success = !('error' in message || message.result?.isError);
-    if (publicSite && success && call.tool === 'tab_navigate') {
+    if (publicSite && !openId && success && call.tool === 'tab_navigate') {
       const data = toolData(message);
       navigated =
         data?.ok === true && publicSite.reachedPublicPage(siteId!, data.url);
@@ -288,6 +404,9 @@ async function main([prefix, ...command]: string[]) {
       delete wait.matched;
       content[0].text = JSON.stringify(wait);
     }
+    if (openId) {
+      return;
+    }
     const texts = content.flatMap((block) =>
       block?.type === 'text' && typeof block.text === 'string'
         ? [block.text]
@@ -295,7 +414,7 @@ async function main([prefix, ...command]: string[]) {
     );
     remember([message.result, message.error, ...texts.map(parse)]);
     try {
-      if (navigated && success && call.tool === 'tab_navigate') {
+      if (!openId && navigated && success && call.tool === 'tab_navigate') {
         receipt('v');
       }
       const { redactText } = index;
@@ -344,6 +463,115 @@ async function main([prefix, ...command]: string[]) {
     });
     return id;
   }
+  function guardSnapshot({
+    profileId,
+    controlHandle,
+    tabId,
+  }: Record<string, unknown>) {
+    return sendTool('tab_snapshot', {
+      profileId,
+      controlHandle,
+      tabId,
+      collapse: false,
+      maxChars: 80_000,
+    });
+  }
+  function checkOpenUrl(url: unknown) {
+    if (!blocked && typeof url === 'string' && !onTaskOrigin(openId!, url)) {
+      blocked = true;
+      recordOpen({ type: 'blocked', reason: 'left-page', at: monotonicMs() });
+    }
+    return !blocked;
+  }
+  function finishOpen(call: OpenCall, reply?: Message) {
+    openCall = undefined;
+    if (!shutdown && requests.has(call.request.id)) {
+      if (reply) {
+        fromServer(reply);
+        write(reply);
+      } else {
+        rejectCall(
+          call.request.id,
+          blocked
+            ? 'The tab left the task origin. Stop.'
+            : 'The task origin could not be verified.',
+          false,
+        );
+      }
+    }
+  }
+  function observeOpen(call: OpenCall, message: Message) {
+    const data = toolData(message, parseToolText);
+    if (!checkOpenUrl(data?.url) || typeof data?.url !== 'string') {
+      return finishOpen(call);
+    }
+    const nodes =
+      data.truncated === false && typeof data.snapshot === 'string'
+        ? parseAria(data.snapshot)
+        : [];
+    if (openId === 'neal-not-a-robot') {
+      const level = nealLevel(nodes);
+      if (level !== null) {
+        recordOpen({ type: 'level', level, at: monotonicMs() });
+      }
+    }
+    if (call.phase === 'before') {
+      if (openId === 'friendly-captcha' && openActions.includes(call.name)) {
+        call.demo = activeFriendlyDemo(nodes);
+      }
+      call.phase = 'action';
+      call.guardId = undefined;
+      send(call.request);
+      return;
+    }
+    if (call.demo && call.demo === activeFriendlyDemo(nodes)) {
+      recordOpen({ type: 'action', demo: call.demo, at: monotonicMs() });
+    }
+    if (call.name === 'tab_navigate') {
+      navigated = true;
+      receipt('v');
+      recordOpen({ type: 'navigation', at: monotonicMs() });
+    }
+    finishOpen(call, call.reply ?? message);
+  }
+  function receiveOpen(message: Message) {
+    const call = openCall;
+    if (
+      !call ||
+      message.method ||
+      (message.id !== call.guardId && message.id !== call.request.id)
+    ) {
+      return false;
+    }
+    if (shutdown || !requests.has(call.request.id)) {
+      openCall = undefined;
+      return true;
+    }
+    if (call.phase !== 'action' || call.name === 'tab_snapshot') {
+      observeOpen(call, message);
+      return true;
+    }
+    const text = toolData(message, (value: string) => value);
+    const [header, observation] =
+      typeof text === 'string' ? text.split('\n', 2) : [];
+    const action = actionHeader(header);
+    const observed = actionHeader(observation);
+    if (
+      !checkOpenUrl(action?.url) ||
+      !checkOpenUrl(observed?.url) ||
+      (call.name === 'tab_navigate' && action?.ok !== true)
+    ) {
+      finishOpen(call);
+      return true;
+    }
+    if (action?.ok !== true) {
+      call.demo = undefined;
+    }
+    call.phase = 'after';
+    call.reply = message;
+    call.guardId = guardSnapshot(call.args);
+    return true;
+  }
   function sendRelease() {
     // The server may suppress a cancelled reply. Release with the cached handle.
     if (
@@ -365,14 +593,32 @@ async function main([prefix, ...command]: string[]) {
   function closePublic() {
     if (!shutdown) {
       process.stdin.pause();
-      shutdown = setTimeout(() => server.kill('SIGKILL'), 2_500);
+      const workMs = acquired?.pending
+        ? controlReplyMs
+        : openCall
+          ? replyTimeout(
+              openCall.phase === 'action'
+                ? deadline(openCall.name, openCall.args)
+                : deadline('tab_snapshot', {}),
+            )
+          : 0;
+      const budget = openId
+        ? workMs + controlReplyMs + closeMarginMs
+        : closeMarginMs;
+      shutdown = setTimeout(() => server.kill('SIGKILL'), budget);
       sendRelease();
     }
   }
+  function checkCloseRequest() {
+    if (openId && !shutdown && existsSync(closeRequest)) {
+      closePublic();
+    }
+  }
+  const closePoll = openId ? setInterval(checkCloseRequest, 100) : undefined;
   const write = (message: object) =>
     output.write(JSON.stringify(message) + '\n');
-  function rejectCall(id: Id, message: string) {
-    if (!outsideScope) {
+  function rejectCall(id: Id, message: string, outOfScope = true) {
+    if (outOfScope && !outsideScope) {
       outsideScope = true;
       try {
         receipt('!');
@@ -391,12 +637,18 @@ async function main([prefix, ...command]: string[]) {
     const closed = once(server, 'close');
     if (publicSite) {
       observeLines(process.stdin, (line) => {
+        checkCloseRequest();
         const message = parse(line);
         if (!message || shutdown) {
           return;
         }
         if (message.method === 'notifications/cancelled') {
           const requestId = message.params?.requestId;
+          if (openCall && requestId === openCall.request.id) {
+            requests.delete(openCall.request.id);
+            // Keep the slot occupied until the in-flight call ends.
+            return;
+          }
           if (guard?.action && requestId === guard.action.id) {
             requests.delete(guard.action.id);
             guard.action = undefined;
@@ -411,6 +663,7 @@ async function main([prefix, ...command]: string[]) {
         }
       });
       observeLines(server.stdout, (line) => {
+        checkCloseRequest();
         const message = parse(line);
         if (!message) {
           return;
@@ -418,6 +671,9 @@ async function main([prefix, ...command]: string[]) {
         if (releaseId && message.id === releaseId && !message.method) {
           released = toolData(message)?.released === true;
           server.stdin.end();
+          return;
+        }
+        if (openId && receiveOpen(message)) {
           return;
         }
         if (guard && message.id === guard.id && !message.method) {
@@ -458,7 +714,7 @@ async function main([prefix, ...command]: string[]) {
         fromServer(message);
         if (Array.isArray(message.result?.tools)) {
           message.result.tools = message.result.tools.filter(({ name }) =>
-            publicSite.publicAgentTools.includes(name),
+            agentTools!.includes(name),
           );
         }
         if (typeof message.result?.instructions === 'string') {
@@ -503,6 +759,7 @@ async function main([prefix, ...command]: string[]) {
       code || (signal ? 128 + constants.signals[signal] : failures.size ? 1 : 0)
     );
   } finally {
+    clearInterval(closePoll);
     clearTimeout(shutdown);
     if (journal !== undefined) {
       closeSync(journal);

@@ -2,7 +2,20 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 
-import { LifecycleFailure } from '#benchmarks/agent/runners/contracts.ts';
+import { readFriendlyProviders } from '#benchmarks/agent/evaluators/friendly.ts';
+import {
+  type OpenRead,
+  readFriendlyTable,
+} from '#benchmarks/agent/evaluators/open-public.ts';
+import {
+  LifecycleFailure,
+  type PublicReadOptions,
+} from '#benchmarks/agent/runners/contracts.ts';
+import {
+  nealLevel,
+  onTaskOrigin,
+  type OpenPublicId,
+} from '#benchmarks/agent/tasks/open-public.ts';
 import {
   assessReading,
   humanChallenge,
@@ -40,6 +53,25 @@ export async function releaseControl(client: Client, timeout: number) {
   }
 }
 
+type ReadOptions = {
+  client: Client;
+  profileId: string;
+  instanceId: string;
+  targetTabId: string;
+  deadline: number;
+  end: number;
+  signal: AbortSignal;
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+};
+
+type OpenRules = PublicReadOptions & { openId: OpenPublicId; url: string };
+export function evaluatePublicPage(
+  options: ReadOptions & { rules: Rules },
+): Promise<PublicVerdict>;
+export function evaluatePublicPage(
+  options: ReadOptions & { rules: Rules | OpenRules },
+): Promise<PublicVerdict | OpenRead>;
 export async function evaluatePublicPage({
   client,
   profileId,
@@ -51,18 +83,9 @@ export async function evaluatePublicPage({
   signal,
   now = () => performance.now(),
   sleep = (ms: number) => delay(ms, undefined, { signal }),
-}: {
-  client: Client;
-  profileId: string;
-  instanceId: string;
-  targetTabId: string;
-  rules: Rules;
-  deadline: number;
-  end: number;
-  signal: AbortSignal;
-  now?: () => number;
-  sleep?: (ms: number) => Promise<void>;
-}): Promise<PublicVerdict> {
+}: ReadOptions & { rules: Rules | OpenRules }): Promise<
+  PublicVerdict | OpenRead
+> {
   routeProfileTools(client, profileId);
   const request = (name: string, args: Record<string, unknown> = {}) => {
     signal.throwIfAborted();
@@ -81,6 +104,56 @@ export async function evaluatePublicPage({
   try {
     if (status.phase !== 'ready' || status.instanceId !== instanceId) {
       return pending('The original browser is unavailable.');
+    }
+    if ('openId' in rules) {
+      const { tabs } = await call('tab_list');
+      const { tabId, url } = Array.isArray(tabs)
+        ? (tabs.find((tab) => tab?.tabId === targetTabId) ?? {})
+        : {};
+      const id = rules.openId;
+      if (!tabId || !uuid.test(tabId)) {
+        return pending('The original target tab is unavailable.');
+      }
+      if (id === 'friendly-captcha') {
+        if (
+          rules.beforeAgent &&
+          (typeof url !== 'string' || !samePage(rules.url, url))
+        ) {
+          const loaded = await call('tab_navigate', { tabId, url: rules.url });
+          if (
+            loaded.ok !== true ||
+            typeof loaded.url !== 'string' ||
+            !samePage(rules.url, loaded.url)
+          ) {
+            return pending('The original puzzle page is unavailable.');
+          }
+        } else if (!onTaskOrigin(id, url)) {
+          return pending('The original puzzle page is unavailable.');
+        }
+        const provider = await readFriendlyProviders(call, tabId, rules.url);
+        if (provider === 'present') {
+          rules.onProviderPresent?.();
+        }
+        if (provider !== 'clear' || rules.beforeAgent) {
+          return { kind: id, provider };
+        }
+        const page = await observePage(request, tabId);
+        return {
+          kind: id,
+          provider,
+          ...(onTaskOrigin(id, page.url) && {
+            rows: readFriendlyTable(page.nodes),
+          }),
+        };
+      }
+      if (!onTaskOrigin(id, url)) {
+        return pending('The original puzzle page is unavailable.');
+      }
+      const page = await observePage(request, tabId);
+      return {
+        kind: id,
+        level: onTaskOrigin(id, page.url) ? nealLevel(page.nodes) : null,
+      };
     }
     const signals =
       rules.mode === 'once'

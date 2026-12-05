@@ -1,6 +1,8 @@
 // Golden replies for the recorder's stdio test.
 import { appendFileSync, createWriteStream } from 'node:fs';
 import { createInterface } from 'node:readline';
+import { Readable } from 'node:stream';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 export const handle = 'private-test-response-handle';
 export const handleText = '{"controlHandle":"private-test-response-handle"}';
@@ -21,6 +23,165 @@ const replies = [
 ];
 
 export const goldenReplies = replies.join('');
+
+export function openFixtureClient(command: string[]) {
+  const child = Bun.spawn(command, {
+    stdin: 'pipe',
+    stdout: 'pipe',
+    signal: AbortSignal.timeout(8_000),
+  });
+  const lines = createInterface({ input: Readable.from(child.stdout) })[
+    Symbol.asyncIterator
+  ]();
+  let id = 0;
+  function send(method: string, params?: object) {
+    child.stdin.write(
+      JSON.stringify({ jsonrpc: '2.0', method, id: ++id, params }) + '\n',
+    );
+    child.stdin.flush();
+    return id;
+  }
+  async function receive() {
+    const next = await lines.next();
+    if (next.done) {
+      throw Error('The fixture recorder closed its output.');
+    }
+    return JSON.parse(next.value);
+  }
+  async function request(method: string, params?: object) {
+    const requestId = send(method, params);
+    const reply = await receive();
+    if (reply.id !== requestId) {
+      throw Error('The fixture returned an unexpected reply.');
+    }
+    return reply;
+  }
+  return {
+    child,
+    send,
+    receive,
+    request,
+    call: (name: string, args: object) =>
+      request('tools/call', { name, arguments: args }),
+  };
+}
+
+async function openReplies(trace: string, mode: string, startUrl = '') {
+  let url = startUrl;
+  let challenge = 'image';
+  let labellingComplete = false;
+  let inFlight: string | undefined;
+  for await (const line of createInterface({ input: process.stdin })) {
+    appendFileSync(trace, line + '\n');
+    const { id, method, params } = JSON.parse(line);
+    if (id == null) {
+      continue;
+    }
+    const { name, arguments: args } = params ?? {};
+    if (name === 'tab_navigate') {
+      url = args.url;
+    }
+    const friendly = mode === 'open-friendly';
+    const clickRef = friendly && name === 'tab_click' ? args.ref : undefined;
+    if (clickRef === 'rpc-error') {
+      process.stdout.write(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id,
+          error: { code: -32602, message: 'Input refused' },
+        }) + '\n',
+      );
+      continue;
+    }
+    if (clickRef === 'e3') {
+      challenge = 'text';
+    } else if (clickRef === 'e4') {
+      challenge = 'labelling';
+    } else if (clickRef === 'e5') {
+      labellingComplete = true;
+    }
+    const snapshot = [
+      JSON.stringify({ url, truncated: false }),
+      ...(friendly
+        ? [
+            ...(challenge === 'labelling'
+              ? ['- button "Labelling CAPTCHA hCaptcha ●"']
+              : []),
+            labellingComplete
+              ? '- heading "Challenge complete"'
+              : `- paragraph: Solve the ${challenge} CAPTCHA below.`,
+          ]
+        : mode === 'open-clock'
+          ? ['- heading "I am Not a Robot"']
+          : ['- heading "Level 1: Checkbox"']),
+      `- text: ${privateSnapshotText}`,
+    ].join('\n');
+    const value =
+      name === 'profile_acquire'
+        ? { controlHandle: handle }
+        : name === 'profile_release'
+          ? { released: true }
+          : {
+              ok: clickRef !== 'refused',
+              ...(name === 'tab_navigate' && { url }),
+            };
+    const result =
+      method === 'tools/list'
+        ? {
+            tools: [
+              'profile_acquire',
+              'profile_release',
+              'tab_navigate',
+              'tab_click',
+              'tab_type',
+              'tab_press',
+              'tab_drag',
+              'tab_scroll',
+              'tab_wait',
+              'tab_snapshot',
+              'tab_screenshot',
+              'tab_list',
+              'tab_evaluate',
+              'tab_init_script',
+            ].map((name) => ({ name })),
+          }
+        : name === 'tab_screenshot'
+          ? {
+              content: [{ type: 'image', data: 'AAAB', mimeType: 'image/png' }],
+            }
+          : {
+              ...(clickRef === 'tool-error' && { isError: true }),
+              content: [
+                {
+                  type: 'text',
+                  text:
+                    name === 'tab_snapshot' ? snapshot : JSON.stringify(value),
+                },
+              ],
+            };
+    if (name === 'tab_click' && args.ref === 'same-origin') {
+      url = new URL('/same-origin', url).href;
+    }
+    if (name === 'tab_screenshot' && args.fullPage) {
+      url = 'https://elsewhere.example/';
+    }
+    const response = JSON.stringify({ jsonrpc: '2.0', id, result }) + '\n';
+    if (mode === 'open-interrupt' && name === 'tab_click') {
+      inFlight = response;
+      process.stdout.write(
+        '{"jsonrpc":"2.0","method":"fixture/action-pending"}\n',
+      );
+      continue;
+    }
+    if (name === 'profile_release' && inFlight) {
+      // Model a release queued behind a normal action that exceeds 2.5 seconds.
+      await sleep(2_700);
+      process.stdout.write(inFlight);
+      inFlight = undefined;
+    }
+    process.stdout.write(response);
+  }
+}
 
 async function publicReplies(trace: string, mode: string) {
   let url = '';
@@ -133,9 +294,13 @@ async function publicReplies(trace: string, mode: string) {
 }
 
 if (import.meta.main) {
-  const [trace, eofOrder] = process.argv.slice(2);
+  const [trace, eofOrder, startUrl] = process.argv.slice(2);
   if (eofOrder?.startsWith('public')) {
     await publicReplies(trace!, eofOrder);
+    process.exit(0);
+  }
+  if (eofOrder?.startsWith('open-')) {
+    await openReplies(trace!, eofOrder, startUrl);
     process.exit(0);
   }
   const output = createWriteStream('', { fd: 1 });

@@ -11,6 +11,12 @@ import {
   releaseControl,
 } from '#benchmarks/agent/evaluators/public-site.ts';
 import {
+  isOpenPublic,
+  openAgentTools,
+  openPublic,
+} from '#benchmarks/agent/tasks/open-public.ts';
+import {
+  publicPageTools,
   publicReadTools,
   publicRules,
   publicTransportTools,
@@ -301,13 +307,20 @@ export function createStelzStack(
       }
       instanceId = status.instanceId!;
       if (isPublic) {
+        const open = isOpenPublic(task.id) ? task.id : undefined;
         if (anyProfileAllowsScripts(home!)) {
           throw Error('Scripts are still on.');
         }
         publicTabId ??= await initialTab();
         return {
           name: 'stelz',
-          command: mcpCommand(publicTransportTools.join(',')),
+          command: mcpCommand(
+            (open
+              ? [...openAgentTools(open), 'profile_release']
+              : publicTransportTools
+            ).join(','),
+          ),
+          ...(open && { publicTarget: { profileId, tabId: publicTabId } }),
           instructions: [
             `Call profile_acquire with profileId "${profileId}".`,
             'Pass that profileId and the returned controlHandle to each tab tool.',
@@ -345,15 +358,14 @@ export function createStelzStack(
       };
     },
 
-    async evaluatePublicSite(task, deadline) {
+    async evaluatePublicSite(task, deadline, options) {
+      const open = isOpenPublic(task.id) ? task.id : undefined;
       const end = Math.max(deadline, performance.now()) + publicReadMarginMs;
-      const handoff = {
-        signal: AbortSignal.any([
-          signal,
-          AbortSignal.timeout(publicReadMarginMs),
-        ]),
-      };
+      const readTimeout = AbortSignal.timeout(publicReadMarginMs);
+      const readSignal = open && !options?.beforeAgent ? readTimeout : signal;
+      const handoff = { signal: AbortSignal.any([readSignal, readTimeout]) };
       await verifyUncontrolled('phaseAgentReleased', handoff);
+      const scripts = !open || open === 'friendly-captcha';
       async function setScripts(allowed: boolean, options: CommandOptions) {
         const flag = allowed ? '--allow-scripts' : '--no-allow-scripts';
         const grant = await stelz<{
@@ -369,9 +381,22 @@ export function createStelzStack(
         }
       }
       try {
-        await setScripts(true, handoff);
+        if (scripts) {
+          await setScripts(true, handoff);
+        }
         return await connect(
-          mcpCommand(publicReadTools.join(',')),
+          mcpCommand(
+            (open === 'friendly-captcha'
+              ? [
+                  ...publicPageTools,
+                  ...(options?.beforeAgent ? ['tab_navigate'] : []),
+                  'tab_evaluate',
+                ]
+              : open
+                ? publicPageTools
+                : publicReadTools
+            ).join(','),
+          ),
           'stelz-benchmark-public-read',
           handoff.signal,
           (client) =>
@@ -380,10 +405,12 @@ export function createStelzStack(
               profileId,
               instanceId: instanceId!,
               targetTabId: publicTabId!,
-              rules: publicRules(task.id),
+              rules: open
+                ? { openId: open, url: openPublic[open].url, ...options }
+                : publicRules(task.id),
               deadline,
               end,
-              signal,
+              signal: readSignal,
             }),
         );
       } finally {

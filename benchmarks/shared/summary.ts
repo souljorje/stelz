@@ -222,7 +222,7 @@ function projectA(
     check(entry.result === resultPath, 'A attempt result path');
     const result = readAttempt(taskId, repetition);
     check(
-      validResult(result),
+      validResult(result) && result.outcome !== 'invalid',
       `A attempt result schema (${taskId} #${repetition})`,
     );
     check(

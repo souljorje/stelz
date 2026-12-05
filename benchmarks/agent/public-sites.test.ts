@@ -8,10 +8,16 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { evaluatePublicPage } from '#benchmarks/agent/evaluators/public-site.ts';
 import { createStelzStack } from '#benchmarks/agent/runners/stelz.ts';
 import {
+  openAgentTools,
+  openPublicTasks,
+} from '#benchmarks/agent/tasks/open-public.ts';
+import {
+  publicPageTools,
   publicReadTools,
   publicRules,
   publicScope,
   publicTasks,
+  publicTransportTools,
 } from '#benchmarks/agent/tasks/public-sites.ts';
 import { readExpression } from '#benchmarks/public-sites/site.ts';
 import { SITES } from '#benchmarks/public-sites/sites/index.ts';
@@ -137,117 +143,210 @@ test('CleanTalk declares a scroll and optional wait before one private v3 click'
   expect(inScope('tab_click', click)).toBe(false);
 });
 
-test('Stelz reuses the public lifetime and revokes scripts before the next agent', async () => {
-  const task = tasks.find(({ id }) => id === 'turnstile-demo')!;
-  const rules = publicRules(task.id);
-  const workspace = mkdtempSync(join(tmpdir(), 'benchmark-handoff-'));
-  const signal = new AbortController().signal;
-  const events: string[] = [];
-  let controller: string | null = null;
-  let scripts = false;
-  const ready = { phase: 'ready', instanceId };
-  const created = {
-    created: true,
-    profile: { proxyConfigured: false, storage: 'native' },
-  };
-  const deps: NonNullable<Parameters<typeof createStelzStack>[1]> = {
-    prepareRuntime: async () => ({}),
-    async run(argv, options) {
-      const [command, action, profile, flag] = argv.slice(3);
-      if (command === 'profile') {
-        expect(controller).toBeNull();
-        scripts = flag === '--allow-scripts';
-        if (action === 'config') {
-          expect(['--allow-scripts', '--no-allow-scripts']).toContain(flag);
-          events.push(scripts ? 'grant' : 'revoke');
-        }
+test.each([false, true])(
+  'Stelz verifies release, revokes scripts, and stops the public lifetime (open: %s)',
+  async (open) => {
+    const task = open
+      ? openPublicTasks()[1]!
+      : tasks.find(({ id }) => id === 'turnstile-demo')!;
+    const url = task.startUrl!;
+    const workspace = mkdtempSync(join(tmpdir(), 'benchmark-handoff-'));
+    const interruption = new AbortController();
+    const { signal } = interruption;
+    const events: string[] = [];
+    let profile: string;
+    let controller: string | null = null;
+    let scripts = false;
+    let connections = 0;
+    const ready = { phase: 'ready', instanceId };
+    const deps: NonNullable<Parameters<typeof createStelzStack>[1]> = {
+      prepareRuntime: async () => ({}),
+      async run(argv, options) {
+        const args = argv.slice(3);
         const home = assertTestHome(options!.env!.STELZ_HOME!);
-        writeFileSync(
-          join(home, 'profiles.json'),
-          JSON.stringify({
-            profiles: [{ id: profile, allowScripts: scripts }],
-          }),
-        );
-        return JSON.stringify(
-          action === 'create'
-            ? created
-            : { ok: true, profile: { id: profile, allowScripts: scripts } },
-        );
-      }
-      if (command === 'setup') {
-        return '{}';
-      }
-      events.push(command!);
-      return JSON.stringify(
-        command === 'stop' ? { phase: 'stopped' } : { ...ready, controller },
-      );
-    },
-    async connect(_command, name, _signal, work) {
-      const read = name === 'stelz-benchmark-public-read';
-      expect(scripts).toBe(read);
-      const client = new Client({ name, version: '1' });
-      const replies: Record<string, object> = {
-        profile_acquire: { ...ready, controlHandle: privateHandle },
-        tab_list: {
-          tabs: [{ tabId, url: read ? rules.url : 'about:blank' }],
-        },
-        tab_snapshot: { url: rules.url, snapshot: '- heading "Demo"' },
-        tab_evaluate: { ok: true, result: 'issued' },
-        profile_release: { released: true },
-      };
-      client.callTool = async ({ name }) => {
-        if (name === 'profile_acquire') {
-          events.push(name);
-          controller = 'reader';
-        } else if (name === 'profile_release') {
-          events.push(name);
-          controller = null;
+        if (args[0] === 'setup') {
+          return '{}';
         }
-        return reply(replies[name]!);
-      };
-      events.push(read ? 'connect-read' : 'connect-tab');
-      return work(client);
-    },
-  };
-  try {
-    const stack = createStelzStack({ workspace, signal }, deps);
-    await stack.prepare();
-    const mcp = await stack.start(task);
-    expect(mcp.instructions).toContain(
-      `The initial tab and target tab are both "${tabId}".`,
-    );
-    controller = 'agent';
-    const deadline = performance.now() + 2_000;
-    await expect(
-      stack.evaluatePublicSite!(task, deadline),
-    ).rejects.toMatchObject({
-      evidence: { phaseAgentReleased: false },
-    });
-    controller = null;
-    await stack.evaluatePublicSite!(task, deadline);
-    expect((await stack.start(task)).instructions).toBe(mcp.instructions);
-    expect(scripts).toBe(false);
-    await stack.stop();
-    expect(events).toEqual([
-      'start',
-      'connect-tab',
-      'profile_acquire',
-      'profile_release',
-      'status',
-      'status',
-      'grant',
-      'connect-read',
-      'profile_acquire',
-      'profile_release',
-      'revoke',
-      'status',
-      'status',
-      'stop',
-    ]);
-  } finally {
-    rmSync(workspace, { recursive: true, force: true });
-  }
-});
+        if (args[0] === 'profile' && args[1] === 'create') {
+          profile = args[2]!;
+          expect(args).toEqual([
+            'profile',
+            'create',
+            profile,
+            '--direct',
+            '--json',
+          ]);
+          writeFileSync(
+            join(home, 'profiles.json'),
+            JSON.stringify({
+              profiles: [{ id: profile, allowScripts: false }],
+            }),
+          );
+          return JSON.stringify({
+            created: true,
+            profile: { proxyConfigured: false, storage: 'native' },
+          });
+        }
+        if (args[0] === 'profile') {
+          const flag = args[3];
+          expect(args).toEqual(['profile', 'config', profile, flag, '--json']);
+          expect(controller).toBeNull();
+          expect(['--allow-scripts', '--no-allow-scripts']).toContain(flag);
+          scripts = flag === '--allow-scripts';
+          events.push(scripts ? 'grant' : 'revoke');
+          writeFileSync(
+            join(home, 'profiles.json'),
+            JSON.stringify({
+              profiles: [{ id: profile, allowScripts: scripts }],
+            }),
+          );
+          return JSON.stringify({
+            ok: true,
+            profile: { id: profile, allowScripts: scripts },
+          });
+        }
+        expect(args[1]).toBe(profile);
+        if (args[0] === 'start') {
+          events.push('start');
+          return JSON.stringify(ready);
+        }
+        if (args[0] === 'status') {
+          events.push('status');
+          return JSON.stringify({
+            ...ready,
+            controller: controller && { label: controller },
+          });
+        }
+        expect(args[0]).toBe('stop');
+        events.push('stop');
+        return '{"phase":"stopped"}';
+      },
+      async connect(command, name, readSignal, work) {
+        const read = name === 'stelz-benchmark-public-read';
+        expect(scripts).toBe(read && !open);
+        expect(readSignal.aborted).toBe(false);
+        expect(command.slice(-3)).toEqual([
+          'mcp',
+          '--tools',
+          read
+            ? (open ? publicPageTools : publicReadTools).join(',')
+            : 'profile_acquire,tab_list,profile_release',
+        ]);
+        const client = new Client({ name, version: '1' });
+        const handle = `${privateHandle}-${++connections}`;
+        const replies: Record<string, object> = {
+          profile_acquire: { ...ready, controlHandle: handle },
+          tab_list: {
+            tabs: [{ tabId, url: read ? url : 'about:blank' }],
+          },
+          tab_snapshot: {
+            url,
+            snapshot: open
+              ? '- heading "Level 2: Synthetic"'
+              : '- heading "Demo"',
+          },
+          tab_evaluate: { ok: true, result: 'issued' },
+          profile_release: { released: true },
+        };
+        client.callTool = async ({ name, arguments: args }) => {
+          events.push(name);
+          expect(args?.profileId).toBe(profile);
+          if (name === 'profile_acquire') {
+            expect(args?.controlHandle).toBeUndefined();
+            controller = 'reader';
+          } else {
+            expect(args?.controlHandle).toBe(handle);
+          }
+          if (name === 'profile_release') {
+            controller = null;
+          }
+          return reply(replies[name]!);
+        };
+        events.push(read ? 'connect-read' : 'connect-tab');
+        return work(client);
+      },
+    };
+    try {
+      const stack = createStelzStack({ workspace, signal }, deps);
+      await stack.prepare();
+      const mcp = await stack.start(task);
+      expect(mcp.command.slice(-3)).toEqual([
+        'mcp',
+        '--tools',
+        (open
+          ? [...openAgentTools('neal-not-a-robot'), 'profile_release']
+          : publicTransportTools
+        ).join(','),
+      ]);
+      expect(mcp.instructions).toContain(profile!);
+      expect(mcp.instructions).toContain(
+        `The initial tab and target tab are both "${tabId}".`,
+      );
+      expect(mcp.instructions).not.toMatch(
+        open ? /profile_list|tab_list/ : /profile_list|tab_list|tab_snapshot/,
+      );
+      expect(mcp.command.join(' ')).not.toMatch(/profile_list|(?:^|,)tab_list/);
+      controller = 'agent';
+      const deadline = performance.now() + 2_000;
+      await expect(
+        stack.evaluatePublicSite!(task, deadline),
+      ).rejects.toMatchObject({
+        evidence: { phaseAgentReleased: false },
+      });
+      expect(events).toEqual([
+        'start',
+        'connect-tab',
+        'profile_acquire',
+        'tab_list',
+        'profile_release',
+        'status',
+      ]);
+
+      controller = null;
+      if (open) {
+        interruption.abort('interrupted_sigint');
+      }
+      expect(await stack.evaluatePublicSite!(task, deadline)).toMatchObject(
+        open
+          ? {
+              kind: 'neal-not-a-robot',
+              level: 2,
+            }
+          : {
+              verdict: 'PASS',
+              tokenIssued: true,
+            },
+      );
+      if (!open) {
+        expect((await stack.start(task)).instructions).toBe(mcp.instructions);
+      }
+      expect(scripts).toBe(false);
+      await stack.stop();
+      expect(events).toEqual([
+        'start',
+        'connect-tab',
+        'profile_acquire',
+        'tab_list',
+        'profile_release',
+        'status',
+        'status',
+        ...(open ? [] : ['grant']),
+        'connect-read',
+        'profile_acquire',
+        'tab_list',
+        'tab_snapshot',
+        ...(open ? [] : ['tab_evaluate']),
+        'profile_release',
+        'revoke',
+        'status',
+        ...(open ? [] : ['status']),
+        'stop',
+      ]);
+    } finally {
+      rmSync(workspace, { recursive: true, force: true });
+    }
+  },
+);
 
 function page(
   id: string,
