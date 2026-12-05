@@ -111,9 +111,22 @@ export function createControlRegistry<B extends Binding>(
       } else if (previous.state === 'uncertain' && !previous.pending) {
         await detach(previous);
         return acquire(profileId, label, signal);
+      } else if (previous.state === 'active') {
+        const status = await run(profileId, previous.handle, 'acquire', {
+          recover: true,
+        });
+        assertOpen();
+        signal?.throwIfAborted();
+        if (previous.state !== 'active') {
+          throw Error(
+            'Control changed during acquisition. Acquire fresh control.',
+          );
+        }
+        transport.assertCurrent(previous.binding!);
+        return { ...status, controlHandle: previous.handle };
       } else {
         throw Error(
-          'This connection already has pending, active, or unconfirmed control of the profile. Release it first.',
+          'This connection already has pending, releasing, or unconfirmed control of the profile. Release it first.',
         );
       }
     }

@@ -1170,13 +1170,21 @@ export async function register(
       const body = req.body;
       assertIdentity(body);
       assertAdmitted();
-      if (!['ready', 'paused', 'verification_failed'].includes(state.phase)) {
-        throw Error(`Profile is ${state.phase}.`);
+      if (body.recover === true) {
+        controller.assertOwner(ownedController(body));
+      } else {
+        if (!['ready', 'paused', 'verification_failed'].includes(state.phase)) {
+          throw Error(`Profile is ${state.phase}.`);
+        }
+        controller.acquire(body as AcquireControlRequest);
+        // A new controller has seen nothing. A person or another controller changed the pages after the last one.
+        tracker.reset();
       }
-      const lease = controller.acquire(body as AcquireControlRequest);
-      // A new controller has seen nothing. A person or another controller changed the pages after the last one.
-      tracker.reset();
-      res.json({ ...snapshot(), ...lease });
+      res.json({
+        ...snapshot(),
+        acquired: true,
+        controller: controller.status(),
+      });
     } catch (error) {
       res.status(409).json({ error: (error as Error).message });
     }

@@ -447,7 +447,6 @@ try {
     a: (await call(a.client, 'profile_acquire')).controlHandle,
     second: (await call(second.client, 'profile_acquire')).controlHandle,
   };
-  await rejection(a.client, 'profile_acquire');
   await rejection(b.client, 'profile_acquire');
   const tabs: Record<string, string> = {};
   for (const [id, client] of [
@@ -897,7 +896,7 @@ try {
   await rejection(a.client, 'tab_snapshot', { tabId: tabs['profile-02'] });
   report.push({
     check:
-      'Two browsers, separate storage, explicit profile routing, and duplicate acquire rejection',
+      'Two browsers, separate storage, explicit profile routing, and cross-connection acquire rejection',
     result: 'passed',
   });
   await call(a.client, 'profile_release');

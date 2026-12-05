@@ -43,7 +43,6 @@ test('same and separate connection acquisition races admit exactly one owner', a
   gate.resolve();
   const acquired = await first;
   expect(s.owners.size).toBe(1);
-  await expect(registry.acquire('alpha', 'one')).rejects.toThrow('active');
   await registry.release('alpha', acquired.controlHandle);
   await other.close();
   await registry.close();
@@ -65,6 +64,7 @@ test('release blocks new actions and resume immediately, waits for admitted acti
   expect(() => registry.run('alpha', controlHandle, 'pause')).toThrow(
     'releasing',
   );
+  await expect(registry.acquire('alpha', 'test')).rejects.toThrow('releasing');
   await Promise.resolve();
   expect(finished).toBe(false);
   gate.resolve();
@@ -108,6 +108,53 @@ test('cancellation and shutdown settle a pending acquire and reconcile the servi
   }
 });
 
+test.each(['release', 'close', 'restart', 'abort'] as const)(
+  '%s during an active recovery prevents the handle from returning',
+  async (event) => {
+    const s = service(),
+      registry = createControlRegistry(s.transport),
+      abort = new AbortController();
+    const { controlHandle } = await registry.acquire('alpha', 'test');
+    const gate = s.blockWork();
+    const recovery = registry
+      .acquire('alpha', 'test', abort.signal)
+      .catch((error: unknown) => error);
+    let cleanup: Promise<unknown> | undefined;
+    switch (event) {
+      case 'release':
+        cleanup = registry.release('alpha', controlHandle);
+        break;
+      case 'close':
+        cleanup = registry.close();
+        break;
+      case 'restart':
+        s.restart('alpha');
+        break;
+      case 'abort':
+        abort.abort(Error('Recovery canceled'));
+        break;
+    }
+    gate.resolve();
+    const result = await recovery;
+    expect(result).toBeInstanceOf(Error);
+    expect((result as Error).message).toContain(
+      {
+        release: 'Control changed',
+        close: 'closing',
+        restart: 'Recorded service changed',
+        abort: 'Recovery canceled',
+      }[event],
+    );
+    await cleanup;
+    if (event === 'abort') {
+      expect((await registry.acquire('alpha', 'test')).controlHandle).toBe(
+        controlHandle,
+      );
+    }
+    await registry.close();
+  },
+);
+
 test('lost acquire response triggers cleanup without releasing another controller', async () => {
   const s = service(),
     registry = createControlRegistry(s.transport);
@@ -145,10 +192,11 @@ test('restart and port reuse retire old handles without dispatching to the new l
     registry = createControlRegistry(s.transport);
   const old = await registry.acquire('alpha', 'test');
   s.restart('alpha');
-  expect(() => registry.run('alpha', old.controlHandle, 'tool')).toThrow(
-    'changed',
-  );
   const next = await registry.acquire('alpha', 'next');
+  expect(next.controlHandle).not.toBe(old.controlHandle);
+  expect(() => registry.run('alpha', old.controlHandle, 'tool')).toThrow(
+    'released',
+  );
   const count = s.sent.length,
     owner = s.owners.get('alpha');
   await registry.release('alpha', old.controlHandle);

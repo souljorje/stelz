@@ -13,6 +13,7 @@ import { PLAYGROUND_LABELS } from '#benchmarks/public-sites/sites/fingerprint-pl
 import { SITES } from '#benchmarks/public-sites/sites/index.ts';
 import { PIXELSCAN_CARDS } from '#benchmarks/public-sites/sites/pixelscan.ts';
 import { REBROWSER_FAILURE_LABELS } from '#benchmarks/public-sites/sites/rebrowser.ts';
+
 import {
   check,
   count,

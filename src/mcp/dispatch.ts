@@ -83,7 +83,7 @@ export const profileTools: Tool[] = [
   ),
   local(
     'profile_acquire',
-    'Acquire exclusive control of a running profile. The opaque controlHandle is valid only for this connection, profile, and browser lifetime. An existing or pending controller cannot acquire again.',
+    'Acquire exclusive control of a running profile. The opaque controlHandle is valid only for this connection, profile, and browser lifetime. The connection that holds control gets the same handle.',
   ),
   local(
     'profile_release',

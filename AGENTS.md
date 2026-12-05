@@ -29,7 +29,8 @@ Register `stelz mcp` once per client configuration. Each connection can control 
 Tools come from the catalog (`src/browser/catalog.ts`). Use `profile_list` for a fresh catalog.
 Held and excluded upstream tools are never listed. A new upstream tool stays held until it is reviewed.
 Pass `profileId` to create, start, status, and acquire.
-Acquisition returns status and a fresh opaque `controlHandle` for that connection, profile, and browser lifetime.
+Acquisition returns current status and an opaque `controlHandle` for that connection, profile, and browser lifetime.
+A connection that still holds control receives the same handle from `profile_acquire`.
 Every owned tool takes `profileId` and `controlHandle`: release, pause, resume, recheck, and each catalog tool.
 Never expose handles in status or catalog summaries.
 Only a person turns on the scripts switch (`allowScripts`), in the CLI or UI. MCP never changes it.
