@@ -1,5 +1,14 @@
 # stelz
 
+## 0.7.1
+
+### Patch Changes
+
+- 88fdd61: Shorten MCP tool descriptions. Explain shared tool arguments once.
+  
+  Recover a lost control handle with `profile_acquire` on the connection that still holds control.
+- d370b03: Use package imports for internal modules across folders.
+
 ## 0.7.0
 
 ### Minor Changes
