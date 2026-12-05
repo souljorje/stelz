@@ -115,8 +115,17 @@ export async function runMcp(options: { tools?: string } = {}) {
     { name: 'stelz', version: STELZ_VERSION },
     {
       capabilities: { tools: {} },
-      instructions:
-        "Register Stelz once. Discover profiles with profile_list. Create and start them explicitly. Every owned operation requires the profileId and controlHandle from this connection's profile_acquire. One profile has one browser and one controller. You may control multiple profiles in parallel. Act only on a fresh observation: a snapshot or an action diff that you read after the page last changed. Read a full tab_snapshot on a new tab, after a navigation, and after profile_resume. By default tab_click, tab_type, tab_select, tab_press, tab_upload, and tab_download return a diff. Read it to check the result. Do not call tab_snapshot after an action. Target elements by role and name (target). Use a ref only if the last result showed it. If an expected change is not in the diff yet, use tab_wait. Pause for human authentication in the same window. Release each handle for handoff. Disconnect preserves browsers and pages. Never repeat an uncertain browser action automatically. First read a fresh tab_snapshot to see what happened.",
+      instructions: [
+        'Register Stelz once. Get the profileId from profile_list or profile_create. Start profiles explicitly.',
+        'Pass profileId and the controlHandle from profile_acquire to each owned tool. One profile has one browser and one controller. You may control multiple profiles in parallel.',
+        'Get the tabId from tab_list or tab_create. Act only on a snapshot or action diff that you read after the page last changed. Read a full tab_snapshot on a new tab, after navigation, and after profile_resume.',
+        'For element actions, prefer target with the role and accessible name from tab_snapshot. Pass only one of target, ref, or CSS selector. Use a ref only if the last result showed it.',
+        'Target matching ignores case and extra spaces. nth counts from zero in page order.',
+        'Stelz reads a fresh snapshot to resolve an action target. The call fails if there is no match or the element is disabled. For multiple matches, pass nth.',
+        'By default, observe: diff returns the action result and a page diff in tab_snapshot format. Use the diff as your next observation. Use tab_wait for delayed changes. Set observe: none to return only the action result.',
+        'If the action succeeds and the page read fails, the result says the action completed. Read tab_snapshot. Never repeat an uncertain browser action automatically. First read a fresh tab_snapshot to see what happened.',
+        'Pause for human authentication in the same window. Release each handle for handoff. Disconnect preserves browsers and pages.',
+      ].join('\n'),
     },
   );
   // The tool list stays fixed for the connection. A bad `--tools` name fails here, before the server connects.

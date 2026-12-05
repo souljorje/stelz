@@ -81,7 +81,7 @@ async function fixture() {
       (value: { id: string }) => value.id === profileId,
     );
     const instanceId = crypto.randomUUID(),
-      state = { owner: '', instanceId, pinSha256: '' };
+      state = { owner: '', instanceId, pinSha256: '', phase: 'ready' };
     const server = Bun.serve({
       hostname: '127.0.0.1',
       port: 0,
@@ -97,7 +97,7 @@ async function fixture() {
           return Response.json({
             profileId,
             instanceId,
-            phase: 'ready',
+            phase: state.phase,
             ...(state.pinSha256 ? { pinSha256: state.pinSha256 } : {}),
             controller: state.owner
               ? {
@@ -116,17 +116,26 @@ async function fixture() {
           return Response.json({ error: 'Wrong service.' }, { status: 409 });
         }
         if (action === 'acquire') {
-          if (state.owner) {
-            return Response.json(
-              { error: 'Profile has an active controller.' },
-              { status: 409 },
-            );
+          if (body.recover === true) {
+            if (!state.owner || body.controllerId !== state.owner) {
+              return Response.json(
+                { error: 'Wrong controller.' },
+                { status: 409 },
+              );
+            }
+          } else {
+            if (state.owner) {
+              return Response.json(
+                { error: 'Profile has an active controller.' },
+                { status: 409 },
+              );
+            }
+            state.owner = String(body.id);
           }
-          state.owner = String(body.id);
           return Response.json({
             profileId,
             instanceId,
-            phase: 'ready',
+            phase: state.phase,
             acquired: true,
             controller: { id: state.owner, label: 'test' },
           });
@@ -303,9 +312,14 @@ test('stdio routing requires connection-local handles, strips routing, and never
     expect(first.controlHandle).toBeString();
     expect(first.controlHandle).not.toBe(a.owner);
     expect(first.controller).not.toHaveProperty('id');
-    expect(
-      JSON.stringify(data(await client.callTool({ name: 'profile_list' }))),
-    ).not.toContain(a.owner);
+    a.phase = 'paused';
+    expect(await acquired('alpha')).toEqual({ ...first, phase: 'paused' });
+    a.phase = 'ready';
+    const listed = JSON.stringify(
+      data(await client.callTool({ name: 'profile_list' })),
+    );
+    expect(listed).not.toContain(a.owner);
+    expect(listed).not.toContain(first.controlHandle);
     expect(
       JSON.stringify(
         data(

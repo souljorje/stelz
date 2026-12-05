@@ -120,42 +120,30 @@ const waitTimeout = {
 const selectorProperties = {
   role: {
     type: 'string',
-    description:
-      'The role in the snapshot, such as button, link, or textbox. Not case-sensitive.',
+    description: 'Role from the snapshot.',
   },
   name: {
     type: 'string',
-    description:
-      'The accessible name in the snapshot. Not case-sensitive. Extra spaces do not count.',
+    description: 'Accessible name from the snapshot.',
   },
   nth: {
     type: 'integer',
     minimum: 0,
-    description: 'Which match to use, from 0, in page order.',
+    description: 'Match index.',
   },
 };
-const target = (description: string) => ({
+const target = {
   type: 'object',
   additionalProperties: false,
   required: ['role', 'name'],
-  description,
+  description: 'Element by role and name.',
   properties: selectorProperties,
-});
-const actionTarget = target(
-  'The preferred way to name the element. Give its role and accessible name, as tab_snapshot shows them. ' +
-    'Stelz reads a fresh snapshot in the same step and finds the element, so the name stays correct when the page changes. ' +
-    'The call fails when no element matches, when more than one element matches and nth is missing, or when the element is disabled. Pass one of target, ref, and selector.',
-);
+};
 const observe = {
   type: 'string',
   enum: ['diff', 'none'],
-  description:
-    'Default diff. diff returns the result of the action and the lines of the page that the action changed, in the format of tab_snapshot with diff set to true. ' +
-    'Read it to check the action. Do not call tab_snapshot after it. none returns the result of the action only. ' +
-    'If the page changes later, use tab_wait. If the action succeeds and the read fails, the call still succeeds and says so.',
+  description: 'Page read after the action. Default diff.',
 };
-const observed =
-  ' The result has the lines of the page that the action changed. Set observe to none to get the result of the action only.';
 const evaluateTimeout = {
   type: 'integer',
   minimum: EVALUATE_MIN_MS,
@@ -252,9 +240,10 @@ const entry = (
 });
 
 const fileId = { type: 'string', pattern: FILE_ID.source };
+const tabIdDescription = 'Tab ID.';
 const elementFileProperties = {
-  tabId: { type: 'string', description: 'Tab ID.' },
-  target: actionTarget,
+  tabId: { type: 'string', description: tabIdDescription },
+  target,
   ref: {
     type: 'string',
     description: 'Element ref from the latest observation.',
@@ -310,7 +299,7 @@ export const entries: readonly Entry[] = [
   entry('tab_click', 'camofox_click', 'core', {
     hiddenProperties: ['coordinates'],
     extraProperties: {
-      target: actionTarget,
+      target,
       observe,
       button: {
         type: 'string',
@@ -320,25 +309,24 @@ export const entries: readonly Entry[] = [
     },
     deadline: observedLimit(ACTION_LIMIT_MS),
     description:
-      'Click an element in a Camoufox tab. Name the element with target (preferred), a ref (e.g., e1), or a CSS selector. ' +
-      `Optionally pass expected_role and/or expected_accessible_name to assert the target is still the element you expected before the click lands.${observed}`,
+      'Click an element in a Camoufox tab. Use expected_role, expected_accessible_name, or both to check the element before the click.',
   }),
   entry('tab_type', 'camofox_type', 'core', {
-    extraProperties: { mode: typingMode, target: actionTarget, observe },
+    extraProperties: { mode: typingMode, target, observe },
     deadline: observedLimit(TYPING_LIMIT_MS),
-    description: `Type text into an element in a Camoufox tab. Name the element with target (preferred), a ref (e.g., e2), or a CSS selector.${observed}`,
+    description: 'Type text into an element in a Camoufox tab.',
   }),
   entry('tab_press', 'camofox_press', 'core', {
     extraProperties: { observe },
     deadline: observedLimit(ACTION_LIMIT_MS),
-    description: `Press a single keyboard key in a Camoufox tab (e.g., Enter, Escape, Tab, ArrowDown). Use tab_type to enter text.${observed}`,
+    description:
+      'Press a single keyboard key in a Camoufox tab (e.g., Enter, Escape, Tab, ArrowDown). Use tab_type to enter text.',
   }),
   entry('tab_select', 'camofox_select', 'core', {
-    extraProperties: { target: actionTarget, observe },
+    extraProperties: { target, observe },
     deadline: observedLimit(ACTION_LIMIT_MS),
     description:
-      'Choose an option in a native <select> dropdown in a Camoufox tab. Name the dropdown with target (preferred), a ref, or a CSS selector. ' +
-      `The option is matched by value or visible label.${observed}`,
+      'Choose an option in a native <select> dropdown in a Camoufox tab. Pass its value or visible label.',
   }),
   entry('tab_scroll', 'camofox_scroll', 'core'),
   entry('tab_screenshot', 'camofox_screenshot', 'core'),
@@ -347,25 +335,21 @@ export const entries: readonly Entry[] = [
     deadline: waitLimit,
     extraProperties: {
       timeout: waitTimeout,
-      target: target(
-        'Wait until an element with this role and accessible name is on the page. Stelz reads a fresh snapshot about every 300 ms. ' +
-          'Pass nth to wait until that many elements match. Pass target or contains, not both.',
-      ),
+      target,
       contains: {
         type: 'string',
-        description:
-          'Wait until a line of the page contains this text. Not case-sensitive. Pass target or contains, not both.',
+        description: 'Wait for text on a page line. Ignore case.',
       },
     },
     description:
-      'Wait for a Camoufox page. Without target and contains, wait for the page to settle: up to timeout ms, and optionally until the network is idle. ' +
-      'With target or contains, wait until that element or text is on the page, or until timeout. waitForNetwork does not apply then. ' +
+      'Wait for a Camoufox page. Pass one of target or contains to wait for an element or text. Stelz reads a fresh snapshot about every 300 ms. ' +
+      'With nth, wait for that match in page order. Without nth, any match suffices. Without either condition, wait for the page to settle. Only this mode uses waitForNetwork. The timeout limits both modes. ' +
       'The result is {found, waitedMs}, and a reason (timeout, paused, or releasing) when found is false. That is not an error. ' +
       'reason paused means that a person paused the profile. reason releasing means that control is ending. Stop the work in both cases.',
   }),
   fileTool(
     'tab_upload',
-    `Attach staged files to one enabled file input or the exact element that opens its native file chooser. Pass file IDs from this profile. Requires Allow files.${observed}`,
+    'Attach staged files to one enabled file input or the exact element that opens its native file chooser. Pass file IDs from this profile. Requires Allow files.',
     {
       ...elementFileProperties,
       uploadIds: {
@@ -380,7 +364,7 @@ export const entries: readonly Entry[] = [
   ),
   fileTool(
     'tab_download',
-    `Left-click one element and wait for the first download event from that tab after input starts. Return the file if Stelz saves it in this profile before the deadline. After a timeout with input sent or uncertain, use a new tab for another explicit download. Requires Allow files.${observed}`,
+    'Left-click one element and wait for the first download event from that tab after input starts. Return the file if Stelz saves it in this profile before the deadline. After a timeout with input sent or uncertain, use a new tab for another explicit download. Requires Allow files.',
     elementFileProperties,
     ['tabId'],
   ),
@@ -479,6 +463,12 @@ export function browserTools(defs: readonly Tool[]): Map<string, BrowserTool> {
         ),
         ...structuredClone(item.extraProperties ?? {}),
       };
+      if ('tabId' in properties) {
+        properties.tabId = {
+          ...(properties.tabId as object),
+          description: tabIdDescription,
+        };
+      }
       const tool: Tool = {
         ...def,
         name: item.name,

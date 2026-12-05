@@ -8,7 +8,11 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { readReportRuntime } from '#benchmarks/shared/run-report.ts';
 import { entries } from '#src/browser/catalog.ts';
 import { anyProfileAllowsScripts } from '#src/profiles/allow-scripts.ts';
-import { FILE_ID, type UploadFile } from '#src/profiles/file-contract.ts';
+import {
+  FILE_ID,
+  FILE_TOOLS,
+  type UploadFile,
+} from '#src/profiles/file-contract.ts';
 import { parseToolText, routeProfileTools } from '#tests/helpers/mcp-client.ts';
 import { useRuntimeCache } from '#tests/helpers/runtime-cache.ts';
 import { assertTestHome, createTestHome } from '#tests/helpers/test-home.ts';
@@ -46,6 +50,17 @@ const capabilities = [
 const tabTools = new Set(
   entries.filter(({ policy }) => policy === 'default').map(({ name }) => name),
 );
+export function agentToolSelection(requires: readonly string[]) {
+  const [upload, download, readDownload] = FILE_TOOLS;
+  const tools = ['core'];
+  if (requires.includes('file-upload')) {
+    tools.push(upload);
+  }
+  if (requires.includes('file-download')) {
+    tools.push(download, readDownload);
+  }
+  return tools.join(',');
+}
 const ready = (status: BrowserStatus) =>
   status.phase === 'ready' && !!status.instanceId;
 
@@ -187,7 +202,6 @@ export const createStelzStack: StackFactory = ({ workspace, signal }) => {
         ...cli,
         'mcp',
         '--tools',
-        'full',
       ];
     },
 
@@ -239,7 +253,7 @@ export const createStelzStack: StackFactory = ({ workspace, signal }) => {
       instanceId = status.instanceId!;
       return {
         name: 'stelz',
-        command: mcpCommand,
+        command: [...mcpCommand, agentToolSelection(task.requires)],
         fileReferences,
         instructions: [
           `Call profile_list first. Use only profile ${profileId}, which the operator started.`,
@@ -284,7 +298,7 @@ export const createStelzStack: StackFactory = ({ workspace, signal }) => {
       signal.throwIfAborted();
       try {
         const png = await withClient(
-          mcpCommand,
+          [...mcpCommand, 'full'],
           'stelz-benchmark-evidence',
           signal,
           async (client) => {

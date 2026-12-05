@@ -1,11 +1,11 @@
 {
   "schemaVersion": 2,
-  "generatedDateUtc": "2026-12-04",
+  "generatedDateUtc": "2026-12-05",
   "a": {
     "provenance": {
-      "runDateUtc": "2026-12-04",
-      "stelzVersion": "0.6.3",
-      "gitCommit": "43eb3527caeebe1074d4770610c6768cc3e0e1a1",
+      "runDateUtc": "2026-12-05",
+      "stelzVersion": "0.7.0",
+      "gitCommit": "20c6c30e04ed2b858c370523967970ff14c16dde",
       "browserBuild": "v158.0.1-beta.41",
       "architecture": "arm64",
       "cpuModel": "Apple M1 Max",
@@ -31,35 +31,35 @@
     ],
     "attempted": 21,
     "unsupported": 0,
-    "rankingExclusions": 1,
+    "rankingExclusions": 2,
     "outcomes": {
       "auto": 21,
       "human-assisted": 0,
       "incomplete": 0
     },
     "elapsedMs": {
-      "count": 20,
-      "median": 63790,
-      "min": 33106,
-      "max": 116129
+      "count": 19,
+      "median": 49298,
+      "min": 36197,
+      "max": 78409
     },
     "toolCalls": {
-      "count": 20,
+      "count": 19,
       "median": 10,
       "min": 8,
-      "max": 20
+      "max": 19
     },
     "totalTokens": {
-      "count": 20,
-      "median": 282694.5,
-      "min": 164457,
-      "max": 539676
+      "count": 19,
+      "median": 254490,
+      "min": 164320,
+      "max": 469897
     },
     "cacheReadTokens": {
-      "count": 20,
-      "median": 251712,
-      "min": 123648,
-      "max": 492928
+      "count": 19,
+      "median": 233472,
+      "min": 140800,
+      "max": 412160
     },
     "tasks": [
       {
@@ -77,9 +77,9 @@
         },
         "elapsedMs": {
           "count": 3,
-          "median": 34966,
-          "min": 33106,
-          "max": 47548
+          "median": 46795,
+          "min": 41560,
+          "max": 49298
         },
         "toolCalls": {
           "count": 3,
@@ -89,15 +89,15 @@
         },
         "totalTokens": {
           "count": 3,
-          "median": 164761,
-          "min": 164457,
-          "max": 264184
+          "median": 164396,
+          "min": 164320,
+          "max": 212058
         },
         "cacheReadTokens": {
           "count": 3,
-          "median": 149632,
-          "min": 123648,
-          "max": 231296
+          "median": 141440,
+          "min": 140800,
+          "max": 170624
         }
       },
       {
@@ -115,9 +115,9 @@
         },
         "elapsedMs": {
           "count": 3,
-          "median": 55970,
-          "min": 46211,
-          "max": 67827
+          "median": 45943,
+          "min": 40006,
+          "max": 51145
         },
         "toolCalls": {
           "count": 3,
@@ -127,15 +127,15 @@
         },
         "totalTokens": {
           "count": 3,
-          "median": 269973,
-          "min": 266337,
-          "max": 295416
+          "median": 204500,
+          "min": 204490,
+          "max": 319960
         },
         "cacheReadTokens": {
           "count": 3,
-          "median": 239488,
-          "min": 237440,
-          "max": 261888
+          "median": 180864,
+          "min": 180864,
+          "max": 287488
         }
       },
       {
@@ -151,27 +151,27 @@
         },
         "elapsedMs": {
           "count": 3,
-          "median": 65843,
-          "min": 61737,
-          "max": 66157
+          "median": 58878,
+          "min": 57508,
+          "max": 62777
         },
         "toolCalls": {
           "count": 3,
           "median": 12,
           "min": 12,
-          "max": 17
+          "max": 13
         },
         "totalTokens": {
           "count": 3,
-          "median": 323891,
-          "min": 304629,
-          "max": 349791
+          "median": 336148,
+          "min": 276755,
+          "max": 359375
         },
         "cacheReadTokens": {
           "count": 3,
-          "median": 291200,
-          "min": 268288,
-          "max": 315136
+          "median": 304896,
+          "min": 249984,
+          "max": 329856
         }
       },
       {
@@ -187,27 +187,27 @@
         },
         "elapsedMs": {
           "count": 3,
-          "median": 91026,
-          "min": 70401,
-          "max": 116129
+          "median": 66328,
+          "min": 65905,
+          "max": 67156
         },
         "toolCalls": {
           "count": 3,
-          "median": 15,
-          "min": 12,
-          "max": 19
+          "median": 13,
+          "min": 13,
+          "max": 14
         },
         "totalTokens": {
           "count": 3,
-          "median": 427090,
-          "min": 346134,
-          "max": 539676
+          "median": 362099,
+          "min": 350529,
+          "max": 362387
         },
         "cacheReadTokens": {
           "count": 3,
-          "median": 394496,
-          "min": 282752,
-          "max": 492928
+          "median": 324864,
+          "min": 315136,
+          "max": 335360
         }
       },
       {
@@ -217,35 +217,35 @@
         ],
         "attempted": 3,
         "unsupported": 0,
-        "rankingExclusions": 0,
+        "rankingExclusions": 1,
         "outcomes": {
           "auto": 3,
           "human-assisted": 0,
           "incomplete": 0
         },
         "elapsedMs": {
-          "count": 3,
-          "median": 87720,
-          "min": 85719,
-          "max": 103062
+          "count": 2,
+          "median": 76672.5,
+          "min": 74936,
+          "max": 78409
         },
         "toolCalls": {
-          "count": 3,
-          "median": 19,
+          "count": 2,
+          "median": 18.5,
           "min": 18,
-          "max": 20
+          "max": 19
         },
         "totalTokens": {
-          "count": 3,
-          "median": 423417,
-          "min": 350218,
-          "max": 425007
+          "count": 2,
+          "median": 418399.5,
+          "min": 366902,
+          "max": 469897
         },
         "cacheReadTokens": {
-          "count": 3,
-          "median": 353152,
-          "min": 287104,
-          "max": 369664
+          "count": 2,
+          "median": 369600,
+          "min": 327040,
+          "max": 412160
         }
       },
       {
@@ -263,27 +263,27 @@
         },
         "elapsedMs": {
           "count": 3,
-          "median": 48195,
-          "min": 42838,
-          "max": 69731
+          "median": 42702,
+          "min": 36197,
+          "max": 43873
         },
         "toolCalls": {
           "count": 3,
-          "median": 9,
+          "median": 8,
           "min": 8,
           "max": 9
         },
         "totalTokens": {
           "count": 3,
-          "median": 208092,
-          "min": 183444,
-          "max": 232888
+          "median": 248602,
+          "min": 212301,
+          "max": 254490
         },
         "cacheReadTokens": {
           "count": 3,
-          "median": 158848,
-          "min": 157947,
-          "max": 201216
+          "median": 222080,
+          "min": 186112,
+          "max": 233472
         }
       },
       {
@@ -301,27 +301,27 @@
         },
         "elapsedMs": {
           "count": 2,
-          "median": 44325.5,
-          "min": 43970,
-          "max": 44681
+          "median": 37758,
+          "min": 36805,
+          "max": 38711
         },
         "toolCalls": {
           "count": 2,
-          "median": 9.5,
-          "min": 9,
-          "max": 10
+          "median": 8.5,
+          "min": 8,
+          "max": 9
         },
         "totalTokens": {
           "count": 2,
-          "median": 237949,
-          "min": 212615,
-          "max": 263283
+          "median": 215205.5,
+          "min": 214075,
+          "max": 216336
         },
         "cacheReadTokens": {
           "count": 2,
-          "median": 213312,
-          "min": 185088,
-          "max": 241536
+          "median": 189440,
+          "min": 189312,
+          "max": 189568
         }
       }
     ]

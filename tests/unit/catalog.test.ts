@@ -512,7 +512,6 @@ test('click, type, select, and press expose observe, and click, type, select, an
   for (const name of ['tab_click', 'tab_type', 'tab_press', 'tab_select']) {
     const properties = tool(name).inputSchema.properties!;
     expect(properties, name).toHaveProperty('observe.enum', ['diff', 'none']);
-    expect(tool(name).description, name).toContain('observe');
   }
   for (const name of ['tab_click', 'tab_type', 'tab_select', 'tab_wait']) {
     const properties = tool(name).inputSchema.properties!;
@@ -530,14 +529,7 @@ test('click, type, select, and press expose observe, and click, type, select, an
   expect(tool('tab_navigate').inputSchema.properties).not.toHaveProperty(
     'observe',
   );
-  // Describe the target as the preferred way to name an element. The upstream required fields stay.
   for (const name of ['tab_click', 'tab_type', 'tab_select']) {
-    expect(tool(name).description, name).toContain('target (preferred)');
-    expect(
-      (tool(name).inputSchema.properties!.target as { description: string })
-        .description,
-      name,
-    ).toContain('preferred');
     expect(tool(name).inputSchema.required, name).not.toContain('target');
   }
   for (const word of [

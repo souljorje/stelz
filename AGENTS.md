@@ -6,6 +6,7 @@
 - Use package import aliases for modules in other folders, including in generated code, backtick strings, and inline TypeScript import types. Use `./` for modules in the same folder.
 - One behavior has one test, at the cheapest level that proves it. See `docs/development/testing.md`.
 - Product checks live in `tests/`. On-demand evals live in `benchmarks/<suite>/` with their own tests.
+- For a PR that affects benchmark results, rerun only the affected suite. Include the table from `bun run bench:compare` in the PR.
 - After a fix to browser behavior, run `bun run test:browser`. Run the full archive checks once per candidate. See `docs/development/acceptance.md`.
 - Read `docs/index.md` for service operations.
 - Read `skills/stelz-browser/SKILL.md` for the MCP control protocol.
@@ -28,7 +29,8 @@ Register `stelz mcp` once per client configuration. Each connection can control 
 Tools come from the catalog (`src/browser/catalog.ts`). Use `profile_list` for a fresh catalog.
 Held and excluded upstream tools are never listed. A new upstream tool stays held until it is reviewed.
 Pass `profileId` to create, start, status, and acquire.
-Acquisition returns status and a fresh opaque `controlHandle` for that connection, profile, and browser lifetime.
+Acquisition returns current status and an opaque `controlHandle` for that connection, profile, and browser lifetime.
+A connection that still holds control receives the same handle from `profile_acquire`.
 Every owned tool takes `profileId` and `controlHandle`: release, pause, resume, recheck, and each catalog tool.
 Never expose handles in status or catalog summaries.
 Only a person turns on the scripts switch (`allowScripts`), in the CLI or UI. MCP never changes it.

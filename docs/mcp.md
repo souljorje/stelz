@@ -38,7 +38,7 @@ modified: 2026-11-15T16:45:00Z
 | `profile_create` | `{profileId}` | Creates a direct profile or safely reuses an existing one unchanged. Leaves a new browser stopped. |
 | `profile_start` | `{profileId}` | Starts the profile or reuses its safe running lifetime. Does not acquire control. |
 | `profile_status` | `{profileId}` | Returns profile status and a controller summary. |
-| `profile_acquire` | `{profileId}` | Acquires exclusive control of a running profile. Returns status and a fresh opaque `controlHandle`. Never starts a stopped browser. |
+| `profile_acquire` | `{profileId}` | Acquires exclusive control of a running profile. Returns current status and an opaque `controlHandle`. Returns the same handle if the connection still holds control. Never starts a stopped browser. |
 | `profile_release` | `{profileId, controlHandle}` | Releases control after current actions finish. Preserves the browser, pages, and phase. |
 | `profile_pause` | `{profileId, controlHandle}` | Pauses browser actions for human work in the same window. Retains control. |
 | `profile_resume` | `{profileId, controlHandle}` | Resumes after human work and any required IP check. Retains control. |
@@ -128,7 +128,7 @@ Run `bun scripts/mcp-tools.ts` to regenerate this table from the catalog. A unit
 - A read that `maxChars` cut still sets the whole page as the baseline, so a later diff can cover parts that you did not page through.
 - `scope` and `contains` apply to the baseline and to the new page before the diff.
 - The reply is the full view, and the header has `baseline: true`, when:
-  - There is no baseline. Acquire, release, resume, and `tab_close` clear it. The end of the browser lifetime clears it too. This also covers a navigation, a reload, and a new tab.
+  - There is no baseline. A new acquisition, release, resume, and `tab_close` clear it. The end of the browser lifetime clears it too. This also covers a navigation, a reload, and a new tab.
   - The earlier read covered less than this one. For example, the earlier read used `scope`, and this one does not.
   - The scope matches in only one of the two pages.
   - The diff is not smaller than the page without `collapse`.
@@ -164,7 +164,7 @@ Run `bun scripts/mcp-tools.ts` to regenerate this table from the catalog. A unit
 
 - Each reply has a `viewId`. If `truncated` is `true` and `nextOffset` is present, call `tab_snapshot` with that `offset` and the `viewId`. The call reads the cached view and takes no new snapshot.
 - A window ends at a line break. `maxChars` can differ between windows.
-- Stelz keeps the latest view of each connection and tab. A new snapshot replaces it. An unknown or replaced `viewId` fails with `Read a new tab_snapshot.` Acquire, release, resume, and `tab_close` remove it.
+- Stelz keeps the latest view of each connection and tab. A new snapshot replaces it. An unknown or replaced `viewId` fails with `Read a new tab_snapshot.` A new acquisition, release, resume, and `tab_close` remove it.
 - `offset` needs `viewId`, and `viewId` needs `offset`. `offset` cannot go with `scope`, `contains`, `diff`, `collapse`, `includeScreenshot`, or `includeStructure`.
 - Paging does not change the baseline. A ref on a window becomes reliable only if it still names the same element.
 
@@ -301,11 +301,13 @@ File errors provide `code` and `message`. An action error can include `actionSta
 
 ## Control handles
 
-- Every successful `profile_acquire` returns a fresh opaque handle. Do not derive it from a profile ID, process ID, agent name, or controller summary.
+- A new acquisition returns a fresh opaque handle. Do not derive it from a profile ID, process ID, agent name, or controller summary.
 - Use it only on the connection, profile, and browser lifetime that issued it. Keep one handle for each profile.
 - List and status return controller summaries without handles.
-- A connection cannot acquire a profile while its previous acquisition is active or pending. Release first.
-- Release, disconnect, browser restart, and forced operator handoff invalidate the control. Acquire again, use the new handle, and read fresh browser state.
+- If the connection still holds control, `profile_acquire` returns the same handle and current status. It preserves the last observation.
+- A connection cannot acquire a profile during a pending acquisition or release.
+- Release, disconnect, browser restart, and forced operator handoff invalidate the handle. After a forced handoff, release the old handle or reconnect before you acquire again.
+- After a new acquisition, use the new handle and read fresh browser state.
 - Release and disconnect preserve running browsers and open pages. The next connection acquires its own handle.
 
 ## Limits of the tools

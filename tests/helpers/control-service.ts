@@ -44,7 +44,7 @@ export function service() {
     async request(binding, action, body) {
       transport.assertCurrent(binding);
       sent.push({ binding, action, body });
-      if (action === 'acquire') {
+      if (action === 'acquire' && body.recover !== true) {
         if (owners.has(binding.profileId) || revoked.has(String(body.id))) {
           throw Error('Already controlled.');
         }
@@ -73,6 +73,13 @@ export function service() {
         throw Error('Wrong controller.');
       }
       await workGate?.promise;
+      if (action === 'acquire') {
+        return {
+          acquired: true,
+          profileId: binding.profileId,
+          controller: { label: 'test' },
+        };
+      }
       return { completed: true, profileId: binding.profileId };
     },
   };

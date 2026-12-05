@@ -1435,15 +1435,18 @@ test('release before delayed acquisition permanently revokes that ID while prese
 
 test('operator handoff fences every old-owner action and stale cleanup preserves the new lease', async () => {
   const h = await harness('proxy');
-  const next = { ...controller, id: 'controller-b', label: 'next' };
+  const next = { ...controller, id: 'controller-b' };
+  const recover = { recover: true, controllerId: controller.id };
   try {
     await h.launch();
     await h.create();
     await h.request('acquire', controller);
     assert.equal((await h.request('handoff')).code, 200);
+    assert.equal((await h.request('acquire', recover)).code, 409);
     assert.equal((await h.request('acquire', next)).code, 200);
     const before = (await h.request('status')).payload,
       checks = h.checks();
+    assert.equal((await h.request('acquire', recover)).code, 409);
     for (const action of ['tool', 'pause', 'resume', 'check']) {
       assert.equal((await h.request(action, listTabs)).code, 409, action);
     }
@@ -3227,13 +3230,22 @@ test('the shaping arguments reach the view, and a scope that fails is an error',
   }
 });
 
-test('the baseline belongs to one controller, and acquire, release, and resume clear it', async () => {
+test('recovery preserves the baseline and refs, and new control and resume clear them', async () => {
   const f = await snapshotFixture();
   const b = { id: 'controller-b', pid: process.pid, label: 'test' };
   const diff = { diff: true, collapse: false };
   try {
     await f.start();
     assert.equal(payloadOf(await f.read('tab_snapshot', diff)).baseline, true);
+    const recovery = await f.h.request('acquire', {
+      recover: true,
+      controllerId: controller.id,
+    });
+    assert.equal(recovery.code, 200);
+    assert.equal(
+      (await f.read('tab_click', { ref: 'e7', observe: 'none' })).code,
+      200,
+    );
     f.state.page = annotate(shop({ change: { 5: 30 } }));
     const second = payloadOf(await f.read('tab_snapshot', diff));
     assert.equal(Object.hasOwn(second, 'baseline'), false);
@@ -4098,7 +4110,26 @@ test('an observation that hangs after a successful action ends at its own time l
     // The upstream read can still run. The lifetime is blocked, and the controller keeps the unfinished work.
     assert.equal(f.h.state().phase, 'blocked');
     assert.match(String(f.h.state().error), /exceeded its time limit/);
-    assert.equal(await activeActions(), 1);
+    const recovery = await f.h.request('acquire', {
+      recover: true,
+      controllerId: controller.id,
+    });
+    assert.equal(recovery.code, 200);
+    assert.partialDeepStrictEqual(recovery.payload, {
+      phase: 'blocked',
+      acquired: true,
+      controller: {
+        pid: controller.pid,
+        label: controller.label,
+        activeActions: 1,
+        releasing: false,
+      },
+    });
+    const next = { ...controller, id: 'controller-b' };
+    assert.equal(
+      errorOf(await f.h.request('acquire', next)),
+      'Profile is blocked.',
+    );
     assert.match(
       errorOf(await f.read('tab_click', { selector: '#save' })),
       /Profile is blocked/,

@@ -60,6 +60,7 @@
     "mcp": "bun src/cli/cli.ts mcp",
     "ui": "bun --no-env-file src/cli/cli.ts ui",
     "browser": "bun scripts/call.ts",
+    "bench:compare": "bun --no-env-file benchmarks/shared/compare.ts",
     "lint": "oxlint src ui scripts tests benchmarks vite.config.ts",
     "lint:package": "publint --strict",
     "typecheck": "bun check --no-script -p tsconfig.json",

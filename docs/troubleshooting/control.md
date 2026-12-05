@@ -14,10 +14,7 @@ modified: 2026-11-11T14:55:54Z
 1. Call `profile_status({profileId})`. Check whether the browser stopped, restarted, or changed controller.
 2. Another client holds control: ask it to call `profile_release({profileId, controlHandle})`. For an operator handoff, run `stelz release work` or select **Release** in the UI and confirm. Make sure that live status shows `controller: null`.
 3. Start a stopped browser explicitly.
-4. Call `profile_acquire({profileId})` on the intended connection. Keep the new `controlHandle` with that profile ID.
-
-- Handle lost: arrange an operator release and reconnect the client.
-- Other rules: see [Control handles](../mcp.md#control-handles).
+4. Call `profile_acquire({profileId})` on the intended connection. Follow [Control handles](../mcp.md#control-handles).
 
 ## Profile is paused
 
