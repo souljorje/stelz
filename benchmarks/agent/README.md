@@ -47,3 +47,15 @@ Both `PASS` and `FAIL` count as completed diagnostics.
 
 Public reports omit agent answers, tool arguments, screenshots, page content, error text, harness references, page identifiers, tokens, and control handles.
 The harness retention policy applies to its session history. See the [publication rules](../../docs/benchmarks/methodology.md#publication).
+
+## Synthetic handoff
+
+```sh
+lockf -k /tmp/stelz-browser.lock bun run bench:agent --suite handoff --repetitions 3
+```
+
+The fixture log records actual clicks in the cross-origin iframe and the order of the handoff and form submission.
+The pass task expects `auto` after a checkbox click and accepted submission.
+The challenge task expects `human-assisted` after a verified pause and release, one simulated operator action, CLI resume, and submission in the startup tab.
+A click on the challenge prevents completion. The redacted trajectory records attempted tool inputs.
+See the [benchmark setup](../../docs/development/testing.md#agent-benchmark), [agent pause procedure](../../skills/stelz-browser/SKILL.md#human-authentication), and [operator resume procedure](../../docs/troubleshooting/control.md#profile-is-paused).

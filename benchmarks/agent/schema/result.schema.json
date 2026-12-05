@@ -128,6 +128,36 @@
         "actionMatch": { "type": "boolean" }
       }
     },
+    "handoff": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["events"],
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["sequence", "kind"],
+            "properties": {
+              "sequence": { "type": "integer", "minimum": 1 },
+              "kind": {
+                "enum": [
+                  "page-loaded",
+                  "checkbox-clicked",
+                  "challenge-shown",
+                  "challenge-clicked",
+                  "paused",
+                  "operator-completed",
+                  "resumed",
+                  "submit-accepted"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "timing": {
       "type": "object",
       "additionalProperties": false,

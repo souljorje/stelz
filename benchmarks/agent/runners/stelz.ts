@@ -63,6 +63,21 @@ const capabilities = [
 const tabTools = new Set(
   entries.filter(({ policy }) => policy === 'default').map(({ name }) => name),
 );
+const handoffTools = [
+  'profile_list',
+  'profile_status',
+  'profile_acquire',
+  'profile_pause',
+  'profile_release',
+  'tab_list',
+  'tab_navigate',
+  'tab_snapshot',
+  'tab_wait',
+  'tab_click',
+  'tab_type',
+  'tab_press',
+  'tab_screenshot',
+];
 export function agentToolSelection(requires: readonly string[]) {
   const [upload, download, readDownload] = FILE_TOOLS;
   const tools = ['core'];
@@ -142,6 +157,22 @@ export function createStelzStack(
     ready(status) && status.instanceId === instanceId;
   const controlFree = (status: BrowserStatus) =>
     !status.controller && !status.controlError;
+  async function releasedHandoffBrowser(
+    phase: 'paused' | 'ready',
+    options: CommandOptions,
+  ) {
+    const status = await stelz<BrowserStatus>(
+      ['status', profileId, '--json'],
+      options,
+    );
+    return (
+      status.phase === phase &&
+      instanceId !== null &&
+      status.instanceId === instanceId &&
+      status.controller === null &&
+      !status.controlError
+    );
+  }
   async function verifyUncontrolled(
     field: 'phaseAgentReleased' | 'phaseEvidenceReleased',
     options?: CommandOptions,
@@ -175,7 +206,7 @@ export function createStelzStack(
   function initialTab() {
     return connect(
       mcpCommand('profile_acquire,tab_list,profile_release'),
-      'stelz-benchmark-public-tab',
+      'stelz-benchmark-initial-tab',
       signal,
       async (client) => {
         routeProfileTools(client, profileId);
@@ -315,14 +346,21 @@ export function createStelzStack(
           ].join('\n'),
         };
       }
+      const startupTab = task.fixture === 'handoff' ? await initialTab() : null;
       return {
         name: 'stelz',
-        command: mcpCommand(agentToolSelection(task.requires)),
+        command: mcpCommand(
+          startupTab
+            ? handoffTools.join(',')
+            : agentToolSelection(task.requires),
+        ),
         fileReferences,
         instructions: [
           `Call profile_list first. Use only profile ${profileId}, which the operator started.`,
           'Call profile_acquire. Pass the profile ID and handle from this connection to each owned tool.',
-          'Pass the tabId from tab_list and the full page URL to tab_navigate.',
+          startupTab
+            ? `Use only the startup tab "${startupTab}".`
+            : 'Pass the tabId from tab_list and the full page URL to tab_navigate.',
           'Read a fresh snapshot after navigation or on a new tab. Read action diffs after actions.',
           'Use tab_wait for delayed changes. Keep scripts off.',
           'For tab_select, pass option with the visible option label. For tab_type, pass mode: "instant" and the full text in one call.',
@@ -456,6 +494,29 @@ export function createStelzStack(
       } finally {
         await verifyUncontrolled('phaseEvidenceReleased');
       }
+    },
+
+    handoffPaused() {
+      return releasedHandoffBrowser('paused', { timeout: 5_000 }).catch(
+        () => false,
+      );
+    },
+
+    async resumeHandoff(fixture, transitionSignal) {
+      const options = { signal: transitionSignal };
+      await fixture.complete(transitionSignal);
+      transitionSignal.throwIfAborted();
+      const reply = await stelz<BrowserStatus>(['resume', profileId], options);
+      if (!sameReadyBrowser(reply)) {
+        throw Error('CLI resume did not return the original ready browser.');
+      }
+      if (!(await releasedHandoffBrowser('ready', options))) {
+        throw Error(
+          'Expected the original browser to be ready with no controller.',
+        );
+      }
+      transitionSignal.throwIfAborted();
+      fixture.resumed();
     },
 
     async restart() {

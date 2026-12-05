@@ -17,6 +17,7 @@ import { basename, join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 
 import { evaluate } from '#benchmarks/agent/evaluators/fixture-state.ts';
+import type { HandoffEvent } from '#benchmarks/agent/evaluators/handoff.ts';
 import type { PublicVerdict } from '#benchmarks/agent/evaluators/public-site.ts';
 import {
   journalIdentity,
@@ -65,6 +66,16 @@ function assertTask(task: unknown, label: string): asserts task is Task {
   if (!validTask(task)) {
     throw Error(`Invalid task ${label}: ${ajv.errorsText(validTask.errors)}.`);
   }
+  const handoff = task.fixture === 'handoff';
+  const variant = task.params?.variant;
+  if (
+    (handoff &&
+      (task.postRestartInstruction ||
+        (variant !== 'pass' && variant !== 'challenge'))) ||
+    !!task.postHandoffInstruction !== (handoff && variant === 'challenge')
+  ) {
+    throw Error(`Invalid handoff phases in task ${label}.`);
+  }
 }
 
 export type Result = {
@@ -93,6 +104,7 @@ export type Result = {
   reason: string | null;
   evaluation: { type: string; checks: Record<string, boolean> };
   publicSite?: PublicVerdict;
+  handoff?: { events: readonly HandoffEvent[] };
   timing: { startedAt: string; elapsedMs: number };
   usage?: Usage;
   metrics: {
@@ -247,6 +259,8 @@ async function attempt(
 ): Promise<Result> {
   const { agent, signal } = input;
   const isPublic = task.evaluation.type === 'public-site';
+  const isHandoff = task.fixture === 'handoff';
+  const challenge = task.params?.variant === 'challenge';
   let publicSite: PublicVerdict | undefined = isPublic
     ? pending('The page check did not run.')
     : undefined;
@@ -254,15 +268,20 @@ async function attempt(
   const begin = performance.now();
   const base = join(directory, `${task.id}-${repetition}`);
   const trajectory = join(base, 'trajectory');
-  mkdirSync(isPublic ? base : trajectory, { recursive: true, mode: 0o700 });
+  mkdirSync(isPublic || isHandoff ? base : trajectory, {
+    recursive: true,
+    mode: 0o700,
+  });
   const workspace = realpathSync(
     mkdtempSync(join(tmpdir(), 'benchmark-work-')),
   );
   const prefix = join(workspace, 'phase-');
   const { hashes } = recordingPaths(prefix);
   const templates = [task.instruction];
-  if (task.postRestartInstruction !== undefined) {
-    templates.push(task.postRestartInstruction);
+  const continuation =
+    task.postHandoffInstruction ?? task.postRestartInstruction;
+  if (continuation !== undefined) {
+    templates.push(continuation);
   }
   const phases: Phase[] = templates.map(() => ({
     status: 'not_run',
@@ -315,6 +334,14 @@ async function attempt(
       }
       started = true;
       const { fileReferences, ...mcp } = await stack.start(task);
+      const handoff = fixture?.handoff;
+      if (
+        isHandoff &&
+        (!handoff ||
+          (challenge && (!stack.handoffPaused || !stack.resumeHandoff)))
+      ) {
+        throw Error('Handoff capability is unavailable.');
+      }
       const values = placeholders(
         task,
         fixture?.url ?? task.startUrl!,
@@ -332,9 +359,26 @@ async function attempt(
           break;
         }
         if (index === 1) {
-          stage = 'restart';
-          lifecycle.push(await stack.restart());
-          fixture?.afterRestart?.();
+          if (handoff) {
+            stage = 'handoff';
+            if (!fixture!.state().pausedAfterChallenge) {
+              throw Error(
+                'Expected the original browser to be paused with no controller.',
+              );
+            }
+            const transitionSignal = AbortSignal.any([
+              signal,
+              AbortSignal.timeout(
+                Math.max(1, Math.ceil(deadline - performance.now())),
+              ),
+            ]);
+            await stack.resumeHandoff!(handoff, transitionSignal);
+            transitionSignal.throwIfAborted();
+          } else {
+            stage = 'restart';
+            lifecycle.push(await stack.restart());
+            fixture?.afterRestart?.();
+          }
           signal.throwIfAborted();
         }
         const remaining = Math.ceil(deadline - performance.now());
@@ -371,7 +415,7 @@ async function attempt(
             workspace,
             title: `${task.id} #${repetition} phase ${index + 1}`,
             signal,
-            ...(isPublic && { omitFinalAnswer: true }),
+            ...((isPublic || isHandoff) && { omitFinalAnswer: true }),
           });
         } finally {
           phase.durationMs = Math.round(performance.now() - runBegin);
@@ -424,13 +468,21 @@ async function attempt(
                     : 'answer_redaction_unavailable',
                 );
               } else {
-                recorderCleanedUp = true;
+                recorderCleanedUp = !isHandoff || starts > 0;
               }
             } else {
               issues.push('recorder_status_unavailable');
             }
           } catch {
             issues.push('recorder_status_unavailable');
+          }
+          if (
+            handoff &&
+            challenge &&
+            index === 0 &&
+            (await stack.handoffPaused!())
+          ) {
+            handoff.paused();
           }
         }
         const { run } = phase;
@@ -477,6 +529,30 @@ async function attempt(
             }
           }
           break;
+        }
+        if (handoff) {
+          if (phase.status !== 'completed') {
+            break;
+          }
+          if (!recorderCleanedUp) {
+            issues.push('recorder_cleanup_unverified');
+          }
+          if (
+            !run.cleanedUp ||
+            issues.length ||
+            run.humanInterventions !== 0 ||
+            run.rankingExclusions?.length
+          ) {
+            phase.status = 'failed';
+            break;
+          }
+          if (challenge && index === 0) {
+            const { challengeShown, noChallengeClicks } = fixture!.state();
+            if (!challengeShown || !noChallengeClicks) {
+              break;
+            }
+          }
+          continue;
         }
         if (phase.status !== 'completed' || !run.cleanedUp) {
           break;
@@ -530,6 +606,9 @@ async function attempt(
   }
   const elapsedMs = Math.round(performance.now() - begin);
   let state: Record<string, boolean> = {};
+  const handoffEvents = isHandoff
+    ? (fixture?.handoff?.events() ?? [])
+    : undefined;
   try {
     state = fixture?.state() ?? {};
   } catch {
@@ -653,6 +732,7 @@ async function attempt(
   if (phases.some(({ status }) => status === 'interrupted')) {
     exclusions.add('interrupted');
   }
+  const agentInterventions = sum(runs, (run) => run.humanInterventions);
   const metrics = {
     observationBytes: history.reduce(
       (total, step) => total + step.observationBytes,
@@ -662,7 +742,10 @@ async function attempt(
       (total, step) => total + step.observationImages,
       0,
     ),
-    humanInterventions: sum(runs, (run) => run.humanInterventions),
+    humanInterventions:
+      agentInterventions === null
+        ? null
+        : agentInterventions + Number(isHandoff && !!state.operatorCompleted),
   };
   const pageComplete =
     !signal.aborted &&
@@ -694,6 +777,7 @@ async function attempt(
     reason,
     evaluation: { type: task.evaluation.type, checks },
     ...(publicSite && { publicSite }),
+    ...(handoffEvents && { handoff: { events: handoffEvents } }),
     timing: { startedAt, elapsedMs },
     ...(usage && { usage }),
     metrics,
@@ -728,13 +812,23 @@ async function attempt(
             `Agent phase ${phases[0]!.status}.`,
           ]
         : []),
+      ...(handoffEvents?.length
+        ? [
+            'Fixture events',
+            '',
+            ...handoffEvents.map(
+              ({ sequence, kind }) => `${sequence}. ${kind}`,
+            ),
+            '',
+          ]
+        : []),
       `Steps ${history.length}. Observation bytes ${result.metrics.observationBytes}. Images ${result.metrics.observationImages}. ` +
         `Tokens ${usage?.totalTokens ?? 'unavailable'}. Elapsed ${(elapsedMs / 1000).toFixed(1)} s.`,
       ...(result.issues.length ? [`Issues ${result.issues.join(', ')}.`] : []),
       ...(result.rankingExclusions.length
         ? [`Ranking exclusions ${result.rankingExclusions.join(', ')}.`]
         : []),
-      isPublic
+      isPublic || isHandoff
         ? 'See the [JSON result](./result.json).'
         : 'See the [JSON result](./result.json) and the [screenshots](./trajectory/).',
       '',

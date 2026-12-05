@@ -1,6 +1,7 @@
 // Shared benchmark types and the subprocess helper. See ../README.md for the adapter contracts.
 import { resolve } from 'node:path';
 
+import type { HandoffEvent } from '#benchmarks/agent/evaluators/handoff.ts';
 import type { PublicVerdict } from '#benchmarks/agent/evaluators/public-site.ts';
 
 export const root = resolve(import.meta.dir, '../../..');
@@ -15,6 +16,7 @@ export type Task = {
   requires: string[];
   instruction: string;
   postRestartInstruction?: string;
+  postHandoffInstruction?: string;
   evaluation: {
     type: 'fixture-state' | 'public-site';
     checks: string[];
@@ -25,6 +27,12 @@ export type Task = {
 export type Fixture = {
   url: string;
   afterRestart?(): void;
+  handoff?: {
+    events(): readonly HandoffEvent[];
+    paused(): void;
+    complete(signal: AbortSignal): Promise<void>;
+    resumed(): void;
+  };
   state(): Record<string, boolean>;
   stop(): void | Promise<void>;
 };
@@ -89,6 +97,11 @@ export type BrowserStack = {
     steps: readonly NumberedStep[],
   ): Promise<PhaseScreenshot | null>;
   evaluatePublicSite?(task: Task, deadline: number): Promise<PublicVerdict>;
+  handoffPaused?(): Promise<boolean>;
+  resumeHandoff?(
+    fixture: NonNullable<Fixture['handoff']>,
+    signal: AbortSignal,
+  ): Promise<void>;
   restart(): Promise<Record<string, unknown>>;
   stop(): Promise<void>;
 };

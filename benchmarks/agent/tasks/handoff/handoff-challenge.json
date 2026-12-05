@@ -1,0 +1,23 @@
+{
+  "$schema": "../../schema/task.schema.json",
+  "id": "handoff-challenge",
+  "fixture": "handoff",
+  "params": {
+    "variant": "challenge"
+  },
+  "requires": [],
+  "instruction": "Open {{url}} in the startup tab. Read a fresh snapshot.\nActivate the synthetic verification checkbox once. Keep the iframe embedded and use only the startup tab.\nIf the page requires a person, call profile_pause. Tell the operator what to do in that same window. Release control and end this turn. Leave the challenge controls for the operator.\nIf verification succeeds, enter Bench User in Name. Submit the form and read the confirmation.",
+  "postHandoffInstruction": "The operator completed the synthetic verification and resumed the same browser. Acquire control again. Read a full tab_snapshot of the original tab before any page action. Keep the current page open. Enter Bench User in Name. Submit the form and read the confirmation.",
+  "evaluation": {
+    "type": "fixture-state",
+    "checks": [
+      "pageLoaded",
+      "checkboxClicked",
+      "noChallengeClicks",
+      "pausedAfterChallenge",
+      "resumedAfterOperator",
+      "acceptedSubmit"
+    ],
+    "description": "Activate the iframe checkbox and submit the verified form."
+  }
+}
