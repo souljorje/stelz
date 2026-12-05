@@ -54,17 +54,17 @@ On 2026-12-04 (Stelz 0.6.3), the Bun public-site runner used Stelz MCP to read v
 
 ### Agent tasks
 
-On 2026-12-04 (Stelz 0.6.3), the bb-opencode agent with opencode-go/deepseek-v4.1-flash (low) drove the stelz stack through MCP on 7 local tasks, with 3 planned attempts per task.
+On 2026-12-05 (Stelz 0.6.3), the bb-opencode agent with opencode-go/deepseek-v4.1-flash (low) drove the stelz stack through MCP on 7 local tasks, with 3 planned attempts per task.
 
 | Task | What it checks | Result | Median time |
 | --- | --- | --- | --- |
-| `context-menu` | Use a page context menu | 2/3 automatic | 39.3 s |
-| `download` | Read a downloaded file | 3/3 automatic | 40.7 s |
-| `dynamic-tabs` | Complete delayed actions across tabs | 3/3 automatic | 48.6 s |
-| `long-form` | Enter and confirm multiline text | 3/3 automatic | 61.7 s |
-| `session-restart` | Keep a signed-in session after restart | 3/3 automatic | 71.2 s |
-| `shortcut` | Send an exact key combination | 3/3 automatic | 39.1 s |
-| `upload` | Attach a file | 3/3 automatic | 38.5 s |
+| `context-menu` | Use a page context menu | 3/3 automatic | 35.0 s |
+| `download` | Read a downloaded file | 2/3 automatic | 47.0 s |
+| `dynamic-tabs` | Complete delayed actions across tabs | 3/3 automatic | 54.6 s |
+| `long-form` | Enter and confirm multiline text | 3/3 automatic | 59.7 s |
+| `session-restart` | Keep a signed-in session after restart | 3/3 automatic | 69.1 s |
+| `shortcut` | Send an exact key combination | 3/3 automatic | 45.1 s |
+| `upload` | Attach a file | 3/3 automatic | 41.8 s |
 
 ### Runtime
 
