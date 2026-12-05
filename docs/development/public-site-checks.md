@@ -12,7 +12,7 @@ modified: 2026-12-04T12:00:00Z
 Run the [public check](../../benchmarks/public-sites/run.ts) from the repository root. The default run includes all sites. Use `--site <id>` to select one site. Use `--help` to list site IDs.
 
 ```sh
-PUBLIC_TEST_NETWORK=direct lockf -k /tmp/stelz-browser.lock bun run test:public
+PUBLIC_TEST_NETWORK=direct lockf -k /tmp/stelz-browser.lock bun run bench:public
 ```
 
 ## Test home
@@ -39,7 +39,7 @@ Use a dedicated public test proxy. Create a private env file with `PROXY_TEST_US
 
 ```sh
 PUBLIC_TEST_NETWORK=proxy PUBLIC_TEST_HOME=/path/to/test-home PROXY_TEST_ENV=/path/to/public.env \
-  lockf -k /tmp/stelz-browser.lock bun run test:public
+  lockf -k /tmp/stelz-browser.lock bun run bench:public
 ```
 
 Proxy mode binds the home to the protocol, host, port, and IP pin. Keep the home when credentials change. Create a new home when the route or pin changes. Proxy mode requires the env file and the specified route.

@@ -6,8 +6,8 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { writeReportJson } from '../../tests/helpers/run-report.ts';
-import { sourceCheckout } from '../../tests/helpers/runtime-cache.ts';
+import { sourceCheckout } from '../../../tests/helpers/runtime-cache.ts';
+import { writeReportJson } from '../../shared/run-report.ts';
 import {
   type AgentAdapter,
   type AgentRun,

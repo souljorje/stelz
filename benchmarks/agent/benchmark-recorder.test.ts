@@ -12,23 +12,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
-  journalIdentity,
-  recordingPaths,
-} from '../../benchmarks/recorder/mcp-proxy.ts';
-import {
   errorText,
   goldenReplies,
   handle,
   handleText,
   mixedText,
-} from '../helpers/benchmark-mcp.ts';
+} from './benchmark-mcp.ts';
+import { journalIdentity, recordingPaths } from './recorder/mcp-proxy.ts';
 
 const server = [
   process.execPath,
   '--no-env-file',
-  join(import.meta.dir, '../helpers/benchmark-mcp.ts'),
+  join(import.meta.dir, './benchmark-mcp.ts'),
 ];
-const proxy = join(import.meta.dir, '../../benchmarks/recorder/mcp-proxy.ts');
+const proxy = join(import.meta.dir, './recorder/mcp-proxy.ts');
 const frame = (message: object) =>
   JSON.stringify({ jsonrpc: '2.0', ...message });
 const request = (id: number, name: string, args: object = {}) =>

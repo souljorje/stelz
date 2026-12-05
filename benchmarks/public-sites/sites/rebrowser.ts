@@ -26,7 +26,8 @@ const skipped = [
   'cdpBindingGlobals',
   'headless',
 ] as const;
-const probes = [...applicable, ...hooks, ...skipped];
+export const REBROWSER_FAILURE_LABELS = [...applicable, ...hooks] as const;
+const probes = [...REBROWSER_FAILURE_LABELS, ...skipped];
 type Probe = (typeof probes)[number] | 'unknown';
 type Rating = -1 | 0 | 0.5 | 1 | null;
 type Detection = { name: Probe; rating: Rating; untriggered?: boolean };

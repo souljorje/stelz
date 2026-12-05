@@ -7,10 +7,7 @@ import { type AriaNode, parseAria } from '../../src/browser/aria.ts';
 import { NO_REF_NOTE } from '../../src/browser/snapshot-view.ts';
 import { parseToolText } from '../../tests/helpers/mcp-client.ts';
 import { hasPngHeader } from '../../tests/helpers/png.ts';
-import {
-  classifyOutcome,
-  writeReportJson,
-} from '../../tests/helpers/run-report.ts';
+import { classifyOutcome, writeReportJson } from '../shared/run-report.ts';
 import { persist } from './report.ts';
 import {
   type PublicConnection,

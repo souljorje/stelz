@@ -48,9 +48,9 @@ test('live input requires an explicit file and the correct dedicated purpose', (
 
 test('live entrypoints fail before network or browser work when only an ambient proxy is supplied', async () => {
   for (const script of [
-    'tests/qa/proxy.ts',
+    'tests/acceptance/proxy.ts',
     'benchmarks/public-sites/run.ts',
-    'tests/qa/package.ts',
+    'tests/acceptance/package.ts',
   ]) {
     const child = Bun.spawn(
       [

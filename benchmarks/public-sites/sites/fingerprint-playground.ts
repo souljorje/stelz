@@ -8,7 +8,7 @@ type Signals = { tableFound: boolean; loading: boolean; signals: Signal[] };
 
 const HIGH_ACTIVITY_DEVICE = 'High-Activity Device';
 
-const clear: Signal[] = [
+export const PLAYGROUND_LABELS = [
   'Incognito Mode',
   'Bot',
   'VPN',
@@ -19,7 +19,11 @@ const clear: Signal[] = [
   'IP Blocklist',
   'Proxy Detection',
   'Rare Device',
-].map((label) => ({ label, state: 'clear' }));
+] as const;
+const clear: Signal[] = PLAYGROUND_LABELS.map((label) => ({
+  label,
+  state: 'clear',
+}));
 const lowConfidenceWarning = 'Proxy Detection: Low-confidence proxy';
 const clearReason = `All ${clear.length} desktop SMART SIGNALS report no detection.`;
 
