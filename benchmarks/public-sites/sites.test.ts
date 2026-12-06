@@ -103,15 +103,20 @@ test.each(
   expect(verdict.details ?? {}).toEqual({});
 });
 
-test.each([null, 0.9])(
+test.each([
+  [null, false],
+  [0, true],
+] as const)(
   'reCAPTCHA reads only the visible response (%s)',
-  (score) => {
+  (score, tokenIssued) => {
     const example = text('{"score":0.8}');
     const rendered = text(
       JSON.stringify({ score: score ?? 0.7 }),
       score !== null,
     );
-    const request = text('?sitekey=' + 'x'.repeat(100));
+    const request = text(
+      (tokenIssued ? '?token=' : '?sitekey=') + 'x'.repeat(100),
+    );
     const elements: Record<string, typeof example> = {
       pre: example,
       '#recaptcha-steps .step2 pre': request,
@@ -121,30 +126,7 @@ test.each([null, 0.9])(
       read('recaptcha-demo', {
         querySelector: (selector: string) => elements[selector] ?? null,
       }),
-    ).toEqual({ score, tokenIssued: false });
-  },
-);
-
-test.each([
-  ['—', '—', '—', { score: null, success: null, actionMatch: null }],
-  ['0.00', 'false', 'true', { score: 0, success: false, actionMatch: true }],
-] as const)(
-  'CleanTalk reads only the result fields when the score shows %s',
-  (score, success, actionMatch, expected) => {
-    // The captured HTML starts with a Not Tested badge and em dash values.
-    const fields = new Map([
-      ['ct-rst-score', score],
-      ['ct-rst-success', success],
-      ['ct-rst-action-match', actionMatch],
-    ]);
-    expect(
-      read('cleantalk-recaptcha', {
-        getElementById(id: string) {
-          expect(fields.has(id)).toBe(true);
-          return text(fields.get(id)!);
-        },
-      }),
-    ).toEqual(expected);
+    ).toEqual({ score, tokenIssued });
   },
 );
 

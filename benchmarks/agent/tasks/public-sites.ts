@@ -56,16 +56,16 @@ export function clearPublicSnapshot(
   );
 }
 
-function instruction(step: Step, privateEvidence?: true) {
+function instruction(step: Step) {
   if ('click' in step) {
-    return `Call tab_click once with target ${JSON.stringify(step.click)}${privateEvidence ? ' and observe "none"' : ''}.`;
+    return `Call tab_click once with target ${JSON.stringify(step.click)}.`;
   }
   if ('scroll' in step) {
     const { direction, amount } = step.scroll;
     return `Call tab_scroll ${direction} once${amount === undefined ? '' : ` with amount ${amount}`}.`;
   }
   const condition = JSON.stringify(waitCondition(step.waitFor));
-  const timeout = step.timeoutMs ?? (step.optional ? 2_000 : 10_000);
+  const timeout = step.optional ? 2_000 : 10_000;
   const ifAbsent = step.optional ? 'Continue' : 'Report';
   return `Call tab_wait once with ${condition} and timeout ${timeout}. ${ifAbsent} if absent.`;
 }
@@ -80,9 +80,7 @@ export function publicTasks(): Task[] {
       'Call tab_navigate on the supplied tab with URL {{url}}.',
       `The private evaluator checks ${rules.checks}.`,
       'Stop if the page requests human authentication or an action fails. Do not retry an action.',
-      ...(rules.steps ?? []).map((step) =>
-        instruction(step, rules.privateEvidence),
-      ),
+      ...(rules.steps ?? []).map(instruction),
       'After the declared steps, stop page actions. Leave the tab open for the private evaluator. Give a short status. Omit identifiers, tokens, and page text.',
     ].join('\n'),
     evaluation: { type: 'public-site', checks: [], description: rules.checks },
@@ -90,10 +88,7 @@ export function publicTasks(): Task[] {
 }
 
 export function publicScope(id: string) {
-  const { url, steps = [], privateEvidence } = publicRules(id);
-  const ordered = steps.some(
-    (step) => 'waitFor' in step && step.timeoutMs !== undefined,
-  );
+  const { url, steps = [] } = publicRules(id);
   const remaining = [...steps];
   let tabId: string | undefined;
   return (name: string, args: Record<string, unknown>) => {
@@ -120,10 +115,7 @@ export function publicScope(id: string) {
       const target = args.target as
         { role?: unknown; name?: unknown } | undefined;
       if (name === 'tab_wait') {
-        if (
-          !('waitFor' in step) ||
-          (step.timeoutMs !== undefined && args.timeout !== step.timeoutMs)
-        ) {
+        if (!('waitFor' in step)) {
           return false;
         }
         const expected = step.waitFor;
@@ -148,11 +140,10 @@ export function publicScope(id: string) {
         target?.role === step.click.role &&
         target.name === step.click.name &&
         !Object.hasOwn(target, 'nth') &&
-        (!privateEvidence || args.observe === 'none') &&
         (args.button === undefined || args.button === 'left')
       );
     });
-    if (index < 0 || (ordered && index !== 0)) {
+    if (index < 0) {
       return false;
     }
     remaining.splice(index, 1);

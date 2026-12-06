@@ -152,11 +152,7 @@ export function publicRunPassed(report: PublicReport, site?: SiteId): boolean {
         site.status === 'PASS' &&
         site.outcome !== 'incomplete' &&
         !site.errors.length &&
-        (site.evidenceWithheld ||
-          SITES.some(
-            ({ id, privateEvidence }) => id === site.id && privateEvidence,
-          ) ||
-          (!!site.screenshot && !!site.snapshot)),
+        (site.evidenceWithheld || (!!site.screenshot && !!site.snapshot)),
     )
   );
 }

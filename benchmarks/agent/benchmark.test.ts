@@ -381,8 +381,8 @@ async function checkBatch(
 test.each([
   [
     'completed',
-    'cleantalk-recaptcha',
-    { verdict: 'PASS', score: 0, success: true, actionMatch: false },
+    'recaptcha-demo',
+    { verdict: 'PASS', score: 0, tokenIssued: true },
   ],
   ['timeout', 'fingerprint-web-scraping', { verdict: 'FAIL' }],
 ] as const)(

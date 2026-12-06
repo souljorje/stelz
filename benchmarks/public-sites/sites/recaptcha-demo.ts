@@ -1,4 +1,4 @@
-import { scoreVerdict, site } from '#benchmarks/public-sites/site.ts';
+import { pass, pending, site } from '#benchmarks/public-sites/site.ts';
 
 export default site({
   id: 'recaptcha-demo',
@@ -30,7 +30,10 @@ export default site({
     }
     return { score, tokenIssued };
   },
-  verdict: scoreVerdict,
+  verdict: ({ score, tokenIssued }) =>
+    score !== null && Number.isFinite(score)
+      ? { ...pass('The demo published a numeric score.'), score, tokenIssued }
+      : { ...pending('The demo published no numeric score.'), tokenIssued },
   examples: [
     [{ score: 0.9, tokenIssued: true }, 'PASS', 'published a numeric score'],
     [
