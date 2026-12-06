@@ -23,7 +23,13 @@ type Content =
 
 function formatPayload(kind: ToolResult['kind'], payload: unknown): Content[] {
   if (kind === 'image') {
-    return [payload as Content];
+    const { metadata, ...image } = payload as Extract<
+      Content,
+      { type: 'image' }
+    > & {
+      metadata?: string;
+    };
+    return metadata ? [image, { type: 'text', text: metadata }] : [image];
   }
   const value = (payload ?? {}) as {
     url?: unknown;
@@ -121,7 +127,7 @@ export async function runMcp(options: { tools?: string } = {}) {
         'Get the tabId from tab_list or tab_create. Act only on a snapshot or action diff that you read after the page last changed. Read a full tab_snapshot on a new tab, after navigation, and after profile_resume.',
         'For element actions, prefer target with the role and accessible name from tab_snapshot. Pass only one of target, ref, or CSS selector. Use a ref only if the last result showed it.',
         'Target matching ignores case and extra spaces. nth counts from zero in page order.',
-        'For a visual control, read a fresh tab_screenshot with scale set to css. Pass coordinates to tab_click in CSS pixels from the top-left corner.',
+        'For a visual control, take a fresh CSS-scale viewport screenshot. Pass viewport CSS pixels to tab_click. For a region, apply the screenshot mapping first.',
         'Stelz reads a fresh snapshot to resolve an action target. The call fails if there is no match or the element is disabled. For multiple matches, pass nth.',
         'By default, observe: diff returns the action result and a page diff in tab_snapshot format. Use the diff as your next observation. Use tab_wait for delayed changes. Set observe: none to return only the action result.',
         'If the action succeeds and the page read fails, the result says the action completed. Read tab_snapshot. Never repeat an uncertain browser action automatically. First read a fresh tab_snapshot to see what happened.',

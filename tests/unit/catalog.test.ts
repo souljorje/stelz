@@ -127,7 +127,21 @@ test('no exposed schema has a routing field or an excluded property, and the ups
     'tabId',
     'fullPage',
     'scale',
+    'region',
   ]);
+  const screenshot = tool('tab_screenshot').inputSchema;
+  expect(screenshot.required).toEqual(['tabId']);
+  expect(screenshot.properties?.region).toMatchObject({
+    type: 'object',
+    required: ['x', 'y', 'width', 'height'],
+    additionalProperties: false,
+    properties: {
+      x: { type: 'number' },
+      y: { type: 'number' },
+      width: { type: 'number' },
+      height: { type: 'number' },
+    },
+  });
   expect(Object.keys(tool('tab_wait').inputSchema.properties!)).toEqual([
     'tabId',
     'timeout',
