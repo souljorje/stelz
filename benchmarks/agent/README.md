@@ -32,6 +32,7 @@ Each attempt has its own agent workspace and MCP connections.
 Tasks use the site declarations from the [scripted public suite](../../docs/development/public-site-checks.md).
 
 The prompt gives the agent the profile and tab IDs, the page controls, and the declared wait conditions.
+Captcha tasks declare only the solve goal. The agent applies the Stelz tool contract: screenshot points, one-round grids, and fresh observations. The scope caps actions instead of matching declared steps.
 The agent uses visible controls with scripts off. It stops if an action fails.
 Before each click or scroll, the recorder checks a fresh snapshot on the agent's connection.
 The recorder blocks input if the snapshot is incomplete or unavailable.

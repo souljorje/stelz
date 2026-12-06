@@ -154,9 +154,15 @@ export async function evaluatePublicPage({
       const { verdict, reason, score, tokenIssued, success, actionMatch } =
         assessReading(rules, reading);
       if (verdict !== 'INCONCLUSIVE' || rules.mode === 'once' || finalRead) {
+        const missed =
+          rules.failAtDeadline === true &&
+          finalRead &&
+          verdict === 'INCONCLUSIVE';
         return {
-          verdict,
-          reason,
+          verdict: missed ? 'FAIL' : verdict,
+          reason: missed
+            ? `The captcha was not passed by the deadline. ${reason}`
+            : reason,
           ...(typeof score === 'number' && Number.isFinite(score) && { score }),
           ...(typeof tokenIssued === 'boolean' && { tokenIssued }),
           ...(success !== undefined && { success }),

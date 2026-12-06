@@ -38,10 +38,26 @@ test('public tasks derive their URL, actions, and goal from each site', () => {
   for (const task of tasks) {
     const rules = publicRules(task.id);
     expect(task.instruction).toContain(rules.checks);
+    expect(task.instruction).not.toMatch(/tab_snapshot|profile_release/);
+    if (rules.captcha) {
+      expect(task.instruction).toContain('Solve the captcha.');
+      expect(task.instruction).toContain(
+        'Stop page actions when the verification passes.',
+      );
+      // The prompt stays generic. The solve loop comes from the Stelz tools and skill.
+      expect(task.instruction).not.toMatch(
+        /tab_click|tab_screenshot|coordinates/,
+      );
+      for (const step of rules.steps ?? []) {
+        if ('click' in step) {
+          expect(task.instruction).not.toContain(step.click.name);
+        }
+      }
+      continue;
+    }
     expect(task.instruction).toContain(
       'After the declared steps, stop page actions.',
     );
-    expect(task.instruction).not.toMatch(/tab_snapshot|profile_release/);
     for (const step of rules.steps ?? []) {
       const label =
         'click' in step
@@ -110,6 +126,52 @@ test('a declared click is in scope only once', () => {
   ).toBe(true);
   expect(inScope('tab_click', args)).toBe(true);
   expect(inScope('tab_click', args)).toBe(false);
+});
+
+test('a captcha task lists no steps and its scope caps the solve loop', () => {
+  const id = 'nopecha-recaptcha-easy';
+  const task = tasks.find((task) => task.id === id)!;
+  expect(task.instruction).not.toMatch(/I'm not a robot|tab_click/);
+  const inScope = publicScope(id);
+  expect(inScope('tab_navigate', { tabId, url: publicRules(id).url })).toBe(
+    true,
+  );
+  expect(inScope('tab_navigate', { tabId, url: publicRules(id).url })).toBe(
+    false,
+  );
+  const shot = { tabId, scale: 'css' as const };
+  expect(inScope('tab_screenshot', { tabId })).toBe(false);
+  expect(inScope('tab_screenshot', shot)).toBe(true);
+  expect(inScope('tab_screenshot', { ...shot, tabId: otherTabId })).toBe(false);
+  expect(inScope('tab_click', { tabId, coordinates: { x: -1, y: 10 } })).toBe(
+    false,
+  );
+  expect(
+    inScope('tab_click', {
+      tabId,
+      coordinates: { x: 31, y: 121 },
+      target: { role: 'checkbox', name: 'x' },
+    }),
+  ).toBe(false);
+  expect(inScope('tab_click', { tabId, coordinates: { x: 31, y: 121 } })).toBe(
+    true,
+  );
+  expect(
+    inScope('tab_click', {
+      tabId,
+      target: { role: 'checkbox', name: "I'm not a robot" },
+    }),
+  ).toBe(true);
+  for (let n = 0; n < 14; n++) {
+    expect(inScope('tab_click', { tabId, coordinates: { x: 5, y: 5 } })).toBe(
+      true,
+    );
+  }
+  // The click cap is 16 total.
+  expect(inScope('tab_click', { tabId, coordinates: { x: 5, y: 5 } })).toBe(
+    false,
+  );
+  expect(inScope('tab_evaluate', { tabId, expression: '1' })).toBe(false);
 });
 
 test('Pixelscan permits its declared wait before its declared scroll, once each', () => {

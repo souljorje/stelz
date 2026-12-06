@@ -228,6 +228,42 @@ test('a navigation timeout leaves no page observation', async () => {
   expect(result.snapshot).toBeUndefined();
 });
 
+test('a captcha check clicks the probed point and fails only at the deadline', async () => {
+  const run = mock('nopecha-recaptcha-easy', ({ name, args }) => {
+    if (name === 'tab_snapshot') {
+      return reply({
+        url: 'https://nopecha.com/demo/recaptcha#easy',
+        snapshot: '- iframe\n- iframe',
+        viewId: 'view',
+        nextOffset: null,
+      });
+    }
+    if (name === 'tab_evaluate') {
+      run.advance(100);
+      return String(args.expression).includes('anchor')
+        ? reply({ ok: true, result: { x: 31, y: 121 } })
+        : reply({ ok: true, result: 'pending' });
+    }
+  });
+  const report = await runPublicSites({
+    ...run.options,
+    timeoutMs: 500,
+    pollMs: 100,
+  });
+  expect(report.results[0]).toMatchObject({
+    status: 'FAIL',
+    outcome: 'auto',
+    reason: expect.stringContaining('The captcha was not passed.'),
+  });
+  expect(run.calls.some(({ name }) => name === 'tab_wait')).toBe(false);
+  expect(run.calls).toContainEqual(
+    expect.objectContaining({
+      name: 'tab_click',
+      args: { tabId, coordinates: { x: 31, y: 121 }, observe: 'none' },
+    }),
+  );
+});
+
 test('a snapshot arriving after the deadline cannot trigger a DOM read', async () => {
   const run = mock('fingerprint-playground', ({ name }) => {
     if (name === 'tab_snapshot') {

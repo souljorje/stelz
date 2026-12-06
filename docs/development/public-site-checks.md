@@ -54,6 +54,7 @@ The runner checks accessibility snapshots for authentication before it calls a s
 A service deadline blocks further actions. See [Browser action or IP check timed out](../troubleshooting/lifetime-and-state.md#browser-action-or-ip-check-timed-out).
 
 Each [registered site](../../benchmarks/public-sites/sites/index.ts) declares its steps, read mode, and verdict rules. The runner executes clicks and uses `tab_wait` for text or role conditions.
+Captcha sites declare no clickable control in the accessibility tree. The runner clicks the point probed by `checkboxPoint` from the widget frame, then polls. A visible challenge is work in progress. These sites record `FAIL` at the deadline: the captcha was not passed.
 The Pixelscan check scrolls up once to bring the tab to the front before it waits for the Bot check.
 The Bot check can stall when other windows cover the profile window.
 The read-only `tab_evaluate` call reads the DOM in Camoufox's isolated world. It returns only labels, states, counts, scores, and flags.
@@ -73,7 +74,7 @@ See the [site definition](../../benchmarks/public-sites/sites/cleantalk-recaptch
 | `UNSUPPORTED` | The check cannot run in this environment. |
 | `ERROR` | An error prevents the check from completing. |
 
-Each site has a 120-second deadline. At the deadline, the runner records `INCONCLUSIVE` and an `incomplete` outcome.
+Each site has a 120-second deadline. At the deadline, the runner records `INCONCLUSIVE` and an `incomplete` outcome. Captcha sites record `FAIL` instead: the captcha was not passed.
 The reason starts with `Deadline 120 s reached.` and includes the last observation or `No page observation.`
 Each check also records an [execution outcome](../benchmarks/methodology.md#outcomes). Any nonpassing verdict or run error gives a nonzero exit code.
 

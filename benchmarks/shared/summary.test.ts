@@ -276,6 +276,68 @@ function fixture(host = {}, runnerOverrides: Partial<Result['runner']> = {}) {
       })),
     ],
   };
+  const dAttempts = ['nopecha-recaptcha-easy', 'nopecha-hcaptcha'].map(
+    (id, index): Result => ({
+      schemaVersion: 2,
+      task_id: id,
+      task: secret,
+      agent_final_answer: secret,
+      action_history: [],
+      repetition: 1,
+      runner,
+      environment: { ...environment, capabilities: null },
+      outcome: 'auto',
+      reason: null,
+      evaluation: { type: 'public-site', checks: {} },
+      publicSite: {
+        verdict: index === 0 ? 'PASS' : 'FAIL',
+        reason: secret,
+        tokenIssued: index === 0,
+      },
+      timing: { startedAt, elapsedMs: 45_000 + index },
+      usage: {
+        inputTokens: 100,
+        outputTokens: 100,
+        reasoningTokens: 0,
+        cacheReadTokens: 800,
+        cacheWriteTokens: 0,
+        totalTokens: 1000,
+        costUsd: null,
+      },
+      metrics: {
+        observationBytes: 0,
+        observationImages: 0,
+        humanInterventions: null,
+      },
+      phases: [{ status: 'completed', harnessRef: null, durationMs: 1000 }],
+      lifecycle: [],
+      rankingExclusions: [],
+      issues: [],
+      cleanup: {
+        browserStopped: true,
+        agentCleanedUp: true,
+        workspaceRemoved: true,
+      },
+    }),
+  );
+  const dSummary = {
+    schemaVersion: 2,
+    aborted: false,
+    runner,
+    plannedAttempts: dAttempts.length,
+    ...summarize(dAttempts),
+    attempts: dAttempts.map(({ task_id, repetition, outcome, reason }) => ({
+      task_id,
+      repetition,
+      outcome,
+      reason,
+      result: `${task_id}-${repetition}/result.json`,
+    })),
+  };
+  const dRead = (taskId: string, repetition: number) =>
+    dAttempts.find(
+      (result) => result.task_id === taskId && result.repetition === repetition,
+    );
   return {
     secret,
     tasks,
@@ -286,6 +348,8 @@ function fixture(host = {}, runnerOverrides: Partial<Result['runner']> = {}) {
     otherChecks,
     b,
     c,
+    dSummary,
+    dRead,
   };
 }
 
@@ -534,6 +598,92 @@ test('README lists Public sites before Agent tasks and Runtime', () => {
     '### Agent tasks',
     '### Runtime',
   ]);
+});
+
+const dCatalog = [
+  { id: 'nopecha-recaptcha-easy', requires: [] },
+  { id: 'nopecha-hcaptcha', requires: [] },
+];
+
+test('Part D projects captcha verdicts and adds the README section', () => {
+  const data = fixture();
+  const { dSummary, dRead, secret } = data;
+  const projected = projectBenchmark(
+    data.summary,
+    data.readAttempt,
+    data.tasks,
+    data.b,
+    data.c,
+    undefined,
+    { source: dSummary, read: dRead, tasks: dCatalog },
+  );
+  expect(projected.d).toMatchObject({
+    status: 'complete',
+    tasks: [
+      { id: 'nopecha-recaptcha-easy', verdicts: { PASS: 1 } },
+      { id: 'nopecha-hcaptcha', verdicts: { FAIL: 1 } },
+    ],
+  });
+  expect(JSON.stringify(projected)).not.toContain(secret);
+  const readme = updateReadme(
+    '<!-- benchmark-summary:start -->\n\n<!-- benchmark-summary:end -->',
+    projected,
+    data.tasks,
+  );
+  expect(readme).toContain('### Public captcha runs');
+  expect(readme).toContain('NopeCHA reCAPTCHA v2 easy');
+  expect(readme.match(/^### .+$/gm)).toEqual([
+    '### Public sites',
+    '### Public captcha runs',
+    '### Agent tasks',
+    '### Runtime',
+  ]);
+});
+
+test('Part D rejects an aborted batch, unknown task, and result mismatch', () => {
+  const base = fixture();
+  const project = (d: unknown) =>
+    projectBenchmark(
+      base.summary,
+      base.readAttempt,
+      base.tasks,
+      base.b,
+      base.c,
+      undefined,
+      d as never,
+    );
+  expect(() =>
+    project({
+      source: { ...base.dSummary, aborted: true },
+      read: base.dRead,
+      tasks: dCatalog,
+    }),
+  ).toThrow('Invalid benchmark data for D summary (batch aborted).');
+  expect(() =>
+    project({
+      source: base.dSummary,
+      read: base.dRead,
+      tasks: [{ id: 'unknown-site', requires: [] }],
+    }),
+  ).toThrow('Invalid benchmark data for D attempt (unknown task ID).');
+  expect(() =>
+    project({
+      source: {
+        ...base.dSummary,
+        attempts: [
+          { ...base.dSummary.attempts[0], result: 'other-path/result.json' },
+          base.dSummary.attempts[1],
+        ],
+      },
+      read: base.dRead,
+      tasks: dCatalog,
+    }),
+  ).toThrow('Invalid benchmark data for D attempt result path.');
+  expect(() =>
+    project({ source: base.dSummary, read: () => undefined, tasks: dCatalog }),
+  ).toThrow(
+    'Invalid benchmark data for D attempt result schema (nopecha-recaptcha-easy #1).',
+  );
 });
 
 test('README describes each suite with its measured date, version, and runner', () => {

@@ -319,7 +319,9 @@ export const entries: readonly Entry[] = [
     deadline: observedLimit(ACTION_LIMIT_MS),
     description:
       'Click an element or a viewport point in a Camoufox tab. Pass exactly one of target, ref, selector, and coordinates. ' +
-      'For coordinates, read a fresh viewport image with tab_screenshot and scale set to css. Use expected_role or expected_accessible_name only for element clicks.',
+      'For coordinates, read a fresh viewport image with tab_screenshot and scale set to css. Use expected_role or expected_accessible_name only for element clicks. ' +
+      'A captcha control is usually absent from the snapshot. Click its point from a fresh css screenshot. Solve image grids in one round: one screenshot, the chosen tiles, then the submit button. Then read a fresh observation. ' +
+      'A widget hit band can sit below the drawn box. When an accepted click leaves the widget unchanged, click again about 15 pixels lower inside the widget.',
   }),
   entry('tab_type', 'camofox_type', 'core', {
     extraProperties: { mode: typingMode, target, observe },

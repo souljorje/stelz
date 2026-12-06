@@ -15,7 +15,11 @@ export type Assessment = {
 type Target = { role: string; name: string };
 
 export type Step =
-  | { click: Target }
+  | {
+      click: Target;
+      /** The control is absent from the accessibility tree. Click it from a screenshot. */
+      screenshot?: true;
+    }
   | { scroll: { direction: 'up' | 'down' | 'left' | 'right'; amount?: number } }
   | { waitFor: Target | { text: string }; optional?: true; timeoutMs?: number };
 
@@ -35,7 +39,13 @@ type Site<Id extends string, R extends Reading> = {
   checks: string;
   url: string;
   privateEvidence?: true;
+  /** The page goal is a captcha solve. The prompt stays generic; the solve loop comes from the Stelz skill and tool contract. */
+  captcha?: true;
   steps?: readonly Step[];
+  /** Self-contained page read that returns { x, y } for a screenshot click point, or null. */
+  checkboxPoint?: () => Reading;
+  /** A missing completion signal at the deadline is a FAIL, not an INCONCLUSIVE. */
+  failAtDeadline?: true;
   mode: 'once' | 'poll';
   read: () => R;
   verdict: (reading: NoInfer<R>) => Assessment;

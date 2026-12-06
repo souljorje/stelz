@@ -42,6 +42,17 @@ Run `stelz setup` only in a terminal. MCP tools do not download prerequisites.
    See [Targets](https://github.com/souljorje/stelz/blob/main/docs/mcp.md#targets), [Refs](https://github.com/souljorje/stelz/blob/main/docs/mcp.md#refs), [Observe](https://github.com/souljorje/stelz/blob/main/docs/mcp.md#observe), [Wait](https://github.com/souljorje/stelz/blob/main/docs/mcp.md#wait), and [Snapshots](https://github.com/souljorje/stelz/blob/main/docs/mcp.md#snapshots).
 8. When you finish, or before another agent takes over, call `profile_release({profileId, controlHandle})`. Leave the browser open.
 
+## Captcha tasks
+
+Use these steps when the task goal is to pass a bot check or captcha on a diagnostics or demo page. A captcha that gates sign-in to an account is human authentication: use [Human authentication](#human-authentication) instead.
+
+1. Read a fresh `tab_snapshot`. A verification widget usually stays absent from the accessibility tree.
+2. When the checkbox has no target, call `tab_screenshot` with `scale: "css"`. Find the checkbox in the image and pass its center as `coordinates` to `tab_click`.
+3. Providers expire challenges after about two minutes. Plan few rounds. For an image grid, take one screenshot, decide every square from it, then click all chosen squares and the submit button in one round.
+4. Finish with a fresh observation: a response token, a success note, or a new challenge. After an expired notice, click the checkbox again, not the stale challenge.
+5. Some widgets accept clicks on a band below the drawn box. When an accepted click leaves the widget unchanged, try again about 15 pixels lower inside the widget band.
+6. Never script inside a challenge frame. Screenshot and viewport-coordinate clicks are the only challenge input.
+
 ## Rules
 
 - Never repeat an action that may have reached the page or that stopped before it finished. Read a fresh snapshot first.

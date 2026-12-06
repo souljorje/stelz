@@ -604,6 +604,78 @@
     ]
   },
   "d": {
-    "status": "pending"
+    "status": "complete",
+    "provenance": {
+      "runDateUtc": "2026-12-06",
+      "stelzVersion": "0.7.0",
+      "runner": {
+        "agent": "bb-opencode",
+        "model": "opencode-go/deepseek-v4.1-flash",
+        "effort": "low",
+        "stack": "stelz"
+      }
+    },
+    "tasks": [
+      {
+        "id": "nopecha-recaptcha-easy",
+        "attempted": 1,
+        "verdicts": {
+          "PASS": 1,
+          "FAIL": 0,
+          "INCONCLUSIVE": 0,
+          "UNSUPPORTED": 0,
+          "ERROR": 0
+        },
+        "medianElapsedMs": 46113
+      },
+      {
+        "id": "nopecha-recaptcha-moderate",
+        "attempted": 1,
+        "verdicts": {
+          "PASS": 1,
+          "FAIL": 0,
+          "INCONCLUSIVE": 0,
+          "UNSUPPORTED": 0,
+          "ERROR": 0
+        },
+        "medianElapsedMs": 22953
+      },
+      {
+        "id": "nopecha-recaptcha-hard",
+        "attempted": 1,
+        "verdicts": {
+          "PASS": 1,
+          "FAIL": 0,
+          "INCONCLUSIVE": 0,
+          "UNSUPPORTED": 0,
+          "ERROR": 0
+        },
+        "medianElapsedMs": 34197
+      },
+      {
+        "id": "nopecha-hcaptcha",
+        "attempted": 1,
+        "verdicts": {
+          "PASS": 1,
+          "FAIL": 0,
+          "INCONCLUSIVE": 0,
+          "UNSUPPORTED": 0,
+          "ERROR": 0
+        },
+        "medianElapsedMs": 57756
+      },
+      {
+        "id": "nopecha-turnstile",
+        "attempted": 1,
+        "verdicts": {
+          "PASS": 0,
+          "FAIL": 0,
+          "INCONCLUSIVE": 0,
+          "UNSUPPORTED": 1,
+          "ERROR": 0
+        },
+        "medianElapsedMs": 17895
+      }
+    ]
   }
 }

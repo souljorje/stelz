@@ -35,6 +35,12 @@ test.each(SITES.map((site) => [site.id, site] as const))(
     expect(
       () => new Function('return ' + readExpression(site.read)),
     ).not.toThrow();
+    if (site.checkboxPoint) {
+      const point = site.checkboxPoint;
+      expect(
+        () => new Function('return ' + readExpression(point)),
+      ).not.toThrow();
+    }
     for (const [input, verdict, reason, fields] of site.examples) {
       checkFields(input);
       const actual = (site.verdict as (reading: Reading) => Assessment)(input);
@@ -169,13 +175,16 @@ test('Turnstile rejects a value outside its response states', () => {
   );
 });
 
-// NopeCHA reads: a visible challenge frame means FAIL, a token means PASS.
+// NopeCHA reads: a visible challenge frame is work in progress, and a token means PASS.
 const nopechaFrame = (src: string, layout: 'visible' | 'zero' | 'hidden') => ({
   visibility: layout === 'hidden' ? 'hidden' : 'visible',
   parentElement: null,
   getAttribute: (name: string) => (name === 'src' ? src : null),
+  src,
   getBoundingClientRect: () =>
-    layout === 'zero' ? { width: 0, height: 0 } : { width: 400, height: 600 },
+    layout === 'zero'
+      ? { width: 0, height: 0, x: 0, y: 0 }
+      : { width: 400, height: 600, x: 8, y: 76 },
 });
 function nopechaDocument(
   selectors: Record<string, unknown>,
@@ -324,24 +333,52 @@ test.each([
 });
 
 test.each([
-  ['missing', null],
-  ['pending', ''],
-  ['passed', 'synthetic-token'],
+  ['missing', false, 0, null],
+  ['pending', true, 300, ''],
+  ['passed', true, 300, 'synthetic-token'],
+  ['missing', true, 0, ''],
 ] as const)(
   'NopeCHA Turnstile reads %s from the managed widget',
-  (state, value) => {
+  (state, hasBox, width, value) => {
+    const box = hasBox
+      ? {
+          querySelector: () => (value === null ? null : { value }),
+          getBoundingClientRect: () => ({ width, height: 65 }),
+        }
+      : null;
     expect(
-      read(
-        'nopecha-turnstile',
-        nopechaDocument(
-          {
-            '#example-container0 input[name="cf-turnstile-response"]':
-              value === null ? null : { value },
-          },
-          '',
-        ),
-      ),
+      read('nopecha-turnstile', {
+        querySelector: (selector: string) =>
+          selector === '#example-container0' ? box : null,
+      }),
     ).toBe(state);
+  },
+);
+
+test.each([
+  ['nopecha-recaptcha-easy', 'anchor', 31, 121],
+  ['nopecha-hcaptcha', 'checkbox', 40, 101],
+  ['nopecha-turnstile', 'challenges.cloudflare.com', 26, 110],
+] as const)(
+  '%s probes the checkbox point from its widget frame',
+  (id, match, x, y) => {
+    const site = SITES.find((site) => site.id === id)!;
+    const expression = readExpression(site.checkboxPoint!);
+    const source = 'https://widget.test/' + match + '?a=1';
+    const document = {
+      querySelector: (selector: string) => {
+        const value = /\[src\*="([^"]+)"\]/.exec(selector)?.[1];
+        return value && source.includes(value)
+          ? nopechaFrame(source, 'visible')
+          : null;
+      },
+    };
+    expect(new Function('document', 'return ' + expression)(document)).toEqual({
+      x,
+      y,
+    });
+    const empty = { querySelector: () => null };
+    expect(new Function('document', 'return ' + expression)(empty)).toBeNull();
   },
 );
 
