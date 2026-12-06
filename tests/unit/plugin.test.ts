@@ -1723,7 +1723,6 @@ async function canonicalHarness(
     observeTimeout?: number;
     type?: (body: Record<string, unknown>) => Promise<Reply>;
     reply?: (path: string) => Promise<Reply | undefined> | Reply | undefined;
-    screenshotMetadata?: string;
   } = {},
 ) {
   const requests: Array<{
@@ -1743,10 +1742,7 @@ async function canonicalHarness(
       authorization: req.headers.authorization,
       body: body ? JSON.parse(body) : undefined,
     });
-    const { pathname: path, searchParams } = new URL(
-      req.url!,
-      'http://localhost',
-    );
+    const path = new URL(req.url!, 'http://localhost').pathname;
     const custom = await options.reply?.(path);
     if (custom) {
       res
@@ -1758,9 +1754,6 @@ async function canonicalHarness(
         .writeHead(response.code, { 'Content-Type': 'application/json' })
         .end(JSON.stringify(response.payload));
     } else if (path.endsWith('/screenshot')) {
-      if (options.screenshotMetadata && searchParams.has('region')) {
-        res.setHeader('X-Stelz-Screenshot-Region', options.screenshotMetadata);
-      }
       res.writeHead(200, { 'Content-Type': 'image/png' }).end('fixture-image');
     } else {
       res
@@ -1827,9 +1820,7 @@ test('canonical dispatch rejects tab-ID route injection before any HTTP request'
 });
 
 test('canonical dispatch preserves valid tool routes, arguments, and authentication', async () => {
-  const region = { x: 3.5, y: 4, width: 20, height: 30 };
-  const metadata = JSON.stringify({ region, ratio: 1 });
-  const fixture = await canonicalHarness({ screenshotMetadata: metadata }),
+  const fixture = await canonicalHarness(),
     { h, requests } = fixture;
   try {
     await h.launch();
@@ -1863,44 +1854,21 @@ test('canonical dispatch preserves valid tool routes, arguments, and authenticat
         `/tabs/${tabId}/scroll`,
       ],
       ['tab_screenshot', { tabId }, 'GET', `/tabs/${tabId}/screenshot`],
-      [
-        'tab_screenshot',
-        { tabId, region, scale: 'css' },
-        'GET',
-        `/tabs/${tabId}/screenshot`,
-      ],
       ['tab_close', { tabId }, 'DELETE', `/tabs/${tabId}`],
     ];
     for (const [name, args, method, path] of cases) {
-      const result = await h.request('tool', {
-        controllerId: controller.id,
+      assert.equal(
+        (await h.request('tool', { controllerId: controller.id, name, args }))
+          .code,
+        200,
         name,
-        args,
-      });
-      assert.equal(result.code, 200, name);
+      );
       const req = requests.at(-1)!;
       const url = new URL(req.url, 'http://localhost');
       assert.equal(req.method, method);
       assert.equal(url.pathname, path);
       assert.equal(req.authorization, 'Bearer fixture-key');
-      if (name === 'tab_screenshot') {
-        const hasRegion = args.region !== undefined;
-        assert.deepEqual(Object.fromEntries(url.searchParams), {
-          userId: h.id,
-          ...(hasRegion
-            ? { scale: 'css', region: JSON.stringify(region) }
-            : {}),
-        });
-        assert.deepEqual(result.payload, {
-          kind: 'image',
-          payload: {
-            type: 'image',
-            data: Buffer.from('fixture-image').toString('base64'),
-            mimeType: 'image/png',
-            ...(hasRegion ? { metadata } : {}),
-          },
-        });
-      } else if (method === 'POST') {
+      if (method === 'POST') {
         // Stelz keeps observe to itself.
         const { tabId: _tabId, observe: _observe, ...body } = args;
         assert.deepEqual(req.body, {

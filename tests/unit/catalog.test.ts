@@ -168,6 +168,18 @@ test('no exposed schema has a routing field or an excluded property, and the ups
   );
 });
 
+test('the upstream screenshot request carries both the CSS scale and region', () => {
+  const region = { x: 3.5, y: 4, width: 20, height: 30 };
+  const { path } = upstream.buildRequest(
+    'camofox_screenshot',
+    { tabId, region, scale: 'css' },
+    { userId: 'fixture-user', sessionKey: 'fixture-key' },
+  );
+  const { searchParams } = new URL(path, 'http://localhost');
+  expect(searchParams.get('scale')).toBe('css');
+  expect(searchParams.get('region')).toBe(JSON.stringify(region));
+});
+
 test('descriptions use Stelz names and do not promote the engine', () => {
   for (const { tool } of tools.values()) {
     expect(tool.description, tool.name).not.toMatch(

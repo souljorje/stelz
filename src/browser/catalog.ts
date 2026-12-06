@@ -308,15 +308,7 @@ export const entries: readonly Entry[] = [
         },
         required: ['x', 'y'],
         additionalProperties: false,
-        description: 'Viewport CSS pixels from top left.',
-      },
-      expected_role: {
-        type: 'string',
-        description: 'Check the target ARIA role.',
-      },
-      expected_accessible_name: {
-        type: 'string',
-        description: 'Check the target accessible name.',
+        description: 'Viewport CSS px, top left.',
       },
       button: {
         type: 'string',
@@ -351,13 +343,9 @@ export const entries: readonly Entry[] = [
   entry('tab_scroll', 'camofox_scroll', 'core'),
   entry('tab_screenshot', 'camofox_screenshot', 'core', {
     description:
-      'Take a screenshot of a Camoufox page. For detail, use a region with a long edge up to about 700 CSS px. ' +
-      'Viewport x = region.x + original image x ÷ returned ratio, and likewise for y.',
+      'Take a screenshot of a Camoufox page. Aim for ≤700 CSS px per edge. ' +
+      'x = region.x + original image x ÷ ratio (also y).',
     extraProperties: {
-      fullPage: {
-        type: 'boolean',
-        description: 'Full scrollable page. Default false.',
-      },
       scale: {
         type: 'string',
         enum: ['device', 'css'],
@@ -373,7 +361,7 @@ export const entries: readonly Entry[] = [
         },
         required: ['x', 'y', 'width', 'height'],
         additionalProperties: false,
-        description: 'Viewport CSS px from top left.',
+        description: 'Viewport CSS px, top left. fullPage=false.',
       },
     },
   }),

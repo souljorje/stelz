@@ -205,16 +205,11 @@ The default screenshot scale is `"device"`.
 
 #### Capture a screenshot region
 
-For small details, use `region: { x, y, width, height }` with a long edge up to about 700 CSS pixels.
-Measure from the top-left corner of the viewport. Omit `fullPage` or set it to `false`.
+Pass `region: { x, y, width, height }` in CSS pixels from the top-left corner of the viewport.
+Omit `fullPage` or set it to `false`.
 
-The text line gives the CSS `region` and the `ratio` of image pixels to CSS pixels.
-Use the original image coordinates to calculate the point for `tab_click`.
-
-```text
-x = region.x + image x ÷ ratio
-y = region.y + image y ÷ ratio
-```
+The text line gives the captured `region` in viewport CSS pixels and the `ratio` of image pixels to CSS pixels.
+See the `tab_screenshot` tool description for sizing and coordinate conversion.
 
 ## Observe
 
