@@ -48,7 +48,6 @@ On 2026-12-05 (Stelz 0.7.0), the Bun public-site runner used Stelz MCP to read v
 | [Fingerprint web scraping](https://demo.fingerprint.com/web-scraping) | Access to flight search results | PASS | 5.5 s |
 | [Rebrowser](https://bot-detector.rebrowser.net/) | Browser automation signals | PASS | 2.6 s |
 | [reCAPTCHA v3 score demo](https://recaptcha-demo.appspot.com/recaptcha-v3-request-scores.php) | reCAPTCHA v3 score | PASS (score 0.9) | 3.6 s |
-| [CleanTalk reCAPTCHA v3 score test](https://cleantalk.org/recaptcha-v3-score-test) | reCAPTCHA v3 score | PASS (score 0.9) | 18.4 s |
 | [Turnstile non-interactive demo](https://peet.ws/turnstile-test/non-interactive.html) | Non-interactive challenge completion | PASS | 4.2 s |
 
 ### Agent tasks

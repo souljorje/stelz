@@ -8,8 +8,6 @@ export type Assessment = {
   warnings?: string[];
   score?: number;
   tokenIssued?: boolean;
-  success?: boolean;
-  actionMatch?: boolean;
 };
 
 type Target = { role: string; name: string };
@@ -17,7 +15,7 @@ type Target = { role: string; name: string };
 export type Step =
   | { click: Target }
   | { scroll: { direction: 'up' | 'down' | 'left' | 'right'; amount?: number } }
-  | { waitFor: Target | { text: string }; optional?: true; timeoutMs?: number };
+  | { waitFor: Target | { text: string }; optional?: true };
 
 export type Reading =
   | string
@@ -34,7 +32,6 @@ type Site<Id extends string, R extends Reading> = {
   name: string;
   checks: string;
   url: string;
-  privateEvidence?: true;
   steps?: readonly Step[];
   mode: 'once' | 'poll';
   read: () => R;
@@ -65,22 +62,6 @@ export const pending = (reason: string): Assessment => ({
   verdict: 'INCONCLUSIVE',
   reason,
 });
-
-export function scoreVerdict({
-  score,
-  tokenIssued,
-}: {
-  score: number | null;
-  tokenIssued?: boolean;
-}): Assessment {
-  const assessment =
-    score !== null && Number.isFinite(score)
-      ? { ...pass('The demo published a numeric score.'), score }
-      : pending('The demo published no numeric score.');
-  return tokenIssued === undefined
-    ? assessment
-    : { ...assessment, tokenIssued };
-}
 
 export const readExpression = (read: () => Reading) =>
   '(' + read.toString() + ')()';

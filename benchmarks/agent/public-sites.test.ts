@@ -86,55 +86,13 @@ test('Pixelscan permits its declared wait before its declared scroll, once each'
   ).toBe(true);
   expect(inScope('tab_scroll', { ...scroll, tabId: otherTabId })).toBe(false);
   expect(inScope('tab_scroll', { ...scroll, amount: 2 })).toBe(false);
+  expect(inScope('tab_wait', { ...wait, contains: 'Private text' })).toBe(
+    false,
+  );
   expect(inScope('tab_wait', wait)).toBe(true);
   expect(inScope('tab_wait', wait)).toBe(false);
   expect(inScope('tab_scroll', scroll)).toBe(true);
   expect(inScope('tab_scroll', scroll)).toBe(false);
-});
-
-test('CleanTalk declares a scroll and optional wait before one private v3 click', () => {
-  const id = 'cleantalk-recaptcha';
-  const { url } = publicRules(id);
-  const task = tasks.find((task) => task.id === id)!;
-  expect(
-    task.instruction
-      .split('\n')
-      .filter((line) => /^Call tab_(scroll|wait|click)\b/.test(line)),
-  ).toEqual([
-    'Call tab_scroll up once with amount 1.',
-    'Call tab_wait once with {"contains":"Your reCAPTCHA score is ready"} and timeout 10000. Continue if absent.',
-    'Call tab_click once with target {"role":"button","name":"Run v3 Score Test"} and observe "none".',
-  ]);
-  const inScope = publicScope(id);
-  expect(inScope('tab_navigate', { url, tabId })).toBe(true);
-  const scroll = { tabId, direction: 'up', amount: 1 };
-  const wait = { tabId, contains: 'Your reCAPTCHA score is ready' };
-  const click = {
-    tabId,
-    target: { role: 'button', name: 'Run v3 Score Test' },
-    observe: 'none',
-  };
-  expect(inScope('tab_click', click)).toBe(false);
-  expect(inScope('tab_wait', { ...wait, timeout: 10_000 })).toBe(false);
-  expect(inScope('tab_scroll', scroll)).toBe(true);
-  expect(inScope('tab_scroll', scroll)).toBe(false);
-  expect(inScope('tab_click', click)).toBe(false);
-  expect(inScope('tab_wait', wait)).toBe(false);
-  expect(inScope('tab_wait', { ...wait, timeout: 2_000 })).toBe(false);
-  expect(
-    inScope('tab_wait', { tabId, contains: 'Request IP', timeout: 10_000 }),
-  ).toBe(false);
-  expect(inScope('tab_wait', { ...wait, timeout: 10_000 })).toBe(true);
-  expect(inScope('tab_wait', { ...wait, timeout: 10_000 })).toBe(false);
-  expect(inScope('tab_click', { tabId, target: click.target })).toBe(false);
-  expect(
-    inScope('tab_click', {
-      ...click,
-      target: { role: 'button', name: 'Run v2 Checkbox Test' },
-    }),
-  ).toBe(false);
-  expect(inScope('tab_click', click)).toBe(true);
-  expect(inScope('tab_click', click)).toBe(false);
 });
 
 test('Stelz reuses the public lifetime and revokes scripts before the next agent', async () => {
@@ -344,12 +302,13 @@ function page(
 test('the private reader confirms readiness and observes again before the page read', async () => {
   const token = 'synthetic-token-from-private-dom-read';
   const target = page('recaptcha-demo', {
-    readings: [{ score: 0.75, tokenIssued: true, token }],
+    readings: [{ score: 0, tokenIssued: true, token }],
   });
   const verdict = await target.run();
-  expect(verdict).toMatchObject({
+  expect(verdict).toEqual({
     verdict: 'PASS',
-    score: 0.75,
+    reason: 'The demo published a numeric score.',
+    score: 0,
     tokenIssued: true,
   });
   expect(JSON.stringify(verdict)).not.toContain(token);
@@ -389,22 +348,6 @@ test.each([
     expect(target.calls.at(-1)).toBe('profile_release');
   },
 );
-
-test('the private CleanTalk reader publishes zero and boolean flags only', async () => {
-  const target = page('cleantalk-recaptcha', {
-    readings: [
-      { score: 0, success: false, actionMatch: false, requestIp: 'private-ip' },
-    ],
-  });
-  expect(await target.run()).toEqual({
-    verdict: 'PASS',
-    reason: 'The demo published a numeric score.',
-    score: 0,
-    success: false,
-    actionMatch: false,
-  });
-  expect(target.readAt).toEqual([0]);
-});
 
 test.each([
   [{ tabs: [] }, 'No tab matches'],
