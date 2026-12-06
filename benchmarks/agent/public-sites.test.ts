@@ -343,7 +343,7 @@ test.each([
   '%s respects read mode and the deadline',
   async (id, options, times, verdict) => {
     const target = page(id, { ...options, readings: [...options.readings] });
-    expect((await target.run()).verdict).toBe(verdict);
+    expect(await target.run()).toHaveProperty('verdict', verdict);
     expect(target.readAt).toEqual([...times]);
     expect(target.calls.at(-1)).toBe('profile_release');
   },
@@ -375,7 +375,7 @@ test.each([
   async (options, reason) => {
     const target = page('rebrowser', options);
     const result = await target.run();
-    expect(result.verdict).toBe('INCONCLUSIVE');
+    expect(result).toHaveProperty('verdict', 'INCONCLUSIVE');
     expect(result.reason).toContain(reason);
     expect(target.calls).not.toContain('tab_evaluate');
     expect(target.calls.at(-1)).toBe('profile_release');

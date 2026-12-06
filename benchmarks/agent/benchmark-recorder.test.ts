@@ -10,11 +10,15 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { Readable } from 'node:stream';
 
 import {
+  drainOpenRecorder,
   journalIdentity,
   recordingPaths,
 } from '#benchmarks/agent/recorder/mcp-proxy.ts';
+import { neal, openAgentTools } from '#benchmarks/agent/tasks/open-public.ts';
 import { publicRules } from '#benchmarks/agent/tasks/public-sites.ts';
 
 import {
@@ -24,13 +28,12 @@ import {
   handleText,
   mixedText,
   privateSnapshotText,
+  snapshotValidationText,
 } from './benchmark-mcp.ts';
+import { monotonicMs, type OpenEvent } from './open-progress.ts';
 
-const server = [
-  process.execPath,
-  '--no-env-file',
-  join(import.meta.dir, './benchmark-mcp.ts'),
-];
+const bun = [process.execPath, '--no-env-file'];
+const server = [...bun, join(import.meta.dir, './benchmark-mcp.ts')];
 const proxy = join(import.meta.dir, './recorder/mcp-proxy.ts');
 const frame = (message: object) =>
   JSON.stringify({ jsonrpc: '2.0', ...message });
@@ -206,6 +209,62 @@ test.each(['client', 'server'] as const)(
   },
 );
 
+function publicRecorder(id: string, mode: string, ...targetFlags: string[]) {
+  const directory = mkdtempSync(join(tmpdir(), 'stelz-test-recorder-'));
+  const prefix = join(directory, 'phase-0');
+  const trace = join(directory, 'server-trace');
+  const paths = recordingPaths(prefix);
+  writeFileSync(paths.status, '00\n');
+  writeFileSync(paths.hashes, '');
+  const command = [
+    ...bun,
+    proxy,
+    prefix,
+    `--public-site=${id}`,
+    ...targetFlags,
+  ];
+  const child = Bun.spawn(
+    [...command, '--', ...server, trace, mode, paths.closeRequest],
+    { stdin: 'pipe', stdout: 'pipe', signal: AbortSignal.timeout(5_000) },
+  );
+  const output = createInterface({ input: Readable.from(child.stdout) })[
+    Symbol.asyncIterator
+  ]();
+  let received = '';
+  function write(line: string) {
+    child.stdin.write(line + '\n');
+    child.stdin.flush();
+  }
+  return {
+    ...paths,
+    trace,
+    child,
+    output,
+    write,
+    received: () => received,
+    async send(line: string, replyMarker: number | string) {
+      write(line);
+      const marker =
+        typeof replyMarker === 'number' ? `"id":${replyMarker},` : replyMarker;
+      for (;;) {
+        const { done, value: reply } = await output.next();
+        if (done) {
+          throw Error('Missing synthetic response');
+        }
+        received += reply + '\n';
+        if (reply.includes(marker)) {
+          return JSON.parse(reply);
+        }
+      }
+    },
+    async cleanup() {
+      child.kill();
+      await child.exited;
+      rmSync(directory, { recursive: true, force: true });
+    },
+  };
+}
+
 test.each([
   ['EOF', 'public-ack'],
   ['SIGTERM', 'public-ack'],
@@ -228,46 +287,10 @@ test.each([
     const checksScroll =
       fullTranscript ||
       !['public-ack', 'public-refuse', 'public-reacquire'].includes(mode);
-    const directory = mkdtempSync(join(tmpdir(), 'stelz-test-recorder-'));
-    const prefix = join(directory, 'phase-0');
-    const trace = join(directory, 'server-trace');
-    const { trajectory, status, hashes } = recordingPaths(prefix);
     const id = 'pixelscan';
-    writeFileSync(status, '00\n');
-    writeFileSync(hashes, '');
-    const child = Bun.spawn(
-      [
-        process.execPath,
-        '--no-env-file',
-        proxy,
-        prefix,
-        `--public-site=${id}`,
-        '--',
-        ...server,
-        trace,
-        mode,
-      ],
-      {
-        stdin: 'pipe',
-        stdout: 'pipe',
-        signal: AbortSignal.timeout(5_000),
-      },
-    );
-    const output = child.stdout.getReader();
-    let received = '';
-    async function send(line: string, replyMarker: number | string) {
-      child.stdin.write(line + '\n');
-      child.stdin.flush();
-      const marker =
-        typeof replyMarker === 'number' ? `"id":${replyMarker},` : replyMarker;
-      while (!received.includes(marker)) {
-        const { value, done } = await output.read();
-        if (done) {
-          throw Error('Missing synthetic response');
-        }
-        received += Buffer.from(value).toString('utf8');
-      }
-    }
+    const recorder = publicRecorder(id, mode);
+    const { trajectory, status, hashes, trace, child, output, send, write } =
+      recorder;
     try {
       const profileId = 'private-test-profile';
       const tabId = 'private-test-tab';
@@ -290,8 +313,7 @@ test.each([
           request(11, 'profile_acquire', { profileId }),
           '"requestId":11',
         );
-        child.stdin.write(cancel(11) + '\n');
-        child.stdin.flush();
+        write(cancel(11));
       }
       const snapshot = { ...args, collapse: false, maxChars: 80_000 };
       if (checksScroll) {
@@ -328,7 +350,8 @@ test.each([
       } else {
         child.kill(close);
       }
-      expect((await output.read()).done).toBe(true);
+      expect((await output.next()).done).toBe(true);
+      const received = recorder.received();
       expect(await child.exited).toBe(0);
       const forwarded = jsonLines(readFileSync(trace, 'utf8'));
       const release = forwarded.at(-1);
@@ -408,8 +431,7 @@ test.each([
         ['tab_scroll', 'success', {}],
       ]);
     } finally {
-      child.kill();
-      rmSync(directory, { recursive: true, force: true });
+      await recorder.cleanup();
     }
   },
 );
@@ -463,5 +485,143 @@ test('the recorder leaves replacement journals empty and forwards every frame', 
     expect(readFileSync(status, 'utf8')).toBe('01\n+\n');
   } finally {
     rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test.each(['open-scope', 'open-drain'])('Neal recorder %s', async (mode) => {
+  const args = { profileId: 'fixed', tabId: 'original', controlHandle: handle };
+  const recorder = publicRecorder(
+    neal.id,
+    mode,
+    `--public-profile=${args.profileId}`,
+    `--public-tab=${args.tabId}`,
+  );
+  const { status, hashes, trajectory, trace, child, output, send, write } =
+    recorder;
+  const journal = journalIdentity(statSync(hashes, { bigint: true }));
+  let serial = 0;
+  const call = (name: string, args: object) =>
+    send(request(++serial, name, args), serial);
+  const reject = async (name: string, args: object) =>
+    expect((await call(name, args)).error).toBeDefined();
+  try {
+    if (mode === 'open-scope') {
+      const { result } = await send(frame({ id: 0, method: 'tools/list' }), 0);
+      expect(result.tools).toEqual(openAgentTools.map((name) => ({ name })));
+    }
+    const profile = { profileId: args.profileId };
+    const first = await call('profile_acquire', profile);
+    if (mode === 'open-scope') {
+      expect((await call('profile_acquire', profile)).result).toEqual(
+        first.result,
+      );
+      expect(first.result.content[0].text).toBe(handleText);
+      expect(readFileSync(status, 'utf8')).toBe('00\n+\n');
+      await reject('profile_acquire', { profileId: 'other' });
+      for (const extra of [
+        { tabId: 'other' },
+        { url: neal.url + '#other' },
+        { macro: '@search' },
+        { controlHandle: 'wrong' },
+      ]) {
+        await reject('tab_navigate', { ...args, url: neal.url, ...extra });
+      }
+      await reject('tab_snapshot', args);
+    }
+    const began = monotonicMs();
+    const navigation = await call('tab_navigate', { ...args, url: neal.url });
+    expect(navigation.result).toBeDefined();
+    if (mode === 'open-scope') {
+      expect((await call('tab_click', args)).result).toBeDefined();
+      const events: OpenEvent[] = jsonLines(readFileSync(trajectory, 'utf8'));
+      const nav = events.find((event) => event.type === 'navigation')!;
+      expect(nav.at >= began && nav.at <= monotonicMs()).toBe(true);
+      const levels = events.filter((event) => event.type === 'level');
+      expect(levels[0]?.at).toBe(nav.at);
+      expect(levels.map(({ level }) => level)).toEqual([1, 1, 3, 1]);
+      const target = { role: 'button', name: 'https://example.org' };
+      expect((await call('tab_click', { ...args, target })).result).toEqual({
+        isError: true,
+        content: [
+          {
+            type: 'text',
+            text: 'No element matches the target: role "button" and name "[off-origin URL]".',
+          },
+        ],
+      });
+      expect(
+        (await call('tab_snapshot', { ...args, maxChars: 500 })).result,
+      ).toMatchObject({
+        isError: true,
+        content: [{ type: 'text', text: snapshotValidationText }],
+      });
+      expect(
+        (await call('tab_snapshot', { ...args, maxChars: 800 })).error,
+      ).toEqual({
+        code: -32603,
+        message: `Snapshot for "${neal.url}" failed at [off-origin URL] ([off-origin URL]).`,
+      });
+      for (const [tool, options] of [
+        ['tab_snapshot', { diff: true }],
+        ['tab_screenshot', { format: 'png' }],
+      ] as const) {
+        expect((await call(tool, { ...args, ...options })).error.message).toBe(
+          'The task origin could not be verified.',
+        );
+      }
+      await reject('tab_evaluate', args);
+      const screenshot = await call('tab_screenshot', args);
+      expect(screenshot.result.content[0].type).toBe('image');
+      const withheld = await call('tab_screenshot', {
+        ...args,
+        fullPage: true,
+      });
+      expect(withheld.error.message).toBe(
+        'The tab left the task origin. Stop.',
+      );
+      expect(JSON.stringify(withheld)).not.toMatch(/AAAB|elsewhere/);
+      await reject('tab_snapshot', args);
+      expect(readFileSync(trace, 'utf8')).not.toMatch(
+        /tab_evaluate|"profileId":"other"|"tabId":"other"|wrong|@search/,
+      );
+      child.stdin.end();
+    } else {
+      const requestId = ++serial;
+      const pending = await send(
+        request(requestId, 'tab_click', args),
+        'fixture/action-pending',
+      );
+      expect(pending.method).toBe('fixture/action-pending');
+      write(cancel(requestId));
+      await reject('tab_snapshot', args);
+      await drainOpenRecorder(recorder, journal);
+      expect((await output.next()).done).toBe(true);
+      expect(readFileSync(trajectory, 'utf8')).toContain('"level":3,');
+    }
+    expect(await child.exited).toBe(0);
+    const recording = readFileSync(trajectory, 'utf8');
+    const events: OpenEvent[] = jsonLines(recording);
+    const forwarded = jsonLines(recorder.received()).flatMap(
+      ({ result }) => result?.content ?? [],
+    );
+    const replies = events.filter((event) => event.type === 'reply');
+    expect(events.filter(({ type }) => type === 'call')).toHaveLength(serial);
+    expect(replies.reduce((n, e) => n + e.observationBytes, 0)).toBe(
+      forwarded.reduce(
+        (n, b) => n + (b.type === 'text' ? Buffer.byteLength(b.text) : 0),
+        0,
+      ),
+    );
+    expect(replies.reduce((n, e) => n + e.observationImages, 0)).toBe(
+      mode === 'open-scope' ? 1 : 0,
+    );
+    expect(recording).not.toMatch(
+      /AAAB|elsewhere|example\.org|private-test|original|Échec/,
+    );
+    expect(readFileSync(status, 'utf8')).toBe(
+      `00\n+\n${mode === 'open-scope' ? '!\nv' : 'v\n!'}\nr\n-${journal}\n`,
+    );
+  } finally {
+    await recorder.cleanup();
   }
 });

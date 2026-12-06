@@ -374,10 +374,10 @@ async function resolveContext(bb: BbClient, signal: AbortSignal) {
 }
 
 const provider = 'acp-opencode';
-const harnessNotes = (namespace: string) =>
+const harnessNotes = (namespace: string, open: boolean) =>
   [
     'In OpenCode, call MCP tools only through the tool dispatcher.',
-    `For every dispatcher search, set namespace to "${namespace}". Read the tool schema before you call an unfamiliar tool.`,
+    `For every dispatcher search, set namespace to "${namespace}".${open ? '' : ' Read the tool schema before you call an unfamiliar tool.'}`,
   ].join('\n');
 
 function openCodeDatabase() {
@@ -406,9 +406,10 @@ export function bbOpenCode({
       title,
       signal,
       omitFinalAnswer,
+      onAgentEnd,
     }) {
-      const deadline = performance.now() + timeoutMs;
-      const eventDeadline = Date.now() + timeoutMs;
+      const deadline = performance.now() + (timeoutMs ?? Infinity);
+      const eventDeadline = Date.now() + (timeoutMs ?? Infinity);
       const noThread = (status: AgentRun['status']): AgentRun => ({
         status,
         finalAnswer: null,
@@ -431,6 +432,16 @@ export function bbOpenCode({
         return { ...noThread('failed'), issues };
       }
       writeReportJson(join(workspace, 'opencode.json'), {
+        ...(mcp.publicTarget && {
+          permissions: [
+            { action: '*', resource: '*', effect: 'deny' },
+            { action: dispatcher, resource: '*', effect: 'allow' },
+            { action: `${mcp.name}_*`, resource: '*', effect: 'allow' },
+          ],
+          policies: [
+            { action: 'tool.use', resource: 'shell:*', effect: 'deny' },
+          ],
+        }),
         mcp: {
           servers: {
             [mcp.name]: {
@@ -454,7 +465,8 @@ export function bbOpenCode({
       if (signal.aborted) {
         return noThread('interrupted');
       }
-      const spawnTimeout = Math.ceil(deadline - performance.now());
+      const spawnTimeout =
+        timeoutMs === null ? 60_000 : Math.ceil(deadline - performance.now());
       if (spawnTimeout <= 0) {
         return noThread('timeout');
       }
@@ -487,7 +499,10 @@ export function bbOpenCode({
                 '-',
               ],
               {
-                input: harnessNotes(mcp.name) + '\n' + instruction,
+                input: [
+                  harnessNotes(mcp.name, !!mcp.publicTarget),
+                  instruction,
+                ].join('\n'),
                 timeout: spawnTimeout,
                 signal,
               },
@@ -496,9 +511,13 @@ export function bbOpenCode({
         if (!threadId) {
           throw Error('thread_id_unavailable');
         }
-        matched =
-          (await waitForTurn(bb, threadId, deadline, signal)) &&
-          performance.now() < deadline;
+        do {
+          const window =
+            timeoutMs === null ? performance.now() + 60_000 : deadline;
+          matched =
+            (await waitForTurn(bb, threadId, window, signal)) &&
+            performance.now() < deadline;
+        } while (!matched && timeoutMs === null);
         status = matched ? 'failed' : 'timeout';
       } catch {
         status = signal.aborted
@@ -506,21 +525,26 @@ export function bbOpenCode({
           : performance.now() >= deadline
             ? 'timeout'
             : 'failed';
-        threadId ??= await recoverOwnedThread(bb, owner);
+      }
+      // A bounded release can outlast the harness's MCP shutdown grace period.
+      // Capture the cutoff before draining so late terminal events cannot count.
+      const agentEndAt = onAgentEnd ? Date.now() : Infinity;
+      const interruptedAtEnd = onAgentEnd ? signal.aborted : undefined;
+      await onAgentEnd?.();
+      if (!threadId) {
+        threadId = await recoverOwnedThread(bb, owner);
         if (!threadId) {
           issues.push('thread_spawn_unverified');
           return { status, finalAnswer: null, issues, cleanedUp: false };
         }
       }
-
       if (!(await ownedThread(bb, threadId, owner).catch(() => null))) {
         issues.push('thread_ownership_unverified');
         return { status, finalAnswer: null, issues, cleanedUp: false };
       }
       let stopped = false;
       let ownedAfterStop = false;
-      // With no wait match, a terminal event from stop cannot decide the turn.
-      const terminalCutoff = Math.min(eventDeadline, Date.now());
+      const terminalCutoff = Math.min(eventDeadline, agentEndAt, Date.now());
       try {
         await bb(['thread', 'stop', threadId], { timeout: 15_000 });
         const detail = await ownedThread(bb, threadId, owner);
@@ -640,7 +664,7 @@ export function bbOpenCode({
         }
       }
       return {
-        status: signal.aborted ? 'interrupted' : status,
+        status: (interruptedAtEnd ?? signal.aborted) ? 'interrupted' : status,
         finalAnswer,
         usage: native?.usage ?? null,
         humanInterventions,

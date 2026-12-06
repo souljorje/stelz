@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { deadline } from '#src/browser/catalog.ts';
-import { replyTimeout } from '#src/browser/deadlines.ts';
+import { CONTROL_REPLY_MS, replyTimeout } from '#src/browser/deadlines.ts';
 import { dir } from '#src/profiles/config.ts';
 import { type ActionState, FileError } from '#src/profiles/file-contract.ts';
 import { ownership } from '#src/runtime/profile-process.ts';
@@ -63,7 +63,7 @@ async function request(
             ),
           )
         : body
-          ? 120_000
+          ? CONTROL_REPLY_MS
           : 5_000,
     ),
   });

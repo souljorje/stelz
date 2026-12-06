@@ -9,6 +9,13 @@ import type { Step } from '#benchmarks/public-sites/site.ts';
 import { SITES } from '#benchmarks/public-sites/sites/index.ts';
 import { parseAria } from '#src/browser/aria.ts';
 
+import {
+  isOpenPublic,
+  neal,
+  openAgentTools,
+  type PublicTarget,
+} from './open-public.ts';
+
 export const publicAgentTools: readonly string[] = [
   'profile_acquire',
   'tab_navigate',
@@ -23,11 +30,15 @@ export const publicTransportTools = [
   'profile_release',
 ];
 
-export const publicReadTools = [
+export const publicPageTools = [
   'profile_acquire',
   'profile_release',
-  'tab_list',
   'tab_snapshot',
+];
+
+export const publicReadTools = [
+  ...publicPageTools,
+  'tab_list',
   'tab_wait',
   'tab_evaluate',
 ];
@@ -70,34 +81,45 @@ function instruction(step: Step) {
   return `Call tab_wait once with ${condition} and timeout ${timeout}. ${ifAbsent} if absent.`;
 }
 
-export function publicTasks(): Task[] {
-  return SITES.map((rules) => ({
+export function publicTasks(includeOpen = false): Task[] {
+  const sites = includeOpen ? [...SITES, neal] : SITES;
+  return sites.map((rules) => ({
     id: rules.id,
     summary: rules.name,
     startUrl: rules.url,
     requires: [],
     instruction: [
       'Call tab_navigate on the supplied tab with URL {{url}}.',
-      `The private evaluator checks ${rules.checks}.`,
-      'Stop if the page requests human authentication or an action fails. Do not retry an action.',
-      ...(rules.steps ?? []).map(instruction),
-      'After the declared steps, stop page actions. Leave the tab open for the private evaluator. Give a short status. Omit identifiers, tokens, and page text.',
+      ...('goal' in rules
+        ? rules.goal
+        : [
+            `The private evaluator checks ${rules.checks}.`,
+            'Stop if the page requests human authentication or an action fails. Do not retry an action.',
+            ...(rules.steps ?? []).map(instruction),
+            'After the declared steps, stop page actions. Leave the tab open for the private evaluator. Give a short status. Omit identifiers, tokens, and page text.',
+          ]),
     ].join('\n'),
     evaluation: { type: 'public-site', checks: [], description: rules.checks },
   }));
 }
 
-export function publicScope(id: string) {
-  const { url, steps = [] } = publicRules(id);
+export function publicScope(id: string, fixed?: PublicTarget) {
+  const open = isOpenPublic(id);
+  const { url, steps = [] } = open
+    ? { url: neal.url, steps: [] }
+    : publicRules(id);
   const remaining = [...steps];
-  let tabId: string | undefined;
-  return (name: string, args: Record<string, unknown>) => {
+  let tabId = fixed?.tabId;
+  return (name: string, args: Record<string, unknown>, loaded = !open) => {
+    if ((open && !fixed) || (fixed && args.profileId !== fixed.profileId)) {
+      return false;
+    }
     if (name === 'profile_acquire') {
       return true;
     }
     if (name === 'tab_navigate') {
       if (
-        tabId ||
+        (fixed ? loaded || args.tabId !== tabId : tabId) ||
         Object.hasOwn(args, 'macro') ||
         typeof args.tabId !== 'string' ||
         !args.tabId ||
@@ -108,8 +130,11 @@ export function publicScope(id: string) {
       tabId = args.tabId;
       return true;
     }
-    if (!tabId || args.tabId !== tabId) {
+    if (!tabId || args.tabId !== tabId || !loaded) {
       return false;
+    }
+    if (open) {
+      return openAgentTools.includes(name);
     }
     const index = remaining.findIndex((step) => {
       const target = args.target as

@@ -132,7 +132,7 @@ async function confirmHuman(
   }
 }
 
-function scalarLabel(text: string) {
+export function scalarLabel(text: string) {
   // Playwright uses YAML double quotes for values and single quotes for keys.
   const scalar =
     /^-\s+(?:'(?:''|[^'])*'|[\w-]+(?:\s+"(?:[^"\\]|\\.)*")?(?:\s+\[[^\]]*\])*)\s*:\s*(.*)$/.exec(
@@ -289,6 +289,7 @@ export function assessReading(rules: Rules, reading: Reading) {
 export async function observePage(
   request: Request,
   tabId: string | undefined,
+  acceptUrl?: (url: string) => boolean,
   capture?: (reply: ToolReply) => void,
 ) {
   const pages: {
@@ -334,8 +335,9 @@ export async function observePage(
       : snapshot;
     text += (offset > end ? '\n' : '') + slice;
     end = offset + slice.length;
-    if (!hasMore) {
-      break;
+    const accepted = acceptUrl?.(url) !== false;
+    if (!accepted || !hasMore) {
+      return { url, nodes: accepted ? parseAria(text) : [], pages };
     }
     if (
       typeof currentView !== 'string' ||
@@ -351,7 +353,6 @@ export async function observePage(
     offset = nextOffset;
     viewId = currentView;
   }
-  return { url: pages[0]!.url, nodes: parseAria(text), pages };
 }
 
 function makeEvidence(
@@ -376,6 +377,7 @@ function makeEvidence(
     const { url, nodes, pages } = await observePage(
       request,
       site.tabId,
+      undefined,
       site.evidenceWithheld
         ? undefined
         : (reply) => {

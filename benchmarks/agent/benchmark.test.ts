@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import {
+  appendFileSync,
   existsSync,
   mkdtempSync,
   readdirSync,
@@ -14,6 +15,7 @@ import { join } from 'node:path';
 
 import { evaluate } from '#benchmarks/agent/evaluators/fixture-state.ts';
 import { startFixture } from '#benchmarks/agent/fixtures/local.ts';
+import { monotonicMs } from '#benchmarks/agent/open-progress.ts';
 import {
   journalIdentity,
   recordingPaths,
@@ -32,6 +34,7 @@ import {
   LifecycleFailure,
   type Task,
 } from '#benchmarks/agent/runners/contracts.ts';
+import { neal } from '#benchmarks/agent/tasks/open-public.ts';
 import {
   publicOutOfScopeTool,
   publicTasks,
@@ -508,6 +511,88 @@ test.each([
   },
 );
 
+test.each([2, null])(
+  'Neal reads after verified release on interrupt (final level %s)',
+  async (finalLevel) => {
+    const operator = new AbortController();
+    const calls: string[] = [];
+    const offOrigin = finalLevel === null;
+    await checkBatch(
+      {
+        tasks: [publicTasks(true).find(({ id }) => id === neal.id)!],
+        signal: operator.signal,
+        createStack: () =>
+          fakeStack({
+            async evaluatePublicSite() {
+              expect(operator.signal.aborted).toBe(true);
+              calls.push('read');
+              return {
+                level: finalLevel,
+                ...(offOrigin && { reason: 'final_read_off_origin' as const }),
+              };
+            },
+            stop: async () => void calls.push('stop'),
+          }),
+        async run({ instruction, mcp, signal, timeoutMs }) {
+          expect(timeoutMs).toBeNull();
+          expect(instruction).not.toMatch(/search|schema/i);
+          expect(instruction).toContain('default options');
+          expect(instruction).toContain(
+            'targets that you observed in a snapshot',
+          );
+          expect(instruction).toContain('names the missing action');
+          const prefix = mcp.command[3]!;
+          const { hashes, status, trajectory } = recordingPaths(prefix);
+          const journal = journalIdentity(statSync(hashes, { bigint: true }));
+          writeFileSync(status, '00\n+\nv\n');
+          const at = monotonicMs();
+          writeFileSync(
+            trajectory,
+            `{"type":"navigation","at":${at}}\n{"type":"call"}\n{"type":"reply","observationBytes":19,"observationImages":1}\n{"type":"level","at":${at},"level":3}\n`,
+          );
+          operator.abort('interrupted_sigint');
+          expect(signal.aborted).toBe(true);
+          if (offOrigin) {
+            appendFileSync(trajectory, '{"type":"call"}\n{"type":"blocked"}\n');
+          }
+          appendFileSync(status, `r\n-${journal}\n`);
+          return {
+            ...done,
+            status: 'interrupted',
+            usage,
+            finalAnswer: 'private-game-answer',
+          };
+        },
+      },
+      (result, _summary, { exitCode, directory }) => {
+        expect(calls).toEqual(['read', 'stop']);
+        expect(exitCode).toBe(1);
+        expect(result).toMatchObject({
+          outcome: finalLevel === null ? 'incomplete' : 'auto',
+          ...(offOrigin && { reason: 'final_read_off_origin' }),
+          phases: [{ status: 'interrupted' }],
+          openTask: {
+            highestLevel: 3,
+            finalLevel,
+            toolCalls: offOrigin ? 2 : 1,
+            stopReason: 'operator_interrupt',
+          },
+          usage,
+          metrics: { observationBytes: 19, observationImages: 1 },
+          action_history: [],
+          agent_final_answer: null,
+        });
+        const markdown = readFileSync(
+          join(directory, `${neal.id}-1/result.md`),
+          'utf8',
+        );
+        expect(markdown).toContain('Observation bytes 19. Images 1.');
+        expect(markdown).not.toContain('private-game-answer');
+      },
+    );
+  },
+);
+
 test.each([
   ['recorder_cleanup_unverified', '00\n+\n', true],
   ['phase_control_unverified', '00\n+\nv\nx\n-ID\n', true],
@@ -763,7 +848,7 @@ test('the core validates and reports two phases with an exact restart and privat
         );
         expect(instruction).not.toContain('{{');
         if (!index) {
-          deadline = timeoutMs;
+          deadline = timeoutMs!;
           await Bun.sleep(5);
         } else {
           expect(timeoutMs).toBeLessThan(deadline);
@@ -1096,6 +1181,11 @@ test.each([
         calls.push(action!);
         switch (action) {
           case 'spawn':
+            expect(config?.input).toContain('only through the tool dispatcher');
+            expect(config?.input).toContain('set namespace to "fake"');
+            expect(config?.input?.includes('Read the tool schema')).toBe(
+              scenario !== 'completed',
+            );
             thread.title = args[args.indexOf('--title') + 1]!;
             startedAt = Date.now();
             if (scenario === 'lost' || scenario === 'unowned') {
@@ -1197,13 +1287,23 @@ test.each([
     try {
       const run = await agent.run({
         instruction: 'Do the task.',
-        mcp: { name: 'fake', command: ['true'], instructions: '' },
+        mcp: {
+          name: 'fake',
+          command: ['true'],
+          instructions: '',
+          ...(scenario === 'completed' && {
+            publicTarget: { profileId: 'p', tabId: 't' },
+          }),
+        },
         model: 'm',
         effort: 'low',
         timeoutMs: deadlineElapsed ? 100 : 10_000,
         workspace,
         title,
         signal: controller.signal,
+        ...(scenario === 'completed' && {
+          onAgentEnd: async () => controller.abort('interrupted_test'),
+        }),
       });
       expect(thread.title).toMatch(
         /^bench: shortcut #1 phase 1 \([a-f0-9-]+\)$/,
@@ -1227,6 +1327,9 @@ test.each([
           : scenario,
       );
       expect(run.cleanedUp).toBe(true);
+      expect(controller.signal.aborted).toBe(
+        scenario === 'completed' || scenario === 'interrupted',
+      );
       expect(calls.filter((action) => action === 'log')).toHaveLength(1);
       expect(calls.includes('output')).toBe(scenario === 'completed');
       expect(run.finalAnswer).toBe(scenario === 'completed' ? 'Done.' : null);

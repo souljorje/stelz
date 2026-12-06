@@ -17,9 +17,20 @@ import { basename, join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 
 import { evaluate } from '#benchmarks/agent/evaluators/fixture-state.ts';
-import type { PublicVerdict } from '#benchmarks/agent/evaluators/public-site.ts';
+import type {
+  PublicResult,
+  PublicVerdict,
+} from '#benchmarks/agent/evaluators/public-site.ts';
 import {
+  monitorOpenAttempt,
+  type OpenReport,
+  openReport,
+  type OpenRun,
+} from '#benchmarks/agent/open-progress.ts';
+import {
+  drainOpenRecorder,
   journalIdentity,
+  readReceipts,
   recordingPaths,
 } from '#benchmarks/agent/recorder/mcp-proxy.ts';
 import {
@@ -43,6 +54,7 @@ import {
 import resultSchema from '#benchmarks/agent/schema/result.schema.json';
 import taskSchema from '#benchmarks/agent/schema/task.schema.json';
 import { Ajv2020 } from '#benchmarks/agent/schema/validator.ts';
+import { isOpenPublic } from '#benchmarks/agent/tasks/open-public.ts';
 import {
   publicAgentTools,
   publicOutOfScopeTool,
@@ -93,6 +105,7 @@ export type Result = {
   reason: string | null;
   evaluation: { type: string; checks: Record<string, boolean> };
   publicSite?: PublicVerdict;
+  openTask?: OpenReport;
   timing: { startedAt: string; elapsedMs: number };
   usage?: Usage;
   metrics: {
@@ -125,6 +138,7 @@ export type BatchInput = {
   runner: { agent: string; stack: string; model: string; effort: string };
   gitCommit: string | null;
   signal: AbortSignal;
+  progressLog?: string;
 };
 
 /** Load the task files of one directory in file-name order. */
@@ -185,6 +199,12 @@ const recorded = (mcp: McpConfig, prefix: string, publicSite?: string) => [
   recorder,
   prefix,
   ...(publicSite ? [`--public-site=${publicSite}`] : []),
+  ...(mcp.publicTarget
+    ? [
+        `--public-profile=${mcp.publicTarget.profileId}`,
+        `--public-tab=${mcp.publicTarget.tabId}`,
+      ]
+    : []),
   '--',
   ...mcp.command,
 ];
@@ -247,9 +267,11 @@ async function attempt(
 ): Promise<Result> {
   const { agent, signal } = input;
   const isPublic = task.evaluation.type === 'public-site';
-  let publicSite: PublicVerdict | undefined = isPublic
+  const open = isPublic && isOpenPublic(task.id);
+  let evaluation: PublicResult | undefined = isPublic
     ? pending('The page check did not run.')
     : undefined;
+  let openRun: OpenRun | undefined;
   const startedAt = new Date().toISOString();
   const begin = performance.now();
   const base = join(directory, `${task.id}-${repetition}`);
@@ -352,12 +374,37 @@ async function attempt(
         let recorderCleanedUp = false;
         let agentReleased: boolean | null = null;
         let navigated = false;
+        const monitor = open
+          ? monitorOpenAttempt(
+              paths.trajectory,
+              signal,
+              issues,
+              remaining,
+              input.progressLog,
+            )
+          : undefined;
+        let draining: Promise<void> | undefined;
+        const finishAgent =
+          monitor &&
+          (() => {
+            if (draining) {
+              return draining;
+            }
+            monitor.end();
+            return (draining = drainOpenRecorder(paths, journalId!).catch(
+              () => {
+                issues.push('recorder_status_unavailable');
+              },
+            ));
+          });
         try {
           phase.run = await agent.run({
             instruction: [
-              isPublic
-                ? `Use only the ${mcp.name} MCP tools. Search for the needed tools together in the dispatcher.`
-                : preamble(mcp.name),
+              open
+                ? `Use only the ${mcp.name} MCP tools.`
+                : isPublic
+                  ? `Use only the ${mcp.name} MCP tools. Search for the needed tools together in the dispatcher.`
+                  : preamble(mcp.name),
               mcp.instructions,
               instructions[index],
             ].join('\n'),
@@ -367,53 +414,55 @@ async function attempt(
             },
             model: input.runner.model,
             effort: input.runner.effort,
-            timeoutMs: remaining,
+            timeoutMs: open ? null : remaining,
             workspace,
             title: `${task.id} #${repetition} phase ${index + 1}`,
-            signal,
+            signal: monitor?.signal ?? signal,
+            onAgentEnd: finishAgent,
             ...(isPublic && { omitFinalAnswer: true }),
           });
         } finally {
+          if (finishAgent) {
+            await finishAgent();
+            openRun = monitor!.finish(phase.run?.status);
+          }
           phase.durationMs = Math.round(performance.now() - runBegin);
-          phase.recording = readTrajectory(paths.trajectory, issues).map(
-            (step) => ({
-              ...step,
-              step: nextStep++,
-              screenshot: null,
-            }),
-          );
+          phase.recording = open
+            ? []
+            : readTrajectory(paths.trajectory, issues).map((step) => ({
+                ...step,
+                step: nextStep++,
+                screenshot: null,
+              }));
           try {
-            const [status = '', ...receipts] = readFileSync(
+            const { flags, count, starts, ends, total } = readReceipts(
               paths.status,
-              'utf8',
-            )
-              .trimEnd()
-              .split('\n');
-            if (/^[01]{2}$/.test(status)) {
-              if (status[0] === '1') {
+              journalId,
+            );
+            if (!/^[01]{2}$/.test(flags)) {
+              issues.push('recorder_status_unavailable');
+            } else {
+              if (flags[0] === '1') {
                 issues.push('trajectory_write_failed');
               }
-              const starts = receipts.filter((mark) => mark === '+').length;
-              const ends = receipts.filter(
-                (mark) => mark === `-${journalId}`,
-              ).length;
-              const publicMarks = isPublic
-                ? receipts.filter((mark) => /^[!rvx]$/.test(mark))
-                : [];
-              const count = (mark: string) =>
-                publicMarks.filter((entry) => entry === mark).length;
-              agentReleased = count('x') ? false : count('r') ? true : null;
-              navigated = count('v') > 0;
-              if (count('!')) {
+              const publicCount = isPublic ? count : () => 0;
+              const rejected = publicCount('!');
+              const released = publicCount('r');
+              const visits = publicCount('v');
+              const refused = publicCount('x');
+              agentReleased = refused ? false : released ? true : null;
+              navigated = visits > 0;
+              if (rejected) {
                 issues.push('out_of_scope_tool');
               }
+              const publicMarks = rejected + released + visits + refused;
               if (
-                status[1] === '1' ||
+                flags[1] === '1' ||
                 starts !== ends ||
-                count('!') > starts ||
-                count('r') + count('x') > starts ||
-                count('v') > starts ||
-                starts + ends + publicMarks.length !== receipts.length ||
+                rejected > starts ||
+                released + refused > starts ||
+                visits > starts ||
+                starts + ends + publicMarks !== total ||
                 (!starts &&
                   (phase.recording.length ||
                     (!isPublic && phase.run?.finalAnswer != null)))
@@ -424,25 +473,30 @@ async function attempt(
                     : 'answer_redaction_unavailable',
                 );
               } else {
-                recorderCleanedUp = true;
+                recorderCleanedUp = !open || flags[0] === '0';
               }
-            } else {
-              issues.push('recorder_status_unavailable');
             }
           } catch {
             issues.push('recorder_status_unavailable');
           }
         }
         const { run } = phase;
-        phase.status = signal.aborted ? 'interrupted' : run.status;
+        const stopReason =
+          openRun?.stopReason ?? (signal.aborted ? 'operator_interrupt' : null);
+        phase.status =
+          stopReason === 'operator_interrupt' || stopReason === 'left-page'
+            ? 'interrupted'
+            : stopReason === 'setup_failed'
+              ? 'timeout'
+              : run.status;
         issues.push(...(run.issues ?? []));
         cleanup.agentCleanedUp =
           (cleanup.agentCleanedUp ?? true) && run.cleanedUp;
         if (isPublic) {
           if (!run.cleanedUp) {
-            publicSite = pending('Agent cleanup is unverified.');
+            evaluation = pending('Agent cleanup is unverified.');
           } else if (!recorderCleanedUp) {
-            publicSite = pending('Recorder cleanup is unverified.');
+            evaluation = pending('Recorder cleanup is unverified.');
           } else if (!agentReleased) {
             if (
               agentReleased === false ||
@@ -451,28 +505,28 @@ async function attempt(
             ) {
               issues.push('phase_control_unverified');
             }
-            publicSite = pending('Control release is unverified.');
-          } else if (!navigated) {
-            publicSite = pending('The agent did not confirm navigation.');
-          } else if (phase.status !== 'interrupted') {
+            evaluation = pending('Control release is unverified.');
+          } else if (!open && !navigated) {
+            evaluation = pending('The agent did not confirm navigation.');
+          } else if (open || phase.status !== 'interrupted') {
             try {
               if (!stack.evaluatePublicSite) {
                 throw Error('Public site evaluation is unavailable.');
               }
-              publicSite = await stack.evaluatePublicSite(task, deadline);
+              evaluation = await stack.evaluatePublicSite(task, deadline);
             } catch (error) {
               if (error instanceof LifecycleFailure) {
                 lifecycle.push(error.evidence);
                 if (error.message === 'script_revocation_unverified') {
                   issues.push('script_revocation_unverified');
-                  publicSite = pending('Script revocation is unverified.');
+                  evaluation = pending('Script revocation is unverified.');
                 } else {
                   issues.push('phase_control_unverified');
-                  publicSite = pending('Control release is unverified.');
+                  evaluation = pending('Control release is unverified.');
                 }
-              } else if (!signal.aborted) {
+              } else if (open || !signal.aborted) {
                 issues.push('public_site_read_failed');
-                publicSite = pending('The read-only page check failed.');
+                evaluation = pending('The read-only page check failed.');
               }
             }
           }
@@ -622,12 +676,15 @@ async function attempt(
     );
   }
   await setImmediate();
-  if (started && signal.aborted) {
+  if (started && signal.aborted && !openRun) {
     current.status = 'interrupted';
   }
   const exclusions = new Set(
     runs.flatMap((run) => run.rankingExclusions ?? []),
   );
+  if (open) {
+    exclusions.add('open_task');
+  }
   if (isPublic) {
     if (cleanup.agentCleanedUp === false) {
       issues.push('agent_cleanup_unverified');
@@ -654,33 +711,41 @@ async function attempt(
     exclusions.add('interrupted');
   }
   const metrics = {
-    observationBytes: history.reduce(
-      (total, step) => total + step.observationBytes,
-      0,
-    ),
-    observationImages: history.reduce(
-      (total, step) => total + step.observationImages,
-      0,
-    ),
+    observationBytes:
+      openRun?.observationBytes ??
+      history.reduce((total, step) => total + step.observationBytes, 0),
+    observationImages:
+      openRun?.observationImages ??
+      history.reduce((total, step) => total + step.observationImages, 0),
     humanInterventions: sum(runs, (run) => run.humanInterventions),
   };
-  const pageComplete =
-    !signal.aborted &&
-    (publicSite?.verdict === 'PASS' || publicSite?.verdict === 'FAIL');
-  const { outcome, reason, checks } = publicSite
+  const openRead =
+    open && evaluation && 'level' in evaluation ? evaluation : null;
+  const openTask = open
+    ? openReport(openRead?.level ?? null, openRun, signal.aborted)
+    : undefined;
+  const publicSite =
+    !open && evaluation && 'verdict' in evaluation ? evaluation : undefined;
+  const pageComplete = openTask
+    ? openTask.finalLevel !== null
+    : !signal.aborted &&
+      (publicSite?.verdict === 'PASS' || publicSite?.verdict === 'FAIL');
+  const { outcome, reason, checks } = isPublic
     ? {
         outcome: classifyOutcome(
           pageComplete,
           (metrics.humanInterventions ?? 0) > 0,
         ),
-        reason: pageComplete ? null : 'public_site_incomplete',
+        reason: pageComplete
+          ? null
+          : (openRead?.reason ?? 'public_site_incomplete'),
         checks: {},
       }
     : evaluate(task, { environment, phases, metrics }, state);
   const result: Result = {
     schemaVersion,
     task_id: task.id,
-    task: instructions.join('\n\n'),
+    task: open ? (task.summary ?? task.id) : instructions.join('\n\n'),
     agent_final_answer: answer,
     action_history: history,
     repetition,
@@ -693,7 +758,7 @@ async function attempt(
     outcome,
     reason,
     evaluation: { type: task.evaluation.type, checks },
-    ...(publicSite && { publicSite }),
+    ...(openTask ? { openTask } : publicSite && { publicSite }),
     timing: { startedAt, elapsedMs },
     ...(usage && { usage }),
     metrics,
@@ -728,8 +793,16 @@ async function attempt(
             `Agent phase ${phases[0]!.status}.`,
           ]
         : []),
-      `Steps ${history.length}. Observation bytes ${result.metrics.observationBytes}. Images ${result.metrics.observationImages}. ` +
-        `Tokens ${usage?.totalTokens ?? 'unavailable'}. Elapsed ${(elapsedMs / 1000).toFixed(1)} s.`,
+      ...(openTask
+        ? [
+            `Game. Highest level ${openTask.highestLevel ?? 'unknown'}. Final level ${openTask.finalLevel ?? 'unknown'}.`,
+            `Stop reason ${openTask.stopReason}. Elapsed ${(openTask.elapsedMs / 1000).toFixed(1)} s. Tokens ${usage?.totalTokens ?? 'unavailable'}.`,
+            `Observation bytes ${metrics.observationBytes}. Images ${metrics.observationImages}.`,
+          ]
+        : [
+            `Steps ${history.length}. Observation bytes ${metrics.observationBytes}. Images ${metrics.observationImages}. ` +
+              `Tokens ${usage?.totalTokens ?? 'unavailable'}. Elapsed ${(elapsedMs / 1000).toFixed(1)} s.`,
+          ]),
       ...(result.issues.length ? [`Issues ${result.issues.join(', ')}.`] : []),
       ...(result.rankingExclusions.length
         ? [`Ranking exclusions ${result.rankingExclusions.join(', ')}.`]
@@ -814,6 +887,12 @@ export function summarize(attempts: Sample[]) {
 export async function runBatch(input: BatchInput) {
   for (const [index, task] of input.tasks.entries()) {
     assertTask(task, `#${index + 1}`);
+  }
+  if (
+    input.repetitions !== 1 &&
+    input.tasks.some(({ id }) => isOpenPublic(id))
+  ) {
+    throw Error('Use one repetition for open public tasks.');
   }
   const directory = realpathSync(
     mkdtempSync(join(tmpdir(), 'benchmark-results-')),

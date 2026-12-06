@@ -30,6 +30,7 @@ function options(args: string[]) {
       task: { type: 'string', multiple: true, default: [] },
       repetitions: { type: 'string', default: '1' },
       'timeout-seconds': { type: 'string', default: '300' },
+      'progress-log': { type: 'string' },
       list: { type: 'boolean', default: false },
     },
   });
@@ -67,7 +68,9 @@ function options(args: string[]) {
   ) {
     throw Error(`Unknown suite: ${selected.suite}.`);
   }
-  const all = isPublic ? publicTasks() : loadTasks(directory);
+  const all = isPublic
+    ? publicTasks(selected.list || tasks.length > 0)
+    : loadTasks(directory);
   for (const id of tasks) {
     if (!all.some((task) => task.id === id)) {
       throw Error(`Unknown task ID: ${id}. Run with --list.`);
@@ -82,6 +85,7 @@ function options(args: string[]) {
     repetitions,
     timeoutSeconds,
     list: selected.list,
+    progressLog: selected['progress-log'],
   };
 }
 
@@ -117,6 +121,7 @@ async function main(args: string[]) {
       },
       gitCommit,
       signal: interruption.signal,
+      progressLog: config.progressLog,
     });
     return exitCode;
   } finally {
