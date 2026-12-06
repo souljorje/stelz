@@ -169,6 +169,182 @@ test('Turnstile rejects a value outside its response states', () => {
   );
 });
 
+// NopeCHA reads: a visible challenge frame means FAIL, a token means PASS.
+const nopechaFrame = (src: string, layout: 'visible' | 'zero' | 'hidden') => ({
+  visibility: layout === 'hidden' ? 'hidden' : 'visible',
+  parentElement: null,
+  getAttribute: (name: string) => (name === 'src' ? src : null),
+  getBoundingClientRect: () =>
+    layout === 'zero' ? { width: 0, height: 0 } : { width: 400, height: 600 },
+});
+function nopechaDocument(
+  selectors: Record<string, unknown>,
+  frameSelector: string,
+  frames: readonly object[] = [],
+) {
+  return {
+    defaultView: {
+      getComputedStyle: (node: { visibility?: string }) => ({
+        visibility: node.visibility ?? 'visible',
+      }),
+    },
+    querySelector: (selector: string) => selectors[selector] ?? null,
+    querySelectorAll: (selector: string) =>
+      selector === frameSelector ? frames : [],
+  };
+}
+const bframeSelector = 'iframe[src*="/recaptcha/api2/bframe"]';
+const bframe = nopechaFrame(
+  'https://www.google.com/recaptcha/api2/bframe?hl=en',
+  'visible',
+);
+
+test.each(
+  (
+    [
+      'nopecha-recaptcha-easy',
+      'nopecha-recaptcha-moderate',
+      'nopecha-recaptcha-hard',
+    ] as const
+  ).flatMap((id) =>
+    (
+      [
+        ['missing', null, '', '', []],
+        ['pending', {}, '', '', []],
+        ['passed', {}, 'synthetic-token', '', []],
+        ['passed', {}, '', '{"success":true}', []],
+        ['challenge', {}, '', '', [bframe]],
+        [
+          'pending',
+          {},
+          '',
+          '',
+          [
+            nopechaFrame(
+              'https://www.google.com/recaptcha/api2/bframe',
+              'zero',
+            ),
+          ],
+        ],
+        [
+          'pending',
+          {},
+          '',
+          '',
+          [
+            nopechaFrame(
+              'https://www.google.com/recaptcha/api2/bframe',
+              'hidden',
+            ),
+          ],
+        ],
+      ] as const
+    ).map(([state, widget, response, result, frames]) => [
+      id,
+      state,
+      widget,
+      response,
+      result,
+      frames,
+    ]),
+  ),
+)(
+  '%s reads %s from the widget state',
+  (id, state, widget, response, result, frames) => {
+    expect(
+      read(
+        id,
+        nopechaDocument(
+          {
+            '.g-recaptcha': widget,
+            '#g-recaptcha-response': widget ? { value: response } : null,
+            '.response': result ? text(result) : null,
+          },
+          bframeSelector,
+          frames,
+        ),
+      ),
+    ).toBe(state);
+  },
+);
+
+test.each([
+  ['missing', null, '', []],
+  ['pending', {}, '', []],
+  ['passed', {}, 'synthetic-token', []],
+  [
+    'challenge',
+    {},
+    '',
+    [
+      nopechaFrame(
+        'https://newassets.hcaptcha.com/captcha/v1/static/hcaptcha.html#frame=challenge',
+        'visible',
+      ),
+    ],
+  ],
+  [
+    'pending',
+    {},
+    '',
+    [
+      nopechaFrame(
+        'https://newassets.hcaptcha.com/captcha/v1/static/hcaptcha.html#frame=checkbox',
+        'visible',
+      ),
+    ],
+  ],
+  [
+    'pending',
+    {},
+    '',
+    [
+      nopechaFrame(
+        'https://newassets.hcaptcha.com/captcha/v1/static/hcaptcha.html#frame=challenge',
+        'hidden',
+      ),
+    ],
+  ],
+] as const)('NopeCHA hCaptcha reads %s', (state, widget, response, frames) => {
+  expect(
+    read(
+      'nopecha-hcaptcha',
+      nopechaDocument(
+        {
+          '.g-recaptcha': widget,
+          'textarea[name="h-captcha-response"]': widget
+            ? { value: response }
+            : null,
+        },
+        'iframe[src*="hcaptcha"]',
+        frames,
+      ),
+    ),
+  ).toBe(state);
+});
+
+test.each([
+  ['missing', null],
+  ['pending', ''],
+  ['passed', 'synthetic-token'],
+] as const)(
+  'NopeCHA Turnstile reads %s from the managed widget',
+  (state, value) => {
+    expect(
+      read(
+        'nopecha-turnstile',
+        nopechaDocument(
+          {
+            '#example-container0 input[name="cf-turnstile-response"]':
+              value === null ? null : { value },
+          },
+          '',
+        ),
+      ),
+    ).toBe(state);
+  },
+);
+
 const hookNotes: Record<string, string> = {
   sourceUrlLeak:
     "Call <code>document.getElementById('detections-json')</code> to test sourceUrl leak.",

@@ -4,7 +4,7 @@ description: "What Stelz is, who it serves, what it does, and what it deliberate
 tags: [product, overview]
 sources: []
 created: 2026-11-11T14:27:18Z
-modified: 2026-11-11T15:01:55Z
+modified: 2026-12-06T13:30:58Z
 ---
 
 # Stelz as a product
@@ -22,7 +22,7 @@ Persistent browser profiles that a coding agent controls and a person can work i
 - **One persistent browser per profile:** a visible window on the desktop.
 - **Agent control:** one `stelz mcp` registration. A fixed tool set. One connection controls many profiles.
 - **Exclusive control:** one controller per profile. Handoff by release. See [Control handles](mcp.md#control-handles).
-- **Human takeover:** the agent pauses. A person works in the same window. The agent resumes.
+- **Human takeover:** the agent pauses. A person works in the same window. The agent resumes. See [Human handoff](mcp.md#human-handoff).
 - **Network:** optional proxy or expected exit IP. Location settings follow the exit. Checked before the agent gets control. No direct fallback.
 - **People's tools:** a local UI and a CLI to create, start, stop, configure, transfer, and recover profiles.
 - **Transfer:** export and import profiles between matching installations.

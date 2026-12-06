@@ -238,6 +238,9 @@ export function createDispatch(options: DispatchOptions): Dispatch {
   );
   const listed = new Map(tools.map((tool) => [tool.name, tool]));
   const json = (payload: unknown): ToolResult => ({ kind: 'json', payload });
+  const humanHandoffOn = (id: string) =>
+    settings(home).profiles.find((profile) => profile.id === id)
+      ?.humanHandoff === true;
 
   async function call(
     name: string,
@@ -256,14 +259,19 @@ export function createDispatch(options: DispatchOptions): Dispatch {
     if (name === 'profile_list') {
       return json({
         profiles: await Promise.all(
-          settings().profiles.map(async (profile) => {
+          settings(home).profiles.map(async (profile) => {
+            const humanHandoff = profile.humanHandoff === true;
             try {
-              return publicStatus(await reportStatus(profile.id));
+              return {
+                ...publicStatus(await reportStatus(profile.id)),
+                humanHandoff,
+              };
             } catch (error) {
               return {
                 profileId: profile.id,
                 phase: 'unavailable',
                 error: (error as Error).message,
+                humanHandoff,
               };
             }
           }),
@@ -282,9 +290,13 @@ export function createDispatch(options: DispatchOptions): Dispatch {
       return json(publicStatus(await runLifecycle('start', id, signal)));
     }
     if (name === 'profile_status') {
-      return json(publicStatus(await reportStatus(id)));
+      return json({
+        ...publicStatus(await reportStatus(id)),
+        humanHandoff: humanHandoffOn(id),
+      });
     }
     if (name === 'profile_acquire') {
+      const humanHandoff = humanHandoffOn(id);
       const acquired = await registry.acquire(
         id,
         options.label?.() || 'MCP client',
@@ -293,6 +305,7 @@ export function createDispatch(options: DispatchOptions): Dispatch {
       return json({
         ...publicStatus(acquired),
         controlHandle: acquired.controlHandle,
+        humanHandoff,
       });
     }
     if (name === 'profile_release') {

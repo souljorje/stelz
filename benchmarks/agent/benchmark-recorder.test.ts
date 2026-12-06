@@ -211,6 +211,7 @@ test.each([
   ['SIGTERM', 'public-ack'],
   ['EOF', 'public-refuse'],
   ['EOF', 'public-challenge'],
+  ['EOF', 'public-challenge-open'],
   ['EOF', 'public-truncated'],
   ['EOF', 'public-other-page'],
   ['EOF', 'public-unavailable'],
@@ -225,6 +226,7 @@ test.each([
     const cancelsClick = mode === 'public-cancel';
     const holdsSnapshot = mode === 'public-shutdown' || cancelsClick;
     const reacquires = mode === 'public-reacquire';
+    const challengeOpen = mode === 'public-challenge-open';
     const checksClick =
       fullTranscript ||
       !['public-ack', 'public-refuse', 'public-reacquire'].includes(mode);
@@ -354,7 +356,14 @@ test.each([
         expect(forwarded.at(-2)).toEqual(JSON.parse(cancel(11)));
         expect(received).not.toContain('"id":11,');
       }
-      if (checksClick && !fullTranscript) {
+      if (checksClick && !fullTranscript && challengeOpen) {
+        // Human handoff is off: the declared click goes through despite the challenge.
+        expect(
+          forwarded.some(({ params }) => params?.name === 'tab_click'),
+        ).toBe(true);
+        expect(received).not.toContain('The pre-action page check failed.');
+      }
+      if (checksClick && !fullTranscript && !challengeOpen) {
         expect(
           forwarded.some(({ params }) => params?.name === 'tab_click'),
         ).toBe(false);
@@ -371,7 +380,7 @@ test.each([
       const journal = journalIdentity(statSync(hashes, { bigint: true }));
       const receipts = readFileSync(status, 'utf8');
       expect(receipts).toBe(
-        `00\n+\n${checksClick ? 'v\n' : ''}${reacquires || (checksClick && !holdsSnapshot) ? '!\n' : ''}${mode === 'public-refuse' ? 'x' : 'r'}\n-${journal}\n`,
+        `00\n+\n${checksClick ? 'v\n' : ''}${reacquires || (checksClick && !holdsSnapshot && !challengeOpen) ? '!\n' : ''}${mode === 'public-refuse' ? 'x' : 'r'}\n-${journal}\n`,
       );
       if (!fullTranscript) {
         return;

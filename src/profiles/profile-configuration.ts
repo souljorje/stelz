@@ -178,6 +178,7 @@ export function networkRevision(
               typingMode: _typingMode,
               allowScripts: _allowScripts,
               allowFiles: _allowFiles,
+              humanHandoff: _humanHandoff,
               ...profile
             }) => profile,
           ),
@@ -874,11 +875,13 @@ export const updateScripts = (id: string, input: unknown) =>
   updateGrant(id, input, 'allowScripts');
 export const updateFiles = (id: string, input: unknown) =>
   updateGrant(id, input, 'allowFiles');
+export const updateHandoff = (id: string, input: unknown) =>
+  updateGrant(id, input, 'humanHandoff');
 
 async function updateGrant(
   id: string,
   input: unknown,
-  grant: 'allowScripts' | 'allowFiles',
+  grant: 'allowScripts' | 'allowFiles' | 'humanHandoff',
 ) {
   const value = data(input);
   const { allow } = value;

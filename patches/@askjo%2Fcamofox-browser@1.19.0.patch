@@ -13,6 +13,18 @@ index f7509dc31058ab8613ad8d0f9c62225e6491c6bb..d4318105b11120d1ff31dd481529c527
      const downloadId = crypto.randomUUID();
      const suggestedFilename = sanitizeFilename(download.suggestedFilename?.() || `download-${downloadId}.bin`);
      const url = String(download.url?.() || '').trim();
+diff --git a/mcp/lib/tool-contracts.mjs b/mcp/lib/tool-contracts.mjs
+index 804940f056681bf8b9680e7f5dafab262ea47a21..70f031f4ba7bb8ddb258356e6d59fedefcd76531 100644
+--- a/mcp/lib/tool-contracts.mjs
++++ b/mcp/lib/tool-contracts.mjs
+@@ -644,6 +644,7 @@ export function buildRequest(name, args, ctx) {
+     case 'camofox_screenshot': {
+       const params = new URLSearchParams({ userId });
+       if (args.fullPage === true || args.fullPage === 'true') params.set('fullPage', 'true');
++      if (args.scale === 'css') params.set('scale', 'css');
+       return {
+         method: 'GET',
+         path: `/tabs/${args.tabId}/screenshot?${params}`,
 diff --git a/package.json b/package.json
 index e7062aab755e0f284c9ac1b7a7656bda2279e0cf..dea432d7a3f3b7f1d1c2128108b7f80194dfb01d 100644
 --- a/package.json
@@ -55,7 +67,7 @@ diff --git a/postinstall.js b/postinstall.js
 deleted file mode 100644
 index 488077bfa09b23c4d6ad68a946a5a16be12d7c2d..0000000000000000000000000000000000000000
 diff --git a/server.js b/server.js
-index cc235fe718ffb68d4a462c9f9cb358994000aea1..9251900a65d1c7d0f7dee7ab3690b5e708e1f360 100644
+index cc235fe718ffb68d4a462c9f9cb358994000aea1..fd1d7e870843abc0d338daa0bfb5146704b848d9 100644
 --- a/server.js
 +++ b/server.js
 @@ -1,5 +1,4 @@
@@ -502,7 +514,17 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..9251900a65d1c7d0f7dee7ab3690b5e7
        await tabState.page.mouse.wheel(isVertical ? 0 : delta, isVertical ? delta : 0);
        await tabState.page.waitForTimeout(300);
      });
-@@ -7720,7 +7715,8 @@ setInterval(() => {
+@@ -6877,7 +6872,8 @@ app.get('/tabs/:tabId/screenshot', async (req, res) => {
+     session.lastAccess = Date.now();
+     
+     const { tabState } = found;
+-    const buffer = await tabState.page.screenshot({ type: 'png', fullPage });
++    const scale = req.query.scale === 'css' ? 'css' : 'device';
++    const buffer = await tabState.page.screenshot({ type: 'png', fullPage, scale });
+     pluginEvents.emit('tab:screenshot', { userId, tabId: req.params.tabId, buffer });
+     res.set('Content-Type', 'image/png');
+     res.send(buffer);
+@@ -7720,7 +7716,8 @@ setInterval(() => {
            // the leak. Reap crashed tabs after a short quiet period instead —
            // long enough that an in-flight call which just surfaced the crash
            // (and will retry on a new tab) has time to finish.
@@ -512,7 +534,7 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..9251900a65d1c7d0f7dee7ab3690b5e7
            if (idleMs >= reapAfterMs) {
              tabsReapedTotal.inc();
              log('info', 'tab reaped (inactive)', { userId, tabId, listItemId, idleMs, toolCalls: tabState.toolCalls, crashed: !!tabState.crashed });
-@@ -7768,7 +7764,8 @@ setInterval(() => {
+@@ -7768,7 +7765,8 @@ setInterval(() => {
        for (const tabState of group.values()) registered.add(tabState.page);
      }
      for (const page of contextPages) {
@@ -522,7 +544,7 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..9251900a65d1c7d0f7dee7ab3690b5e7
          reaped++;
          page.removeAllListeners();
          page.close({ runBeforeUnload: false }).catch(() => {});
-@@ -8698,6 +8695,9 @@ setInterval(() => {
+@@ -8698,6 +8696,9 @@ setInterval(() => {
  
  // Active health probe -- detect hung browser even when isConnected() lies
  setInterval(async () => {
@@ -532,7 +554,7 @@ index cc235fe718ffb68d4a462c9f9cb358994000aea1..9251900a65d1c7d0f7dee7ab3690b5e7
    if (!browser || healthState.isRecovering) return;
    const timeSinceSuccess = Date.now() - healthState.lastSuccessfulNav;
    // Skip probe if operations are in flight AND last success was recent.
-@@ -8788,6 +8788,20 @@ pluginEvents.emit('server:starting', { port: PORT });
+@@ -8788,6 +8789,20 @@ pluginEvents.emit('server:starting', { port: PORT });
  // Load plugins before starting the server
  const pluginCtx = {
    sessions,

@@ -51,6 +51,8 @@ export type UiProfile = {
   /** Only a person sets this switch. MCP cannot change it. */
   allowScripts: boolean;
   allowFiles: boolean;
+  /** Only a person sets this switch. MCP cannot change it. */
+  humanHandoff: boolean;
   phase: UiPhase;
   /** The service runs an older runtime generation. */
   restartToUpdate: boolean;
@@ -80,6 +82,7 @@ export type UiProfile = {
     | 'typing'
     | 'scripts'
     | 'files'
+    | 'handoff'
     | 'rename'
     | 'delete'
     | 'show'
@@ -147,6 +150,10 @@ export type UiModel = {
   updateTyping(id: string, update: Record<string, unknown>): Promise<UiProfile>;
   updateFiles(id: string, update: Record<string, unknown>): Promise<UiProfile>;
   updateScripts(
+    id: string,
+    update: Record<string, unknown>,
+  ): Promise<UiProfile>;
+  updateHandoff(
     id: string,
     update: Record<string, unknown>,
   ): Promise<UiProfile>;

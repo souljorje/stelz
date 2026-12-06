@@ -34,7 +34,8 @@ Tasks use the site declarations from the [scripted public suite](../../docs/deve
 The prompt gives the agent the profile and tab IDs, the page controls, and the declared wait conditions.
 The agent uses visible controls with scripts off. It stops if an action fails.
 Before each click or scroll, the recorder checks a fresh snapshot on the agent's connection.
-The recorder blocks input if the snapshot is incomplete, unavailable, or shows a human authentication prompt.
+The recorder blocks input if the snapshot is incomplete or unavailable.
+It blocks a human authentication prompt only when the profile's `humanHandoff` setting is on. The default is off.
 The recorder also blocks input if the snapshot shows a different page.
 At EOF or stop, the recorder requests release on the agent's connection and checks the acknowledgement.
 The runner confirms navigation, agent cleanup, recorder cleanup, and control release before it enables scripts.

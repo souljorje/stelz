@@ -297,6 +297,42 @@ test('CLI turns scripts on and off for one profile without changing its other co
   ).toBe('Scripts are off for profile work.');
 });
 
+test('CLI turns human handoff on and off for one profile without changing its other configuration', async () => {
+  const dir = home();
+  initializeHome(dir);
+  await create(dir);
+  const saved = () =>
+    JSON.parse(readFileSync(join(dir, 'profiles.json'), 'utf8')).profiles[0];
+  const before = saved(),
+    secrets = files(dir)[1];
+  expect(before).not.toHaveProperty('humanHandoff');
+  for (const [flag, expected] of [
+    ['--human-handoff', true],
+    ['--human-handoff', true],
+    ['--no-human-handoff', false],
+    ['--no-human-handoff', false],
+  ] as const) {
+    const result = await config(dir, 'work', flag);
+    expect(result.code, result.err).toBe(0);
+    expect(result.value).toEqual({
+      ok: true,
+      home: dir,
+      profile: { id: 'work', humanHandoff: expected },
+    });
+    expect(saved()).toEqual(
+      expected ? { ...before, humanHandoff: true } : before,
+    );
+    expect(files(dir)[1]).toBe(secrets);
+  }
+  const text = await run(dir, ['profile', 'config', 'work', '--human-handoff']);
+  expect(text.out.trim()).toBe('Human handoff is on for profile work.');
+  expect(
+    (
+      await run(dir, ['profile', 'config', 'work', '--no-human-handoff'])
+    ).out.trim(),
+  ).toBe('Human handoff is off for profile work.');
+});
+
 test('CLI refuses a bad scripts command and leaves the catalog unchanged', async () => {
   const dir = home();
   initializeHome(dir);
@@ -334,7 +370,7 @@ test('CLI refuses a bad scripts command and leaves the catalog unchanged', async
   });
   const help = await run(dir, ['profile', 'config', '--help']);
   expect(help.out.trim()).toBe(
-    'stelz profile config ID --allow-scripts | --no-allow-scripts | --allow-files | --no-allow-files [--json]',
+    'stelz profile config ID --allow-scripts | --no-allow-scripts | --allow-files | --no-allow-files | --human-handoff | --no-human-handoff [--json]',
   );
   expect((await run(dir, ['profile', '--help'])).out).toContain(
     'stelz profile config ID',

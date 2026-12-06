@@ -120,6 +120,7 @@ export function createStelzStack(
   let home: string | null = null,
     instanceId: string | null = null;
   let publicTabId: string | undefined;
+  let publicHandoff = false;
 
   async function stelz<T>(
     args: string[],
@@ -199,7 +200,7 @@ export function createStelzStack(
           if (typeof id !== 'string' || !uuid.test(id)) {
             throw Error('The initial tab is unavailable.');
           }
-          return id;
+          return { id, humanHandoff: status.humanHandoff === true };
         } finally {
           await releaseControl(client, 2_000);
         }
@@ -304,10 +305,15 @@ export function createStelzStack(
         if (anyProfileAllowsScripts(home!)) {
           throw Error('Scripts are still on.');
         }
-        publicTabId ??= await initialTab();
+        if (publicTabId === undefined) {
+          const initial = await initialTab();
+          publicTabId = initial.id;
+          publicHandoff = initial.humanHandoff;
+        }
         return {
           name: 'stelz',
           command: mcpCommand(publicTransportTools.join(',')),
+          humanHandoff: publicHandoff,
           instructions: [
             `Call profile_acquire with profileId "${profileId}".`,
             'Pass that profileId and the returned controlHandle to each tab tool.',

@@ -4,7 +4,7 @@ description: "Profile catalog schema, files under STELZ_HOME, and the journals t
 tags: [configuration, reference, profile]
 sources: []
 created: 2026-11-06T13:49:16Z
-modified: 2026-11-11T15:01:55Z
+modified: 2026-12-06T13:30:58Z
 ---
 
 # Profile data
@@ -22,6 +22,7 @@ modified: 2026-11-11T15:01:55Z
 | `proxyEnv`, `expectedIPEnv` | String | Optional secret references. `proxyEnv` present: proxy. Absent: direct networking. `expectedIPEnv` sets an expected exit IP for direct and proxy connections. |
 | `typingMode` | String | Optional typing mode. Overrides the service default. See [Typing](typing.md). |
 | `allowScripts` | Boolean | Optional. `true` lets an agent call `tab_evaluate` and `tab_init_script` on this profile. Absent means off. Set it with `stelz profile config` or the UI. See [Scripts](../mcp.md#scripts). |
+| `humanHandoff` | Boolean | Optional. `true` tells agents to ask the operator to sign in. Absent means off. See [Human handoff](../mcp.md#human-handoff). |
 
 - Stelz rejects unknown properties. No inline proxy credential field. Reference names match `[A-Za-z_][A-Za-z0-9_]{0,127}`.
 - Creation and import pick ports from `9377` through `65535`.

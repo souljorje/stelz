@@ -209,6 +209,7 @@ test('profile transfer excludes operator grants and files', async () => {
   );
   catalog.profiles[0].allowScripts = true;
   catalog.profiles[0].allowFiles = true;
+  catalog.profiles[0].humanHandoff = true;
   const files = join(from.directory, 'profiles/work/files/uploads');
   mkdirSync(files, { recursive: true, mode: 0o700 });
   writeFileSync(join(files, 'local-only'), 'not in archive');
@@ -231,6 +232,7 @@ test('profile transfer excludes operator grants and files', async () => {
   for (const item of saved) {
     expect(item, item.id).not.toHaveProperty('allowScripts');
     expect(item, item.id).not.toHaveProperty('allowFiles');
+    expect(item, item.id).not.toHaveProperty('humanHandoff');
     expect(existsSync(join(destination, 'profiles', item.id, 'files'))).toBe(
       false,
     );

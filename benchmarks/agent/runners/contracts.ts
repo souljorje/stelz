@@ -82,9 +82,13 @@ export type BrowserStack = {
   readonly capabilities: readonly string[];
   prepare(): Promise<void>;
   /** Return file references by input key for the instruction templates. */
-  start(
-    task: Task,
-  ): Promise<McpConfig & { fileReferences?: Record<string, string> }>;
+  start(task: Task): Promise<
+    McpConfig & {
+      fileReferences?: Record<string, string>;
+      /** Public stacks report the profile's humanHandoff switch for the prompt. */
+      humanHandoff?: boolean;
+    }
+  >;
   capturePhaseScreenshot?(
     steps: readonly NumberedStep[],
   ): Promise<PhaseScreenshot | null>;

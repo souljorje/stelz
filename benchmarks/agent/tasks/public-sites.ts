@@ -47,12 +47,13 @@ export function reachedPublicPage(id: string, url: unknown) {
 export function clearPublicSnapshot(
   id: string,
   data?: { url?: unknown; snapshot?: unknown; truncated?: unknown },
+  humanHandoff = false,
 ) {
   return (
     data?.truncated === false &&
     typeof data.snapshot === 'string' &&
     reachedPublicPage(id, data.url) &&
-    !humanChallenge(parseAria(data.snapshot))
+    (!humanHandoff || !humanChallenge(parseAria(data.snapshot)))
   );
 }
 
@@ -70,21 +71,28 @@ function instruction(step: Step, privateEvidence?: true) {
   return `Call tab_wait once with ${condition} and timeout ${timeout}. ${ifAbsent} if absent.`;
 }
 
-export function publicTasks(): Task[] {
+export function publicInstruction(rules: Rules, humanHandoff: boolean): string {
+  return [
+    'Call tab_navigate on the supplied tab with URL {{url}}.',
+    `The private evaluator checks ${rules.checks}.`,
+    'Stop if an action fails. Do not retry an action.',
+    ...(humanHandoff
+      ? ['Stop if the page requests human authentication.']
+      : []),
+    ...(rules.steps ?? []).map((step) =>
+      instruction(step, rules.privateEvidence),
+    ),
+    'After the declared steps, stop page actions. Leave the tab open for the private evaluator. Give a short status. Omit identifiers, tokens, and page text.',
+  ].join('\n');
+}
+
+export function publicTasks(humanHandoff = false): Task[] {
   return SITES.map((rules) => ({
     id: rules.id,
     summary: rules.name,
     startUrl: rules.url,
     requires: [],
-    instruction: [
-      'Call tab_navigate on the supplied tab with URL {{url}}.',
-      `The private evaluator checks ${rules.checks}.`,
-      'Stop if the page requests human authentication or an action fails. Do not retry an action.',
-      ...(rules.steps ?? []).map((step) =>
-        instruction(step, rules.privateEvidence),
-      ),
-      'After the declared steps, stop page actions. Leave the tab open for the private evaluator. Give a short status. Omit identifiers, tokens, and page text.',
-    ].join('\n'),
+    instruction: publicInstruction(rules, humanHandoff),
     evaluation: { type: 'public-site', checks: [], description: rules.checks },
   }));
 }

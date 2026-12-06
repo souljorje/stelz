@@ -226,6 +226,11 @@ function fixture(host = {}, runnerOverrides: Partial<Result['runner']> = {}) {
     'rebrowser',
     'recaptcha-demo',
     'turnstile-demo',
+    'nopecha-recaptcha-easy',
+    'nopecha-recaptcha-moderate',
+    'nopecha-recaptcha-hard',
+    'nopecha-hcaptcha',
+    'nopecha-turnstile',
   ] as const;
   const c = {
     schemaVersion: 2,

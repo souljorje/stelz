@@ -8,6 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { evaluatePublicPage } from '#benchmarks/agent/evaluators/public-site.ts';
 import { createStelzStack } from '#benchmarks/agent/runners/stelz.ts';
 import {
+  clearPublicSnapshot,
   publicReadTools,
   publicRules,
   publicScope,
@@ -53,6 +54,40 @@ test('public tasks derive their URL, actions, and goal from each site', () => {
       expect(task.instruction).toContain(label);
     }
   }
+});
+
+test('the stop-at-authentication line follows the human handoff switch', () => {
+  for (const task of publicTasks(false)) {
+    expect(task.instruction).toContain(
+      'Stop if an action fails. Do not retry an action.',
+    );
+    expect(task.instruction).not.toContain(
+      'Stop if the page requests human authentication.',
+    );
+  }
+  for (const task of publicTasks(true)) {
+    expect(task.instruction).toContain(
+      'Stop if the page requests human authentication.',
+    );
+  }
+});
+
+test('the pre-click page check follows the human handoff switch', () => {
+  const id = 'cleantalk-recaptcha';
+  const data = {
+    url: publicRules(id).url,
+    truncated: false,
+    snapshot: '- heading "Verify you are human"',
+  };
+  expect(clearPublicSnapshot(id, data, true)).toBe(false);
+  expect(clearPublicSnapshot(id, data, false)).toBe(true);
+  // The URL and truncation checks stay on regardless of the switch.
+  expect(clearPublicSnapshot(id, { ...data, url: wrongUrl }, false)).toBe(
+    false,
+  );
+  expect(clearPublicSnapshot(id, { ...data, truncated: true }, false)).toBe(
+    false,
+  );
 });
 
 test('a navigation macro is out of scope even with the declared URL', () => {
@@ -258,6 +293,7 @@ function page(
     readings?: unknown[];
     ready?: boolean;
     atDeadline?: boolean;
+    humanHandoff?: boolean;
   } = {},
 ) {
   const rules = publicRules(id);
@@ -291,6 +327,7 @@ function page(
             controlHandle: privateHandle,
             phase: 'ready',
             instanceId,
+            humanHandoff: options.humanHandoff ?? false,
           });
         }
         expect(args.controlHandle).toBe(privateHandle);
@@ -424,7 +461,10 @@ test.each([
   ],
   [{ snapshotUrl: wrongUrl }, 'Unexpected final URL'],
   [
-    { snapshot: '- heading "Verify you are human"' },
+    {
+      snapshot: '- heading "Verify you are human"',
+      humanHandoff: true,
+    },
     'authentication is unconfirmed',
   ],
 ] as const)(
@@ -438,3 +478,15 @@ test.each([
     expect(target.calls.at(-1)).toBe('profile_release');
   },
 );
+
+test('the private reader reads a challenge page when human handoff is off', async () => {
+  const target = page('turnstile-demo', {
+    snapshot: '- heading "Verify you are human"',
+    humanHandoff: false,
+    readings: ['issued'],
+  });
+  const result = await target.run();
+  expect(result.verdict).toBe('PASS');
+  expect(target.calls).toContain('tab_evaluate');
+  expect(target.calls.at(-1)).toBe('profile_release');
+});

@@ -297,10 +297,19 @@ export const entries: readonly Entry[] = [
       'A long reply is cut at maxChars. If truncated is true and nextOffset is present, call again with that offset and the same viewId to read more. This call takes no new snapshot.',
   }),
   entry('tab_click', 'camofox_click', 'core', {
-    hiddenProperties: ['coordinates'],
     extraProperties: {
       target,
       observe,
+      coordinates: {
+        type: 'object',
+        properties: {
+          x: { type: 'number', minimum: 0 },
+          y: { type: 'number', minimum: 0 },
+        },
+        required: ['x', 'y'],
+        additionalProperties: false,
+        description: 'Point in viewport CSS pixels from the top-left corner.',
+      },
       button: {
         type: 'string',
         enum: ['left', 'right'],
@@ -309,7 +318,8 @@ export const entries: readonly Entry[] = [
     },
     deadline: observedLimit(ACTION_LIMIT_MS),
     description:
-      'Click an element in a Camoufox tab. Use expected_role, expected_accessible_name, or both to check the element before the click.',
+      'Click an element or a viewport point in a Camoufox tab. Pass exactly one of target, ref, selector, and coordinates. ' +
+      'For coordinates, read a fresh viewport image with tab_screenshot and scale set to css. Use expected_role or expected_accessible_name only for element clicks.',
   }),
   entry('tab_type', 'camofox_type', 'core', {
     extraProperties: { mode: typingMode, target, observe },
@@ -329,7 +339,15 @@ export const entries: readonly Entry[] = [
       'Choose an option in a native <select> dropdown in a Camoufox tab. Pass its value or visible label.',
   }),
   entry('tab_scroll', 'camofox_scroll', 'core'),
-  entry('tab_screenshot', 'camofox_screenshot', 'core'),
+  entry('tab_screenshot', 'camofox_screenshot', 'core', {
+    extraProperties: {
+      scale: {
+        type: 'string',
+        enum: ['device', 'css'],
+        description: 'Default device. Use css to match click coordinates.',
+      },
+    },
+  }),
   entry('tab_wait', 'camofox_wait', 'core', {
     hiddenProperties: ['dismissConsent'],
     deadline: waitLimit,
@@ -558,7 +576,6 @@ function snapshotArguments(args: Record<string, unknown>) {
   }
 }
 
-// The tools that name one element. Upstream needs a ref or a selector, and Stelz adds the target.
 const elementTools = new Set([
   'tab_click',
   'tab_type',
@@ -566,6 +583,30 @@ const elementTools = new Set([
   'tab_upload',
   'tab_download',
 ]);
+function coordinateClickArguments(args: Record<string, unknown>) {
+  const point = args.coordinates as Record<string, unknown> | null;
+  if (
+    !point ||
+    typeof point !== 'object' ||
+    Array.isArray(point) ||
+    Object.keys(point).length !== 2 ||
+    ![point.x, point.y].every(
+      (value) =>
+        typeof value === 'number' && Number.isFinite(value) && value >= 0,
+    )
+  ) {
+    throw Error('coordinates must contain non-negative numbers x and y.');
+  }
+  if (
+    ['expected_role', 'expected_accessible_name'].some(
+      (key) => args[key] !== undefined,
+    ) ||
+    args.button === 'right'
+  ) {
+    throw Error('Element checks and right clicks require an element target.');
+  }
+}
+
 function actionArguments(tool: Tool, args: Record<string, unknown>) {
   if (
     args.observe !== undefined &&
@@ -577,12 +618,22 @@ function actionArguments(tool: Tool, args: Record<string, unknown>) {
   if (args.target !== undefined) {
     selectorArgument(args.target, 'target');
   }
-  if (
-    elementTools.has(tool.name) &&
-    ['ref', 'selector', 'target'].filter((key) => args[key] !== undefined)
-      .length !== 1
-  ) {
-    throw Error('Pass exactly one of ref, selector, and target.');
+  const coordinateClick =
+    tool.name === 'tab_click' && args.coordinates !== undefined;
+  if (elementTools.has(tool.name)) {
+    const named = ['ref', 'selector', 'target'].filter(
+      (key) => args[key] !== undefined,
+    ).length;
+    if (named !== (coordinateClick ? 0 : 1)) {
+      throw Error(
+        coordinateClick
+          ? 'Pass coordinates as the only click target.'
+          : 'Pass exactly one of ref, selector, and target.',
+      );
+    }
+  }
+  if (coordinateClick) {
+    coordinateClickArguments(args);
   }
   if (
     tool.name === 'tab_click' &&
@@ -591,6 +642,14 @@ function actionArguments(tool: Tool, args: Record<string, unknown>) {
     args.button !== 'right'
   ) {
     throw Error('button must be "left" or "right".');
+  }
+  if (
+    tool.name === 'tab_screenshot' &&
+    args.scale !== undefined &&
+    args.scale !== 'device' &&
+    args.scale !== 'css'
+  ) {
+    throw Error('scale must be "device" or "css".');
   }
   if (tool.name === 'tab_upload' || tool.name === 'tab_download') {
     for (const key of ['ref', 'selector']) {

@@ -138,6 +138,7 @@ async function main([prefix, ...command]: string[]) {
     | undefined;
   let guard: { id: string; action?: Message & { id: Id } } | undefined;
   let navigated = false;
+  let humanHandoff = false;
   let releaseId: string | undefined;
   let released = false;
   let shutdown: ReturnType<typeof setTimeout> | undefined;
@@ -433,6 +434,7 @@ async function main([prefix, ...command]: string[]) {
               publicSite.clearPublicSnapshot(
                 siteId!,
                 toolData(message, parseToolText),
+                humanHandoff,
               )
             ) {
               send(action);
@@ -449,7 +451,10 @@ async function main([prefix, ...command]: string[]) {
           ('result' in message || 'error' in message)
         ) {
           acquired.pending = false;
-          const handle = toolData(message)?.controlHandle;
+          const data = toolData(message);
+          // The acquire result carries the profile's humanHandoff switch.
+          humanHandoff = data?.humanHandoff === true;
+          const handle = data?.controlHandle;
           if (typeof handle === 'string' && handle) {
             acquired.handle = handle;
           }

@@ -118,6 +118,8 @@ export type RunOptions = {
     prompt: string,
     signal?: AbortSignal,
   ) => Promise<boolean>;
+  /** Resolved from MCP status before the checks. Default false. */
+  humanHandoff?: boolean;
   now?: () => number;
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   timeoutMs?: number;
@@ -280,7 +282,7 @@ async function checkReady(report: PublicReport, call: Call) {
       'Profile network verification does not match the public test mode.',
     );
   }
-  return status.instanceId;
+  return status;
 }
 
 const activePhases = ['ready', 'paused', 'blocked', 'verification_failed'];
@@ -466,7 +468,9 @@ export async function runPublicSites(
       signal?.throwIfAborted();
       return textResult(await client.call(name, args));
     };
-    report.initialInstanceId = await checkReady(report, call);
+    const ready = await checkReady(report, call);
+    report.initialInstanceId = ready.instanceId as string;
+    const humanHandoff = ready.humanHandoff === true;
     const lease = await call('profile_acquire');
     if (typeof lease.controlHandle !== 'string' || !lease.controlHandle) {
       throw Error('The profile did not return a control handle.');
@@ -488,7 +492,7 @@ export async function runPublicSites(
         rules,
         report,
         client,
-        options,
+        options: { ...options, humanHandoff },
         message,
         checkReady: (call) => checkReady(report, call),
       });

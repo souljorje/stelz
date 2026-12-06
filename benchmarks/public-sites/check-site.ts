@@ -435,6 +435,7 @@ export async function checkSite({
     now = Date.now,
     timeoutMs = SITE_DEADLINE_MS,
     pollMs = 2_000,
+    humanHandoff = false,
   } = options;
   const deadline = now() + timeoutMs;
   const remaining = () => deadline - now();
@@ -559,7 +560,7 @@ export async function checkSite({
     site.tabId = tabId;
     while (remaining() > 0) {
       const { url, nodes } = await evidence.observe(request);
-      if (humanChallenge(nodes)) {
+      if (humanHandoff && humanChallenge(nodes)) {
         if (!(await handoff())) {
           halt = true;
           break;

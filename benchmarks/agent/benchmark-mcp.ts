@@ -66,7 +66,11 @@ async function publicReplies(trace: string, mode: string) {
     }
     const body =
       name === 'profile_acquire'
-        ? { controlHandle: recoveryFailed ? undefined : handle }
+        ? {
+            controlHandle: recoveryFailed ? undefined : handle,
+            // Only the challenge-refusal mode turns the profile's human handoff on.
+            humanHandoff: mode === 'public-challenge',
+          }
         : name === 'profile_release'
           ? { released: mode !== 'public-refuse' }
           : name === 'tab_wait'
@@ -84,7 +88,8 @@ async function publicReplies(trace: string, mode: string) {
             }),
             `- heading "${privateSnapshotText}"`,
             '- button "Run v3 Score Test" [ref=e1]',
-            ...(clickCheckMode === 'public-challenge'
+            ...(clickCheckMode === 'public-challenge' ||
+            clickCheckMode === 'public-challenge-open'
               ? ['- heading "Verify you are human"']
               : []),
           ].join('\n')

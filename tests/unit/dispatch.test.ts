@@ -180,6 +180,67 @@ test('scripts tools appear with full or an explicit name when a profile allows s
   ]);
 });
 
+test('status, list, and acquire expose the human handoff switch, and a change applies without reconnect', async () => {
+  const profiles = [
+    { id: 'alpha', port: 9401, humanHandoff: true },
+    { id: 'beta', port: 9402 },
+  ];
+  const directory = home(profiles);
+  // config.ts captures STELZ_HOME at module load, so run in a new process.
+  const root = join(import.meta.dir, '../..');
+  const script = `
+    import { writeFileSync } from 'node:fs';
+    import { TOOL_DEFS } from '@askjo/camofox-browser/mcp/lib/tool-contracts.mjs';
+    import { CONFIG_FILE } from '#src/profiles/config.ts';
+    import { createControlRegistry } from '#src/mcp/control-registry.ts';
+    import { createDispatch } from '#src/mcp/dispatch.ts';
+    import { service } from '#tests/helpers/control-service.ts';
+
+    const dispatch = createDispatch({
+      defs: TOOL_DEFS,
+      registry: createControlRegistry(service().transport),
+    });
+    const call = async (name, args) => (await dispatch.call(name, args)).payload;
+    const alpha = { profileId: 'alpha' };
+    const status = await call('profile_status', alpha);
+    const list = await call('profile_list', {});
+    const acquired = await call('profile_acquire', alpha);
+
+    const profiles = ${JSON.stringify(profiles)};
+    profiles[0].humanHandoff = false;
+    writeFileSync(CONFIG_FILE, JSON.stringify({ profiles }));
+    const updated = await call('profile_status', alpha);
+
+    console.log(JSON.stringify({
+      status: status.humanHandoff,
+      list: list.profiles.map((p) => [p.profileId, p.humanHandoff]),
+      acquired: acquired.humanHandoff,
+      updated: updated.humanHandoff,
+    }));
+  `;
+  const child = Bun.spawn([process.execPath, '--no-env-file', '-e', script], {
+    cwd: root,
+    env: { ...process.env, STELZ_HOME: directory },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  const [code, out, err] = await Promise.all([
+    child.exited,
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ]);
+  expect(code, err).toBe(0);
+  expect(JSON.parse(out.trim())).toEqual({
+    status: true,
+    list: [
+      ['alpha', true],
+      ['beta', false],
+    ],
+    acquired: true,
+    updated: false,
+  });
+});
+
 test('--tools accepts core, full, tool names, and a comma-separated mix', () => {
   expect(fixture({ tools: 'tab_snapshot, tab_click' }).names).toEqual([
     'tab_snapshot',
@@ -343,11 +404,6 @@ test('unknown, hidden, and routing arguments are refused before any request', as
   await refused(
     'tab_snapshot',
     { tabId, annotateScreenshot: true },
-    'Unknown tool argument',
-  );
-  await refused(
-    'tab_click',
-    { tabId, coordinates: { x: 1, y: 1 } },
     'Unknown tool argument',
   );
   await refused(

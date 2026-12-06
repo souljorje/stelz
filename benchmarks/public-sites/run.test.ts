@@ -62,6 +62,7 @@ function mock(site: SiteId = 'turnstile-demo', handle?: Handler) {
   const events: string[] = [];
   let now = 0;
   let phase = 'ready';
+  let humanHandoff = false;
   const tabs = new Map<string, (typeof SITES)[number]>();
   const options = {
     profile: 'test',
@@ -94,6 +95,7 @@ function mock(site: SiteId = 'turnstile-demo', handle?: Handler) {
               instanceId: 'original',
               phase,
               verificationRequired: false,
+              humanHandoff,
             });
           case 'profile_acquire':
             return reply({ controlHandle: 'test-handle' });
@@ -166,6 +168,9 @@ function mock(site: SiteId = 'turnstile-demo', handle?: Handler) {
     events,
     setPhase: (value: string) => {
       phase = value;
+    },
+    setHandoff: (value: boolean) => {
+      humanHandoff = value;
     },
     advance: (ms: number) => {
       now += ms;
@@ -411,6 +416,7 @@ test('a quoted challenge split across snapshot pages still pauses', async () => 
       );
     }
   });
+  run.setHandoff(true);
   await runPublicSites({ ...run.options, confirmHuman: async () => false });
   expect(run.events).toContain('profile_pause');
   expect(run.events).not.toContain('tab_evaluate');
@@ -739,9 +745,31 @@ test.each([
       );
     }
   });
+  run.setHandoff(true);
   const result = (await runPublicSites(run.options)).results[0]!;
   expect(run.events).not.toContain('profile_pause');
   expect(result.status).toBe('PASS');
+});
+
+test('a challenge does not pause when human handoff is off', async () => {
+  const run = mock('pixelscan', ({ name }) => {
+    if (name === 'tab_snapshot') {
+      return reply(
+        {
+          url: run.rules.url,
+          snapshot: '- heading "Verify you are human"',
+          nextOffset: null,
+        },
+        true,
+      );
+    }
+  });
+  const report = await runPublicSites(run.options);
+  expect(run.events).not.toContain('profile_pause');
+  expect(run.events).toContain('tab_scroll');
+  expect(run.events).toContain('tab_wait');
+  expect(run.events).toContain('tab_evaluate');
+  expect(report.results[0]!.status).toBe('PASS');
 });
 
 const verifyPrompt = '- heading "Verify you’re human."';
@@ -766,6 +794,7 @@ function challengeRun(prompt = verifyPrompt, screenshotFailure?: number) {
       return failure('Image unavailable.');
     }
   });
+  run.setHandoff(true);
   return run;
 }
 

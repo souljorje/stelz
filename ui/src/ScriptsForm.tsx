@@ -9,12 +9,20 @@ const grants = {
   scripts: {
     key: 'allowScripts',
     title: 'Scripts',
+    label: 'Allow scripts',
     help: 'Lets an agent run JavaScript with tab_evaluate and tab_init_script. A registered tab_init_script stays until its tab closes.',
   },
   files: {
     key: 'allowFiles',
     title: 'Files',
+    label: 'Allow files',
     help: 'Allows uploads and downloads in this profile’s files/ folder. Stelz captures downloads while this setting is on. Turning it off keeps saved files.',
+  },
+  handoff: {
+    key: 'humanHandoff',
+    title: 'Human handoff',
+    label: 'Human handoff',
+    help: 'When on, the agent asks you to sign in. Human verification always requires your help.',
   },
 } as const;
 
@@ -34,7 +42,7 @@ export function ProfileGrantForm({
   const [selection, setSelection] = useState<boolean | null>(null);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
-  const { key, title, help } = grants[grant];
+  const { key, title, label, help } = grants[grant];
   const setting = title.toLowerCase();
   const selected = selection ?? profile[key];
   const pending = busy || !!profile.pendingAction;
@@ -73,7 +81,7 @@ export function ProfileGrantForm({
             aria-describedby={`${id}-help ${id}-status`}
             onChange={(event) => void change(event.target.checked)}
           />
-          Allow {setting}
+          {label}
         </label>
         <p className="field-help" id={`${id}-help`}>
           {help} Only you can change this setting.

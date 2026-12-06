@@ -76,6 +76,7 @@ export async function evaluatePublicPage({
     }) as Promise<ToolReply>;
   };
   const status = textResult(await request('profile_acquire'));
+  const humanHandoff = status.humanHandoff === true;
   const call = async (name: string, args?: Record<string, unknown>) =>
     textResult(await request(name, args));
   try {
@@ -118,7 +119,7 @@ export async function evaluatePublicPage({
         return pending('The original target tab is unavailable.');
       }
       const { url, nodes } = await observePage(request, tabId);
-      if (humanChallenge(nodes)) {
+      if (humanHandoff && humanChallenge(nodes)) {
         return pending('Human authentication is unconfirmed.');
       }
       if (!samePage(rules.url, url)) {

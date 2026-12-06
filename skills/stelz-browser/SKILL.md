@@ -37,7 +37,7 @@ Run `stelz setup` only in a terminal. MCP tools do not download prerequisites.
    3. Target elements by role and name (`target`). Use a ref only if the last result showed it.
    4. If an expected change is not in the diff yet, use `tab_wait`. Do not poll with snapshots.
    5. Use `scope` or `contains` on long pages.
-   6. Ask for a screenshot only when the layout matters.
+   6. If a visual control has no target, take a fresh viewport screenshot with `tab_screenshot` and `scale: "css"`. Pass its point as `coordinates` to `tab_click`. See [Click from a screenshot](https://github.com/souljorje/stelz/blob/main/docs/mcp.md#click-from-a-screenshot).
 
    See [Targets](https://github.com/souljorje/stelz/blob/main/docs/mcp.md#targets), [Refs](https://github.com/souljorje/stelz/blob/main/docs/mcp.md#refs), [Observe](https://github.com/souljorje/stelz/blob/main/docs/mcp.md#observe), [Wait](https://github.com/souljorje/stelz/blob/main/docs/mcp.md#wait), and [Snapshots](https://github.com/souljorje/stelz/blob/main/docs/mcp.md#snapshots).
 8. When you finish, or before another agent takes over, call `profile_release({profileId, controlHandle})`. Leave the browser open.
@@ -54,7 +54,13 @@ Run `stelz setup` only in a terminal. MCP tools do not download prerequisites.
 
 ## Human authentication
 
-1. When a page needs a person, for example to sign in, call `profile_pause({profileId, controlHandle})`.
+Read `humanHandoff` in `profile_status`. Only a person changes this setting, in the CLI or UI.
+
+If `humanHandoff` is on, use the steps below for sign-in. If it is off, follow the task instructions for routine sign-in.
+
+Always use the steps below when the page requires human verification.
+
+1. Call `profile_pause({profileId, controlHandle})` before the operator uses the page.
 2. Tell the operator what to do in that browser window. [Find a profile's windows](https://github.com/souljorje/stelz/blob/main/docs/ui.md#find-a-profiles-windows) tells them how to find it.
 3. Wait for the operator. Then call `profile_resume({profileId, controlHandle})`.
 4. After the resume, read a full `tab_snapshot` before the next action.
