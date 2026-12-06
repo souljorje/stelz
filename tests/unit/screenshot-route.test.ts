@@ -8,14 +8,16 @@ const server = readFileSync(
 const start = server.indexOf("app.get('/tabs/:tabId/screenshot',");
 const end = server.indexOf('\n});', start) + '\n});'.length;
 const registerRoute = new Function(
-  'app',
   'sessions',
   'normalizeUserId',
   'findTab',
   'pluginEvents',
   'log',
   'handleRouteError',
-  server.slice(start, end),
+  `let handler;
+  const app = { get(_path, callback) { handler = callback; } };
+  ${server.slice(start, end)}
+  return handler;`,
 );
 
 type Query = Record<string, unknown>;
@@ -47,19 +49,7 @@ async function screenshot(query: Query) {
     json: (payload: unknown) => (result.payload = payload),
     send: (payload: Buffer) => (result.payload = payload),
   };
-  let pending: Promise<void> | undefined;
-  registerRoute(
-    {
-      get: (
-        _path: string,
-        handler: (req: unknown, res: unknown) => Promise<void>,
-      ) => {
-        pending = handler(
-          { query, params: { tabId: 'fixture-tab' } },
-          response,
-        );
-      },
-    },
+  const handler = registerRoute(
     new Map([['fixture-user', {}]]),
     () => 'fixture-user',
     () => ({ tabState: { page } }),
@@ -68,9 +58,11 @@ async function screenshot(query: Query) {
     (error: unknown) => {
       throw error;
     },
-  );
-  expect(pending).toBeDefined();
-  await pending;
+  ) as (
+    request: { query: Query; params: { tabId: string } },
+    res: typeof response,
+  ) => Promise<void>;
+  await handler({ query, params: { tabId: 'fixture-tab' } }, response);
   return result;
 }
 
