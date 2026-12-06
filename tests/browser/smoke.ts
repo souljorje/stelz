@@ -27,6 +27,14 @@ import { assertSingleStartupWindow } from '#tests/helpers/startup-window.ts';
 import { assertTestHome, createTestHome } from '#tests/helpers/test-home.ts';
 
 import { runTyping } from './typing.ts';
+
+const { PNG } = require('playwright-core/lib/utilsBundle') as {
+  PNG: {
+    sync: {
+      read(input: Buffer): { width: number; height: number; data: Buffer };
+    };
+  };
+};
 const root = resolve(import.meta.dir, '../..');
 // Package acceptance lends a home that the installed CLI prepared.
 const lent = !!process.env.STELZ_TEST_HOME;
@@ -556,6 +564,48 @@ try {
   );
   report.push({
     check: 'A viewport screenshot and a coordinate click use the same pixels',
+    result: 'passed',
+  });
+
+  const region = { x: 200, y: 20, width: 64, height: 48 };
+  const { devicePixelRatio: ratio } = (await observed('before-profile-01'))
+    .window as { devicePixelRatio: number };
+  const cropped = (await a.client.callTool({
+    name: 'tab_screenshot',
+    arguments: { tabId: work, region },
+  })) as CallToolResult;
+  const [cropImage, cropMetadata] = cropped.content;
+  assert(
+    !cropped.isError &&
+      cropped.content.length === 2 &&
+      cropImage?.type === 'image' &&
+      cropImage.mimeType === 'image/png' &&
+      cropMetadata?.type === 'text' &&
+      cropMetadata.text === JSON.stringify({ region, ratio }),
+    'Screenshot region has unexpected content or metadata',
+  );
+  const crop = PNG.sync.read(Buffer.from(cropImage.data, 'base64'));
+  assert(
+    crop.width === Math.round(region.width * ratio) &&
+      crop.height === Math.round(region.height * ratio),
+    'Screenshot region does not match its device pixel dimensions',
+  );
+  for (const [x, y, rgba] of [
+    [218, 34, 'ff0088ff'],
+    [237, 53, 'ff0088ff'],
+    [214, 40, '112233ff'],
+    [228, 58, '112233ff'],
+  ] as const) {
+    const col = Math.round((x - region.x) * ratio);
+    const row = Math.round((y - region.y) * ratio);
+    const offset = (row * crop.width + col) * 4;
+    assert(
+      crop.data.toString('hex', offset, offset + 4) === rgba,
+      `Screenshot region has the wrong pixel at viewport point ${x},${y}`,
+    );
+  }
+  report.push({
+    check: 'A screenshot region has the expected device pixels',
     result: 'passed',
   });
   // The click leaves the pointer on the header. Each scroll must still move the feed below it.

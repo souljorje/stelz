@@ -308,7 +308,15 @@ export const entries: readonly Entry[] = [
         },
         required: ['x', 'y'],
         additionalProperties: false,
-        description: 'Point in viewport CSS pixels from the top-left corner.',
+        description: 'Viewport CSS pixels from top left.',
+      },
+      expected_role: {
+        type: 'string',
+        description: 'Check the target ARIA role.',
+      },
+      expected_accessible_name: {
+        type: 'string',
+        description: 'Check the target accessible name.',
       },
       button: {
         type: 'string',
@@ -318,8 +326,8 @@ export const entries: readonly Entry[] = [
     },
     deadline: observedLimit(ACTION_LIMIT_MS),
     description:
-      'Click an element or a viewport point in a Camoufox tab. Pass exactly one of target, ref, selector, and coordinates. ' +
-      'For coordinates, read a fresh viewport image with tab_screenshot and scale set to css. Use expected_role or expected_accessible_name only for element clicks.',
+      'Click an element or a viewport point in a Camoufox tab. Pass one of target, ref, selector, coordinates. ' +
+      'For coordinates, take a fresh CSS-scale tab_screenshot. Element checks require an element.',
   }),
   entry('tab_type', 'camofox_type', 'core', {
     extraProperties: { mode: typingMode, target, observe },
@@ -340,11 +348,30 @@ export const entries: readonly Entry[] = [
   }),
   entry('tab_scroll', 'camofox_scroll', 'core'),
   entry('tab_screenshot', 'camofox_screenshot', 'core', {
+    description:
+      'Take a screenshot of a Camoufox page. For detail, use a region with a long edge up to about 700 CSS px. ' +
+      'Viewport x = region.x + original image x ÷ returned ratio, and likewise for y.',
     extraProperties: {
+      fullPage: {
+        type: 'boolean',
+        description: 'Full scrollable page. Default false.',
+      },
       scale: {
         type: 'string',
         enum: ['device', 'css'],
-        description: 'Default device. Use css to match click coordinates.',
+        description: 'Default device.',
+      },
+      region: {
+        type: 'object',
+        properties: {
+          x: { type: 'number' },
+          y: { type: 'number' },
+          width: { type: 'number' },
+          height: { type: 'number' },
+        },
+        required: ['x', 'y', 'width', 'height'],
+        additionalProperties: false,
+        description: 'Viewport CSS px from top left.',
       },
     },
   }),

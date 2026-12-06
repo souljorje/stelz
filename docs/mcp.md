@@ -87,7 +87,8 @@ Run `bun scripts/mcp-tools.ts` to regenerate this table from the catalog. A unit
 - `tab_snapshot` has its own arguments. See [Snapshots](#snapshots).
 - Element actions accept a [`target`](#targets). Element actions and `tab_press` accept [`observe`](#observe). See [Files](#files).
 - `tab_wait` accepts a `target` or `contains` condition. See [Wait](#wait).
-- `tab_screenshot` takes `fullPage`. The table ids for `tab_table_rows` come from `tab_snapshot` with `includeStructure`.
+- `tab_screenshot` takes `fullPage`, `scale`, and [`region`](#capture-a-screenshot-region).
+- The table ids for `tab_table_rows` come from `tab_snapshot` with `includeStructure`.
 - `tab_type` accepts `mode`. See [Typing](configuration/typing.md).
 - Stelz holds `tab_activate` and every upstream tool that it has not reviewed. It lists none of them. Stelz excludes tools for cookies, storage, raw file paths, and the viewport. Cookie import and storage import stay in the CLI or UI.
 - A call with a `progressToken` gets a progress notification every 10 seconds until it ends.
@@ -100,7 +101,7 @@ Run `bun scripts/mcp-tools.ts` to regenerate this table from the catalog. A unit
 - `tab_snapshot`: the first line is JSON with `url`, `refsCount`, `truncated`, `nextOffset`, `viewId`, and `baseline`. `nextOffset` appears only when more text remains. `baseline` appears only when it is `true`. The page text follows as plain text, not JSON-escaped. A screenshot, when present, is an image block. See [Snapshots](#snapshots).
 - A `tab_click` that fails its `expected_role` or `expected_accessible_name` check, and a failed `tab_extract`, do not return the page. Their reply has `hint`: `Read tab_snapshot for the current page.`
 - An action with `observe` `diff` (the default) is one text block with three parts: one line of compact JSON with the result of the action, the snapshot header line, and the page text. If the read of the page failed, the second line is a note instead. See [Observe](#observe).
-- `tab_screenshot`: one image block.
+- `tab_screenshot` returns one PNG image block. A [region capture](#capture-a-screenshot-region) also returns one JSON text line.
 - A failed call returns `isError: true` and one text block. A location failure is JSON with `error` and `location`.
 - Results have no `structuredContent`.
 
@@ -201,6 +202,19 @@ Run `bun scripts/mcp-tools.ts` to regenerate this table from the catalog. A unit
 
 Coordinates support left clicks. Use an element target for right clicks and expected-role or expected-name checks.
 The default screenshot scale is `"device"`.
+
+#### Capture a screenshot region
+
+For small details, use `region: { x, y, width, height }` with a long edge up to about 700 CSS pixels.
+Measure from the top-left corner of the viewport. Omit `fullPage` or set it to `false`.
+
+The text line gives the CSS `region` and the `ratio` of image pixels to CSS pixels.
+Use the original image coordinates to calculate the point for `tab_click`.
+
+```text
+x = region.x + image x ÷ ratio
+y = region.y + image y ÷ ratio
+```
 
 ## Observe
 

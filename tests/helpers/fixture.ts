@@ -105,6 +105,10 @@ export async function fixture(port: number) {
       const label = /^[a-z0-9-]{1,64}$/.test(candidate)
         ? ` — ${candidate}`
         : '';
+      const screenshotTarget =
+        candidate === 'scroll'
+          ? '<div aria-hidden="true" style="position:fixed;left:196px;top:16px;width:80px;height:64px;background:#123"><div style="position:absolute;left:20px;top:16px;width:24px;height:24px;background:#f08"></div></div>'
+          : '';
       const files = url.searchParams.has('files')
         ? `
 <section>
@@ -143,7 +147,7 @@ export async function fixture(port: number) {
         `<!doctype html><html lang="en"><meta charset="utf-8"><title>Camoufox acceptance fixture${label}</title>
 <style>body{margin:0;overflow:hidden;font:18px system-ui}header{height:100px}main{position:absolute;top:100px;bottom:0;left:0;right:0;overflow:auto}article{width:6000px;min-height:6000px;padding:0 20px}
 section{margin:30px 0}button,input,textarea{font:inherit;margin:6px;padding:8px}label{display:block}#editable{border:1px solid;padding:10px;width:400px}</style>
-<header><button id="header">Header control</button><p id="position">Scroll position: x=0 y=0</p></header>
+<header><button id="header">Header control</button><p id="position">Scroll position: x=0 y=0</p>${screenshotTarget}</header>
 <main><article><h1>Camoufox acceptance fixture${label}</h1><p>Harmless local test data.</p>
 <button id="begin">Reveal controls</button><section id="task" hidden><label>Extra field <input></label><button>Extra action</button></section>
 <section><h2>Profile storage</h2><form id="marker-form"><label>Profile marker <input id="marker" required></label><button id="save" type="submit">Save profile marker</button></form><p id="marker-status">Storage marker is incomplete</p></section>

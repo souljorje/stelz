@@ -256,6 +256,14 @@ test('a result without an observation keeps its format, and images stay image bl
   ).toEqual([image]);
 });
 
+test('a screenshot region returns a standard image block and one metadata line', () => {
+  const image = { type: 'image' as const, data: 'aW1h', mimeType: 'image/png' };
+  const metadata = '{"region":{"x":1,"y":2,"width":10,"height":20},"ratio":2}';
+  expect(
+    formatResult({ kind: 'image', payload: { ...image, metadata } }),
+  ).toEqual([image, { type: 'text', text: metadata }]);
+});
+
 test('the text of a click with observe diff after a one-element change is at most 2 KB, whatever the size of the page', () => {
   for (const items of [12, 80, 300]) {
     const tracker = createSnapshotTracker(helpers);
