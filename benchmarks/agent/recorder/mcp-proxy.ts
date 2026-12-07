@@ -1,36 +1,19 @@
-// Forward local MCP stdio unchanged. In public runs, restrict tools and release control.
+// Record MCP stdio. Public runs restrict the exposed tools and navigation URL.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import {
-  appendFileSync,
-  type BigIntStats,
-  closeSync,
-  constants as fsConstants,
-  createWriteStream,
-  fstatSync,
-  openSync,
-  readFileSync,
-  statSync,
-  writeFileSync,
-  writeSync,
-} from 'node:fs';
+import { appendFileSync, createWriteStream } from 'node:fs';
 import { constants } from 'node:os';
-import { dirname, join } from 'node:path';
 import { finished } from 'node:stream/promises';
 
 import type { TrajectoryStep } from '#benchmarks/agent/runners/contracts.ts';
-import { parseToolText } from '#tests/helpers/mcp-client.ts';
+import { publicOutOfScopeTool } from '#benchmarks/agent/tasks/public-sites.ts';
 
-import {
-  fingerprintIndex,
-  fingerprints,
-  redactArguments,
-} from './redactions.ts';
+import { redactArguments, sensitiveStrings } from './redactions.ts';
 
 type Message = {
   id?: string | number | null;
   method?: string;
-  params?: { name?: unknown; arguments?: unknown; requestId?: unknown };
+  params?: { name?: unknown; arguments?: unknown };
   result?: {
     isError?: unknown;
     content?: { type?: string; text?: string }[];
@@ -83,124 +66,59 @@ function parse(line: Buffer | string): Message | null {
   }
 }
 
-function toolData(message: Message, parseText = JSON.parse) {
-  const block = message.result?.content?.[0];
-  if (
-    !('error' in message) &&
-    !message.result?.isError &&
-    block?.type === 'text'
-  ) {
-    try {
-      return parseText(block.text ?? '');
-    } catch {
-      // No tool acknowledgement.
-    }
-  }
-}
+type PublicScope = { url: string; tools: readonly string[] };
 
-export const recordingPaths = (prefix: string) => ({
-  trajectory: prefix + '.jsonl',
-  status: prefix + '.status',
-  hashes: join(dirname(prefix), 'recording.hashes'),
-});
+export const recorderCommand = (
+  prefix: string,
+  command: string[],
+  scope?: PublicScope,
+) => [
+  process.execPath,
+  '--no-env-file',
+  import.meta.path,
+  prefix,
+  ...(scope ? [JSON.stringify(scope)] : []),
+  '--',
+  ...command,
+];
 
-export const journalIdentity = ({ dev, ino }: BigIntStats) => `${dev}:${ino}`;
+export const recordingPath = (prefix: string) => prefix + '.jsonl';
+export const recorderPidsPath = (prefix: string) => prefix + '.pids';
 
 async function main([prefix, ...command]: string[]) {
-  const publicFlag = '--public-site=';
-  const siteId = command[0]?.startsWith(publicFlag)
-    ? command.shift()!.slice(publicFlag.length)
-    : null;
+  const scope: PublicScope | undefined =
+    command[0] === '--' ? undefined : JSON.parse(command.shift()!);
   const [separator, executable, ...args] = command;
   if (!prefix || separator !== '--' || !executable) {
     throw Error(
-      'Usage: mcp-proxy.ts <prefix> [--public-site=ID] -- <command...>',
+      'The benchmark recorder needs an output prefix and MCP command.',
     );
   }
-  const publicSite = siteId
-    ? await import('#benchmarks/agent/tasks/public-sites.ts')
-    : null;
-  const inScope = publicSite?.publicScope(siteId!);
-  const { trajectory, status, hashes } = recordingPaths(prefix);
-  const requests = new Map<Id, Call | null>();
-  const failures = new Set<number>();
-  let journal: number | undefined;
-  let index = fingerprintIndex();
-  let outsideScope = false;
-  let acquired:
-    | {
-        id: Id;
-        profileId: string;
-        pending: boolean;
-        handle?: string;
-        cancelled?: boolean;
-      }
-    | undefined;
-  let guard: { id: string; action?: Message & { id: Id } } | undefined;
-  let navigated = false;
-  let humanHandoff = false;
-  let releaseId: string | undefined;
-  let released = false;
-  let shutdown: ReturnType<typeof setTimeout> | undefined;
-  function receipt(mark: string) {
-    const fd = openSync(status, fsConstants.O_WRONLY | fsConstants.O_APPEND);
-    try {
-      writeFileSync(fd, mark + '\n');
-    } finally {
-      closeSync(fd);
-    }
-  }
-  // Record each start before forwarding bytes. A missing end leaves redaction unverified.
-  receipt('+');
-  function writeFailed(kind: 'trajectory' | 'redaction') {
-    const offset = kind === 'trajectory' ? 0 : 1;
-    if (failures.has(offset)) {
+  const trajectory = recordingPath(prefix);
+  const requests = new Map<Id, Call>();
+  const secrets = new Set<string>();
+  let trajectoryFailed = false;
+  function remember(...values: unknown[]) {
+    if (scope) {
       return;
     }
-    failures.add(offset);
-    process.stderr.write(`Benchmark recorder ${kind} write failed.\n`);
-    try {
-      const fd = openSync(status, 'r+');
-      try {
-        writeSync(fd, '1', offset, 'utf8');
-      } finally {
-        closeSync(fd);
+    for (const value of values) {
+      for (const secret of sensitiveStrings(value)) {
+        secrets.add(secret);
       }
-    } catch {
-      process.stderr.write('Benchmark recorder could not update its status.\n');
-    }
-  }
-  try {
-    journal = openSync(hashes, fsConstants.O_RDWR | fsConstants.O_APPEND);
-    if (!publicSite) {
-      index = fingerprintIndex(readFileSync(journal, 'utf8').split('\n'));
-    }
-  } catch {
-    writeFailed('redaction');
-  }
-  function remember(values: unknown[]) {
-    if (publicSite || journal === undefined || failures.has(1)) {
-      return;
-    }
-    try {
-      const fresh = values
-        .flatMap((value) => fingerprints(value))
-        .filter(index.add);
-      if (fresh.length) {
-        writeFileSync(journal, fresh.join('\n') + '\n');
-      }
-    } catch {
-      writeFailed('redaction');
     }
   }
 
-  function fromClient(message: Message | null) {
-    if (publicSite && message?.id != null && message.method !== undefined) {
-      if (requests.has(message.id)) {
-        return false;
-      }
-      requests.set(message.id, null);
+  function redactText(text: string) {
+    for (const secret of [...secrets].sort(
+      (left, right) => right.length - left.length,
+    )) {
+      text = text.replaceAll(secret, '[redacted]');
     }
+    return text;
+  }
+
+  function fromClient(message: Message | null) {
     if (
       message?.id == null ||
       message.method !== 'tools/call' ||
@@ -209,54 +127,30 @@ async function main([prefix, ...command]: string[]) {
       return true;
     }
     const value = message.params.arguments;
-    remember([value]);
+    remember(value);
     const args =
       value && typeof value === 'object' && !Array.isArray(value)
         ? (value as Record<string, unknown>)
         : {};
     const name = message.params.name;
-    const actsOnPage = name === 'tab_click' || name === 'tab_scroll';
     const allowed =
-      !inScope ||
-      (!guard &&
-        (name !== 'profile_acquire' ||
-          (typeof args.profileId === 'string' &&
-            (!acquired ||
-              (!acquired.pending && acquired.profileId === args.profileId)))) &&
-        (!name.startsWith('tab_') || name === 'tab_navigate' || navigated) &&
-        inScope(name, args));
+      !scope ||
+      (scope.tools.includes(name) &&
+        (name !== 'tab_navigate' ||
+          (args.url === scope.url && !Object.hasOwn(args, 'macro'))));
     requests.set(message.id, {
-      tool:
-        publicSite && !publicSite.publicAgentTools.includes(name)
-          ? publicSite.publicOutOfScopeTool
-          : name,
-      arguments: publicSite ? {} : args,
+      tool: allowed ? name : publicOutOfScopeTool,
+      arguments: scope ? {} : args,
       began: performance.now(),
     });
     if (!allowed) {
-      rejectCall(message.id, 'Call is outside the declared task.');
-      return false;
-    }
-    if (publicSite && name === 'profile_acquire') {
-      acquired = {
+      const error = {
+        jsonrpc: '2.0',
         id: message.id,
-        profileId: args.profileId as string,
-        pending: true,
-        handle: acquired?.handle,
+        error: { code: -32602, message: 'Call is outside the declared task.' },
       };
-    }
-    if (publicSite && actsOnPage) {
-      const { profileId, controlHandle, tabId } = args;
-      guard = {
-        id: sendTool('tab_snapshot', {
-          profileId,
-          controlHandle,
-          tabId,
-          collapse: false,
-          maxChars: 80_000,
-        }),
-        action: { ...message, id: message.id },
-      };
+      fromServer(error);
+      write(error);
       return false;
     }
     return true;
@@ -276,34 +170,19 @@ async function main([prefix, ...command]: string[]) {
       return;
     }
     const success = !('error' in message || message.result?.isError);
-    if (publicSite && success && call.tool === 'tab_navigate') {
-      const data = toolData(message);
-      navigated =
-        data?.ok === true && publicSite.reachedPublicPage(siteId!, data.url);
-    }
     const durationMs = Math.round(performance.now() - call.began);
     const blocks = message.result?.content;
     const content = Array.isArray(blocks) ? blocks : [];
-    const wait = publicSite && call.tool === 'tab_wait' && toolData(message);
-    if (content[0] && wait && Object.hasOwn(wait, 'matched')) {
-      delete wait.matched;
-      content[0].text = JSON.stringify(wait);
-    }
     const texts = content.flatMap((block) =>
       block?.type === 'text' && typeof block.text === 'string'
         ? [block.text]
         : [],
     );
-    remember([message.result, message.error, ...texts.map(parse)]);
+    remember(message.result, message.error, ...texts.map(parse));
     try {
-      if (navigated && success && call.tool === 'tab_navigate') {
-        receipt('v');
-      }
-      const { redactText } = index;
-      const safe = !failures.has(1);
       const step: TrajectoryStep = {
-        tool: safe ? redactText(call.tool) : '[redacted]',
-        arguments: safe ? redactArguments(call.arguments, redactText) : {},
+        tool: redactText(call.tool),
+        arguments: redactArguments(call.arguments, redactText),
         status: success ? 'success' : 'error',
         durationMs,
         observationBytes: texts.reduce(
@@ -315,99 +194,43 @@ async function main([prefix, ...command]: string[]) {
       };
       appendFileSync(trajectory, JSON.stringify(step) + '\n', { mode: 0o600 });
     } catch {
-      writeFailed('trajectory');
+      if (!trajectoryFailed) {
+        process.stderr.write('Benchmark recorder trajectory write failed.\n');
+        trajectoryFailed = true;
+      }
     }
   }
 
+  const pidFile = recorderPidsPath(prefix);
+  appendFileSync(pidFile, process.pid + '\n', { mode: 0o600 });
   const server = spawn(executable!, args, {
-    stdio: ['pipe', 'pipe', publicSite ? 'ignore' : 'inherit'],
+    stdio: ['pipe', 'pipe', scope ? 'ignore' : 'inherit'],
   });
+  if (server.pid) {
+    appendFileSync(pidFile, server.pid + '\n', { mode: 0o600 });
+  }
   server.stdin.on('error', () => {
     /* The server can close its input first. */
   });
-  // Own fd 1 so EOF reaches the client while the server can still read stdin.
   const output = createWriteStream('', { fd: 1 });
+  const close = () => {
+    process.stdin.pause();
+    server.stdin.end();
+  };
   const outputClosed = finished(output).catch(() => {
     server.stdout.resume();
-    if (publicSite) {
-      closePublic();
-    }
+    close();
   });
-  const send = (message: object) =>
-    server.stdin.write(JSON.stringify(message) + '\n');
-  function sendTool(name: string, args: Record<string, unknown>) {
-    const id = crypto.randomUUID();
-    send({
-      jsonrpc: '2.0',
-      id,
-      method: 'tools/call',
-      params: { name, arguments: args },
-    });
-    return id;
-  }
-  function sendRelease() {
-    // The server may suppress a cancelled reply. Release with the cached handle.
-    if (
-      !shutdown ||
-      releaseId ||
-      (acquired?.pending && !(acquired.cancelled && acquired.handle))
-    ) {
-      return;
-    }
-    if (!acquired?.handle) {
-      server.stdin.end();
-      return;
-    }
-    releaseId = sendTool('profile_release', {
-      profileId: acquired.profileId,
-      controlHandle: acquired.handle,
-    });
-  }
-  function closePublic() {
-    if (!shutdown) {
-      process.stdin.pause();
-      shutdown = setTimeout(() => server.kill('SIGKILL'), 2_500);
-      sendRelease();
-    }
-  }
   const write = (message: object) =>
     output.write(JSON.stringify(message) + '\n');
-  function rejectCall(id: Id, message: string) {
-    if (!outsideScope) {
-      outsideScope = true;
-      try {
-        receipt('!');
-      } catch {
-        writeFailed('trajectory');
-      }
-    }
-    const error = { jsonrpc: '2.0', id, error: { code: -32602, message } };
-    fromServer(error);
-    write(error);
-  }
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
-    process.on(signal, publicSite ? closePublic : () => server.kill(signal));
+    process.on(signal, close);
   }
   try {
     const closed = once(server, 'close');
-    if (publicSite) {
+    if (scope) {
       observeLines(process.stdin, (line) => {
-        const message = parse(line);
-        if (!message || shutdown) {
-          return;
-        }
-        if (message.method === 'notifications/cancelled') {
-          const requestId = message.params?.requestId;
-          if (guard?.action && requestId === guard.action.id) {
-            requests.delete(guard.action.id);
-            guard.action = undefined;
-            return;
-          }
-          if (acquired?.pending && requestId === acquired.id) {
-            acquired.cancelled = true;
-          }
-        }
-        if (fromClient(message)) {
+        if (!server.stdin.writableEnded && fromClient(parse(line))) {
           server.stdin.write(line.toString('utf8') + '\n');
         }
       });
@@ -416,102 +239,39 @@ async function main([prefix, ...command]: string[]) {
         if (!message) {
           return;
         }
-        if (releaseId && message.id === releaseId && !message.method) {
-          released = toolData(message)?.released === true;
-          server.stdin.end();
-          return;
-        }
-        if (guard && message.id === guard.id && !message.method) {
-          const { action } = guard;
-          guard = undefined;
-          if (
-            action &&
-            !shutdown &&
-            !process.stdin.readableEnded &&
-            !output.destroyed
-          ) {
-            if (
-              publicSite.clearPublicSnapshot(
-                siteId!,
-                toolData(message, parseToolText),
-                humanHandoff,
-              )
-            ) {
-              send(action);
-            } else {
-              rejectCall(action.id, 'The pre-action page check failed.');
-            }
-          }
-          return;
-        }
-        if (
-          acquired?.pending &&
-          message.id === acquired.id &&
-          !message.method &&
-          ('result' in message || 'error' in message)
-        ) {
-          acquired.pending = false;
-          const data = toolData(message);
-          // The acquire result carries the profile's humanHandoff switch.
-          humanHandoff = data?.humanHandoff === true;
-          const handle = data?.controlHandle;
-          if (typeof handle === 'string' && handle) {
-            acquired.handle = handle;
-          }
-          sendRelease();
-        }
         fromServer(message);
         if (Array.isArray(message.result?.tools)) {
           message.result.tools = message.result.tools.filter(({ name }) =>
-            publicSite.publicAgentTools.includes(name),
+            scope.tools.includes(name),
           );
         }
         if (typeof message.result?.instructions === 'string') {
           message.result.instructions =
-            'Use the profile, tab, and steps in the benchmark prompt. The recorder releases control.';
+            'Use the profile, tab, and goal in the benchmark prompt.';
         }
-        if (!output.writableEnded) {
+        if (!output.destroyed && !output.writableEnded) {
           write(message);
         }
       });
-      server.stdout.once('end', () => output.end());
-      process.stdin.once('end', closePublic);
     } else {
-      // The pipes forward bytes independently of the observers' line boundaries.
       observeLines(process.stdin, (line) => fromClient(parse(line)));
       observeLines(server.stdout, (line) => fromServer(parse(line)));
-      process.stdin.once('end', () => server.stdin.end());
-      server.stdout.once('end', () => output.end());
       process.stdin.pipe(server.stdin, { end: false });
       server.stdout.pipe(output, { end: false });
     }
+    process.stdin.once('end', close);
+    server.stdout.once('end', () => output.end());
     const [code, signal] = (await closed) as [
       number | null,
       NodeJS.Signals | null,
     ];
     await outputClosed;
-    if (journal !== undefined && !failures.has(1)) {
-      try {
-        const id = journalIdentity(fstatSync(journal, { bigint: true }));
-        if (journalIdentity(statSync(hashes, { bigint: true })) !== id) {
-          throw Error('Recorder journal changed');
-        }
-        if (acquired) {
-          receipt(released ? 'r' : 'x');
-        }
-        receipt(`-${id}`);
-      } catch {
-        writeFailed('redaction');
-      }
-    }
     return (
-      code || (signal ? 128 + constants.signals[signal] : failures.size ? 1 : 0)
+      code ||
+      (signal ? 128 + constants.signals[signal] : 0) ||
+      (trajectoryFailed ? 1 : 0)
     );
   } finally {
-    clearTimeout(shutdown);
-    if (journal !== undefined) {
-      closeSync(journal);
-    }
     process.stdin.unpipe(server.stdin);
     process.stdin.pause();
   }

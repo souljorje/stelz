@@ -1,0 +1,60 @@
+import type { PublicVerdict } from '#benchmarks/agent/evaluators/public-site.ts';
+import type { RunStatus, Usage } from '#benchmarks/agent/runners/contracts.ts';
+import type { RunOutcome } from '#benchmarks/shared/run-report.ts';
+
+export const schemaVersion = 2;
+
+export type Result = {
+  schemaVersion: number;
+  task_id: string;
+  task_version?: number;
+  task: string;
+  agent_final_answer: string | null;
+  action_history: {
+    step: number;
+    phase: number;
+    tool: string;
+    arguments: Record<string, unknown>;
+    action_status: 'SUCCESS' | 'FAILED';
+    durationMs: number;
+    observationBytes: number;
+    observationImages: number;
+    screenshot: string | null;
+  }[];
+  repetition: number;
+  runner: {
+    provider: string;
+    model: string;
+    effort: string;
+    stack: string;
+    harnessVersion?: string | null;
+  };
+  environment: Record<string, unknown> & { capabilities: string[] | null };
+  outcome: RunOutcome;
+  reason: string | null;
+  evaluation: { type: string; checks: Record<string, boolean> };
+  publicSite?: PublicVerdict;
+  timing: { startedAt: string; elapsedMs: number };
+  usage?: Usage;
+  metrics: {
+    observationBytes: number;
+    observationImages: number;
+    humanInterventions: number | null;
+  };
+  phases: {
+    status: RunStatus | 'not_run';
+    durationMs: number | null;
+    loadedExtras?: string[];
+  }[];
+  lifecycle: Record<string, unknown>[];
+  rankingExclusions: string[];
+  issues: (
+    | 'out_of_scope_tool'
+    | 'harness_error'
+    | 'timeout'
+    | 'isolation_leak'
+    | 'cleanup_leftover'
+    | 'infrastructure'
+  )[];
+  cleanup: boolean;
+};

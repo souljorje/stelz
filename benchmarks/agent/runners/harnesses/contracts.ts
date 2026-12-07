@@ -1,0 +1,83 @@
+import { join } from 'node:path';
+
+import { type Usage, usageKeys } from '#benchmarks/agent/runners/contracts.ts';
+import { writeReportJson } from '#benchmarks/shared/run-report.ts';
+
+export type Workspace = {
+  path: string;
+  tools: readonly string[];
+  model: string;
+  contextWindow?: number;
+  mcp: string[];
+};
+
+export type AttemptOutput = {
+  usage: Usage | null;
+  loadedExtras: Set<string>;
+  error?: string;
+};
+
+export type Harness = {
+  id: string;
+  binary: string;
+  efforts: (model: string) => readonly string[];
+  prepare: (ws: Workspace) => void;
+  command: (run: {
+    model: string;
+    effort: string;
+    prompt: string;
+    ws: Workspace;
+  }) => { argv: string[]; env?: Record<string, string>; cwd?: string };
+  read: (event: unknown, out: AttemptOutput) => void;
+  preflight?: (model: string) => Promise<{ contextWindow?: number } | void>;
+};
+
+export function stdio([command, ...args]: string[]) {
+  return { command: command!, args, env: {} };
+}
+
+export function writeMcp(path: string, command: string[], extras = {}) {
+  writeReportJson(join(path, 'mcp.json'), {
+    mcpServers: { stelz: { ...stdio(command), ...extras } },
+  });
+}
+
+export const object = (value: unknown): Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+export const array = (value: unknown): unknown[] =>
+  Array.isArray(value) ? value : [];
+export const count = (value: unknown) =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+    ? value
+    : null;
+
+export function addUsage(out: AttemptOutput, values: Partial<Usage>) {
+  const total = Object.fromEntries(
+    usageKeys
+      .filter((key) => key !== 'totalTokens')
+      .map((key) => {
+        const previous = out.usage?.[key] ?? null;
+        const amount = values[key] ?? null;
+        return [
+          key,
+          amount === null && previous === null
+            ? null
+            : (previous ?? 0) + (amount ?? 0),
+        ];
+      }),
+  ) as Omit<Usage, 'totalTokens'>;
+  const { inputTokens, outputTokens } = total;
+  out.usage = {
+    ...total,
+    totalTokens:
+      inputTokens === null || outputTokens === null
+        ? null
+        : inputTokens +
+          outputTokens +
+          (total.reasoningTokens ?? 0) +
+          (total.cacheReadTokens ?? 0) +
+          (total.cacheWriteTokens ?? 0),
+  };
+}

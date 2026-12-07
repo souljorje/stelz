@@ -1,17 +1,16 @@
 // Opt-in live checks through the same MCP connection used by browser clients.
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-
-import { type SiteId, SITES } from '#benchmarks/public-sites/sites/index.ts';
+import { SITES } from '#benchmarks/public-sites/sites/index.ts';
+import type { SiteId } from '#benchmarks/public-sites/sites/index.ts';
 import {
   readReportRuntime,
+  reportDirectory,
   reportEnvironment,
   type RunOutcome,
 } from '#benchmarks/shared/run-report.ts';
+import { connectStelz, stelzCli } from '#benchmarks/shared/stelz-cli.ts';
 import { STELZ_VERSION } from '#src/versions.ts';
 import { dedicatedProxyInputs } from '#tests/helpers/dedicated-proxy.ts';
 import { routeProfileTools } from '#tests/helpers/mcp-client.ts';
@@ -36,11 +35,6 @@ import { persist } from './report.ts';
 import { type Verdict } from './site.ts';
 
 const ROOT = resolve(import.meta.dir, '../..');
-const cliArgs = [
-  '--no-env-file',
-  process.env.STELZ_TEST_CLI || join(ROOT, 'src/cli/cli.ts'),
-];
-
 export type ToolReply = {
   isError?: boolean;
   content: Array<{
@@ -159,75 +153,28 @@ export function publicRunPassed(report: PublicReport, site?: SiteId): boolean {
   );
 }
 
-function serviceEnvironment(home: string): Record<string, string> {
-  const env: Record<string, string> = { STELZ_HOME: assertTestHome(home) };
-  for (const key of [
-    'PATH',
-    'HOME',
-    'LANG',
-    'LC_ALL',
-    'LC_CTYPE',
-    'TMPDIR',
-    'CAMOUFOX_EXECUTABLE',
-  ]) {
-    if (process.env[key]) {
-      env[key] = process.env[key]!;
-    }
-  }
-  return env;
-}
-
-async function profileCommand(
-  home: string,
-  ...args: string[]
-): Promise<string> {
-  const child = Bun.spawn([process.execPath, ...cliArgs, ...args], {
-    cwd: ROOT,
-    env: serviceEnvironment(home),
-    stdout: 'pipe',
-    stderr: 'pipe',
+function publicCli(home: string, signal?: AbortSignal) {
+  const browser = process.env.CAMOUFOX_EXECUTABLE;
+  return stelzCli(home, {
+    signal,
+    cliPath: process.env.STELZ_TEST_CLI || undefined,
+    env: browser ? { CAMOUFOX_EXECUTABLE: browser } : undefined,
   });
-  const [out, error, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  if (code) {
-    throw Error(
-      error.trim() || out.trim() || 'The public test profile command failed.',
-    );
-  }
-  return out;
 }
 
-async function profileStatus(
-  profile: string,
-  home: string,
-): Promise<Record<string, unknown>> {
-  return JSON.parse(await profileCommand(home, 'status', profile));
+async function profileStatus(profile: string, home: string) {
+  return publicCli(home).json<Record<string, unknown>>(['status', profile]);
 }
 
 async function connectMcp(
   profile: string,
   home: string,
 ): Promise<PublicConnection> {
-  const client = routeProfileTools(
-    new Client({ name: 'stelz-public-sites', version: STELZ_VERSION }),
-    profile,
+  const client = await connectStelz(
+    publicCli(home).mcpCommand('core,tab_evaluate'),
+    'stelz-public-sites',
   );
-  try {
-    await client.connect(
-      new StdioClientTransport({
-        command: process.execPath,
-        args: [...cliArgs, 'mcp', '--tools', 'core,tab_evaluate'],
-        env: serviceEnvironment(home),
-        stderr: 'inherit',
-      }),
-    );
-  } catch (error) {
-    await client.close().catch(() => {});
-    throw error;
-  }
+  routeProfileTools(client, profile);
   return {
     call: (name, args, timeout = 180_000) =>
       client.callTool({ name, arguments: args }, undefined, {
@@ -344,7 +291,9 @@ async function finishRun(
         if (options.stop) {
           await options.stop(profile, home);
         } else {
-          await profileCommand(home, 'stop', profile);
+          const cli = publicCli(home);
+          cli.adopt(profile);
+          await cli.stop(profile);
         }
       }
       const stopped = await shutdownStatus();
@@ -403,7 +352,7 @@ export async function runPublicSites(
   const stamp = () => new Date(now()).toISOString();
   const home = assertTestHome(options.home);
   const outputDir = resolve(
-    options.outputDir ?? mkdtempSync(join(tmpdir(), 'stelz-public-sites-')),
+    options.outputDir ?? reportDirectory('public-sites-'),
   );
   mkdirSync(outputDir, { recursive: true, mode: 0o700 });
   const report: PublicReport = {
@@ -581,13 +530,13 @@ if (import.meta.main) {
       let mayBeRunning = false;
       const redact = proxy ? proxyRedactor([proxy]) : undefined;
       const secrets = join(home, 'secrets.env');
-      const command = profileCommand.bind(null, home);
       const abort = new AbortController(),
         onInt = () => abort.abort('SIGINT'),
         onTerm = () => abort.abort('SIGTERM');
       process.once('SIGINT', onInt);
       process.once('SIGTERM', onTerm);
       const status = () => profileStatus(profile, home);
+      const cli = publicCli(home, abort.signal);
       try {
         const report = await runPublicSites({
           profile,
@@ -596,6 +545,11 @@ if (import.meta.main) {
           site: args.site,
           redact,
           signal: abort.signal,
+          stop: async (id) => {
+            if (!(await cli.stop(id))) {
+              throw Error('The benchmark profile did not confirm shutdown.');
+            }
+          },
           launch: async (environment, markStart) => {
             if (proxy) {
               writePrivate(
@@ -606,9 +560,11 @@ if (import.meta.main) {
                     : ''),
               );
             }
-            await command('setup', '--yes');
+            await cli.call(['setup', '--yes']);
             if (needsProfile) {
-              await command('profile', 'create', profile, '--direct');
+              await cli.create(profile);
+            } else {
+              cli.adopt(profile);
             }
             Object.assign(environment, readReportRuntime(home));
             mayBeRunning = (await status()).phase !== 'stopped';
@@ -617,15 +573,12 @@ if (import.meta.main) {
                 'The public test profile must be stopped before launch.',
               );
             }
-            await command('profile', 'config', profile, '--allow-scripts');
+            await cli.call(['profile', 'config', profile, '--allow-scripts']);
             environment.scriptsOptIn =
               'The dedicated public-check profile enables scripts for read-only DOM checks on every site. Sites whose results a script could change are read once after a script-free completion signal. Each check has a 120-second deadline.';
             markStart();
             mayBeRunning = true;
-            const started = JSON.parse(await command('start', profile));
-            if (typeof started.instanceId !== 'string' || !started.instanceId) {
-              throw Error('Start did not return a browser lifetime ID.');
-            }
+            const started = await cli.start(profile);
             return started.instanceId;
           },
         });

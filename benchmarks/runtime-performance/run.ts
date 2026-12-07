@@ -1,24 +1,19 @@
 import { dlopen, ptr } from 'bun:ffi';
 // Local runtime baseline. Run from the worktree root under the browser lock.
 import assert from 'node:assert/strict';
-import {
-  cpSync,
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-} from 'node:fs';
-import { cpus, loadavg, tmpdir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { cpSync, existsSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { cpus, loadavg } from 'node:os';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import {
   classifyOutcome,
   readReportRuntime,
+  reportDirectory,
   reportEnvironment,
   writeReportPair,
 } from '#benchmarks/shared/run-report.ts';
+import { stelzCli } from '#benchmarks/shared/stelz-cli.ts';
 import type { ToolResult } from '#src/browser/catalog.ts';
 import {
   readDarwinBsdInfo,
@@ -49,14 +44,14 @@ const events = [
   'session created',
 ] as const;
 const phaseNames = [
-  'SDK entry to supervisor birth',
+  'CLI launch to supervisor birth',
   'Supervisor birth to Node server birth',
   'Node server birth to listen',
   'Server listen to launcher entry',
   'Launcher entry to browser launched',
   'Browser launched to context prepared and verified',
   'Session created to Ready',
-  'Ready to SDK return',
+  'Ready to CLI return',
 ];
 const roles = ['supervisor', 'server', 'browserDescendants'] as const;
 type Action = (typeof actions)[number];
@@ -152,7 +147,7 @@ while (tiers.at(-1)! < maxProfiles) {
   tiers.push(Math.min(tiers.at(-1)! * 2, maxProfiles));
 }
 
-const output = mkdtempSync(join(tmpdir(), 'stelz-runtime-performance-'));
+const output = reportDirectory('runtime-');
 const loadStart = loadavg();
 const startedAt = new Date().toISOString();
 // Set the isolated service environment before any runtime module captures it.
@@ -473,7 +468,6 @@ process.on('SIGINT', onInterrupt);
 process.on('SIGTERM', onTerminate);
 const runs: Repetition[] = [];
 const resourceTiers: Tier[] = [];
-const owned = new Set<string>();
 const cpuInfo = cpus();
 const environment = {
   stelzVersion: STELZ_VERSION,
@@ -507,7 +501,7 @@ try {
   environment.machTimebase = sampler.timebase;
 
   runPhase = 'setup';
-  const serviceHome = (home = createTestHome('service', output));
+  const serviceHome = (home = createTestHome('stelz-runtime'));
   process.env.STELZ_HOME = serviceHome;
   const { projectCache } = await import('#tests/helpers/runtime-cache.ts');
   const cache = projectCache();
@@ -560,53 +554,28 @@ try {
   runPhase = 'fixture';
   http = await fixture(0);
   const origin = http.url;
-  const sdk = await import('#src/sdk/index.ts');
   const { createSdk } = await import('#src/sdk/client.ts');
   const { connectLocal } = await import('#src/sdk/local-connection.ts');
-  const { ensureProfile } =
-    await import('#src/profiles/profile-configuration.ts');
   const {
     assertRunning,
     running,
     status: runtimeStatus,
-    stop: stopRuntime,
   } = await import('#src/runtime/runtime.ts');
 
-  async function create(profileId: string) {
-    interruption.signal.throwIfAborted();
-    const { created, profile } = await ensureProfile({
-      id: profileId,
-      direct: true,
-    });
-    if (created) {
-      owned.add(profileId);
-    }
-    assert(
-      created &&
-        !profile.proxyEnv &&
-        !profile.expectedIPEnv &&
-        !profile.allowScripts,
-      `${profileId}: expected a new direct profile with scripts off.`,
-    );
-  }
+  const {
+    create,
+    start: startReady,
+    stop: stopOwned,
+    owned,
+  } = stelzCli(serviceHome, {
+    signal: interruption.signal,
+    env: { CAMOUFOX_EXECUTABLE: process.env.CAMOUFOX_EXECUTABLE! },
+  });
   async function stop(profileId: string) {
     assert(
-      owned.has(profileId),
-      `${profileId}: refusing to stop a profile this run did not create.`,
-    );
-    assert(
-      (await stopRuntime(profileId)).phase === 'stopped',
+      await stopOwned(profileId),
       `${profileId}: stop did not finish cleanly.`,
     );
-  }
-  async function startReady(profileId: string) {
-    interruption.signal.throwIfAborted();
-    const status = await sdk.start(profileId);
-    assert(
-      status.phase === 'ready',
-      `${profileId}: start returned ${status.phase}.`,
-    );
-    return status;
   }
   async function startup(
     profileId: string,
@@ -1155,7 +1124,7 @@ const markdown = [
   `Outcome **${report.outcome}**. Completed ${runs.filter(({ outcome }) => outcome === 'auto').length}/${repetitions} repetitions.`,
   `Highest successful tier **${highestSuccessfulTier ?? 'none'}**.`,
   '',
-  `Cold SDK start median ${ms(startups[0]!.wallMs.median)} ms. Warm SDK start median ${ms(startups[1]!.wallMs.median)} ms.`,
+  `Cold CLI Start median ${ms(startups[0]!.wallMs.median)} ms. Warm CLI Start median ${ms(startups[1]!.wallMs.median)} ms.`,
   '',
   '## Three largest latency costs',
   '',
@@ -1190,15 +1159,10 @@ const markdown = [
         ...issues.map(({ phase, reason, profileId, repetition, tier }) => {
           const serverLog =
             profileId && report.diagnosticHome
-              ? join(
-                  basename(report.diagnosticHome),
-                  'profiles',
-                  profileId,
-                  'server.log',
-                )
+              ? join(report.diagnosticHome, 'profiles', profileId, 'server.log')
               : undefined;
           const link =
-            serverLog && existsSync(join(output, serverLog))
+            serverLog && existsSync(serverLog)
               ? ` [Server log](${serverLog})`
               : '';
           return `- ${[repetition && `repetition ${repetition}`, tier && `tier ${tier}`, profileId, phase].filter(Boolean).join(' / ')} — ${reason

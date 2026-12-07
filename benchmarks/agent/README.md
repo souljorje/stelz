@@ -1,51 +1,44 @@
 # Agent benchmark
 
-See the [testing guide](../../docs/development/testing.md#agent-benchmark) for commands and outcome rules.
+See the [testing guide](../../docs/development/testing.md#agent-benchmark) for commands and outcomes.
 
 ## Tasks and adapters
 
-Store each task at `tasks/<suite>/<id>.json`. Set either `fixture` or `startUrl`.
-Set `instruction`. Add `postRestartInstruction` when the task needs a second phase after a browser restart.
-Use the placeholders in the [task schema](schema/task.schema.json).
-The local fixture reads expected values from the task. See the [adapter contracts](runners/contracts.ts).
+See the [experiment methodology](../../docs/benchmarks/methodology.md#experiments).
+Each [local task](tasks/local/index.ts) contains its instructions and loopback fixture. Set `postRestartInstruction` for a second phase after restart. See the [adapter contracts](runners/contracts.ts).
+
+| Provider      | Setup                                                                                                                             |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `opencode`    | OpenCode 2 and an active OpenCode login. The runner creates a private config directory for each phase.                            |
+| `claude-code` | Claude Code and an active subscription login. The runner selects a strict MCP configuration and disables user settings.           |
+| `codex`       | Codex on PATH. Create the dedicated home and login link below. The runner uses a fresh home for each phase's user configuration.  |
+| `pi`          | Pi and the local MLX model server at `http://127.0.0.1:11234/v1`. The runner creates a private Pi agent directory for each phase. |
+
+For Pi, pass `--model mlx/<model-id>`. Set `STELZ_BENCHMARK_PI_ENDPOINT` to use a different loopback endpoint.
+
+For Codex, run these commands once. The link lets Codex use your existing login.
+
+```sh
+mkdir -p -m 700 ~/.local/share/stelz-benchmarks
+mkdir -p -m 700 ~/.local/share/stelz-benchmarks/codex-home
+ln -s ~/.codex/auth.json ~/.local/share/stelz-benchmarks/codex-home/auth.json
+```
+
+## Public diagnostics
+
+Sites with an `intent` also run as agent tasks. See the [scripted site declarations](../../docs/development/public-site-checks.md).
+The agent uses visible controls with scripts off. The recorder allows the task tools and checks the start URL.
+Each public batch reuses one fresh direct browser. The runner resets the shared tab between attempts.
+After agent cleanup and control release, a private connection reads the verdict.
+Both `PASS` and `FAIL` are completed diagnostics.
+
+```sh
+bun run bench:agent --scope evaluation --list
+lockf -k /tmp/stelz-browser.lock bun run bench:agent --scope evaluation
+```
 
 ## Recordings
 
-For local tasks, the recorder forwards MCP bytes unchanged. It records one step per completed tool call with a redacted name and arguments.
-For local tasks, the adapter can capture a screenshot after agent cleanup. It checks control release before and after capture.
-The result links the PNG to the last recorded step for that tab.
-
-## Results
-
-The [result schema](schema/result.schema.json) uses selected [Online-Mind2Web v2 fields](https://github.com/OSU-NLP-Group/Online-Mind2Web/tree/main/data/schema_v2).
-See the [testing guide](../../docs/development/testing.md#shared-run-reports) for report paths and permissions.
-
-## Public-site diagnostics
-
-```sh
-bun run bench:agent --suite public-sites --list
-lockf -k /tmp/stelz-browser.lock bun run bench:agent --suite public-sites
-```
-
-Each public batch starts one fresh direct profile and reuses its browser and startup tab.
-Each attempt has its own agent workspace and MCP connections.
-Tasks use the site declarations from the [scripted public suite](../../docs/development/public-site-checks.md).
-
-The prompt gives the agent the profile and tab IDs, the page controls, and the declared wait conditions.
-Captcha tasks declare only the solve goal. The agent applies the Stelz tool contract: screenshot points, one-round grids, and fresh observations. The scope caps actions instead of matching declared steps.
-The agent uses visible controls with scripts off. It stops if an action fails.
-Before each click or scroll, the recorder checks a fresh snapshot on the agent's connection.
-The recorder blocks input if the snapshot is incomplete or unavailable.
-It blocks a human authentication prompt only when the profile's `humanHandoff` setting is on. The default is off.
-The recorder also blocks input if the snapshot shows a different page.
-At EOF or stop, the recorder requests release on the agent's connection and checks the acknowledgement.
-The runner confirms navigation, agent cleanup, recorder cleanup, and control release before it enables scripts.
-A private connection reads the same tab in the same browser. The reader uses the remaining attempt time plus a short margin.
-If the agent times out, the phase keeps its `timeout` status. The reader can still return a verdict.
-The runner revokes script access after each read. The batch summary records the browser stop and suite workspace cleanup.
-
-The [`publicSite` schema property](schema/result.schema.json#L116) describes the verdict and optional evidence.
-Both `PASS` and `FAIL` count as completed diagnostics.
-
-Public reports omit agent answers, tool arguments, screenshots, page content, error text, harness references, page identifiers, tokens, and control handles.
-The harness retention policy applies to its session history. See the [publication rules](../../docs/benchmarks/methodology.md#publication).
+The recorder forwards local MCP traffic and records redacted action metadata.
+The result links each local screenshot to its recorded tab action. The [result type](schema/result.ts) uses selected [Online-Mind2Web v2 fields](https://github.com/OSU-NLP-Group/Online-Mind2Web/tree/main/data/schema_v2).
+Keep the raw harness stream private. See [run reports](../../docs/development/testing.md#shared-run-reports) and [publication rules](../../docs/benchmarks/methodology.md#publication).

@@ -1,24 +1,25 @@
-// Shared benchmark types and the subprocess helper. See ../README.md for the adapter contracts.
-import { resolve } from 'node:path';
-
+// Shared benchmark types. See ../README.md for the adapter contracts.
 import type { PublicVerdict } from '#benchmarks/agent/evaluators/public-site.ts';
 
-export const root = resolve(import.meta.dir, '../../..');
+type Instruction = (context: {
+  url: string;
+  fileReferences: Record<string, string>;
+}) => string;
 
 export type Task = {
   id: string;
-  summary?: string;
-  fixture?: string;
+  version: number;
+  summary: string;
+  createFixture?: () => Fixture;
   startUrl?: string;
-  params?: Record<string, string>;
   inputFiles?: Record<string, { name: string; base64: string }>;
   requires: string[];
-  instruction: string;
-  postRestartInstruction?: string;
+  tools?: readonly string[];
+  instruction: Instruction;
+  postRestartInstruction?: Instruction;
   evaluation: {
     type: 'fixture-state' | 'public-site';
     checks: string[];
-    description: string;
   };
 };
 
@@ -29,12 +30,11 @@ export type Fixture = {
   stop(): void | Promise<void>;
 };
 
-export type FixtureFactory = (task: Task) => Fixture;
-
 export type McpConfig = {
   name: string;
   command: string[];
   instructions: string;
+  tools?: readonly string[];
 };
 
 export type Usage = {
@@ -47,22 +47,28 @@ export type Usage = {
   costUsd: number | null;
 };
 
+export const usageKeys = [
+  'inputTokens',
+  'outputTokens',
+  'reasoningTokens',
+  'cacheReadTokens',
+  'cacheWriteTokens',
+  'totalTokens',
+  'costUsd',
+] as const;
+
 export type RunStatus = 'completed' | 'failed' | 'timeout' | 'interrupted';
 
 export type AgentRun = {
   status: RunStatus;
-  finalAnswer: string | null;
   usage?: Usage | null;
-  humanInterventions?: number | null;
-  rankingExclusions?: string[];
-  issues?: string[];
-  harnessRef?: string | null;
+  issue?: 'harness_error' | 'infrastructure';
   cleanedUp: boolean;
+  loadedExtras?: string[];
 };
 
 export type AgentAdapter = {
-  harness: string;
-  provider: string | null;
+  harnessVersion?: string | null;
   run(input: {
     instruction: string;
     mcp: McpConfig;
@@ -70,29 +76,25 @@ export type AgentAdapter = {
     effort: string;
     timeoutMs: number;
     workspace: string;
-    title: string;
+    evidence?: string;
+    phase?: number;
     signal: AbortSignal;
-    omitFinalAnswer?: boolean;
   }): Promise<AgentRun>;
 };
 
+export type BrowserTarget = Omit<McpConfig, 'command'> & {
+  command(recording: string): string[];
+  fileReferences?: Record<string, string>;
+  capturePhaseScreenshot?: (
+    steps: readonly NumberedStep[],
+  ) => Promise<PhaseScreenshot | null>;
+  evaluate?: (task: Task, deadline: number) => Promise<PublicVerdict>;
+};
+
 export type BrowserStack = {
-  /** Metadata from preparation. Use null for unknown fields. */
   readonly environment: Record<string, unknown>;
   readonly capabilities: readonly string[];
-  prepare(): Promise<void>;
-  /** Return file references by input key for the instruction templates. */
-  start(task: Task): Promise<
-    McpConfig & {
-      fileReferences?: Record<string, string>;
-      /** Public stacks report the profile's humanHandoff switch for the prompt. */
-      humanHandoff?: boolean;
-    }
-  >;
-  capturePhaseScreenshot?(
-    steps: readonly NumberedStep[],
-  ): Promise<PhaseScreenshot | null>;
-  evaluatePublicSite?(task: Task, deadline: number): Promise<PublicVerdict>;
+  start(task: Task): Promise<BrowserTarget>;
   restart(): Promise<Record<string, unknown>>;
   stop(): Promise<void>;
 };
@@ -124,45 +126,4 @@ export class LifecycleFailure extends Error {
   ) {
     super(message);
   }
-}
-
-export type CommandOptions = {
-  env?: Record<string, string>;
-  input?: string;
-  timeout?: number;
-  signal?: AbortSignal;
-};
-
-export async function command(args: string[], config: CommandOptions = {}) {
-  const timeout = AbortSignal.timeout(config.timeout ?? 60_000);
-  config.signal?.throwIfAborted();
-  const p = Bun.spawn(args, {
-    cwd: root,
-    // Finish in-flight lifecycle commands even if the terminal interrupts the runner.
-    detached: true,
-    env: config.env,
-    stdin: config.input === undefined ? 'ignore' : Buffer.from(config.input),
-    stdout: 'pipe',
-    stderr: 'ignore',
-    signal: config.signal ? AbortSignal.any([timeout, config.signal]) : timeout,
-    killSignal: config.signal ? 'SIGKILL' : 'SIGTERM',
-  });
-  const [out, exit] = await Promise.all([
-    new Response(p.stdout).text(),
-    p.exited,
-  ]);
-  config.signal?.throwIfAborted();
-  if (exit) {
-    let code: string | null = null;
-    try {
-      const value: unknown = JSON.parse(out).error?.code;
-      if (typeof value === 'string' && /^[a-zA-Z0-9_-]+$/.test(value)) {
-        code = value;
-      }
-    } catch {
-      /* This command has no machine-readable error. */
-    }
-    throw Error(code ? `Command failed: ${code}` : 'Command failed');
-  }
-  return out;
 }

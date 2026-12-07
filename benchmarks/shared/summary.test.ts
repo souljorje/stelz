@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
-import { type Result, summarize } from '#benchmarks/agent/core.ts';
-import { SITES } from '#benchmarks/public-sites/sites/index.ts';
+import { summarize } from '#benchmarks/agent/core.ts';
+import type { Result } from '#benchmarks/agent/schema/result.ts';
 
 import { projectBenchmark, updateReadme } from './summary.ts';
 
@@ -9,7 +9,19 @@ const scriptsOptIn = 'The dedicated profile enables scripts for a DOM read.';
 const maskingWarning = 'Fingerprint: Masking detected';
 const privateCardDetail = 'private-card-detail';
 
-function fixture(host = {}, runnerOverrides: Partial<Result['runner']> = {}) {
+type LegacyRunner = Omit<Result['runner'], 'provider'> & {
+  agent: string;
+  harness: string;
+  provider: string | null;
+};
+type SavedResult = Omit<Result, 'runner' | 'phases' | 'cleanup' | 'issues'> & {
+  runner: LegacyRunner;
+  issues: string[];
+  cleanup: Record<string, boolean>;
+  phases: (Result['phases'][number] & { harnessRef: string | null })[];
+};
+
+function fixture(host = {}, runnerOverrides: Partial<LegacyRunner> = {}) {
   const secret = 'private-fixture';
   const privateFields = { snapshot: secret, token: secret, profileId: secret };
   const environment = {
@@ -49,21 +61,20 @@ function fixture(host = {}, runnerOverrides: Partial<Result['runner']> = {}) {
       evaluation: {
         type: 'fixture-state' as const,
         checks: [],
-        description: 'Verify the edit.',
       },
     },
     {
       id: 'transfer-task',
+      summary: 'Verify the transfer.',
       requires: ['transfer'],
       evaluation: {
         type: 'fixture-state' as const,
         checks: [],
-        description: 'Verify the transfer.',
       },
     },
   ];
   const attempts = tasks.toReversed().flatMap(({ id, requires }) =>
-    [1, 2, 3].map((repetition): Result => {
+    [1, 2, 3].map((repetition): SavedResult => {
       const supported = requires.every((capability) =>
         capabilities.includes(capability),
       );
@@ -276,7 +287,7 @@ function fixture(host = {}, runnerOverrides: Partial<Result['runner']> = {}) {
     ],
   };
   const dAttempts = ['nopecha-recaptcha-easy', 'nopecha-hcaptcha'].map(
-    (id, index): Result => ({
+    (id, index): SavedResult => ({
       schemaVersion: 2,
       task_id: id,
       task: secret,
@@ -365,170 +376,37 @@ test('Part A rejects a missing task with reconciled actual totals', () => {
   ).toThrow(`Invalid benchmark data for Part A coverage (${id} repetitions).`);
 });
 
-test('benchmark projection publishes only the allowed fields across all three suites', () => {
-  const { secret, tasks, summary, readAttempt, timing, otherChecks, b, c } =
-    fixture();
-  const data = projectBenchmark(
-    summary,
-    readAttempt,
-    tasks,
-    b,
-    { ...c, environment: { ...c.environment, browserBuild: null } },
-    new Date('2026-12-01T00:00:00Z'),
-  );
-  const serialized = JSON.stringify(data);
-  expect(serialized).not.toContain(secret);
-  expect(serialized).not.toContain(maskingWarning);
-  expect(serialized).not.toContain(privateCardDetail);
-  expect(serialized).not.toContain(scriptsOptIn);
-  expect(serialized).not.toMatch(
-    /"(?:token|tokenIssued|reason|profileId|profiles|executableSha256|harnessRef|task|agent_final_answer|action_history|arguments|issues|evaluation|startedAt|finishedAt|url)"\s*:/,
-  );
-  expect(data.schemaVersion).toBe(2);
-  expect(data.generatedDateUtc).toBe('2026-12-01');
-  expect(data.a.provenance).toEqual({
-    runDateUtc: '2026-11-30',
-    stelzVersion: '0.6.2',
-    gitCommit: 'a'.repeat(40),
-    browserBuild: 'v158.0.1-beta.41',
-    os: 'darwin',
-    osRelease: '25.5.0',
-    architecture: 'arm64',
-    cpuModel: 'Apple M1 Max',
-    memoryBytes: 32 * 2 ** 30,
-    networkMode: 'direct',
-    runner: {
-      agent: 'bb-opencode',
-      harness: 'bb',
-      provider: 'acp-opencode',
-      model: 'opencode-go/deepseek-v4.1-flash',
-      effort: 'low',
-      stack: 'stelz',
-    },
-  });
-  const noSamples = { count: 0, min: null, median: null, max: null };
-  const supported = {
-    attempted: 3,
-    unsupported: 0,
-    rankingExclusions: 1,
-    outcomes: { auto: 1, 'human-assisted': 0, incomplete: 2 },
-    elapsedMs: { count: 2, min: 1000, median: 1500, max: 2000 },
-    toolCalls: { count: 2, min: 2, median: 3, max: 4 },
-    totalTokens: { count: 1, min: 1000, median: 1000, max: 1000 },
-    cacheReadTokens: { count: 1, min: 800, median: 800, max: 800 },
-  };
-  expect(data.a).toMatchObject({
-    ...supported,
-    unsupported: 3,
-    capabilities: ['edit'],
-    outcomes: { auto: 1, 'human-assisted': 0, incomplete: 5 },
-  });
-  expect(data.a.tasks).toEqual([
-    { id: 'edit-task', requires: ['edit'], ...supported },
-    {
-      id: 'transfer-task',
-      requires: ['transfer'],
-      attempted: 0,
-      unsupported: 3,
-      rankingExclusions: 0,
-      outcomes: { auto: 0, 'human-assisted': 0, incomplete: 3 },
-      elapsedMs: noSamples,
-      toolCalls: noSamples,
-      totalTokens: noSamples,
-      cacheReadTokens: noSamples,
-    },
-  ]);
-  expect(data.b.provenance).toMatchObject({
-    browserBuild: 'v158.0.1-beta.41',
-    osVersion: '26.5.2',
-    logicalCores: 10,
-    runner: { harness: 'Stelz SDK', bunVersion: '1.4.5' },
-  });
-  expect(data.b.repetitions.outcomes).toEqual({ auto: 1, incomplete: 0 });
-  expect(data.b.startupMs.cold).toEqual(timing);
-  expect(data.b.actionsMs.type).toEqual(timing);
-  expect(data.b.load.tiers).toEqual([
-    {
-      targetProfiles: 1,
-      attemptedProfiles: 1,
-      actualProfiles: 1,
-      outcome: 'auto',
-      cpuCorePercent: timing,
-      rssBytes: timing,
-    },
-  ]);
-  expect(data.c.provenance.gitCommit).toBe('c'.repeat(40));
-  expect(data.c.provenance.browserBuild).toBeNull();
-  expect(data.c.provenance.scriptsOptIn).toBe(true);
-  expect(data.c.checks).toStrictEqual([
-    {
-      id: 'recaptcha-demo',
-      verdict: 'PASS',
-      outcome: 'auto',
-      score: 0.1,
-      durationMs: 1234,
-    },
-    {
-      id: 'pixelscan',
-      verdict: 'PASS',
-      outcome: 'auto',
-      clearCards: ['Browser', 'Location', 'Proxy', 'Bot check'],
-      failedCards: ['Fingerprint'],
-      pendingCards: [],
-    },
-    ...otherChecks.map(
-      (id) => ({ id, verdict: 'INCONCLUSIVE', outcome: 'incomplete' }) as const,
-    ),
-  ]);
-  expect(data.d).toEqual({ status: 'pending' });
+const dCatalog = [
+  { id: 'nopecha-recaptcha-easy', requires: [] },
+  { id: 'nopecha-hcaptcha', requires: [] },
+];
 
-  expect(() =>
-    projectBenchmark(
+/** The digest covers every projected field and the rendered tables. */
+test('fixture reports regenerate the same publication', () => {
+  const data = fixture();
+  const render = (summary: typeof data.summary) => {
+    const projected = projectBenchmark(
       summary,
-      readAttempt,
-      tasks,
-      {
-        ...b,
-        statistics: {
-          ...b.statistics,
-          actionsMs: { ...b.statistics.actionsMs, type: noSamples },
-        },
-      },
-      c,
-    ),
-  ).toThrow('Invalid benchmark data for B timing coverage.');
-  expect(() =>
-    projectBenchmark(
-      summary,
-      readAttempt,
-      tasks,
-      {
-        ...b,
-        tiers: [{ ...b.tiers[0], actualProfiles: 0 }],
-      },
-      c,
-    ),
-  ).toThrow('Invalid benchmark data for B tier profile coverage.');
-  expect(() =>
-    projectBenchmark(
-      summary,
-      readAttempt,
-      tasks,
-      {
-        ...b,
-        statistics: {
-          ...b.statistics,
-          tiers: [
-            {
-              ...b.statistics.tiers[0],
-              total: { cpuCorePercent: noSamples, rssBytes: noSamples },
-            },
-          ],
-        },
-      },
-      c,
-    ),
-  ).toThrow('Invalid benchmark data for B tier sample coverage.');
+      data.readAttempt,
+      data.tasks,
+      data.b,
+      data.c,
+      new Date('2026-12-05T00:00:00Z'),
+      { source: data.dSummary, read: data.dRead, tasks: dCatalog },
+    );
+    return {
+      results: JSON.stringify(projected, null, 2) + '\n',
+      readme: updateReadme(readmeFixture, projected, data.tasks, true),
+    };
+  };
+  const { results, readme } = render(data.summary);
+  expect(results).not.toContain(data.secret);
+  expect(readme).not.toContain(data.secret);
+  expect(Bun.hash(results + readme).toString(16)).toBe('c02cebaf205c29dd');
+  expect(render({ ...data.summary, attempted: 900, tasks: [] })).toEqual({
+    results,
+    readme,
+  });
 });
 
 test('benchmark projection accepts a Linux host and another model', () => {
@@ -581,63 +459,14 @@ test('benchmark projection rejects unsafe string fields and card labels', () => 
   }
 });
 
+const readmeFixture =
+  '<!-- benchmark-summary:start -->\n\n<!-- benchmark-summary:end -->';
+
 function renderReadme(data = fixture()) {
   const { summary, readAttempt, tasks, b, c } = data;
   const results = projectBenchmark(summary, readAttempt, tasks, b, c);
-  return updateReadme(
-    '<!-- benchmark-summary:start -->\n\n<!-- benchmark-summary:end -->',
-    results,
-    tasks,
-  );
+  return updateReadme(readmeFixture, results, tasks);
 }
-
-test('README lists Public sites before Agent tasks and Runtime', () => {
-  expect(renderReadme().match(/^### .+$/gm)).toEqual([
-    '### Public sites',
-    '### Agent tasks',
-    '### Runtime',
-  ]);
-});
-
-const dCatalog = [
-  { id: 'nopecha-recaptcha-easy', requires: [] },
-  { id: 'nopecha-hcaptcha', requires: [] },
-];
-
-test('Part D projects captcha verdicts and adds the README section', () => {
-  const data = fixture();
-  const { dSummary, dRead, secret } = data;
-  const projected = projectBenchmark(
-    data.summary,
-    data.readAttempt,
-    data.tasks,
-    data.b,
-    data.c,
-    undefined,
-    { source: dSummary, read: dRead, tasks: dCatalog },
-  );
-  expect(projected.d).toMatchObject({
-    status: 'complete',
-    tasks: [
-      { id: 'nopecha-recaptcha-easy', verdicts: { PASS: 1 } },
-      { id: 'nopecha-hcaptcha', verdicts: { FAIL: 1 } },
-    ],
-  });
-  expect(JSON.stringify(projected)).not.toContain(secret);
-  const readme = updateReadme(
-    '<!-- benchmark-summary:start -->\n\n<!-- benchmark-summary:end -->',
-    projected,
-    data.tasks,
-  );
-  expect(readme).toContain('### Public captcha runs');
-  expect(readme).toContain('NopeCHA reCAPTCHA v2 easy');
-  expect(readme.match(/^### .+$/gm)).toEqual([
-    '### Public sites',
-    '### Public captcha runs',
-    '### Agent tasks',
-    '### Runtime',
-  ]);
-});
 
 test('Part D rejects an aborted batch, unknown task, and result mismatch', () => {
   const base = fixture();
@@ -681,122 +510,8 @@ test('Part D rejects an aborted batch, unknown task, and result mismatch', () =>
   expect(() =>
     project({ source: base.dSummary, read: () => undefined, tasks: dCatalog }),
   ).toThrow(
-    'Invalid benchmark data for D attempt result schema (nopecha-recaptcha-easy #1).',
+    'Invalid benchmark data for D attempt result (nopecha-recaptcha-easy #1).',
   );
-});
-
-test('README describes each suite with its measured date, version, and runner', () => {
-  const data = fixture();
-  data.c.startedAt = '2026-12-04T12:00:00.000Z';
-  const readme = renderReadme(data);
-  expect(readme).toContain(
-    '### Agent tasks\n\nOn 2026-11-30 (Stelz 0.6.2), the bb-opencode agent with opencode-go/deepseek-v4.1-flash (low) drove the stelz stack through MCP on 2 local tasks, with 3 planned attempts per task.\n',
-  );
-  expect(readme).toContain(
-    '### Runtime\n\nOn 2026-11-30 (Stelz 0.6.2), the Bun 1.4.5 runner used the Stelz SDK to measure Start time and resource use on one machine.\n',
-  );
-  expect(readme).toContain(
-    '### Public sites\n\nOn 2026-12-04 (Stelz 0.6.2), the Bun public-site runner used Stelz MCP to read verdicts on public bot-detection pages in a dedicated profile.\n',
-  );
-});
-
-test('README uses task summaries and falls back to evaluation descriptions', () => {
-  const readme = renderReadme();
-  expect(readme).toContain('| `edit-task` | Edit a field |');
-  expect(readme).toContain('| `transfer-task` | Verify the transfer. |');
-});
-
-test('README reports automatic results and explains unsupported tasks', () => {
-  const readme = renderReadme();
-  expect(readme).toContain('| 1/3 automatic |');
-  expect(readme).toContain('| not run: needs transfer |');
-});
-
-test('README shows median time per agent task when measured', () => {
-  const readme = renderReadme();
-  expect(readme).toContain('| Task | What it checks | Result | Median time |');
-  expect(readme).toContain(
-    '| `edit-task` | Edit a field | 1/3 automatic | 1.5 s |',
-  );
-  expect(readme).toContain(
-    '| `transfer-task` | Verify the transfer. | not run: needs transfer | – |',
-  );
-});
-
-test('README shows runtime click and type medians after Start', () => {
-  const data = fixture();
-  Object.assign(data.b.statistics.actionsMs, {
-    click: { count: 1, min: 264, median: 264, max: 264 },
-    type: { count: 1, min: 846, median: 846, max: 846 },
-  });
-  expect(renderReadme(data)).toContain(
-    '| Start median (cold / warm) | 0.1 s / 0.1 s |\n' +
-      '| Click median | 0.3 s |\n' +
-      '| Type median | 0.8 s |',
-  );
-});
-
-test('README rounds Start times and memory at the highest fully Ready tier', () => {
-  const data = fixture();
-  data.b.outcome = 'incomplete';
-  data.b.statistics.startups[0].wallMs = {
-    ...data.b.statistics.startups[0].wallMs,
-    min: 4176,
-    median: 4176,
-    max: 4176,
-  };
-  const readyTier = {
-    ...data.b.tiers[0],
-    targetProfiles: 2,
-    attemptedProfiles: 2,
-    actualProfiles: 2,
-    outcome: 'incomplete',
-  };
-  data.b.tiers.push(readyTier, {
-    ...readyTier,
-    targetProfiles: 4,
-    attemptedProfiles: 4,
-    actualProfiles: 3,
-  });
-  const bytes = Math.round(2.54 * 2 ** 30);
-  const readyStats = {
-    ...data.b.statistics.tiers[0],
-    targetProfiles: 2,
-    outcome: 'incomplete',
-    total: {
-      ...data.b.statistics.tiers[0].total,
-      rssBytes: {
-        ...data.b.statistics.tiers[0].total.rssBytes,
-        min: bytes,
-        median: bytes,
-        max: bytes,
-      },
-    },
-  };
-  data.b.statistics.tiers.push(readyStats, {
-    ...readyStats,
-    targetProfiles: 4,
-  });
-  const readme = renderReadme(data);
-  expect(readme).toContain('| Start median (cold / warm) | 4.2 s / 0.1 s |');
-  expect(readme).toContain(
-    '| Highest tier ready | 2 profiles |\n' +
-      '| Memory at that tier (median summed RSS) | 2.5 GiB |',
-  );
-});
-
-test('README links site names to their registered URLs', () => {
-  const readme = renderReadme();
-  for (const { name, url } of SITES) {
-    expect(readme).toContain(`| [${name}](${url}) |`);
-  }
-});
-
-test('README shows the public check duration when measured', () => {
-  const readme = renderReadme();
-  expect(readme).toContain('| Site | What it checks | Verdict | Time |');
-  expect(readme).toContain('| PASS (score 0.1) | 1.2 s |');
-  expect(readme).toContain('| INCONCLUSIVE | – |');
 });
 
 test('README uses site definitions and shows only projected verdict details', () => {
