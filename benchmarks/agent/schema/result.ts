@@ -1,6 +1,5 @@
 import type { PublicVerdict } from '#benchmarks/agent/evaluators/public-site.ts';
 import type { RunStatus, Usage } from '#benchmarks/agent/runners/contracts.ts';
-import type { NealResult } from '#benchmarks/agent/tasks/neal.ts';
 import type { RunOutcome } from '#benchmarks/shared/run-report.ts';
 
 export const schemaVersion = 2;
@@ -32,7 +31,6 @@ export type Result = {
   reason: string | null;
   evaluation: { type: string; checks: Record<string, boolean> };
   publicSite?: PublicVerdict;
-  openTask?: NealResult;
   timing: { startedAt: string; elapsedMs: number };
   usage?: Usage;
   metrics: {

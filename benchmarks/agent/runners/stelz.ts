@@ -12,23 +12,10 @@ import {
 } from '#benchmarks/agent/evaluators/public-site.ts';
 import { recorderCommand } from '#benchmarks/agent/recorder/mcp-proxy.ts';
 import {
-  neal,
-  nealLevel,
-  nealTools,
-  onNealOrigin,
-} from '#benchmarks/agent/tasks/neal.ts';
-import {
-  publicAgentTools,
   publicReadTools,
   publicRules,
-  publicTransportTools,
 } from '#benchmarks/agent/tasks/public-sites.ts';
-import {
-  humanChallenge,
-  observePage,
-  textResult,
-  uuid,
-} from '#benchmarks/public-sites/check-site.ts';
+import { textResult, uuid } from '#benchmarks/public-sites/check-site.ts';
 import type { ToolReply } from '#benchmarks/public-sites/run.ts';
 import { profileLauncher, ready } from '#benchmarks/shared/profile-launcher.ts';
 import { readReportRuntime } from '#benchmarks/shared/run-report.ts';
@@ -135,7 +122,6 @@ export function createStelzStack(
   let home: string | null = null,
     instanceId: string | null = null;
   let publicTabId: string | undefined;
-  let publicHandoff = false;
 
   async function stelz<T>(
     args: string[],
@@ -272,7 +258,7 @@ export function createStelzStack(
     return controlled(
       'profile_acquire,tab_list,profile_release',
       'stelz-benchmark-public-tab',
-      async (request, status) => {
+      async (request) => {
         const { tabs } = textResult(await request('tab_list'));
         const matches =
           Array.isArray(tabs) &&
@@ -281,7 +267,7 @@ export function createStelzStack(
         if (typeof id !== 'string' || !uuid.test(id)) {
           throw Error('The initial tab is unavailable.');
         }
-        return { id, humanHandoff: status.humanHandoff === true };
+        return id;
       },
     );
   }
@@ -380,24 +366,6 @@ export function createStelzStack(
     }
   }
 
-  function readLevel() {
-    return controlled(
-      'profile_acquire,tab_snapshot,profile_release',
-      'stelz-benchmark-neal-read',
-      async (request) => {
-        const page = await observePage(request, publicTabId);
-        return onNealOrigin(page.url) && !humanChallenge(page.nodes)
-          ? nealLevel(page.nodes)
-          : null;
-      },
-      {
-        sessionSignal: AbortSignal.timeout(publicReadMarginMs),
-        timeout: publicReadMarginMs,
-        verify: true,
-      },
-    );
-  }
-
   async function capturePhaseScreenshot(steps: readonly NumberedStep[]) {
     const step = steps.findLast(
       ({ tool, arguments: args }) =>
@@ -486,36 +454,27 @@ export function createStelzStack(
       }
       instanceId = status.instanceId!;
       if (isPublic) {
-        const open = task.id === neal.id;
         if (anyProfileAllowsScripts(home!)) {
           throw Error('Scripts are still on.');
         }
         if (publicTabId === undefined) {
-          const initial = await initialTab();
-          publicTabId = initial.id;
-          publicHandoff = initial.humanHandoff;
+          publicTabId = await initialTab();
         } else {
           await resetPublicTab(publicTabId);
+        }
+        const { tools, startUrl } = task;
+        if (!tools?.length || !startUrl) {
+          throw Error('Public site tasks need allowed tools and a start URL.');
         }
         return {
           name: 'stelz',
           command: (recording) =>
-            recorderCommand(
-              recording,
-              mcpCommand(
-                (open
-                  ? [...nealTools, 'profile_release']
-                  : publicTransportTools
-                ).join(','),
-              ),
-              task.id,
-              open ? { profileId, tabId: publicTabId! } : undefined,
-            ),
-          tools: open ? nealTools : publicAgentTools,
-          evaluate: open
-            ? async () => ({ level: await readLevel() })
-            : evaluatePublicSite,
-          humanHandoff: publicHandoff,
+            recorderCommand(recording, mcpCommand(tools.join(',')), {
+              url: startUrl,
+              tools,
+            }),
+          tools,
+          evaluate: evaluatePublicSite,
           instructions: [
             `Call profile_acquire with profileId "${profileId}".`,
             'Pass that profileId and the returned controlHandle to each tab tool.',

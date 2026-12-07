@@ -8,7 +8,6 @@ export const root = resolve(import.meta.dir, '../../..');
 type Instruction = (context: {
   url: string;
   fileReferences: Record<string, string>;
-  humanHandoff?: boolean;
 }) => string;
 
 export type Task = {
@@ -19,6 +18,7 @@ export type Task = {
   startUrl?: string;
   inputFiles?: Record<string, { name: string; base64: string }>;
   requires: string[];
+  tools?: readonly string[];
   instruction: Instruction;
   postRestartInstruction?: Instruction;
   evaluation: {
@@ -80,7 +80,7 @@ export type AgentAdapter = {
     mcp: McpConfig;
     model: string;
     effort: string;
-    timeoutMs: number | null;
+    timeoutMs: number;
     workspace: string;
     evidence?: string;
     phase?: number;
@@ -91,14 +91,10 @@ export type AgentAdapter = {
 export type BrowserTarget = Omit<McpConfig, 'command'> & {
   command(recording: string): string[];
   fileReferences?: Record<string, string>;
-  humanHandoff?: boolean;
   capturePhaseScreenshot?: (
     steps: readonly NumberedStep[],
   ) => Promise<PhaseScreenshot | null>;
-  evaluate?: (
-    task: Task,
-    deadline: number,
-  ) => Promise<PublicVerdict | { level: number | null }>;
+  evaluate?: (task: Task, deadline: number) => Promise<PublicVerdict>;
 };
 
 export type BrowserStack = {

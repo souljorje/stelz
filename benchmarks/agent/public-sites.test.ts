@@ -8,17 +8,14 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { evaluatePublicPage } from '#benchmarks/agent/evaluators/public-site.ts';
 import { createStelzStack } from '#benchmarks/agent/runners/stelz.ts';
 import {
-  clearPublicSnapshot,
   publicReadTools,
   publicRules,
-  publicScope,
   publicTasks,
 } from '#benchmarks/agent/tasks/public-sites.ts';
 import { readExpression } from '#benchmarks/public-sites/site.ts';
 import { assertTestHome } from '#tests/helpers/test-home.ts';
 
-import { mixedText } from './benchmark-mcp.ts';
-
+const mixedText = 'Résultat ✓\n日本語';
 const tasks = publicTasks();
 const prompt = (task: (typeof tasks)[number]) =>
   task.instruction({ url: task.startUrl!, fileReferences: {} });
@@ -47,95 +44,6 @@ test('only sites with an intent become agent tasks', () => {
     expect(prompt(task)).toContain(intent!);
     expect(prompt(task)).not.toMatch(/tab_click|tab_wait|tab_scroll/);
   }
-});
-
-test('the stop-at-authentication line follows the human handoff switch', () => {
-  for (const task of publicTasks(false)) {
-    expect(prompt(task)).toContain(
-      'Stop if an action fails. Do not retry an action.',
-    );
-    expect(prompt(task)).not.toContain(
-      'Stop if the page requests human authentication.',
-    );
-  }
-  for (const task of publicTasks(true)) {
-    expect(prompt(task)).toContain(
-      'Stop if the page requests human authentication.',
-    );
-  }
-});
-
-test('the pre-click page check follows the human handoff switch', () => {
-  const id = 'nopecha-recaptcha-easy';
-  const data = {
-    url: publicRules(id).url,
-    truncated: false,
-    snapshot: '- heading "Verify you are human"',
-  };
-  expect(clearPublicSnapshot(id, data, true)).toBe(false);
-  expect(clearPublicSnapshot(id, data, false)).toBe(true);
-  // The URL and truncation checks stay on regardless of the switch.
-  expect(clearPublicSnapshot(id, { ...data, url: wrongUrl }, false)).toBe(
-    false,
-  );
-  expect(clearPublicSnapshot(id, { ...data, truncated: true }, false)).toBe(
-    false,
-  );
-});
-
-test('a navigation macro is out of scope even with the declared URL', () => {
-  const { id, url } = publicRules('fingerprint-web-scraping');
-  const inScope = publicScope(id);
-  expect(inScope('tab_navigate', { url, tabId, macro: '@google_search' })).toBe(
-    false,
-  );
-  expect(inScope('tab_navigate', { url, tabId })).toBe(true);
-});
-
-test('the public agent scope limits actions to the task tab and budget', () => {
-  const id = 'nopecha-recaptcha-easy';
-  const task = tasks.find((task) => task.id === id)!;
-  expect(prompt(task)).not.toMatch(/I'm not a robot|tab_click/);
-  const inScope = publicScope(id);
-  expect(inScope('tab_navigate', { tabId, url: publicRules(id).url })).toBe(
-    true,
-  );
-  expect(inScope('tab_navigate', { tabId, url: publicRules(id).url })).toBe(
-    false,
-  );
-  const shot = { tabId, scale: 'css' as const };
-  expect(inScope('tab_screenshot', { tabId })).toBe(false);
-  expect(inScope('tab_screenshot', shot)).toBe(true);
-  expect(inScope('tab_screenshot', { ...shot, tabId: otherTabId })).toBe(false);
-  expect(inScope('tab_click', { tabId, coordinates: { x: -1, y: 10 } })).toBe(
-    false,
-  );
-  expect(
-    inScope('tab_click', {
-      tabId,
-      coordinates: { x: 31, y: 121 },
-      target: { role: 'checkbox', name: 'x' },
-    }),
-  ).toBe(false);
-  expect(inScope('tab_click', { tabId, coordinates: { x: 31, y: 121 } })).toBe(
-    true,
-  );
-  expect(
-    inScope('tab_click', {
-      tabId,
-      target: { role: 'checkbox', name: "I'm not a robot" },
-    }),
-  ).toBe(true);
-  for (let n = 0; n < 14; n++) {
-    expect(inScope('tab_click', { tabId, coordinates: { x: 5, y: 5 } })).toBe(
-      true,
-    );
-  }
-  // The click cap is 16 total.
-  expect(inScope('tab_click', { tabId, coordinates: { x: 5, y: 5 } })).toBe(
-    false,
-  );
-  expect(inScope('tab_evaluate', { tabId, expression: '1' })).toBe(false);
 });
 
 test('Stelz reuses the public lifetime and revokes scripts before the next agent', async () => {

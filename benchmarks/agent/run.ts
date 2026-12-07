@@ -4,7 +4,7 @@ import { parseArgs } from 'node:util';
 import { command } from '#benchmarks/agent/runners/contracts.ts';
 import { directRunner, harnesses } from '#benchmarks/agent/runners/direct.ts';
 import { createStelzStack } from '#benchmarks/agent/runners/stelz.ts';
-import { agentPresets, openAgent } from '#benchmarks/experiments.ts';
+import { agentPresets } from '#benchmarks/experiments.ts';
 
 import { runBatch } from './core.ts';
 
@@ -43,10 +43,7 @@ function options(args: string[]) {
     }
     return n;
   }
-  if (
-    selected.suite &&
-    !['local', 'public-sites', 'open-public'].includes(selected.suite)
-  ) {
+  if (selected.suite && !['local', 'public-sites'].includes(selected.suite)) {
     throw Error(`Unknown suite: ${selected.suite}.`);
   }
   const scope =
@@ -78,18 +75,11 @@ function options(args: string[]) {
     }
   }
   const all =
-    selected.suite === 'open-public'
-      ? openAgent.tasks
-      : selected.suite === 'public-sites'
-        ? [
-            ...agentPresets.evaluation.tasks,
-            ...(selected.list || tasks.includes(openAgent.tasks[0]!.id)
-              ? openAgent.tasks
-              : []),
-          ]
-        : selected.suite === 'local'
-          ? agentPresets.regression.tasks
-          : preset.tasks;
+    selected.suite === 'public-sites'
+      ? agentPresets.evaluation.tasks
+      : selected.suite === 'local'
+        ? agentPresets.regression.tasks
+        : preset.tasks;
   for (const id of tasks) {
     if (!all.some((task) => task.id === id)) {
       throw Error(`Unknown task ID: ${id}. Run with --list.`);

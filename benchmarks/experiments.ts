@@ -1,5 +1,4 @@
 import { localTasks } from '#benchmarks/agent/tasks/local/index.ts';
-import { neal } from '#benchmarks/agent/tasks/neal.ts';
 import { publicTasks } from '#benchmarks/agent/tasks/public-sites.ts';
 
 const defaults = {
@@ -18,9 +17,4 @@ export const agentPresets = {
   regression: { ...defaults, tasks: localTasks },
   evaluation: { ...defaults, tasks: publicTasks() },
   publication: { ...defaults, tasks: localTasks, repetitions: 3 },
-};
-
-export const openAgent = {
-  ...defaults,
-  tasks: [neal],
 };

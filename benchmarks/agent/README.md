@@ -22,10 +22,10 @@ mkdir -p -m 700 ~/.local/share/stelz-benchmarks/codex-home
 ln -s ~/.codex/auth.json ~/.local/share/stelz-benchmarks/codex-home/auth.json
 ```
 
-## Public diagnostics and Neal
+## Public diagnostics
 
 Sites with an `intent` also run as agent tasks. See the [scripted site declarations](../../docs/development/public-site-checks.md).
-The agent uses visible controls with scripts off. The recorder checks the page and limits tool calls.
+The agent uses visible controls with scripts off. The recorder allows the task tools and checks the start URL.
 Each public batch reuses one fresh direct browser. The runner resets the shared tab between attempts.
 After agent cleanup and control release, a private connection reads the verdict.
 Both `PASS` and `FAIL` are completed diagnostics.
@@ -33,10 +33,8 @@ Both `PASS` and `FAIL` are completed diagnostics.
 ```sh
 bun run bench:agent --suite public-sites --list
 lockf -k /tmp/stelz-browser.lock bun run bench:agent --suite public-sites
-lockf -k /tmp/stelz-browser.lock bun run bench:agent --suite open-public
 ```
 
-The [Neal task](tasks/neal.ts) records game levels and stops after 180 seconds without a new highest level.
 A private snapshot measures the final level after agent cleanup. The first stop reason stays in the report.
 
 ## Recordings
