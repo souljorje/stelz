@@ -1,16 +1,19 @@
 ---
 title: "Connect your agent"
-description: "Register Codex, Claude Code, or Hermes with Stelz, install the browser skill, check the connection, and hand a profile between agents."
+description: "Register Codex, Claude Code, Pi, or Hermes with Stelz, install the browser skill, check the connection, and hand a profile between agents."
 tags: [agent, mcp, skill]
 sources:
   - "https://learn.chatgpt.com/docs/extend/mcp?surface=cli"
   - "https://learn.chatgpt.com/docs/build-skills"
   - "https://code.claude.com/docs/en/mcp"
   - "https://code.claude.com/docs/en/skills"
+  - "https://github.com/earendil-works/pi/blob/v1.8.0/packages/coding-agent/docs/mcp.md"
+  - "https://github.com/earendil-works/pi/blob/v1.8.0/packages/coding-agent/docs/compaction.md"
+  - "https://github.com/earendil-works/pi/blob/v1.8.0/packages/coding-agent/docs/models.md"
   - "https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp"
   - "https://hermes-agent.nousresearch.com/docs/user-guide/features/skills"
 created: 2026-11-02T15:09:08Z
-modified: 2026-11-15T16:45:00Z
+modified: 2026-12-07T00:00:00Z
 ---
 
 # Connect your agent
@@ -78,6 +81,33 @@ STELZ_SKILL="https://raw.githubusercontent.com/souljorje/stelz/main/skills/stelz
 
 3. Check `/mcp` in the target session. Reconnect or start a new session if needed.
 4. [Verify the connection](#verify-the-connection).
+
+## Pi
+
+1. Register Stelz with Pi 1.8.0:
+
+   ```sh
+   pi mcp add stelz --exposure direct --env "STELZ_HOME=$STELZ_HOME" --env "PATH=$PATH" -- "$STELZ_CLI" mcp
+   pi mcp list
+   ```
+
+   Check that the `stelz` entry shows `connected` and `direct`. Direct calls send screenshot image blocks to vision models. Printing a result in codemode serializes the image as text. See [Pi tool exposure](https://github.com/earendil-works/pi/blob/v1.8.0/packages/coding-agent/docs/mcp.md#control-tool-exposure).
+
+2. Install the browser skill in `.pi/skills/stelz-browser/SKILL.md` if the file is absent:
+
+   ```sh
+   mkdir -p .pi/skills/stelz-browser
+   curl -fsSL "$STELZ_SKILL" -o .pi/skills/stelz-browser/SKILL.md
+   ```
+
+3. Run `/reload` in an open Pi session. [Check the connection](#verify-the-connection).
+
+### Qwen4 with a 32,768-token window
+
+The following settings let Pi compact early and retain fewer screenshots with local MLX-Serve. The test used `--thinking off`.
+
+- In `~/.pi/agent/settings.json`, set `compaction.modelOverrides["mlx/mlx-community/Qwen4-35B-A3B-oQ4e-mtp"]` to `{"reserveTokens": 20480, "keepRecentTokens": 5000}`. See [Pi compaction](https://github.com/earendil-works/pi/blob/v1.8.0/packages/coding-agent/docs/compaction.md#per-model-overrides).
+- In `~/.pi/agent/models.json`, set the Qwen4 model's `contextWindow` to `32768` and `maxTokens` to `4096` under provider `mlx`. Include `"image"` in `input`. See [Pi model configuration](https://github.com/earendil-works/pi/blob/v1.8.0/packages/coding-agent/docs/models.md).
 
 ## Hermes
 
