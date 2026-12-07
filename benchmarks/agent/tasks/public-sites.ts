@@ -3,9 +3,7 @@ import {
   humanChallenge,
   type Rules,
   samePage,
-  waitCondition,
 } from '#benchmarks/public-sites/check-site.ts';
-import type { Step } from '#benchmarks/public-sites/site.ts';
 import { SITES } from '#benchmarks/public-sites/sites/index.ts';
 import { parseAria } from '#src/browser/aria.ts';
 
@@ -14,15 +12,12 @@ export const publicAgentTools: readonly string[] = [
   'tab_navigate',
   'tab_click',
   'tab_screenshot',
+  'tab_snapshot',
   'tab_scroll',
   'tab_wait',
 ];
 export const publicOutOfScopeTool = '[out-of-scope]';
-export const publicTransportTools = [
-  ...publicAgentTools,
-  'tab_snapshot',
-  'profile_release',
-];
+export const publicTransportTools = [...publicAgentTools, 'profile_release'];
 
 export const publicReadTools = [
   'profile_acquire',
@@ -58,60 +53,62 @@ export function clearPublicSnapshot(
   );
 }
 
-function instruction(step: Step) {
-  if ('click' in step) {
-    return `Call tab_click once with target ${JSON.stringify(step.click)}.`;
-  }
-  if ('scroll' in step) {
-    const { direction, amount } = step.scroll;
-    return `Call tab_scroll ${direction} once${amount === undefined ? '' : ` with amount ${amount}`}.`;
-  }
-  const condition = JSON.stringify(waitCondition(step.waitFor));
-  const timeout = step.optional ? 2_000 : 10_000;
-  const ifAbsent = step.optional ? 'Continue' : 'Report';
-  return `Call tab_wait once with ${condition} and timeout ${timeout}. ${ifAbsent} if absent.`;
-}
-
 function publicInstruction(
-  rules: Rules,
+  intent: string,
   url: string,
   humanHandoff: boolean,
 ): string {
-  const goal = rules.captcha
-    ? ['Solve the captcha.', 'Stop page actions when the verification passes.']
-    : [
-        ...(rules.steps ?? []).map((step) => instruction(step)),
-        'After the declared steps, stop page actions.',
-      ];
   return [
     `Call tab_navigate on the supplied tab with URL ${url}.`,
-    `The private evaluator checks ${rules.checks}.`,
     'Stop if an action fails. Do not retry an action.',
     ...(humanHandoff
       ? ['Stop if the page requests human authentication.']
       : []),
-    ...goal,
+    intent,
+    'Use a fresh snapshot or action diff. Use a CSS-scale screenshot for a visual control.',
     'Leave the tab open for the private evaluator. Give a short status. Omit identifiers, tokens, and page text.',
   ].join('\n');
 }
 
 export function publicTasks(humanHandoff = false): Task[] {
-  return SITES.map((rules) => ({
-    id: rules.id,
-    version: 1,
-    summary: rules.name,
-    startUrl: rules.url,
-    requires: [],
-    instruction: ({ url, humanHandoff: enabled }) =>
-      publicInstruction(rules, url, enabled ?? humanHandoff),
-    evaluation: { type: 'public-site', checks: [], description: rules.checks },
-  }));
+  return SITES.flatMap((rules) =>
+    rules.intent
+      ? [
+          {
+            id: rules.id,
+            version: 2,
+            summary: rules.name,
+            startUrl: rules.url,
+            requires: [],
+            instruction: ({ url, humanHandoff: enabled }) =>
+              publicInstruction(rules.intent!, url, enabled ?? humanHandoff),
+            evaluation: {
+              type: 'public-site',
+              checks: [],
+              description: rules.checks,
+            },
+          } satisfies Task,
+        ]
+      : [],
+  );
 }
 
-/** Action policy for a captcha solve. The task lists no exact steps, so scope caps each tool instead. */
-function captchaScope(url: string) {
-  const limits = { clicks: 16, screenshots: 24, waits: 8, scrolls: 4 };
-  const counts = { clicks: 0, screenshots: 0, waits: 0, scrolls: 0 };
+export function publicScope(id: string) {
+  const { url } = publicRules(id);
+  const limits = {
+    clicks: 16,
+    screenshots: 24,
+    waits: 8,
+    scrolls: 4,
+    snapshots: 12,
+  };
+  const counts = {
+    clicks: 0,
+    screenshots: 0,
+    waits: 0,
+    scrolls: 0,
+    snapshots: 0,
+  };
   let tabId: string | undefined;
   const finitePoint = (value: unknown) => {
     const { x, y } = (value ?? {}) as Record<string, unknown>;
@@ -143,6 +140,9 @@ function captchaScope(url: string) {
     }
     if (!tabId || args.tabId !== tabId) {
       return false;
+    }
+    if (name === 'tab_snapshot') {
+      return counts.snapshots++ < limits.snapshots;
     }
     if (name === 'tab_screenshot') {
       if (args.scale !== 'css' || counts.screenshots >= limits.screenshots) {
@@ -183,73 +183,5 @@ function captchaScope(url: string) {
       counts.clicks++;
     }
     return allowed;
-  };
-}
-
-export function publicScope(id: string) {
-  const { url, steps = [], captcha } = publicRules(id);
-  if (captcha) {
-    return captchaScope(url);
-  }
-  const remaining = [...steps];
-  let tabId: string | undefined;
-  return (name: string, args: Record<string, unknown>) => {
-    if (name === 'profile_acquire') {
-      return true;
-    }
-    if (name === 'tab_navigate') {
-      if (
-        tabId ||
-        Object.hasOwn(args, 'macro') ||
-        typeof args.tabId !== 'string' ||
-        !args.tabId ||
-        args.url !== url
-      ) {
-        return false;
-      }
-      tabId = args.tabId;
-      return true;
-    }
-    if (!tabId || args.tabId !== tabId) {
-      return false;
-    }
-    const index = remaining.findIndex((step) => {
-      const target = args.target as
-        { role?: unknown; name?: unknown } | undefined;
-      if (name === 'tab_wait') {
-        if (!('waitFor' in step)) {
-          return false;
-        }
-        const expected = step.waitFor;
-        return 'text' in expected
-          ? !target && args.contains === expected.text
-          : args.contains === undefined &&
-              target?.role === expected.role &&
-              target.name === expected.name &&
-              !Object.hasOwn(target, 'nth');
-      }
-      if (name === 'tab_scroll') {
-        return (
-          'scroll' in step &&
-          args.direction === step.scroll.direction &&
-          (step.scroll.amount === undefined ||
-            args.amount === step.scroll.amount)
-        );
-      }
-      if (name !== 'tab_click' || !('click' in step)) {
-        return false;
-      }
-      return (
-        target?.role === step.click.role &&
-        target.name === step.click.name &&
-        !Object.hasOwn(target, 'nth') &&
-        (args.button === undefined || args.button === 'left')
-      );
-    });
-    if (index < 0) {
-      return false;
-    }
-    remaining.splice(index, 1);
-    return true;
   };
 }

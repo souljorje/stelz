@@ -216,7 +216,7 @@ test.each([
     const prefix = join(directory, 'phase-0');
     const trace = join(directory, 'server-trace');
     const trajectory = recordingPath(prefix);
-    const id = 'pixelscan';
+    const id = 'fingerprint-web-scraping';
     const child = Bun.spawn(
       [
         process.execPath,
@@ -287,11 +287,11 @@ test.each([
           timeout: 2_000,
         });
         await send(
-          fullTranscript ? wait + '\n' + request(13, 'tab_snapshot') : wait,
+          fullTranscript ? wait + '\n' + request(13, 'tab_evaluate') : wait,
           13,
         );
         if (fullTranscript) {
-          await send(request(4, 'tab_snapshot', snapshot), 4);
+          await send(request(4, 'tab_evaluate', snapshot), 4);
           await send(request(5, 'profile_release', args), 5);
         }
         await send(
@@ -355,6 +355,7 @@ test.each([
       const responses = jsonLines(received);
       expect(responses.find(({ id }) => id === 1).result.tools).toEqual([
         { name: 'profile_acquire' },
+        { name: 'tab_snapshot' },
         { name: 'tab_wait' },
         { name: 'tab_scroll' },
       ]);
@@ -363,7 +364,7 @@ test.each([
       ]);
       expect(received).toContain('The recorder releases control.');
       expect(received).toContain('outside the declared task');
-      expect(received).not.toMatch(/tab_snapshot|profile_release/);
+      expect(received).not.toMatch(/tab_evaluate|profile_release/);
       expect(received).not.toContain(privateSnapshotText);
       expect(forwarded.slice(2).map(({ params }) => params.name)).toEqual([
         'profile_acquire',

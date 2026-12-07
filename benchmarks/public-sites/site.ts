@@ -36,8 +36,8 @@ type Site<Id extends string, R extends Reading> = {
   name: string;
   checks: string;
   url: string;
-  /** The page goal is a captcha solve. The prompt stays generic; the solve loop comes from the Stelz skill and tool contract. */
-  captcha?: true;
+  /** The agent goal. Omit it for a script-only site. */
+  intent?: string;
   steps?: readonly Step[];
   /** Self-contained page read that returns { x, y } for a screenshot click point, or null. */
   checkboxPoint?: () => Reading;

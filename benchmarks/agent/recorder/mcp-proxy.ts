@@ -406,7 +406,7 @@ async function main([prefix, ...command]: string[]) {
         }
         if (typeof message.result?.instructions === 'string') {
           message.result.instructions =
-            'Use the profile, tab, and steps in the benchmark prompt. The recorder releases control.';
+            'Use the profile, tab, and goal in the benchmark prompt. The recorder releases control.';
         }
         if (!output.writableEnded) {
           write(message);

@@ -15,7 +15,6 @@ import {
   publicTasks,
 } from '#benchmarks/agent/tasks/public-sites.ts';
 import { readExpression } from '#benchmarks/public-sites/site.ts';
-import { SITES } from '#benchmarks/public-sites/sites/index.ts';
 import { assertTestHome } from '#tests/helpers/test-home.ts';
 
 import { mixedText } from './benchmark-mcp.ts';
@@ -33,42 +32,20 @@ const reply = (data: object) => ({
   content: [{ type: 'text' as const, text: JSON.stringify(data) }],
 });
 
-test('public tasks derive their URL, actions, and goal from each site', () => {
-  expect(tasks.map(({ id, startUrl }) => [id, startUrl])).toEqual(
-    SITES.map(({ id, url }) => [id, url]),
-  );
+test('only sites with an intent become agent tasks', () => {
+  expect(tasks.map(({ id }) => id)).toEqual([
+    'fingerprint-web-scraping',
+    'nopecha-recaptcha-easy',
+    'nopecha-recaptcha-moderate',
+    'nopecha-recaptcha-hard',
+    'nopecha-hcaptcha',
+    'nopecha-turnstile',
+  ]);
   for (const task of tasks) {
-    const rules = publicRules(task.id);
-    expect(prompt(task)).toContain(rules.checks);
-    expect(prompt(task)).not.toMatch(/tab_snapshot|profile_release/);
-    if (rules.captcha) {
-      expect(prompt(task)).toContain('Solve the captcha.');
-      expect(prompt(task)).toContain(
-        'Stop page actions when the verification passes.',
-      );
-      // The prompt stays generic. The solve loop comes from the Stelz tools and skill.
-      expect(prompt(task)).not.toMatch(/tab_click|tab_screenshot|coordinates/);
-      for (const step of rules.steps ?? []) {
-        if ('click' in step) {
-          expect(prompt(task)).not.toContain(step.click.name);
-        }
-      }
-      continue;
-    }
-    expect(prompt(task)).toContain(
-      'After the declared steps, stop page actions.',
-    );
-    for (const step of rules.steps ?? []) {
-      const label =
-        'click' in step
-          ? step.click.name
-          : 'scroll' in step
-            ? step.scroll.direction
-            : 'text' in step.waitFor
-              ? step.waitFor.text
-              : step.waitFor.name;
-      expect(prompt(task)).toContain(label);
-    }
+    const { url, intent } = publicRules(task.id);
+    expect(task.startUrl).toBe(url);
+    expect(prompt(task)).toContain(intent!);
+    expect(prompt(task)).not.toMatch(/tab_click|tab_wait|tab_scroll/);
   }
 });
 
@@ -107,7 +84,7 @@ test('the pre-click page check follows the human handoff switch', () => {
 });
 
 test('a navigation macro is out of scope even with the declared URL', () => {
-  const { id, url } = SITES[0]!;
+  const { id, url } = publicRules('fingerprint-web-scraping');
   const inScope = publicScope(id);
   expect(inScope('tab_navigate', { url, tabId, macro: '@google_search' })).toBe(
     false,
@@ -115,20 +92,7 @@ test('a navigation macro is out of scope even with the declared URL', () => {
   expect(inScope('tab_navigate', { url, tabId })).toBe(true);
 });
 
-test('a declared click is in scope only once', () => {
-  const inScope = publicScope('fingerprint-web-scraping');
-  const args = { tabId, target: { role: 'button', name: 'Search' } };
-  expect(
-    inScope('tab_navigate', {
-      tabId,
-      url: publicRules('fingerprint-web-scraping').url,
-    }),
-  ).toBe(true);
-  expect(inScope('tab_click', args)).toBe(true);
-  expect(inScope('tab_click', args)).toBe(false);
-});
-
-test('a captcha task lists no steps and its scope caps the solve loop', () => {
+test('the public agent scope limits actions to the task tab and budget', () => {
   const id = 'nopecha-recaptcha-easy';
   const task = tasks.find((task) => task.id === id)!;
   expect(prompt(task)).not.toMatch(/I'm not a robot|tab_click/);
@@ -174,26 +138,8 @@ test('a captcha task lists no steps and its scope caps the solve loop', () => {
   expect(inScope('tab_evaluate', { tabId, expression: '1' })).toBe(false);
 });
 
-test('Pixelscan permits its declared wait before its declared scroll, once each', () => {
-  const inScope = publicScope('pixelscan');
-  const scroll = { tabId, direction: 'up', amount: 1 };
-  const wait = { tabId, target: { role: 'button', name: 'Restart' } };
-  expect(
-    inScope('tab_navigate', { tabId, url: publicRules('pixelscan').url }),
-  ).toBe(true);
-  expect(inScope('tab_scroll', { ...scroll, tabId: otherTabId })).toBe(false);
-  expect(inScope('tab_scroll', { ...scroll, amount: 2 })).toBe(false);
-  expect(inScope('tab_wait', { ...wait, contains: 'Private text' })).toBe(
-    false,
-  );
-  expect(inScope('tab_wait', wait)).toBe(true);
-  expect(inScope('tab_wait', wait)).toBe(false);
-  expect(inScope('tab_scroll', scroll)).toBe(true);
-  expect(inScope('tab_scroll', scroll)).toBe(false);
-});
-
 test('Stelz reuses the public lifetime and revokes scripts before the next agent', async () => {
-  const task = tasks.find(({ id }) => id === 'turnstile-demo')!;
+  const task = tasks.find(({ id }) => id === 'nopecha-turnstile')!;
   const rules = publicRules(task.id);
   const workspace = mkdtempSync(join(tmpdir(), 'benchmark-handoff-'));
   const signal = new AbortController().signal;
@@ -248,7 +194,7 @@ test('Stelz reuses the public lifetime and revokes scripts before the next agent
         },
         tab_snapshot: { url: rules.url, snapshot: '- heading "Demo"' },
         tab_navigate: { ok: true, url: 'https://example.com/' },
-        tab_evaluate: { ok: true, result: 'issued' },
+        tab_evaluate: { ok: true, result: 'passed' },
         profile_release: { released: true },
       };
       client.callTool = async ({ name }) => {

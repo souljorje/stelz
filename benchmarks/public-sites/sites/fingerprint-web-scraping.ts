@@ -5,6 +5,8 @@ export default site({
   name: 'Fingerprint web scraping',
   checks: 'Access to flight search results',
   url: 'https://demo.fingerprint.com/web-scraping',
+  intent:
+    'Search for today’s flights and wait for a result or an explicit error.',
   steps: [{ click: { role: 'button', name: 'Search' } }],
   mode: 'poll',
   read: ():

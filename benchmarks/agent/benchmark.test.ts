@@ -382,7 +382,7 @@ async function checkBatch(
 test.each([
   [
     'completed',
-    'recaptcha-demo',
+    'nopecha-recaptcha-easy',
     { verdict: 'PASS', score: 0, tokenIssued: true },
   ],
   ['timeout', 'fingerprint-web-scraping', { verdict: 'FAIL' }],
@@ -509,7 +509,7 @@ test.each(['phase_control_unverified', 'agent_cleanup_unverified'] as const)(
     try {
       await checkBatch(
         {
-          tasks: [publicCases.rebrowser!],
+          tasks: [publicCases['fingerprint-web-scraping']!],
           repetitions: 2,
           createStack: () =>
             fakeStack({
@@ -576,7 +576,7 @@ test.each(['complete', 'interrupted', 'stop failure'] as const)(
     try {
       await checkBatch(
         {
-          tasks: [publicCases.rebrowser!],
+          tasks: [publicCases['fingerprint-web-scraping']!],
           repetitions: 2,
           signal: controller.signal,
           createStack({ workspace }) {
@@ -643,7 +643,7 @@ test('a public script revocation failure is reported and stops the batch', async
   const issue = 'script_revocation_unverified';
   await checkBatch(
     {
-      tasks: [publicCases.rebrowser!],
+      tasks: [publicCases['fingerprint-web-scraping']!],
       repetitions: 2,
       createStack: () =>
         fakeStack({

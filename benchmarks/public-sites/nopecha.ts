@@ -79,7 +79,7 @@ export function nopechaRecaptcha(level: 'easy' | 'moderate' | 'hard') {
     name: `NopeCHA reCAPTCHA v2 ${level}`,
     checks: 'reCAPTCHA v2 verification solved from screenshots',
     url: `https://nopecha.com/demo/recaptcha#${level}`,
-    captcha: true,
+    intent: 'Complete the verification on this demo page.',
     steps: robotClick,
     checkboxPoint: recaptchaPoint,
     failAtDeadline: true,
@@ -139,7 +139,7 @@ export const nopechaHcaptcha = site({
   checks: 'hCaptcha verification solved from screenshots',
   // The pinned sitekey keeps the widget deterministic. The page otherwise picks a random key.
   url: 'https://nopecha.com/demo/hcaptcha?sitekey=58366d97-3e8c-4b57-a679-4a41c8423be3',
-  captcha: true,
+  intent: 'Complete the verification on this demo page.',
   steps: robotClick,
   checkboxPoint: hcaptchaPoint,
   failAtDeadline: true,
@@ -191,7 +191,7 @@ export const nopechaTurnstile = site({
   name: 'NopeCHA Turnstile',
   checks: 'Turnstile verification solved from screenshots',
   url: 'https://nopecha.com/demo/turnstile',
-  captcha: true,
+  intent: 'Complete the verification on this demo page.',
   steps: [
     {
       click: { role: 'checkbox', name: 'Verify you are human' },

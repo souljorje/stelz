@@ -6,7 +6,6 @@ import { summarize } from '#benchmarks/agent/core.ts';
 import type { Task } from '#benchmarks/agent/runners/contracts.ts';
 import { assertResult, type Result } from '#benchmarks/agent/schema/result.ts';
 import { localTasks } from '#benchmarks/agent/tasks/local/index.ts';
-import { publicTasks } from '#benchmarks/agent/tasks/public-sites.ts';
 import { PLAYGROUND_LABELS } from '#benchmarks/public-sites/sites/fingerprint-playground.ts';
 import { SITES } from '#benchmarks/public-sites/sites/index.ts';
 import { PIXELSCAN_CARDS } from '#benchmarks/public-sites/sites/pixelscan.ts';
@@ -677,6 +676,7 @@ export function updateReadme(
   readme: string,
   { a, b, c, d }: ReturnType<typeof projectBenchmark>,
   tasks: readonly Pick<Task, 'id' | 'summary' | 'evaluation'>[],
+  legacyAgentHeading = false,
 ) {
   const first = readme.indexOf(start + '\n');
   const last = readme.indexOf('\n' + end);
@@ -762,20 +762,22 @@ export function updateReadme(
     },
   );
   const { agent, model, effort, stack } = a.provenance.runner;
-  const captcha =
+  const publicAgent =
     d.status === 'complete'
       ? [
           '',
-          '### Public captcha runs',
+          legacyAgentHeading
+            ? '### Public captcha runs'
+            : '### Public agent runs',
           '',
-          `On ${stamp(d.provenance)}, the ${markdownText(d.provenance.runner.agent)} agent with ${markdownText(d.provenance.runner.model)} (${markdownText(d.provenance.runner.effort)}) drove the ${markdownText(d.provenance.runner.stack)} stack through MCP on public captcha demos.`,
+          `On ${stamp(d.provenance)}, the ${markdownText(d.provenance.runner.agent)} agent with ${markdownText(d.provenance.runner.model)} (${markdownText(d.provenance.runner.effort)}) drove the ${markdownText(d.provenance.runner.stack)} stack through MCP on ${legacyAgentHeading ? 'public captcha demos' : 'public diagnostic pages'}.`,
           '',
           '| Site | What it checks | Result | Median time |',
           '| --- | --- | --- | --- |',
           ...d.tasks.map(
             ({ id, attempted, verdicts: counts, medianElapsedMs }) => {
               const site = SITES.find((site) => site.id === id);
-              check(site, 'README captcha site ' + id);
+              check(site, 'README agent site ' + id);
               const passed = counts.PASS;
               const verdictsOf = Object.entries(counts).filter(
                 ([, n]) => n > 0,
@@ -804,7 +806,7 @@ export function updateReadme(
     '| Site | What it checks | Verdict | Time |',
     '| --- | --- | --- | --- |',
     ...siteRows,
-    ...captcha,
+    ...publicAgent,
     '',
     '### Agent tasks',
     '',
@@ -874,12 +876,18 @@ function main(args: string[]) {
       ? {
           source: readJson(d, 'D summary'),
           read: readAttemptFile(d, 'D'),
-          tasks: publicTasks().map(({ id, requires }) => ({ id, requires })),
+          tasks: SITES.map(({ id }) => ({ id, requires: [] })),
         }
       : undefined,
   );
   const readmePath = join(root, 'README.md');
-  const readme = updateReadme(readFileSync(readmePath, 'utf8'), results, tasks);
+  const readme = updateReadme(
+    readFileSync(readmePath, 'utf8'),
+    results,
+    tasks,
+    results.d.status === 'complete' &&
+      results.d.provenance.runner.agent === 'bb-opencode',
+  );
   const output = join(root, 'docs/benchmarks');
   mkdirSync(output, { recursive: true });
   writeFileSync(

@@ -630,11 +630,11 @@ test('Part D projects captcha verdicts and adds the README section', () => {
     projected,
     data.tasks,
   );
-  expect(readme).toContain('### Public captcha runs');
+  expect(readme).toContain('### Public agent runs');
   expect(readme).toContain('NopeCHA reCAPTCHA v2 easy');
   expect(readme.match(/^### .+$/gm)).toEqual([
     '### Public sites',
-    '### Public captcha runs',
+    '### Public agent runs',
     '### Agent tasks',
     '### Runtime',
   ]);
