@@ -175,11 +175,8 @@ async function attempt(
       shared?.stack ??
       input.createStack({ workspace: shared?.workspace ?? workspace, signal });
     signal.throwIfAborted();
-    if (!shared?.stack) {
-      await stack.prepare();
-      if (shared) {
-        shared.stack = stack;
-      }
+    if (shared) {
+      shared.stack = stack;
     }
     const capabilities = [...stack.capabilities];
     environment.capabilities = capabilities;
@@ -191,6 +188,8 @@ async function attempt(
       const {
         fileReferences = {},
         humanHandoff,
+        capturePhaseScreenshot,
+        evaluatePublicSite,
         ...mcp
       } = await stack.start(task);
       const url = fixture?.url ?? task.startUrl;
@@ -289,10 +288,10 @@ async function attempt(
             publicSite = pending('The agent did not confirm navigation.');
           } else if (phase.status !== 'interrupted') {
             try {
-              if (!stack.evaluatePublicSite) {
+              if (!evaluatePublicSite) {
                 throw Error('Public site evaluation is unavailable.');
               }
-              publicSite = await stack.evaluatePublicSite(task, deadline);
+              publicSite = await evaluatePublicSite(task, deadline);
             } catch (error) {
               if (error instanceof LifecycleFailure) {
                 lifecycle.push(error.evidence);
@@ -315,9 +314,9 @@ async function attempt(
           break;
         }
         stage = 'capture';
-        if (stack.capturePhaseScreenshot && phase.recording.length) {
+        if (capturePhaseScreenshot && phase.recording.length) {
           try {
-            const shot = await stack.capturePhaseScreenshot(phase.recording);
+            const shot = await capturePhaseScreenshot(phase.recording);
             if (shot && !signal.aborted) {
               const step = phase.recording.find(
                 (entry) => entry.step === shot.step,

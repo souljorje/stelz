@@ -35,8 +35,10 @@ import {
   command,
   type CommandOptions,
   LifecycleFailure,
+  type NumberedStep,
   root,
   type StackFactory,
+  type Task,
 } from './contracts.ts';
 
 const cli = [process.execPath, '--no-env-file', join(root, 'src/cli/cli.ts')];
@@ -123,6 +125,7 @@ export function createStelzStack(
     instanceId: string | null = null;
   let publicTabId: string | undefined;
   let publicHandoff = false;
+  let profileCreated = false;
 
   async function stelz<T>(
     args: string[],
@@ -239,51 +242,168 @@ export function createStelzStack(
     );
   }
 
+  async function prepare() {
+    home = createTestHome('service', workspace);
+    const scratch = join(workspace, 'tmp');
+    mkdirSync(scratch, { mode: 0o700 });
+    Object.assign(env, { STELZ_HOME: home, TMPDIR: scratch });
+    for (const key of [
+      'PATH',
+      'HOME',
+      'LANG',
+      'DISPLAY',
+      'WAYLAND_DISPLAY',
+      'XDG_RUNTIME_DIR',
+      'XAUTHORITY',
+    ]) {
+      if (process.env[key]) {
+        env[key] = process.env[key]!;
+      }
+    }
+    Object.assign(env, await prepareRuntime(home, signal));
+    await active('setup', '--yes', '--json');
+    Object.assign(environment, readReportRuntime(home));
+    delete env.STELZ_RUNTIME;
+    const created = await active<{
+      created: boolean;
+      profile: { proxyConfigured: boolean; storage: string };
+    }>('profile', 'create', profileId, '--direct', '--json');
+    if (
+      !created.created ||
+      created.profile.proxyConfigured ||
+      created.profile.storage !== 'native' ||
+      anyProfileAllowsScripts(home)
+    ) {
+      throw Error('profile_configuration_mismatch');
+    }
+    profileCreated = true;
+    Object.assign(environment, {
+      profileSetup: 'fresh-native',
+      networkMode: 'direct',
+      allowScripts: false,
+    });
+  }
+
+  async function evaluatePublicSite(task: Task, deadline: number) {
+    const end = Math.max(deadline, performance.now()) + publicReadMarginMs;
+    const handoff = {
+      signal: AbortSignal.any([
+        signal,
+        AbortSignal.timeout(publicReadMarginMs),
+      ]),
+    };
+    await verifyUncontrolled('phaseAgentReleased', handoff);
+    async function setScripts(allowed: boolean, options: CommandOptions) {
+      const flag = allowed ? '--allow-scripts' : '--no-allow-scripts';
+      const grant = await stelz<{
+        ok: boolean;
+        profile: { id: string; allowScripts: boolean };
+      }>(['profile', 'config', profileId, flag, '--json'], options);
+      if (
+        !grant.ok ||
+        grant.profile?.id !== profileId ||
+        grant.profile.allowScripts !== allowed
+      ) {
+        throw Error('Script configuration is unverified.');
+      }
+    }
+    try {
+      await setScripts(true, handoff);
+      return await connect(
+        mcpCommand(publicReadTools.join(',')),
+        'stelz-benchmark-public-read',
+        handoff.signal,
+        (client) =>
+          evaluatePublicPage({
+            client,
+            profileId,
+            instanceId: instanceId!,
+            targetTabId: publicTabId!,
+            rules: publicRules(task.id),
+            deadline,
+            end,
+            signal,
+          }),
+      );
+    } finally {
+      await setScripts(false, { timeout: 5_000 }).catch(() => {
+        throw new LifecycleFailure('script_revocation_unverified', {
+          phaseScriptsRevoked: false,
+        });
+      });
+      await verifyUncontrolled('phaseEvidenceReleased', { timeout: 2_000 });
+    }
+  }
+
+  async function capturePhaseScreenshot(steps: readonly NumberedStep[]) {
+    const step = steps.findLast(
+      ({ tool, arguments: args }) =>
+        tool.startsWith('tab_') &&
+        tabTools.has(tool) &&
+        typeof args.tabId === 'string' &&
+        args.tabId.length > 0,
+    );
+    if (!step) {
+      return null;
+    }
+    const tabId = step.arguments.tabId as string;
+    signal.throwIfAborted();
+    await verifyUncontrolled('phaseAgentReleased');
+    signal.throwIfAborted();
+    try {
+      const png = await withClient(
+        mcpCommand('full'),
+        'stelz-benchmark-evidence',
+        signal,
+        async (client) => {
+          routeProfileTools(client, profileId);
+          signal.throwIfAborted();
+          const acquired = await client.callTool(
+            { name: 'profile_acquire' },
+            undefined,
+            {
+              ...mcpTimeout,
+              signal,
+            },
+          );
+          if (acquired.isError) {
+            throw Error('Screenshot control could not be acquired');
+          }
+          try {
+            signal.throwIfAborted();
+            const screenshot = await client.callTool(
+              { name: 'tab_screenshot', arguments: { tabId } },
+              undefined,
+              { ...mcpTimeout, signal },
+            );
+            const image = (
+              Array.isArray(screenshot.content) ? screenshot.content : []
+            ).find(
+              (block) =>
+                block.type === 'image' && block.mimeType === 'image/png',
+            );
+            if (screenshot.isError || !image?.data) {
+              throw Error('Screenshot returned no PNG');
+            }
+            return Buffer.from(image.data, 'base64');
+          } finally {
+            await releaseControl(client, mcpTimeout.timeout);
+          }
+        },
+      );
+      return { step: step.step, png };
+    } finally {
+      await verifyUncontrolled('phaseEvidenceReleased');
+    }
+  }
+
   return {
     environment,
     capabilities,
-    async prepare() {
-      home = createTestHome('service', workspace);
-      const scratch = join(workspace, 'tmp');
-      mkdirSync(scratch, { mode: 0o700 });
-      Object.assign(env, { STELZ_HOME: home, TMPDIR: scratch });
-      for (const key of [
-        'PATH',
-        'HOME',
-        'LANG',
-        'DISPLAY',
-        'WAYLAND_DISPLAY',
-        'XDG_RUNTIME_DIR',
-        'XAUTHORITY',
-      ]) {
-        if (process.env[key]) {
-          env[key] = process.env[key]!;
-        }
-      }
-      Object.assign(env, await prepareRuntime(home, signal));
-      await active('setup', '--yes', '--json');
-      Object.assign(environment, readReportRuntime(home));
-      delete env.STELZ_RUNTIME;
-      const created = await active<{
-        created: boolean;
-        profile: { proxyConfigured: boolean; storage: string };
-      }>('profile', 'create', profileId, '--direct', '--json');
-      if (
-        !created.created ||
-        created.profile.proxyConfigured ||
-        created.profile.storage !== 'native' ||
-        anyProfileAllowsScripts(home)
-      ) {
-        throw Error('profile_configuration_mismatch');
-      }
-      Object.assign(environment, {
-        profileSetup: 'fresh-native',
-        networkMode: 'direct',
-        allowScripts: false,
-      });
-    },
-
     async start(task) {
+      if (!home) {
+        await prepare();
+      }
       const isPublic = task.evaluation.type === 'public-site';
       const upload = task.requires.includes('file-upload');
       const download = task.requires.includes('file-download');
@@ -347,6 +467,7 @@ export function createStelzStack(
           name: 'stelz',
           command: mcpCommand(publicTransportTools.join(',')),
           tools: publicAgentTools,
+          evaluatePublicSite,
           humanHandoff: publicHandoff,
           instructions: [
             `Call profile_acquire with profileId "${profileId}".`,
@@ -364,6 +485,7 @@ export function createStelzStack(
           ...agentToolSelection(task.requires).split(',').slice(1),
         ],
         fileReferences,
+        capturePhaseScreenshot,
         instructions: [
           `Call profile_list first. Use only profile ${profileId}, which the operator started.`,
           'Call profile_acquire. Pass the profile ID and handle from this connection to each owned tool.',
@@ -388,119 +510,6 @@ export function createStelzStack(
           'Keep the control handle out of the final answer.',
         ].join('\n'),
       };
-    },
-
-    async evaluatePublicSite(task, deadline) {
-      const end = Math.max(deadline, performance.now()) + publicReadMarginMs;
-      const handoff = {
-        signal: AbortSignal.any([
-          signal,
-          AbortSignal.timeout(publicReadMarginMs),
-        ]),
-      };
-      await verifyUncontrolled('phaseAgentReleased', handoff);
-      async function setScripts(allowed: boolean, options: CommandOptions) {
-        const flag = allowed ? '--allow-scripts' : '--no-allow-scripts';
-        const grant = await stelz<{
-          ok: boolean;
-          profile: { id: string; allowScripts: boolean };
-        }>(['profile', 'config', profileId, flag, '--json'], options);
-        if (
-          !grant.ok ||
-          grant.profile?.id !== profileId ||
-          grant.profile.allowScripts !== allowed
-        ) {
-          throw Error('Script configuration is unverified.');
-        }
-      }
-      try {
-        await setScripts(true, handoff);
-        return await connect(
-          mcpCommand(publicReadTools.join(',')),
-          'stelz-benchmark-public-read',
-          handoff.signal,
-          (client) =>
-            evaluatePublicPage({
-              client,
-              profileId,
-              instanceId: instanceId!,
-              targetTabId: publicTabId!,
-              rules: publicRules(task.id),
-              deadline,
-              end,
-              signal,
-            }),
-        );
-      } finally {
-        await setScripts(false, { timeout: 5_000 }).catch(() => {
-          throw new LifecycleFailure('script_revocation_unverified', {
-            phaseScriptsRevoked: false,
-          });
-        });
-        await verifyUncontrolled('phaseEvidenceReleased', { timeout: 2_000 });
-      }
-    },
-
-    async capturePhaseScreenshot(steps) {
-      const step = steps.findLast(
-        ({ tool, arguments: args }) =>
-          tool.startsWith('tab_') &&
-          tabTools.has(tool) &&
-          typeof args.tabId === 'string' &&
-          args.tabId.length > 0,
-      );
-      if (!step) {
-        return null;
-      }
-      const tabId = step.arguments.tabId as string;
-      signal.throwIfAborted();
-      await verifyUncontrolled('phaseAgentReleased');
-      signal.throwIfAborted();
-      try {
-        const png = await withClient(
-          mcpCommand('full'),
-          'stelz-benchmark-evidence',
-          signal,
-          async (client) => {
-            routeProfileTools(client, profileId);
-            signal.throwIfAborted();
-            const acquired = await client.callTool(
-              { name: 'profile_acquire' },
-              undefined,
-              {
-                ...mcpTimeout,
-                signal,
-              },
-            );
-            if (acquired.isError) {
-              throw Error('Screenshot control could not be acquired');
-            }
-            try {
-              signal.throwIfAborted();
-              const screenshot = await client.callTool(
-                { name: 'tab_screenshot', arguments: { tabId } },
-                undefined,
-                { ...mcpTimeout, signal },
-              );
-              const image = (
-                Array.isArray(screenshot.content) ? screenshot.content : []
-              ).find(
-                (block) =>
-                  block.type === 'image' && block.mimeType === 'image/png',
-              );
-              if (screenshot.isError || !image?.data) {
-                throw Error('Screenshot returned no PNG');
-              }
-              return Buffer.from(image.data, 'base64');
-            } finally {
-              await releaseControl(client, mcpTimeout.timeout);
-            }
-          },
-        );
-        return { step: step.step, png };
-      } finally {
-        await verifyUncontrolled('phaseEvidenceReleased');
-      }
     },
 
     async restart() {
@@ -536,7 +545,10 @@ export function createStelzStack(
     },
 
     async stop() {
-      if (home && !stopped(await stelz<BrowserStatus>(['stop', profileId]))) {
+      if (
+        profileCreated &&
+        !stopped(await stelz<BrowserStatus>(['stop', profileId]))
+      ) {
         throw Error('browser_stop_unverified');
       }
     },

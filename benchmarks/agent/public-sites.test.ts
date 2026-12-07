@@ -213,20 +213,19 @@ test('Stelz reuses the public lifetime and revokes scripts before the next agent
   };
   try {
     const stack = createStelzStack({ workspace, signal }, deps);
-    await stack.prepare();
     const mcp = await stack.start(task);
     expect(mcp.instructions).toContain(
       `The initial tab and target tab are both "${tabId}".`,
     );
     controller = 'agent';
     const deadline = performance.now() + 2_000;
-    await expect(
-      stack.evaluatePublicSite!(task, deadline),
-    ).rejects.toMatchObject({
-      evidence: { phaseAgentReleased: false },
-    });
+    await expect(mcp.evaluatePublicSite!(task, deadline)).rejects.toMatchObject(
+      {
+        evidence: { phaseAgentReleased: false },
+      },
+    );
     controller = null;
-    await stack.evaluatePublicSite!(task, deadline);
+    await mcp.evaluatePublicSite!(task, deadline);
     expect((await stack.start(task)).instructions).toBe(mcp.instructions);
     expect(scripts).toBe(false);
     await stack.stop();

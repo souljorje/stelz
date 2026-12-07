@@ -85,23 +85,19 @@ export type AgentAdapter = {
   }): Promise<AgentRun>;
 };
 
+export type BrowserTarget = McpConfig & {
+  fileReferences?: Record<string, string>;
+  humanHandoff?: boolean;
+  capturePhaseScreenshot?: (
+    steps: readonly NumberedStep[],
+  ) => Promise<PhaseScreenshot | null>;
+  evaluatePublicSite?: (task: Task, deadline: number) => Promise<PublicVerdict>;
+};
+
 export type BrowserStack = {
-  /** Metadata from preparation. Use null for unknown fields. */
   readonly environment: Record<string, unknown>;
   readonly capabilities: readonly string[];
-  prepare(): Promise<void>;
-  /** Return file references by input key for the agent instructions. */
-  start(task: Task): Promise<
-    McpConfig & {
-      fileReferences?: Record<string, string>;
-      /** Public stacks report the profile's humanHandoff switch for the prompt. */
-      humanHandoff?: boolean;
-    }
-  >;
-  capturePhaseScreenshot?(
-    steps: readonly NumberedStep[],
-  ): Promise<PhaseScreenshot | null>;
-  evaluatePublicSite?(task: Task, deadline: number): Promise<PublicVerdict>;
+  start(task: Task): Promise<BrowserTarget>;
   restart(): Promise<Record<string, unknown>>;
   stop(): Promise<void>;
 };

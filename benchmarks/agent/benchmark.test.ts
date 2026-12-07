@@ -24,6 +24,7 @@ import {
   type AgentAdapter,
   type AgentRun,
   type BrowserStack,
+  type BrowserTarget,
   LifecycleFailure,
   type Task,
   type TrajectoryStep,
@@ -306,19 +307,35 @@ function record(command: string[], ...steps: TrajectoryStep[]) {
   );
 }
 
-function fakeStack(overrides: Partial<BrowserStack> = {}): BrowserStack {
-  return {
-    environment: {},
-    capabilities: ['browser-restart', 'key-combination'],
-    prepare: async () => {},
-    start: async () => ({
+function fakeStack(
+  overrides: Partial<
+    BrowserStack &
+      Pick<BrowserTarget, 'evaluatePublicSite' | 'capturePhaseScreenshot'>
+  > = {},
+): BrowserStack {
+  const {
+    evaluatePublicSite,
+    capturePhaseScreenshot,
+    start = async () => ({
       name: 'fake',
       command: ['true'],
       instructions: 'Fake stack notes.',
     }),
+    ...lifecycle
+  } = overrides;
+  return {
+    environment: {},
+    capabilities: ['browser-restart', 'key-combination'],
+    async start(task) {
+      return {
+        ...(await start(task)),
+        evaluatePublicSite,
+        capturePhaseScreenshot,
+      };
+    },
     restart: async () => ({ newInstance: true }),
     stop: async () => {},
-    ...overrides,
+    ...lifecycle,
   };
 }
 
@@ -582,10 +599,8 @@ test.each(['complete', 'interrupted', 'stop failure'] as const)(
           createStack({ workspace }) {
             expect(suiteWorkspace).toBeUndefined();
             suiteWorkspace = workspace;
+            events.push('create-stack');
             return fakeStack({
-              async prepare() {
-                events.push('prepare');
-              },
               async stop() {
                 events.push('stop');
                 if (end === 'stop failure') {
@@ -606,7 +621,7 @@ test.each(['complete', 'interrupted', 'stop failure'] as const)(
         (result, summary) => {
           const attempted = end === 'interrupted' ? 1 : 2;
           expect(events).toEqual([
-            'prepare',
+            'create-stack',
             ...Array.from({ length: attempted }, () => 'agent'),
             'stop',
           ]);
