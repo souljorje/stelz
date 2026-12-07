@@ -224,7 +224,6 @@ function fixture(host = {}, runnerOverrides: Partial<Result['runner']> = {}) {
     'fingerprint-playground',
     'fingerprint-web-scraping',
     'rebrowser',
-    'recaptcha-demo',
     'turnstile-demo',
     'nopecha-recaptcha-easy',
     'nopecha-recaptcha-moderate',
@@ -242,7 +241,7 @@ function fixture(host = {}, runnerOverrides: Partial<Result['runner']> = {}) {
     },
     results: [
       {
-        id: 'cleantalk-recaptcha',
+        id: 'recaptcha-demo',
         status: 'PASS',
         outcome: 'auto',
         score: 0.1,
@@ -252,7 +251,7 @@ function fixture(host = {}, runnerOverrides: Partial<Result['runner']> = {}) {
         url: secret,
         tokenIssued: true,
         reason: secret,
-        details: { ...privateFields, Success: 'true', 'Action match': 'false' },
+        details: privateFields,
         ...privateFields,
       },
       {
@@ -463,7 +462,7 @@ test('benchmark projection publishes only the allowed fields across all three su
   expect(data.c.provenance.scriptsOptIn).toBe(true);
   expect(data.c.checks).toStrictEqual([
     {
-      id: 'cleantalk-recaptcha',
+      id: 'recaptcha-demo',
       verdict: 'PASS',
       outcome: 'auto',
       score: 0.1,

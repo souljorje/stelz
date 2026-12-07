@@ -589,13 +589,6 @@
         "score": 0.9
       },
       {
-        "id": "cleantalk-recaptcha",
-        "outcome": "auto",
-        "verdict": "PASS",
-        "durationMs": 18378,
-        "score": 0.9
-      },
-      {
         "id": "turnstile-demo",
         "outcome": "auto",
         "verdict": "PASS",

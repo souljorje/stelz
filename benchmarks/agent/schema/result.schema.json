@@ -123,9 +123,7 @@
         },
         "reason": { "type": "string" },
         "score": { "type": "number" },
-        "tokenIssued": { "type": "boolean" },
-        "success": { "type": "boolean" },
-        "actionMatch": { "type": "boolean" }
+        "tokenIssued": { "type": "boolean" }
       }
     },
     "timing": {

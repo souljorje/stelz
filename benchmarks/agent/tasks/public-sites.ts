@@ -58,16 +58,16 @@ export function clearPublicSnapshot(
   );
 }
 
-function instruction(step: Step, privateEvidence?: true) {
+function instruction(step: Step) {
   if ('click' in step) {
-    return `Call tab_click once with target ${JSON.stringify(step.click)}${privateEvidence ? ' and observe "none"' : ''}.`;
+    return `Call tab_click once with target ${JSON.stringify(step.click)}.`;
   }
   if ('scroll' in step) {
     const { direction, amount } = step.scroll;
     return `Call tab_scroll ${direction} once${amount === undefined ? '' : ` with amount ${amount}`}.`;
   }
   const condition = JSON.stringify(waitCondition(step.waitFor));
-  const timeout = step.timeoutMs ?? (step.optional ? 2_000 : 10_000);
+  const timeout = step.optional ? 2_000 : 10_000;
   const ifAbsent = step.optional ? 'Continue' : 'Report';
   return `Call tab_wait once with ${condition} and timeout ${timeout}. ${ifAbsent} if absent.`;
 }
@@ -76,9 +76,7 @@ export function publicInstruction(rules: Rules, humanHandoff: boolean): string {
   const goal = rules.captcha
     ? ['Solve the captcha.', 'Stop page actions when the verification passes.']
     : [
-        ...(rules.steps ?? []).map((step) =>
-          instruction(step, rules.privateEvidence),
-        ),
+        ...(rules.steps ?? []).map((step) => instruction(step)),
         'After the declared steps, stop page actions.',
       ];
   return [
@@ -183,13 +181,10 @@ function captchaScope(url: string) {
 }
 
 export function publicScope(id: string) {
-  const { url, steps = [], privateEvidence, captcha } = publicRules(id);
+  const { url, steps = [], captcha } = publicRules(id);
   if (captcha) {
     return captchaScope(url);
   }
-  const ordered = steps.some(
-    (step) => 'waitFor' in step && step.timeoutMs !== undefined,
-  );
   const remaining = [...steps];
   let tabId: string | undefined;
   return (name: string, args: Record<string, unknown>) => {
@@ -216,10 +211,7 @@ export function publicScope(id: string) {
       const target = args.target as
         { role?: unknown; name?: unknown } | undefined;
       if (name === 'tab_wait') {
-        if (
-          !('waitFor' in step) ||
-          (step.timeoutMs !== undefined && args.timeout !== step.timeoutMs)
-        ) {
+        if (!('waitFor' in step)) {
           return false;
         }
         const expected = step.waitFor;
@@ -245,11 +237,10 @@ export function publicScope(id: string) {
         target?.role === step.click.role &&
         target.name === step.click.name &&
         !Object.hasOwn(target, 'nth') &&
-        (!privateEvidence || args.observe === 'none') &&
         (args.button === undefined || args.button === 'left')
       );
     });
-    if (index < 0 || (ordered && index !== 0)) {
+    if (index < 0) {
       return false;
     }
     remaining.splice(index, 1);

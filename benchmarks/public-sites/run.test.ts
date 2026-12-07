@@ -2,7 +2,6 @@ import { afterEach, expect, test } from 'bun:test';
 import {
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -10,7 +9,6 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import cleanTalk from '#benchmarks/public-sites/sites/cleantalk-recaptcha.ts';
 import { type SiteId, SITES } from '#benchmarks/public-sites/sites/index.ts';
 import pixelscan from '#benchmarks/public-sites/sites/pixelscan.ts';
 import { createTestHome } from '#tests/helpers/test-home.ts';
@@ -608,80 +606,13 @@ test.each([false, true])(
   },
 );
 
-test('CleanTalk scrolls, waits, clicks v3 once, and withholds its raw evidence', async () => {
-  let clicked = false;
-  const zero = cleanTalk.examples.find(([reading]) => reading.score === 0)![0];
-  const privateText = 'Request IP: 192.0.2.1';
-  const run = mock(cleanTalk.id, ({ name, args }) => {
-    if (name === 'tab_wait') {
-      run.advance(Number(args.timeout));
-      return reply({ found: false, reason: 'timeout' });
-    }
-    if (name === 'tab_click') {
-      clicked = true;
-    }
-    if (name === 'tab_snapshot' && clicked) {
-      return reply({ url: cleanTalk.url, snapshot: '- text: ' + privateText });
-    }
-    if (name === 'tab_evaluate') {
-      return reply({ ok: true, result: zero });
-    }
-  });
-  const report = await runPublicSites(run.options);
-  const [result] = report.results;
-  const calls = run.calls.filter(({ args }) => args.tabId === result!.tabId);
-  expect(calls.map(({ name }) => name)).toEqual([
-    'tab_snapshot',
-    'tab_scroll',
-    'tab_snapshot',
-    'tab_wait',
-    'tab_snapshot',
-    'tab_click',
-    'tab_snapshot',
-    'tab_evaluate',
-  ]);
-  expect(calls[1]!.args).toMatchObject({ direction: 'up', amount: 1 });
-  expect(calls[3]!.args).toMatchObject({
-    contains: 'Your reCAPTCHA score is ready',
-    timeout: 10_000,
-  });
-  expect(calls[5]!.timeout).toBe(SITE_DEADLINE_MS - 10_000);
-  expect(calls[5]!.args).toMatchObject({
-    target: { role: 'button', name: 'Run v3 Score Test' },
-    observe: 'none',
-  });
-  expect(
-    calls
-      .filter(({ name }) => name === 'tab_snapshot')
-      .map(({ args }) => args.includeScreenshot),
-  ).toEqual([false, false, false, false]);
-  const json = readFileSync(join(report.outputDir, 'report.json'), 'utf8');
-  const [published] = JSON.parse(json).results;
-  expect(published).toMatchObject({
-    status: 'PASS',
-    score: 0,
-    details: { Success: 'true', 'Action match': 'false' },
-  });
-  for (const field of ['tokenIssued', 'success', 'actionMatch']) {
-    expect(published).not.toHaveProperty(field);
-  }
-  expect(
-    readdirSync(report.outputDir).some((file) => file.startsWith(cleanTalk.id)),
-  ).toBe(false);
-  expect(json).not.toContain(privateText);
-  expect(
-    readFileSync(join(report.outputDir, 'report.md'), 'utf8'),
-  ).not.toContain(privateText);
-  expect(publicRunPassed(report, cleanTalk.id)).toBe(true);
-});
-
-test('an explicit wait leaves the site deadline margin', async () => {
-  const run = mock(cleanTalk.id, ({ name }) => {
+test('an optional wait leaves the site deadline margin', async () => {
+  const run = mock('pixelscan', ({ name }) => {
     if (name === 'tab_scroll') {
       run.advance(1_000);
     }
   });
-  await runPublicSites({ ...run.options, timeoutMs: 8_000 });
+  await runPublicSites({ ...run.options, timeoutMs: 8_000, pollMs: 10_000 });
   expect(run.calls.find(({ name }) => name === 'tab_wait')).toMatchObject({
     args: { timeout: 6_750 },
     timeout: 7_000,

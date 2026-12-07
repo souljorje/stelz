@@ -27,14 +27,12 @@ async function publicReplies(trace: string, mode: string) {
   let heldSnapshot: string | undefined;
   let heldAcquire: { id: number; response: string } | undefined;
   let acquisitions = 0;
-  let snapshots = 0;
   for await (const line of createInterface({ input: process.stdin })) {
     const request = JSON.parse(line);
     appendFileSync(trace, line + '\n');
     const name = request.params?.name;
     const args = request.params?.arguments;
-    const clickCheckMode =
-      name === 'tab_snapshot' && ++snapshots === 2 ? mode : undefined;
+    const guardMode = name === 'tab_snapshot' ? mode : undefined;
     if (request.method === 'fixture/reply-acquire') {
       if (heldAcquire) {
         process.stdout.write(heldAcquire.response);
@@ -81,15 +79,14 @@ async function publicReplies(trace: string, mode: string) {
         ? [
             JSON.stringify({
               url:
-                clickCheckMode === 'public-other-page'
+                guardMode === 'public-other-page'
                   ? 'https://other.example/'
                   : url,
-              truncated: clickCheckMode === 'public-truncated',
+              truncated: guardMode === 'public-truncated',
             }),
             `- heading "${privateSnapshotText}"`,
-            '- button "Run v3 Score Test" [ref=e1]',
-            ...(clickCheckMode === 'public-challenge' ||
-            clickCheckMode === 'public-challenge-open'
+            ...(guardMode === 'public-challenge' ||
+            guardMode === 'public-challenge-open'
               ? ['- heading "Verify you are human"']
               : []),
           ].join('\n')
@@ -103,12 +100,12 @@ async function publicReplies(trace: string, mode: string) {
                 'profile_acquire',
                 'profile_release',
                 'tab_snapshot',
-                'tab_click',
+                'tab_wait',
+                'tab_scroll',
               ].map((name) => ({ name })),
             }
           : {
-              isError:
-                clickCheckMode === 'public-unavailable' || recoveryFailed,
+              isError: guardMode === 'public-unavailable' || recoveryFailed,
               content: [{ type: 'text', text }],
             };
     const response =
@@ -120,10 +117,7 @@ async function publicReplies(trace: string, mode: string) {
       );
       continue;
     }
-    if (
-      clickCheckMode === 'public-shutdown' ||
-      clickCheckMode === 'public-cancel'
-    ) {
+    if (guardMode === 'public-shutdown' || guardMode === 'public-cancel') {
       heldSnapshot = response;
       process.stdout.write(
         '{"jsonrpc":"2.0","method":"fixture/snapshot-pending"}\n',

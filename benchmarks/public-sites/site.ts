@@ -8,8 +8,6 @@ export type Assessment = {
   warnings?: string[];
   score?: number;
   tokenIssued?: boolean;
-  success?: boolean;
-  actionMatch?: boolean;
 };
 
 type Target = { role: string; name: string };
@@ -21,7 +19,7 @@ export type Step =
       screenshot?: true;
     }
   | { scroll: { direction: 'up' | 'down' | 'left' | 'right'; amount?: number } }
-  | { waitFor: Target | { text: string }; optional?: true; timeoutMs?: number };
+  | { waitFor: Target | { text: string }; optional?: true };
 
 export type Reading =
   | string
@@ -38,7 +36,6 @@ type Site<Id extends string, R extends Reading> = {
   name: string;
   checks: string;
   url: string;
-  privateEvidence?: true;
   /** The page goal is a captcha solve. The prompt stays generic; the solve loop comes from the Stelz skill and tool contract. */
   captcha?: true;
   steps?: readonly Step[];
@@ -75,22 +72,6 @@ export const pending = (reason: string): Assessment => ({
   verdict: 'INCONCLUSIVE',
   reason,
 });
-
-export function scoreVerdict({
-  score,
-  tokenIssued,
-}: {
-  score: number | null;
-  tokenIssued?: boolean;
-}): Assessment {
-  const assessment =
-    score !== null && Number.isFinite(score)
-      ? { ...pass('The demo published a numeric score.'), score }
-      : pending('The demo published no numeric score.');
-  return tokenIssued === undefined
-    ? assessment
-    : { ...assessment, tokenIssued };
-}
 
 export const readExpression = (read: () => Reading) =>
   '(' + read.toString() + ')()';

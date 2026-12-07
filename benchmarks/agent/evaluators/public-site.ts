@@ -20,7 +20,7 @@ import { parseToolText, routeProfileTools } from '#tests/helpers/mcp-client.ts';
 
 export type PublicVerdict = Pick<
   Assessment,
-  'verdict' | 'reason' | 'score' | 'tokenIssued' | 'success' | 'actionMatch'
+  'verdict' | 'reason' | 'score' | 'tokenIssued'
 >;
 
 export const publicReadMarginMs = 5_000;
@@ -151,8 +151,10 @@ export async function evaluatePublicPage({
       }
       const finalRead = remaining() <= 0;
       const reading = await readPage(call, tabId, rules);
-      const { verdict, reason, score, tokenIssued, success, actionMatch } =
-        assessReading(rules, reading);
+      const { verdict, reason, score, tokenIssued } = assessReading(
+        rules,
+        reading,
+      );
       if (verdict !== 'INCONCLUSIVE' || rules.mode === 'once' || finalRead) {
         const missed =
           rules.failAtDeadline === true &&
@@ -165,8 +167,6 @@ export async function evaluatePublicPage({
             : reason,
           ...(typeof score === 'number' && Number.isFinite(score) && { score }),
           ...(typeof tokenIssued === 'boolean' && { tokenIssued }),
-          ...(success !== undefined && { success }),
-          ...(actionMatch !== undefined && { actionMatch }),
         };
       }
       await sleep(Math.max(0, Math.min(intervalMs, remaining())));

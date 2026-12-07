@@ -385,13 +385,11 @@ export async function observePage(
 
 function makeEvidence(
   site: SiteResult,
-  privateEvidence: boolean,
   outputDir: string,
   stamp: () => string,
   message: (error: unknown) => string,
 ) {
   let imageError: string | undefined;
-  const withheld = () => privateEvidence || site.evidenceWithheld;
   function capture(reply: ToolReply) {
     const path = join(outputDir, site.id + '.png');
     try {
@@ -407,14 +405,14 @@ function makeEvidence(
     const { url, nodes, pages } = await observePage(
       request,
       site.tabId,
-      withheld()
+      site.evidenceWithheld
         ? undefined
         : (reply) => {
             site.screenshot = undefined;
             capture(reply);
           },
     );
-    if (!withheld()) {
+    if (!site.evidenceWithheld) {
       site.snapshot = join(outputDir, site.id + '.snapshot.json');
       writeReportJson(site.snapshot + '.tmp', { capturedAt: stamp(), pages });
       renameSync(site.snapshot + '.tmp', site.snapshot);
@@ -423,7 +421,7 @@ function makeEvidence(
   }
 
   async function fallbackScreenshot(request: Request) {
-    if (!withheld() && !site.screenshot && site.tabId) {
+    if (!site.evidenceWithheld && !site.screenshot && site.tabId) {
       try {
         capture(await request('tab_screenshot', { tabId: site.tabId }));
       } catch (error) {
@@ -433,7 +431,6 @@ function makeEvidence(
   }
 
   return {
-    withheld,
     observe,
     fallbackScreenshot,
     imageProblem: () => imageError ?? 'No screenshot was captured.',
@@ -478,14 +475,11 @@ export async function checkSite({
   };
   const call: Call = async (name, args) =>
     textResult(await request(name, args));
-  const waitFor = async (
-    condition: Record<string, unknown>,
-    durationMs = pollMs,
-  ) => {
+  const waitFor = async (condition: Record<string, unknown>) => {
     const { found, reason } = await call('tab_wait', {
       tabId: site.tabId,
       ...condition,
-      timeout: Math.max(0, Math.min(durationMs, remaining() - 250)),
+      timeout: Math.max(0, Math.min(pollMs, remaining() - 250)),
     });
     if (reason === 'paused' || reason === 'releasing') {
       throw Error('The page wait ended while the profile was ' + reason + '.');
@@ -508,7 +502,6 @@ export async function checkSite({
   };
   const evidence = makeEvidence(
     site,
-    rules.privateEvidence === true,
     report.outputDir,
     () => new Date(now()).toISOString(),
     message,
@@ -526,16 +519,10 @@ export async function checkSite({
     warnings,
     score,
     tokenIssued,
-    success,
-    actionMatch,
   }: Assessment) => {
     site.observedVerdict = site.status = verdict;
     site.reason = lastObservation = reason;
-    site.details = {
-      ...details,
-      ...(success !== undefined && { Success: String(success) }),
-      ...(actionMatch !== undefined && { 'Action match': String(actionMatch) }),
-    };
+    site.details = details ?? {};
     site.warnings = handoffWarning
       ? [handoffWarning, ...(warnings ?? [])]
       : warnings;
@@ -553,7 +540,7 @@ export async function checkSite({
     const prompt = 'Human authentication is required.';
     apply(pending(prompt));
     await captureFallback();
-    if (!evidence.withheld() && !site.screenshot) {
+    if (!site.evidenceWithheld && !site.screenshot) {
       handoffWarning = 'Handoff screenshot: ' + evidence.imageProblem();
       site.warnings = [handoffWarning];
     }
@@ -649,10 +636,7 @@ export async function checkSite({
         const target = step.waitFor;
         const label = 'text' in target ? target.text : target.name;
         apply(pending(`Waiting for "${label}".`));
-        if (
-          (await waitFor(waitCondition(target), step.timeoutMs)) ||
-          step.optional
-        ) {
+        if ((await waitFor(waitCondition(target))) || step.optional) {
           stepIndex++;
         }
         continue;
@@ -674,7 +658,7 @@ export async function checkSite({
       if (site.status === 'ERROR') {
         site.errors.push(site.reason);
       }
-      if (!evidence.withheld() && !site.screenshot) {
+      if (!site.evidenceWithheld && !site.screenshot) {
         const error = 'Screenshot: ' + evidence.imageProblem();
         site.errors.push(error);
         site.status = 'ERROR';

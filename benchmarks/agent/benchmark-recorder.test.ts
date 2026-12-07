@@ -223,18 +223,18 @@ test.each([
   'the public recorder enforces scope and verifies release on %s (%s)',
   async (close, mode) => {
     const fullTranscript = mode === 'public-ack' && close === 'EOF';
-    const cancelsClick = mode === 'public-cancel';
-    const holdsSnapshot = mode === 'public-shutdown' || cancelsClick;
+    const cancelsScroll = mode === 'public-cancel';
+    const holdsSnapshot = mode === 'public-shutdown' || cancelsScroll;
     const reacquires = mode === 'public-reacquire';
     const challengeOpen = mode === 'public-challenge-open';
-    const checksClick =
+    const checksScroll =
       fullTranscript ||
       !['public-ack', 'public-refuse', 'public-reacquire'].includes(mode);
     const directory = mkdtempSync(join(tmpdir(), 'stelz-test-recorder-'));
     const prefix = join(directory, 'phase-0');
     const trace = join(directory, 'server-trace');
     const { trajectory, status, hashes } = recordingPaths(prefix);
-    const id = 'cleantalk-recaptcha';
+    const id = 'pixelscan';
     writeFileSync(status, '00\n');
     writeFileSync(hashes, '');
     const child = Bun.spawn(
@@ -296,19 +296,15 @@ test.each([
         child.stdin.flush();
       }
       const snapshot = { ...args, collapse: false, maxChars: 80_000 };
-      if (checksClick) {
+      if (checksScroll) {
         await send(
           request(3, 'tab_navigate', { ...args, url: publicRules(id).url }),
           3,
         );
-        await send(
-          request(12, 'tab_scroll', { ...args, direction: 'up', amount: 1 }),
-          12,
-        );
         const wait = request(13, 'tab_wait', {
           ...args,
-          contains: 'Your reCAPTCHA score is ready',
-          timeout: 10_000,
+          target: { role: 'button', name: 'Restart' },
+          timeout: 2_000,
         });
         await send(
           fullTranscript ? wait + '\n' + request(13, 'tab_snapshot') : wait,
@@ -319,14 +315,10 @@ test.each([
           await send(request(5, 'profile_release', args), 5);
         }
         await send(
-          request(6, 'tab_click', {
-            ...args,
-            target: { role: 'button', name: 'Run v3 Score Test' },
-            observe: 'none',
-          }),
+          request(6, 'tab_scroll', { ...args, direction: 'up', amount: 1 }),
           holdsSnapshot ? 'fixture/snapshot-pending' : 6,
         );
-        if (cancelsClick) {
+        if (cancelsScroll) {
           await send(
             `${cancel(6)}\n${cancel('6')}`,
             'fixture/snapshot-replied',
@@ -356,20 +348,20 @@ test.each([
         expect(forwarded.at(-2)).toEqual(JSON.parse(cancel(11)));
         expect(received).not.toContain('"id":11,');
       }
-      if (checksClick && !fullTranscript && challengeOpen) {
-        // Human handoff is off: the declared click goes through despite the challenge.
+      if (checksScroll && !fullTranscript && challengeOpen) {
+        // Human handoff is off: the guarded scroll proceeds despite the challenge.
         expect(
-          forwarded.some(({ params }) => params?.name === 'tab_click'),
+          forwarded.some(({ params }) => params?.name === 'tab_scroll'),
         ).toBe(true);
         expect(received).not.toContain('The pre-action page check failed.');
       }
-      if (checksClick && !fullTranscript && !challengeOpen) {
+      if (checksScroll && !fullTranscript && !challengeOpen) {
         expect(
-          forwarded.some(({ params }) => params?.name === 'tab_click'),
+          forwarded.some(({ params }) => params?.name === 'tab_scroll'),
         ).toBe(false);
         if (holdsSnapshot) {
           expect(received).not.toContain('"id":6,');
-          if (cancelsClick) {
+          if (cancelsScroll) {
             expect(forwarded.at(-2)).toEqual(JSON.parse(cancel('6')));
           }
         } else {
@@ -380,7 +372,11 @@ test.each([
       const journal = journalIdentity(statSync(hashes, { bigint: true }));
       const receipts = readFileSync(status, 'utf8');
       expect(receipts).toBe(
-        `00\n+\n${checksClick ? 'v\n' : ''}${reacquires || (checksClick && !holdsSnapshot && !challengeOpen) ? '!\n' : ''}${mode === 'public-refuse' ? 'x' : 'r'}\n-${journal}\n`,
+        `00\n+\n${checksScroll ? 'v\n' : ''}${
+          reacquires || (checksScroll && !holdsSnapshot && !challengeOpen)
+            ? '!\n'
+            : ''
+        }${mode === 'public-refuse' ? 'x' : 'r'}\n-${journal}\n`,
       );
       if (!fullTranscript) {
         return;
@@ -388,7 +384,8 @@ test.each([
       const responses = jsonLines(received);
       expect(responses.find(({ id }) => id === 1).result.tools).toEqual([
         { name: 'profile_acquire' },
-        { name: 'tab_click' },
+        { name: 'tab_wait' },
+        { name: 'tab_scroll' },
       ]);
       expect(responses.find(({ id }) => id === 13).result.content).toEqual([
         { type: 'text', text: '{"found":true,"waitedMs":15}' },
@@ -400,11 +397,9 @@ test.each([
       expect(forwarded.slice(2).map(({ params }) => params.name)).toEqual([
         'profile_acquire',
         'tab_navigate',
-        'tab_snapshot',
-        'tab_scroll',
         'tab_wait',
         'tab_snapshot',
-        'tab_click',
+        'tab_scroll',
         'profile_release',
       ]);
       for (const check of forwarded.filter(
@@ -420,11 +415,10 @@ test.each([
       ).toEqual([
         ['profile_acquire', 'success', {}],
         ['tab_navigate', 'success', {}],
-        ['tab_scroll', 'success', {}],
         ['tab_wait', 'success', {}],
         ['[out-of-scope]', 'error', {}],
         ['[out-of-scope]', 'error', {}],
-        ['tab_click', 'success', {}],
+        ['tab_scroll', 'success', {}],
       ]);
     } finally {
       child.kill();
