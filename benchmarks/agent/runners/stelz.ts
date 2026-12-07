@@ -208,6 +208,35 @@ export function createStelzStack(
     );
   }
 
+  // Hash-only navigations do not reload the page. Between public tasks,
+  // reset the shared tab to a neutral page so each task starts a real load.
+  async function resetPublicTab(tabId: string) {
+    await connect(
+      mcpCommand('profile_acquire,tab_navigate,profile_release'),
+      'stelz-benchmark-public-reset',
+      signal,
+      async (client) => {
+        routeProfileTools(client, profileId);
+        const call = async (name: string, args?: Record<string, unknown>) =>
+          textResult(
+            (await client.callTool({ name, arguments: args }, undefined, {
+              ...mcpTimeout,
+              signal,
+            })) as ToolReply,
+          );
+        const status = await call('profile_acquire');
+        try {
+          if (status.phase !== 'ready' || status.instanceId !== instanceId) {
+            throw Error('The original browser is unavailable.');
+          }
+          await call('tab_navigate', { tabId, url: 'https://example.com/' });
+        } finally {
+          await releaseControl(client, 2_000);
+        }
+      },
+    );
+  }
+
   return {
     environment,
     capabilities,
@@ -309,6 +338,8 @@ export function createStelzStack(
           const initial = await initialTab();
           publicTabId = initial.id;
           publicHandoff = initial.humanHandoff;
+        } else {
+          await resetPublicTab(publicTabId);
         }
         return {
           name: 'stelz',

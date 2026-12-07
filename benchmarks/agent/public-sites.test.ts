@@ -247,6 +247,7 @@ test('Stelz reuses the public lifetime and revokes scripts before the next agent
           tabs: [{ tabId, url: read ? rules.url : 'about:blank' }],
         },
         tab_snapshot: { url: rules.url, snapshot: '- heading "Demo"' },
+        tab_navigate: { ok: true, url: 'https://example.com/' },
         tab_evaluate: { ok: true, result: 'issued' },
         profile_release: { released: true },
       };
@@ -297,6 +298,9 @@ test('Stelz reuses the public lifetime and revokes scripts before the next agent
       'revoke',
       'status',
       'status',
+      'connect-tab',
+      'profile_acquire',
+      'profile_release',
       'stop',
     ]);
   } finally {
