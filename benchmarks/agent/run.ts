@@ -19,7 +19,6 @@ function options(args: string[]) {
     strict: true,
     tokens: true,
     options: {
-      suite: { type: 'string' },
       scope: { type: 'string' },
       provider: { type: 'string' },
       model: { type: 'string' },
@@ -43,12 +42,7 @@ function options(args: string[]) {
     }
     return n;
   }
-  if (selected.suite && !['local', 'public-sites'].includes(selected.suite)) {
-    throw Error(`Unknown suite: ${selected.suite}.`);
-  }
-  const scope =
-    selected.scope ??
-    (selected.suite === 'public-sites' ? 'evaluation' : 'regression');
+  const scope = selected.scope ?? 'regression';
   if (!Object.hasOwn(agentPresets, scope)) {
     throw Error(`Unknown scope: ${scope}.`);
   }
@@ -74,14 +68,8 @@ function options(args: string[]) {
       );
     }
   }
-  const all =
-    selected.suite === 'public-sites'
-      ? agentPresets.evaluation.tasks
-      : selected.suite === 'local'
-        ? agentPresets.regression.tasks
-        : preset.tasks;
   for (const id of tasks) {
-    if (!all.some((task) => task.id === id)) {
+    if (!preset.tasks.some((task) => task.id === id)) {
       throw Error(`Unknown task ID: ${id}. Run with --list.`);
     }
   }
@@ -90,7 +78,9 @@ function options(args: string[]) {
     stack,
     model: selected.model ?? preset.model,
     effort: selected.effort ?? preset.effort,
-    tasks: all.filter((task) => !tasks.length || tasks.includes(task.id)),
+    tasks: preset.tasks.filter(
+      (task) => !tasks.length || tasks.includes(task.id),
+    ),
     repetitions,
     timeoutSeconds,
     list: selected.list,
@@ -128,7 +118,7 @@ async function main(args: string[]) {
       createStack:
         adapters.stacks[config.stack as keyof typeof adapters.stacks],
       runner: {
-        agent: config.provider,
+        provider: config.provider,
         stack: config.stack,
         model: config.model,
         effort: config.effort,

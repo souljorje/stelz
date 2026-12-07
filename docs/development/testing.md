@@ -156,7 +156,7 @@ lockf -k /tmp/stelz-browser.lock bun run bench:agent \
 ```
 
 - `--scope` selects a [preset](../../benchmarks/experiments.ts).
-- `--suite` selects `local`, `public-sites`,. Repeat `--task` to select tasks.
+- Repeat `--task` to select tasks within the preset.
 - `--repetitions` overrides the preset. `--timeout-seconds` defaults to 300 seconds for all phases of an attempt.
 - Each local attempt uses a temporary workspace, a loopback fixture, and a fresh direct profile.
 

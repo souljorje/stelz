@@ -31,8 +31,8 @@ After agent cleanup and control release, a private connection reads the verdict.
 Both `PASS` and `FAIL` are completed diagnostics.
 
 ```sh
-bun run bench:agent --suite public-sites --list
-lockf -k /tmp/stelz-browser.lock bun run bench:agent --suite public-sites
+bun run bench:agent --scope evaluation --list
+lockf -k /tmp/stelz-browser.lock bun run bench:agent --scope evaluation
 ```
 
 A private snapshot measures the final level after agent cleanup. The first stop reason stays in the report.

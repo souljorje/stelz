@@ -284,9 +284,7 @@ export async function directRunner(
     throw Error(`Cannot read the version of ${harness.id}.`);
   }
   return {
-    harness: harness.id,
     harnessVersion: version.stdout.toString().trim(),
-    provider: harness.id,
     run: (input) => launch(harness, input, modelInfo?.contextWindow),
   };
 }

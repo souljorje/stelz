@@ -10,7 +10,17 @@ const scriptsOptIn = 'The dedicated profile enables scripts for a DOM read.';
 const maskingWarning = 'Fingerprint: Masking detected';
 const privateCardDetail = 'private-card-detail';
 
-function fixture(host = {}, runnerOverrides: Partial<Result['runner']> = {}) {
+type LegacyRunner = Omit<Result['runner'], 'provider'> & {
+  agent: string;
+  harness: string;
+  provider: string | null;
+};
+type SavedResult = Omit<Result, 'runner' | 'phases'> & {
+  runner: LegacyRunner;
+  phases: (Result['phases'][number] & { harnessRef: string | null })[];
+};
+
+function fixture(host = {}, runnerOverrides: Partial<LegacyRunner> = {}) {
   const secret = 'private-fixture';
   const privateFields = { snapshot: secret, token: secret, profileId: secret };
   const environment = {
@@ -63,7 +73,7 @@ function fixture(host = {}, runnerOverrides: Partial<Result['runner']> = {}) {
     },
   ];
   const attempts = tasks.toReversed().flatMap(({ id, requires }) =>
-    [1, 2, 3].map((repetition): Result => {
+    [1, 2, 3].map((repetition): SavedResult => {
       const supported = requires.every((capability) =>
         capabilities.includes(capability),
       );
@@ -276,7 +286,7 @@ function fixture(host = {}, runnerOverrides: Partial<Result['runner']> = {}) {
     ],
   };
   const dAttempts = ['nopecha-recaptcha-easy', 'nopecha-hcaptcha'].map(
-    (id, index): Result => ({
+    (id, index): SavedResult => ({
       schemaVersion: 2,
       task_id: id,
       task: secret,

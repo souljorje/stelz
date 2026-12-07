@@ -1,3 +1,4 @@
+import type { Task } from '#benchmarks/agent/runners/contracts.ts';
 import { localTasks } from '#benchmarks/agent/tasks/local/index.ts';
 import { publicTasks } from '#benchmarks/agent/tasks/public-sites.ts';
 
@@ -6,15 +7,15 @@ const defaults = {
   provider: 'opencode',
   model: 'opencode-go/deepseek-v4.1-flash',
   effort: 'low',
-  repetitions: 1,
 } as const;
 
+function preset(tasks: Task[], repetitions = 1) {
+  return { ...defaults, tasks, repetitions };
+}
+
 export const agentPresets = {
-  smoke: {
-    ...defaults,
-    tasks: localTasks.filter(({ id }) => id === 'shortcut'),
-  },
-  regression: { ...defaults, tasks: localTasks },
-  evaluation: { ...defaults, tasks: publicTasks() },
-  publication: { ...defaults, tasks: localTasks, repetitions: 3 },
+  smoke: preset(localTasks.filter(({ id }) => id === 'shortcut')),
+  regression: preset(localTasks),
+  evaluation: preset(publicTasks()),
+  publication: preset(localTasks, 3),
 };

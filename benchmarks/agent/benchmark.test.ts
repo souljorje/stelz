@@ -240,7 +240,6 @@ test(
 
 const completed = {
   status: 'completed' as const,
-  harnessRef: null,
   durationMs: 1,
 };
 const usage = {
@@ -374,8 +373,8 @@ async function checkBatch(
     timeoutMs: 30_000,
     signal: new AbortController().signal,
     createStack: () => fakeStack(),
-    agent: { harness: 'fake', provider: null, run: run ?? (async () => done) },
-    runner: { agent: 'fake', stack: 'fake', model: 'm', effort: 'low' },
+    agent: { run: run ?? (async () => done) },
+    runner: { provider: 'fake', stack: 'fake', model: 'm', effort: 'low' },
     gitCommit: 'fake-commit',
     ...config,
   });
@@ -475,7 +474,7 @@ test.each([
         });
         expect(result).toMatchObject({
           outcome: 'auto',
-          phases: [{ status, harnessRef: null }],
+          phases: [{ status }],
           agent_final_answer: null,
           publicSite,
           usage,

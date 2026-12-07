@@ -68,9 +68,7 @@ export type AgentRun = {
 };
 
 export type AgentAdapter = {
-  harness: string;
   harnessVersion?: string | null;
-  provider: string | null;
   run(input: {
     instruction: string;
     mcp: McpConfig;

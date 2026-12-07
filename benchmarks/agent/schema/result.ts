@@ -22,10 +22,13 @@ export type Result = {
     screenshot: string | null;
   }[];
   repetition: number;
-  runner: Record<
-    'agent' | 'harness' | 'provider' | 'model' | 'effort' | 'stack',
-    string | null
-  > & { harnessVersion?: string | null };
+  runner: {
+    provider: string;
+    model: string;
+    effort: string;
+    stack: string;
+    harnessVersion?: string | null;
+  };
   environment: Record<string, unknown> & { capabilities: string[] | null };
   outcome: RunOutcome;
   reason: string | null;
@@ -40,7 +43,6 @@ export type Result = {
   };
   phases: {
     status: RunStatus | 'not_run';
-    harnessRef: string | null;
     durationMs: number | null;
     loadedExtras?: string[];
   }[];

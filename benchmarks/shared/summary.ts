@@ -121,10 +121,15 @@ function projectEnvironment(raw: unknown, field: string) {
 
 function projectRunner(raw: unknown) {
   const data = object(raw, 'runner');
+  const provider =
+    data.provider === null ? null : plain(data.provider, 'provider');
   return {
-    agent: plain(data.agent, 'agent'),
-    harness: plain(data.harness, 'harness'),
-    provider: data.provider === null ? null : plain(data.provider, 'provider'),
+    agent: plain(data.agent === undefined ? provider : data.agent, 'agent'),
+    harness: plain(
+      data.harness === undefined ? provider : data.harness,
+      'harness',
+    ),
+    provider,
     model: plain(data.model, 'model'),
     effort: plain(data.effort, 'effort'),
     stack: plain(data.stack, 'stack'),

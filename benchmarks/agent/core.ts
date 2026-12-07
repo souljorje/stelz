@@ -42,7 +42,7 @@ export type BatchInput = {
   timeoutMs: number;
   agent: AgentAdapter;
   createStack: StackFactory;
-  runner: { agent: string; stack: string; model: string; effort: string };
+  runner: Omit<Result['runner'], 'harnessVersion'>;
   gitCommit: string | null;
   signal: AbortSignal;
   outputRoot?: string;
@@ -470,9 +470,7 @@ async function attempt(
     repetition,
     runner: {
       ...input.runner,
-      harness: agent.harness,
       harnessVersion: agent.harnessVersion ?? null,
-      provider: agent.provider,
     },
     environment,
     outcome,
@@ -485,7 +483,6 @@ async function attempt(
     phases: phases.map(({ status, durationMs, run }) => ({
       status,
       durationMs,
-      harnessRef: null,
       ...(run?.loadedExtras && { loadedExtras: run.loadedExtras }),
     })),
     lifecycle,
@@ -674,7 +671,7 @@ export async function runBatch(input: BatchInput) {
     [
       `# Benchmark summary`,
       '',
-      `Agent ${input.runner.agent}, model ${input.runner.model} (${input.runner.effort}), stack ${input.runner.stack}.`,
+      `Agent ${input.runner.provider}, model ${input.runner.model} (${input.runner.effort}), stack ${input.runner.stack}.`,
       ...(aborted ? ['', '**The batch was aborted.**'] : []),
       '',
       '| Task | Attempted | Complete | Unsupported | Excluded | Completion rate | Mean tokens |',
