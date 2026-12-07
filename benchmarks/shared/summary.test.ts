@@ -15,8 +15,10 @@ type LegacyRunner = Omit<Result['runner'], 'provider'> & {
   harness: string;
   provider: string | null;
 };
-type SavedResult = Omit<Result, 'runner' | 'phases'> & {
+type SavedResult = Omit<Result, 'runner' | 'phases' | 'cleanup' | 'issues'> & {
   runner: LegacyRunner;
+  issues: string[];
+  cleanup: Record<string, boolean>;
   phases: (Result['phases'][number] & { harnessRef: string | null })[];
 };
 

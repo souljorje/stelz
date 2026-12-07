@@ -254,14 +254,13 @@ async function launch(
     cleanedUp,
     loadedExtras,
     usage: out.usage,
-    issues: [
-      ...(out.error
-        ? [out.error]
-        : code && !stop.aborted
-          ? ['harness_error']
-          : []),
-      ...(!cleanedUp ? ['harness_cleanup_unverified'] : []),
-    ],
+    issue: out.error
+      ? out.error === 'harness_error'
+        ? 'harness_error'
+        : 'infrastructure'
+      : code !== 0 && !stop.aborted
+        ? 'harness_error'
+        : undefined,
   };
 }
 

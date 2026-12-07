@@ -160,7 +160,7 @@ lockf -k /tmp/stelz-browser.lock bun run bench:agent \
 - `--repetitions` overrides the preset. `--timeout-seconds` defaults to 300 seconds for all phases of an attempt.
 - Each local attempt uses a temporary workspace, a loopback fixture, and a fresh direct profile.
 
-The runner saves a partial summary on SIGINT or SIGTERM. A cleanup failure stops the batch and retains its temporary workspace.
+The runner saves a partial summary on SIGINT or SIGTERM. An infrastructure failure excludes the attempt and stops the batch. An unverified shutdown retains the workspace.
 The command exits with status 1 for issues, incomplete attempts, or an interrupted batch.
 
 A missing stack capability gives `unsupported_capability`. A failed fixture check gives `fixture_incomplete`.

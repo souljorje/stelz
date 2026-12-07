@@ -62,7 +62,7 @@ export type RunStatus = 'completed' | 'failed' | 'timeout' | 'interrupted';
 export type AgentRun = {
   status: RunStatus;
   usage?: Usage | null;
-  issues?: string[];
+  issue?: 'harness_error' | 'infrastructure';
   cleanedUp: boolean;
   loadedExtras?: string[];
 };

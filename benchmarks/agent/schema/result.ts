@@ -48,10 +48,13 @@ export type Result = {
   }[];
   lifecycle: Record<string, unknown>[];
   rankingExclusions: string[];
-  issues: string[];
-  cleanup: {
-    browserStopped: boolean | null;
-    agentCleanedUp: boolean | null;
-    workspaceRemoved: boolean | null;
-  };
+  issues: (
+    | 'out_of_scope_tool'
+    | 'harness_error'
+    | 'timeout'
+    | 'isolation_leak'
+    | 'cleanup_leftover'
+    | 'infrastructure'
+  )[];
+  cleanup: boolean;
 };

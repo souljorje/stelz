@@ -35,8 +35,6 @@ bun run bench:agent --scope evaluation --list
 lockf -k /tmp/stelz-browser.lock bun run bench:agent --scope evaluation
 ```
 
-A private snapshot measures the final level after agent cleanup. The first stop reason stays in the report.
-
 ## Recordings
 
 The recorder forwards local MCP traffic and records redacted action metadata.
