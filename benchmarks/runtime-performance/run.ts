@@ -44,14 +44,14 @@ const events = [
   'session created',
 ] as const;
 const phaseNames = [
-  'SDK entry to supervisor birth',
+  'CLI launch to supervisor birth',
   'Supervisor birth to Node server birth',
   'Node server birth to listen',
   'Server listen to launcher entry',
   'Launcher entry to browser launched',
   'Browser launched to context prepared and verified',
   'Session created to Ready',
-  'Ready to SDK return',
+  'Ready to CLI return',
 ];
 const roles = ['supervisor', 'server', 'browserDescendants'] as const;
 type Action = (typeof actions)[number];
@@ -1124,7 +1124,7 @@ const markdown = [
   `Outcome **${report.outcome}**. Completed ${runs.filter(({ outcome }) => outcome === 'auto').length}/${repetitions} repetitions.`,
   `Highest successful tier **${highestSuccessfulTier ?? 'none'}**.`,
   '',
-  `Cold SDK start median ${ms(startups[0]!.wallMs.median)} ms. Warm SDK start median ${ms(startups[1]!.wallMs.median)} ms.`,
+  `Cold CLI Start median ${ms(startups[0]!.wallMs.median)} ms. Warm CLI Start median ${ms(startups[1]!.wallMs.median)} ms.`,
   '',
   '## Three largest latency costs',
   '',
