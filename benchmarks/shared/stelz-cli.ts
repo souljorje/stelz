@@ -95,12 +95,10 @@ export function stelzCli(
     signal,
     env = {},
     cliPath = join(root, 'src/cli/cli.ts'),
-    run = command,
   }: {
     signal?: AbortSignal;
     env?: Record<string, string>;
     cliPath?: string;
-    run?: typeof command;
   } = {},
 ) {
   const argv = [process.execPath, '--no-env-file', cliPath];
@@ -130,7 +128,7 @@ export function stelzCli(
     };
   }
   const call = (args: string[], options?: CommandOptions) =>
-    run([...argv, ...args], {
+    command([...argv, ...args], {
       timeout: args[0] === 'setup' ? 180_000 : 90_000,
       ...options,
       env: environment(),

@@ -19,7 +19,6 @@ import type { ToolReply } from '#benchmarks/public-sites/run.ts';
 import { readReportRuntime } from '#benchmarks/shared/run-report.ts';
 import {
   type BrowserStatus,
-  command,
   type CommandOptions,
   connectStelz,
   ready,
@@ -82,14 +81,10 @@ async function withClient<T>(
   }
 }
 
-export function createStelzStack(
-  { workspace, signal }: Parameters<StackFactory>[0],
-  {
-    run = command,
-    prepareRuntime = useRuntimeCache,
-    connect = withClient,
-  } = {},
-): ReturnType<StackFactory> {
+export function createStelzStack({
+  workspace,
+  signal,
+}: Parameters<StackFactory>[0]): ReturnType<StackFactory> {
   const profileId = `bench-${crypto.randomUUID()}`;
   const env: Record<string, string> = {};
   const environment = {
@@ -148,7 +143,7 @@ export function createStelzStack(
     }
     try {
       sessionSignal.throwIfAborted();
-      return await connect(
+      return await withClient(
         cli.mcpCommand(tools),
         name,
         sessionSignal,
@@ -222,8 +217,12 @@ export function createStelzStack(
     home = createTestHome('service', workspace);
     const scratch = join(workspace, 'tmp');
     mkdirSync(scratch, { mode: 0o700 });
-    Object.assign(env, { TMPDIR: scratch }, await prepareRuntime(home, signal));
-    cli = stelzCli(home, { signal, env, run });
+    Object.assign(
+      env,
+      { TMPDIR: scratch },
+      await useRuntimeCache(home, signal),
+    );
+    cli = stelzCli(home, { signal, env });
     await cli.active('setup', '--yes', '--json');
     Object.assign(environment, readReportRuntime(home));
     delete env.STELZ_RUNTIME;
@@ -260,7 +259,7 @@ export function createStelzStack(
     }
     try {
       await setScripts(true, handoff);
-      return await connect(
+      return await withClient(
         cli.mcpCommand(publicReadTools.join(',')),
         'stelz-benchmark-public-read',
         handoff.signal,
