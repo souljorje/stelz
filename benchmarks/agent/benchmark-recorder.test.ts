@@ -1,20 +1,9 @@
 import { expect, test } from 'bun:test';
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import {
-  journalIdentity,
-  recordingPaths,
-} from '#benchmarks/agent/recorder/mcp-proxy.ts';
+import { recordingPath } from '#benchmarks/agent/recorder/mcp-proxy.ts';
 import { publicRules } from '#benchmarks/agent/tasks/public-sites.ts';
 
 import {
@@ -129,10 +118,8 @@ test.each(['client', 'server'] as const)(
   async (eofOrder) => {
     const directory = mkdtempSync(join(tmpdir(), 'stelz-test-recorder-'));
     const prefix = join(directory, 'phase-0');
-    const { trajectory, status, hashes } = recordingPaths(prefix);
+    const trajectory = recordingPath(prefix);
     try {
-      writeFileSync(status, '00\n');
-      writeFileSync(hashes, '');
       const { code, sent, received } = await transcript(
         [process.execPath, '--no-env-file', proxy, prefix, '--', ...server],
         join(directory, 'proxied'),
@@ -151,9 +138,6 @@ test.each(['client', 'server'] as const)(
       expect(jsonl).not.toContain(requestOnlySecret);
       expect(jsonl).not.toContain('AAAA');
       expect(jsonl).not.toContain('Résultat');
-      const id = journalIdentity(statSync(hashes, { bigint: true }));
-      const receipts = readFileSync(status, 'utf8');
-      const journal = readFileSync(hashes, 'utf8');
       const steps = jsonLines(jsonl);
       expect(steps[0]).toMatchObject({
         status: 'success',
@@ -165,8 +149,6 @@ test.each(['client', 'server'] as const)(
         observationBytes: Buffer.byteLength(errorText),
         observationImages: 0,
       });
-      expect(receipts).toBe(`00\n+\n-${id}\n`);
-      expect(journal).toMatch(/^(\d+:[a-f0-9]{64}\n){2}$/);
       expect(steps).toMatchObject([
         {
           tool: 'tab_click',
@@ -233,10 +215,8 @@ test.each([
     const directory = mkdtempSync(join(tmpdir(), 'stelz-test-recorder-'));
     const prefix = join(directory, 'phase-0');
     const trace = join(directory, 'server-trace');
-    const { trajectory, status, hashes } = recordingPaths(prefix);
+    const trajectory = recordingPath(prefix);
     const id = 'pixelscan';
-    writeFileSync(status, '00\n');
-    writeFileSync(hashes, '');
     const child = Bun.spawn(
       [
         process.execPath,
@@ -331,7 +311,7 @@ test.each([
         child.kill(close);
       }
       expect((await output.read()).done).toBe(true);
-      expect(await child.exited).toBe(0);
+      expect(await child.exited).toBe(mode === 'public-refuse' ? 1 : 0);
       const forwarded = jsonLines(readFileSync(trace, 'utf8'));
       const release = forwarded.at(-1);
       expect(release.params).toEqual({
@@ -369,15 +349,6 @@ test.each([
           expect(received).not.toContain('Verify you are human');
         }
       }
-      const journal = journalIdentity(statSync(hashes, { bigint: true }));
-      const receipts = readFileSync(status, 'utf8');
-      expect(receipts).toBe(
-        `00\n+\n${checksScroll ? 'v\n' : ''}${
-          reacquires || (checksScroll && !holdsSnapshot && !challengeOpen)
-            ? '!\n'
-            : ''
-        }${mode === 'public-refuse' ? 'x' : 'r'}\n-${journal}\n`,
-      );
       if (!fullTranscript) {
         return;
       }
@@ -408,7 +379,6 @@ test.each([
         expect(check.params.arguments).toEqual(snapshot);
         expect(received).not.toContain(check.id);
       }
-      expect(readFileSync(hashes, 'utf8')).toBe('');
       const steps = jsonLines(readFileSync(trajectory, 'utf8'));
       expect(
         steps.map(({ tool, status, arguments: args }) => [tool, status, args]),
@@ -427,53 +397,18 @@ test.each([
   },
 );
 
-test('an undelivered journal failure flag leaves an unfinished recorder receipt', async () => {
+test('a trajectory write failure preserves raw MCP traffic', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'stelz-test-recorder-'));
   const prefix = join(directory, 'phase-0');
-  const { status, hashes } = recordingPaths(prefix);
-  const pending = join(directory, 'pending-status');
   try {
-    writeFileSync(status, '00\n');
-    writeFileSync(hashes, '');
+    mkdirSync(recordingPath(prefix));
     const { code, received } = await transcript(
       [process.execPath, '--no-env-file', proxy, prefix, '--', ...server],
       join(directory, 'proxied'),
       'client',
-      () => {
-        rmSync(hashes);
-        mkdirSync(hashes);
-        renameSync(status, pending);
-        mkdirSync(status);
-      },
     );
     expect(code).toBe(1);
     expect(received).toEqual(Buffer.from(goldenReplies));
-    expect(readFileSync(pending, 'utf8')).toBe('00\n+\n');
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
-
-test('the recorder leaves replacement journals empty and forwards every frame', async () => {
-  const directory = mkdtempSync(join(tmpdir(), 'stelz-test-recorder-'));
-  const prefix = join(directory, 'phase-0');
-  const { status, hashes } = recordingPaths(prefix);
-  try {
-    writeFileSync(status, '00\n');
-    writeFileSync(hashes, '');
-    const { code, received } = await transcript(
-      [process.execPath, '--no-env-file', proxy, prefix, '--', ...server],
-      join(directory, 'proxied'),
-      'client',
-      () => {
-        rmSync(hashes);
-        writeFileSync(hashes, '', { flag: 'wx' });
-      },
-    );
-    expect(code).toBe(1);
-    expect(received).toEqual(Buffer.from(goldenReplies));
-    expect(readFileSync(hashes, 'utf8')).toBe('');
-    expect(readFileSync(status, 'utf8')).toBe('01\n+\n');
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

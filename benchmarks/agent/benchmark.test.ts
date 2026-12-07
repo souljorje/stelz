@@ -13,11 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { evaluate } from '#benchmarks/agent/evaluators/fixture-state.ts';
-import {
-  journalIdentity,
-  recordingPaths,
-} from '#benchmarks/agent/recorder/mcp-proxy.ts';
-import { fingerprints } from '#benchmarks/agent/recorder/redactions.ts';
+import { recordingPath } from '#benchmarks/agent/recorder/mcp-proxy.ts';
 import {
   bbOpenCode,
   countInterventions,
@@ -30,6 +26,7 @@ import {
   type BrowserStack,
   LifecycleFailure,
   type Task,
+  type TrajectoryStep,
 } from '#benchmarks/agent/runners/contracts.ts';
 import { type Result, validResult } from '#benchmarks/agent/schema/result.ts';
 import { downloadName } from '#benchmarks/agent/tasks/local/download.ts';
@@ -293,6 +290,22 @@ const done: AgentRun = {
   cleanedUp: true,
 };
 
+const navigation: TrajectoryStep = {
+  tool: 'tab_navigate',
+  status: 'success',
+  arguments: {},
+  durationMs: 1,
+  observationBytes: 0,
+  observationImages: 0,
+};
+
+function record(command: string[], ...steps: TrajectoryStep[]) {
+  writeFileSync(
+    recordingPath(command[3]!),
+    steps.map((step) => JSON.stringify(step)).join('\n') + '\n',
+  );
+}
+
 function fakeStack(overrides: Partial<BrowserStack> = {}): BrowserStack {
   return {
     environment: {},
@@ -378,7 +391,8 @@ test.each([
     const task = publicCases[id]!;
     const events: string[] = [];
     const privatePrefix = 'synthetic-private-';
-    const tool = status === 'completed' ? privatePrefix + 'tool' : 'tab_click';
+    const tool =
+      status === 'completed' ? privatePrefix + 'tool' : publicOutOfScopeTool;
     const publicSite = { ...verdict, reason: 'Synthetic verdict.' };
     await checkBatch(
       {
@@ -416,26 +430,14 @@ test.each([
             `--public-site=${id}`,
             '--',
           ]);
-          const paths = recordingPaths(mcp.command[3]!);
-          const journal = journalIdentity(
-            statSync(paths.hashes, { bigint: true }),
-          );
-          writeFileSync(paths.status, `00\n+\n!\nv\nr\n-${journal}\n`);
-          writeFileSync(
-            paths.trajectory,
-            JSON.stringify({
-              tool,
-              arguments: {
-                controlHandle: privatePrefix + 'handle',
-                tabId: privatePrefix + 'tab',
-                token: privatePrefix + 'token',
-              },
-              status: 'error',
-              durationMs: 1,
-              observationBytes: 9,
-              observationImages: 1,
-            }) + '\n',
-          );
+          record(mcp.command, navigation, {
+            tool,
+            arguments: { controlHandle: privatePrefix + 'handle' },
+            status: 'error',
+            durationMs: 1,
+            observationBytes: 9,
+            observationImages: 1,
+          });
           events.push('agent-cleaned');
           return {
             ...done,
@@ -467,19 +469,21 @@ test.each([
           issues: ['out_of_scope_tool'],
           rankingExclusions: ['out_of_scope_tool'],
         });
-        expect(result.action_history).toEqual([
-          {
-            step: 0,
-            phase: 0,
-            tool: status === 'completed' ? publicOutOfScopeTool : 'tab_click',
-            arguments: {},
-            action_status: 'FAILED',
-            durationMs: 1,
-            observationBytes: 9,
-            observationImages: 1,
-            screenshot: null,
-          },
+        expect(result.action_history.map(({ tool }) => tool)).toEqual([
+          'tab_navigate',
+          publicOutOfScopeTool,
         ]);
+        expect(result.action_history[1]).toEqual({
+          step: 1,
+          phase: 0,
+          tool: publicOutOfScopeTool,
+          arguments: {},
+          action_status: 'FAILED',
+          durationMs: 1,
+          observationBytes: 9,
+          observationImages: 1,
+          screenshot: null,
+        });
         const dir = join(directory, `${id}-1`);
         const files = readdirSync(dir).sort();
         expect(files).toEqual(['result.json', 'result.md']);
@@ -495,26 +499,24 @@ test.each([
   },
 );
 
-test.each([
-  ['recorder_cleanup_unverified', '00\n+\n', true],
-  ['phase_control_unverified', '00\n+\nv\nx\n-ID\n', true],
-  ['recorder_status_unavailable', null, true],
-  ['agent_cleanup_unverified', '00\n', false],
-] as const)(
+test.each(['phase_control_unverified', 'agent_cleanup_unverified'] as const)(
   'public handoff requires verified cleanup (%s)',
-  async (issue, receipt, cleanedUp) => {
+  async (issue) => {
     const events: string[] = [];
+    const cleanedUp = issue === 'phase_control_unverified';
     let workDir: string | undefined;
     try {
       await checkBatch(
         {
           tasks: [publicCases.rebrowser!],
-          repetitions: cleanedUp ? 1 : 2,
+          repetitions: 2,
           createStack: () =>
             fakeStack({
               async evaluatePublicSite() {
                 events.push('evaluate');
-                throw Error('Unexpected evaluation');
+                throw new LifecycleFailure(issue, {
+                  phaseAgentReleased: false,
+                });
               },
               async stop() {
                 events.push('stop');
@@ -522,23 +524,12 @@ test.each([
             }),
           async run({ mcp, workspace }) {
             workDir = workspace;
-            const { status, hashes } = recordingPaths(mcp.command[3]!);
-            if (receipt === null) {
-              rmSync(status);
-            } else {
-              writeFileSync(
-                status,
-                receipt.replace(
-                  '-ID',
-                  '-' + journalIdentity(statSync(hashes, { bigint: true })),
-                ),
-              );
-            }
+            record(mcp.command, navigation);
             return { ...done, cleanedUp };
           },
         },
         (result, summary, { exitCode }) => {
-          expect(events).toEqual(['stop']);
+          expect(events).toEqual(cleanedUp ? ['evaluate', 'stop'] : ['stop']);
           expect(summary).toMatchObject({
             attempted: 1,
             sharedBrowserCleanup: {
@@ -547,22 +538,21 @@ test.each([
             },
           });
           expect(exitCode).toBe(1);
-          expect(existsSync(workDir!)).toBe(false);
+          expect(existsSync(workDir!)).toBe(!cleanedUp);
           expect(result).toMatchObject({
             outcome: 'incomplete',
             publicSite: {
               verdict: 'INCONCLUSIVE',
-              reason:
-                issue === 'phase_control_unverified'
-                  ? 'Control release is unverified.'
-                  : `${cleanedUp ? 'Recorder' : 'Agent'} cleanup is unverified.`,
+              reason: cleanedUp
+                ? 'Control release is unverified.'
+                : 'Agent cleanup is unverified.',
             },
             issues: [issue],
             rankingExclusions: [issue],
             cleanup: {
               agentCleanedUp: cleanedUp,
               browserStopped: null,
-              workspaceRemoved: true,
+              workspaceRemoved: cleanedUp,
             },
           });
         },
@@ -661,9 +651,7 @@ test('a public script revocation failure is reported and stops the batch', async
           },
         }),
       async run({ mcp }) {
-        const { status, hashes } = recordingPaths(mcp.command[3]!);
-        const journal = journalIdentity(statSync(hashes, { bigint: true }));
-        writeFileSync(status, `00\n+\nv\nr\n-${journal}\n`);
+        record(mcp.command, navigation);
         return done;
       },
     },
@@ -756,26 +744,12 @@ test('the core validates and reports two phases with an exact restart and privat
           expect(timeoutMs).toBeLessThan(deadline);
           expect(restarted).toBe(true);
         }
-        const paths = recordingPaths(mcp.command[3]!);
-        const id = journalIdentity(statSync(paths.hashes, { bigint: true }));
-        writeFileSync(paths.status, `00\n+\n-${id}\n`);
-        if (!index) {
-          writeFileSync(
-            paths.hashes,
-            fingerprints({ controlHandle: secret }).join('\n') + '\n',
-          );
-        }
-        writeFileSync(
-          paths.trajectory,
-          JSON.stringify({
-            tool: 'tab_navigate',
-            arguments: { tabId: 't', note: secret },
-            status: 'success',
-            durationMs: 1,
-            observationBytes: 9,
-            observationImages: index,
-          }) + '\n',
-        );
+        record(mcp.command, {
+          ...navigation,
+          arguments: { tabId: 't' },
+          observationBytes: 9,
+          observationImages: index,
+        });
         calls.push(`agent-cleanup-${index}`);
         return { ...done, usage, finalAnswer: `Done with ${secret}` };
       },
@@ -805,7 +779,8 @@ test('the core validates and reports two phases with an exact restart and privat
         'completed',
       ]);
       expect(result.lifecycle).toEqual([{ newInstance: true }]);
-      expect(result.agent_final_answer).toBe('Done with [redacted]');
+      expect(result.agent_final_answer).toBeNull();
+      expect(result.task_version).toBe(task.version);
       expect(result.usage).toEqual({
         inputTokens: 20,
         outputTokens: 10,
@@ -835,7 +810,6 @@ test('the core validates and reports two phases with an exact restart and privat
         );
         expect(readFileSync(path)).toEqual(png);
         expect(statSync(path).mode & 0o777).toBe(0o600);
-        expect(step.arguments.note).toBe('[redacted]');
       }
     },
   );
@@ -897,68 +871,6 @@ test('the core renders an opaque file reference from the stack', async () => {
     },
   );
 });
-
-test.each([
-  'trajectory failure',
-  'journal failure',
-  'unfinished receipt',
-  'missing receipt',
-  'wrong journal',
-] as const)(
-  'the core verifies recorder status %s before writing free text',
-  async (flag) => {
-    const redactionFailed = flag !== 'trajectory failure';
-    const answer = redactionFailed ? 'Used an unjournaled handle.' : 'Done.';
-    await checkBatch(
-      {
-        async run({ mcp }) {
-          const { status, trajectory, hashes } = recordingPaths(
-            mcp.command[3]!,
-          );
-          const id = journalIdentity(statSync(hashes, { bigint: true }));
-          writeFileSync(
-            status,
-            {
-              'trajectory failure': `10\n+\n-${id}\n`,
-              'journal failure': '01\n+\n',
-              'unfinished receipt': '00\n+\n',
-              'missing receipt': '00\n',
-              'wrong journal': `00\n+\n-0:${id}\n`,
-            }[flag],
-          );
-          writeFileSync(
-            trajectory,
-            JSON.stringify({
-              tool: 'unsafe tool',
-              arguments: { text: 'unsafe argument' },
-              status: 'success',
-              durationMs: 1,
-              observationBytes: 0,
-              observationImages: 0,
-            }),
-          );
-          return { ...done, finalAnswer: answer };
-        },
-      },
-      (result, _, { exitCode }) => {
-        expect(exitCode).toBe(1);
-        expect(result.outcome).toBe('auto');
-        expect(result.issues).toEqual([
-          redactionFailed
-            ? 'answer_redaction_unavailable'
-            : 'trajectory_write_failed',
-        ]);
-        expect(result.agent_final_answer).toBe(redactionFailed ? null : answer);
-        if (redactionFailed) {
-          expect(result.action_history[0]).toMatchObject({
-            tool: '[redacted]',
-            arguments: {},
-          });
-        }
-      },
-    );
-  },
-);
 
 test.each(['failed', 'interrupted', 'timeout'] as const)(
   'the core handles a %s phase and stops the browser',

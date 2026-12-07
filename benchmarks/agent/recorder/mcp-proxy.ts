@@ -1,31 +1,14 @@
 // Forward local MCP stdio unchanged. In public runs, restrict tools and release control.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import {
-  appendFileSync,
-  type BigIntStats,
-  closeSync,
-  constants as fsConstants,
-  createWriteStream,
-  fstatSync,
-  openSync,
-  readFileSync,
-  statSync,
-  writeFileSync,
-  writeSync,
-} from 'node:fs';
+import { appendFileSync, createWriteStream } from 'node:fs';
 import { constants } from 'node:os';
-import { dirname, join } from 'node:path';
 import { finished } from 'node:stream/promises';
 
 import type { TrajectoryStep } from '#benchmarks/agent/runners/contracts.ts';
 import { parseToolText } from '#tests/helpers/mcp-client.ts';
 
-import {
-  fingerprintIndex,
-  fingerprints,
-  redactArguments,
-} from './redactions.ts';
+import { redactArguments, sensitiveStrings } from './redactions.ts';
 
 type Message = {
   id?: string | number | null;
@@ -98,13 +81,7 @@ function toolData(message: Message, parseText = JSON.parse) {
   }
 }
 
-export const recordingPaths = (prefix: string) => ({
-  trajectory: prefix + '.jsonl',
-  status: prefix + '.status',
-  hashes: join(dirname(prefix), 'recording.hashes'),
-});
-
-export const journalIdentity = ({ dev, ino }: BigIntStats) => `${dev}:${ino}`;
+export const recordingPath = (prefix: string) => prefix + '.jsonl';
 
 async function main([prefix, ...command]: string[]) {
   const publicFlag = '--public-site=';
@@ -121,12 +98,10 @@ async function main([prefix, ...command]: string[]) {
     ? await import('#benchmarks/agent/tasks/public-sites.ts')
     : null;
   const inScope = publicSite?.publicScope(siteId!);
-  const { trajectory, status, hashes } = recordingPaths(prefix);
+  const trajectory = recordingPath(prefix);
   const requests = new Map<Id, Call | null>();
-  const failures = new Set<number>();
-  let journal: number | undefined;
-  let index = fingerprintIndex();
-  let outsideScope = false;
+  const secrets = new Set<string>();
+  let trajectoryFailed = false;
   let acquired:
     | {
         id: Id;
@@ -142,56 +117,24 @@ async function main([prefix, ...command]: string[]) {
   let releaseId: string | undefined;
   let released = false;
   let shutdown: ReturnType<typeof setTimeout> | undefined;
-  function receipt(mark: string) {
-    const fd = openSync(status, fsConstants.O_WRONLY | fsConstants.O_APPEND);
-    try {
-      writeFileSync(fd, mark + '\n');
-    } finally {
-      closeSync(fd);
-    }
-  }
-  // Record each start before forwarding bytes. A missing end leaves redaction unverified.
-  receipt('+');
-  function writeFailed(kind: 'trajectory' | 'redaction') {
-    const offset = kind === 'trajectory' ? 0 : 1;
-    if (failures.has(offset)) {
+  function remember(...values: unknown[]) {
+    if (publicSite) {
       return;
     }
-    failures.add(offset);
-    process.stderr.write(`Benchmark recorder ${kind} write failed.\n`);
-    try {
-      const fd = openSync(status, 'r+');
-      try {
-        writeSync(fd, '1', offset, 'utf8');
-      } finally {
-        closeSync(fd);
+    for (const value of values) {
+      for (const secret of sensitiveStrings(value)) {
+        secrets.add(secret);
       }
-    } catch {
-      process.stderr.write('Benchmark recorder could not update its status.\n');
     }
   }
-  try {
-    journal = openSync(hashes, fsConstants.O_RDWR | fsConstants.O_APPEND);
-    if (!publicSite) {
-      index = fingerprintIndex(readFileSync(journal, 'utf8').split('\n'));
+
+  function redactText(text: string) {
+    for (const secret of [...secrets].sort(
+      (left, right) => right.length - left.length,
+    )) {
+      text = text.replaceAll(secret, '[redacted]');
     }
-  } catch {
-    writeFailed('redaction');
-  }
-  function remember(values: unknown[]) {
-    if (publicSite || journal === undefined || failures.has(1)) {
-      return;
-    }
-    try {
-      const fresh = values
-        .flatMap((value) => fingerprints(value))
-        .filter(index.add);
-      if (fresh.length) {
-        writeFileSync(journal, fresh.join('\n') + '\n');
-      }
-    } catch {
-      writeFailed('redaction');
-    }
+    return text;
   }
 
   function fromClient(message: Message | null) {
@@ -209,7 +152,7 @@ async function main([prefix, ...command]: string[]) {
       return true;
     }
     const value = message.params.arguments;
-    remember([value]);
+    remember(value);
     const args =
       value && typeof value === 'object' && !Array.isArray(value)
         ? (value as Record<string, unknown>)
@@ -275,11 +218,12 @@ async function main([prefix, ...command]: string[]) {
     if (!call) {
       return;
     }
-    const success = !('error' in message || message.result?.isError);
+    let success = !('error' in message || message.result?.isError);
     if (publicSite && success && call.tool === 'tab_navigate') {
       const data = toolData(message);
       navigated =
         data?.ok === true && publicSite.reachedPublicPage(siteId!, data.url);
+      success = navigated;
     }
     const durationMs = Math.round(performance.now() - call.began);
     const blocks = message.result?.content;
@@ -294,16 +238,11 @@ async function main([prefix, ...command]: string[]) {
         ? [block.text]
         : [],
     );
-    remember([message.result, message.error, ...texts.map(parse)]);
+    remember(message.result, message.error, ...texts.map(parse));
     try {
-      if (navigated && success && call.tool === 'tab_navigate') {
-        receipt('v');
-      }
-      const { redactText } = index;
-      const safe = !failures.has(1);
       const step: TrajectoryStep = {
-        tool: safe ? redactText(call.tool) : '[redacted]',
-        arguments: safe ? redactArguments(call.arguments, redactText) : {},
+        tool: redactText(call.tool),
+        arguments: redactArguments(call.arguments, redactText),
         status: success ? 'success' : 'error',
         durationMs,
         observationBytes: texts.reduce(
@@ -315,7 +254,10 @@ async function main([prefix, ...command]: string[]) {
       };
       appendFileSync(trajectory, JSON.stringify(step) + '\n', { mode: 0o600 });
     } catch {
-      writeFailed('trajectory');
+      if (!trajectoryFailed) {
+        process.stderr.write('Benchmark recorder trajectory write failed.\n');
+        trajectoryFailed = true;
+      }
     }
   }
 
@@ -373,13 +315,9 @@ async function main([prefix, ...command]: string[]) {
   const write = (message: object) =>
     output.write(JSON.stringify(message) + '\n');
   function rejectCall(id: Id, message: string) {
-    if (!outsideScope) {
-      outsideScope = true;
-      try {
-        receipt('!');
-      } catch {
-        writeFailed('trajectory');
-      }
+    const call = requests.get(id);
+    if (call && publicSite) {
+      call.tool = publicSite.publicOutOfScopeTool;
     }
     const error = { jsonrpc: '2.0', id, error: { code: -32602, message } };
     fromServer(error);
@@ -490,28 +428,13 @@ async function main([prefix, ...command]: string[]) {
       NodeJS.Signals | null,
     ];
     await outputClosed;
-    if (journal !== undefined && !failures.has(1)) {
-      try {
-        const id = journalIdentity(fstatSync(journal, { bigint: true }));
-        if (journalIdentity(statSync(hashes, { bigint: true })) !== id) {
-          throw Error('Recorder journal changed');
-        }
-        if (acquired) {
-          receipt(released ? 'r' : 'x');
-        }
-        receipt(`-${id}`);
-      } catch {
-        writeFailed('redaction');
-      }
-    }
     return (
-      code || (signal ? 128 + constants.signals[signal] : failures.size ? 1 : 0)
+      code ||
+      (signal ? 128 + constants.signals[signal] : 0) ||
+      (trajectoryFailed || (acquired?.handle && !released) ? 1 : 0)
     );
   } finally {
     clearTimeout(shutdown);
-    if (journal !== undefined) {
-      closeSync(journal);
-    }
     process.stdin.unpipe(server.stdin);
     process.stdin.pause();
   }

@@ -11,6 +11,7 @@ See the [adapter contracts](runners/contracts.ts).
 ## Recordings
 
 For local tasks, the recorder forwards MCP bytes unchanged. It records one step per completed tool call with a redacted name and arguments.
+Read the agent's final answer in its harness session. Reports record the fixture result.
 For local tasks, the adapter can capture a screenshot after agent cleanup. It checks control release before and after capture.
 The result links the PNG to the last recorded step for that tab.
 
@@ -38,7 +39,7 @@ The recorder blocks input if the snapshot is incomplete or unavailable.
 It blocks a human authentication prompt only when the profile's `humanHandoff` setting is on. The default is off.
 The recorder also blocks input if the snapshot shows a different page.
 At EOF or stop, the recorder requests release on the agent's connection and checks the acknowledgement.
-The runner confirms navigation, agent cleanup, recorder cleanup, and control release before it enables scripts.
+The runner checks navigation, agent cleanup, and control release before it enables scripts.
 A private connection reads the same tab in the same browser. The reader uses the remaining attempt time plus a short margin.
 If the agent times out, the phase keeps its `timeout` status. The reader can still return a verdict.
 The runner revokes script access after each read. The batch summary records the browser stop and suite workspace cleanup.

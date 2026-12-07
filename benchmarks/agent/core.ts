@@ -1,14 +1,10 @@
 // Generic runner core. Adapters supply the agent and the browser stack. See README.md.
 import {
-  closeSync,
-  fstatSync,
   mkdirSync,
   mkdtempSync,
-  openSync,
   readFileSync,
   realpathSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,14 +13,7 @@ import { setImmediate } from 'node:timers/promises';
 
 import { evaluate } from '#benchmarks/agent/evaluators/fixture-state.ts';
 import type { PublicVerdict } from '#benchmarks/agent/evaluators/public-site.ts';
-import {
-  journalIdentity,
-  recordingPaths,
-} from '#benchmarks/agent/recorder/mcp-proxy.ts';
-import {
-  fingerprintIndex,
-  redactArguments,
-} from '#benchmarks/agent/recorder/redactions.ts';
+import { recordingPath } from '#benchmarks/agent/recorder/mcp-proxy.ts';
 import {
   type AgentAdapter,
   type AgentRun,
@@ -152,7 +141,6 @@ async function attempt(
     mkdtempSync(join(tmpdir(), 'benchmark-work-')),
   );
   const prefix = join(workspace, 'phase-');
-  const { hashes } = recordingPaths(prefix);
   const prompts = [task.instruction];
   if (task.postRestartInstruction !== undefined) {
     prompts.push(task.postRestartInstruction);
@@ -179,15 +167,11 @@ async function attempt(
   let stage = 'prepare';
   let current = phases[0]!;
   let nextStep = 0;
-  let journal: number | undefined;
-  let journalId: string | undefined;
 
   try {
     stack =
       shared?.stack ??
       input.createStack({ workspace: shared?.workspace ?? workspace, signal });
-    journal = openSync(hashes, 'wx+', 0o600);
-    journalId = journalIdentity(fstatSync(journal, { bigint: true }));
     signal.throwIfAborted();
     if (!shared?.stack) {
       await stack.prepare();
@@ -234,16 +218,9 @@ async function attempt(
           phase.status = 'timeout';
           break;
         }
-        stage = 'recorder';
         const recording = prefix + index;
-        const paths = recordingPaths(recording);
-        // Reserve one byte each for trajectory and hash journal write failures.
-        writeFileSync(paths.status, '00\n', { flag: 'wx', mode: 0o600 });
         stage = 'agent';
         const runBegin = performance.now();
-        let recorderCleanedUp = false;
-        let agentReleased: boolean | null = null;
-        let navigated = false;
         try {
           phase.run = await agent.run({
             instruction: [
@@ -263,67 +240,18 @@ async function attempt(
             workspace,
             title: `${task.id} #${repetition} phase ${index + 1}`,
             signal,
-            ...(isPublic && { omitFinalAnswer: true }),
+            omitFinalAnswer: true,
           });
         } finally {
           phase.durationMs = Math.round(performance.now() - runBegin);
-          phase.recording = readTrajectory(paths.trajectory, issues).map(
-            (step) => ({
-              ...step,
-              step: nextStep++,
-              screenshot: null,
-            }),
-          );
-          try {
-            const [status = '', ...receipts] = readFileSync(
-              paths.status,
-              'utf8',
-            )
-              .trimEnd()
-              .split('\n');
-            if (/^[01]{2}$/.test(status)) {
-              if (status[0] === '1') {
-                issues.push('trajectory_write_failed');
-              }
-              const starts = receipts.filter((mark) => mark === '+').length;
-              const ends = receipts.filter(
-                (mark) => mark === `-${journalId}`,
-              ).length;
-              const publicMarks = isPublic
-                ? receipts.filter((mark) => /^[!rvx]$/.test(mark))
-                : [];
-              const count = (mark: string) =>
-                publicMarks.filter((entry) => entry === mark).length;
-              agentReleased = count('x') ? false : count('r') ? true : null;
-              navigated = count('v') > 0;
-              if (count('!')) {
-                issues.push('out_of_scope_tool');
-              }
-              if (
-                status[1] === '1' ||
-                starts !== ends ||
-                count('!') > starts ||
-                count('r') + count('x') > starts ||
-                count('v') > starts ||
-                starts + ends + publicMarks.length !== receipts.length ||
-                (!starts &&
-                  (phase.recording.length ||
-                    (!isPublic && phase.run?.finalAnswer != null)))
-              ) {
-                issues.push(
-                  isPublic
-                    ? 'recorder_cleanup_unverified'
-                    : 'answer_redaction_unavailable',
-                );
-              } else {
-                recorderCleanedUp = true;
-              }
-            } else {
-              issues.push('recorder_status_unavailable');
-            }
-          } catch {
-            issues.push('recorder_status_unavailable');
-          }
+          phase.recording = readTrajectory(
+            recordingPath(recording),
+            issues,
+          ).map((step) => ({
+            ...step,
+            step: nextStep++,
+            screenshot: null,
+          }));
         }
         const { run } = phase;
         phase.status = signal.aborted ? 'interrupted' : run.status;
@@ -331,19 +259,17 @@ async function attempt(
         cleanup.agentCleanedUp =
           (cleanup.agentCleanedUp ?? true) && run.cleanedUp;
         if (isPublic) {
+          if (
+            phase.recording.some(({ tool }) => !publicAgentTools.includes(tool))
+          ) {
+            issues.push('out_of_scope_tool');
+          }
+          const navigated = phase.recording.some(
+            ({ tool, status }) =>
+              tool === 'tab_navigate' && status === 'success',
+          );
           if (!run.cleanedUp) {
             publicSite = pending('Agent cleanup is unverified.');
-          } else if (!recorderCleanedUp) {
-            publicSite = pending('Recorder cleanup is unverified.');
-          } else if (!agentReleased) {
-            if (
-              agentReleased === false ||
-              phase.recording.length ||
-              navigated
-            ) {
-              issues.push('phase_control_unverified');
-            }
-            publicSite = pending('Control release is unverified.');
           } else if (!navigated) {
             publicSite = pending('The agent did not confirm navigation.');
           } else if (phase.status !== 'interrupted') {
@@ -452,54 +378,22 @@ async function attempt(
         ]),
       ) as Usage)
     : null;
-  let redactText: ((text: string) => string) | undefined;
-  if (journal !== undefined) {
-    try {
-      if (
-        !isPublic &&
-        phases.some(({ recording }) => recording) &&
-        cleanup.agentCleanedUp !== false &&
-        !issues.includes('answer_redaction_unavailable') &&
-        !issues.includes('recorder_status_unavailable')
-      ) {
-        if (journalIdentity(statSync(hashes, { bigint: true })) !== journalId) {
-          throw Error('Recorder journal changed');
-        }
-        redactText = fingerprintIndex(
-          readFileSync(journal, 'utf8').split('\n'),
-        ).redactText;
-      }
-    } catch {
-      issues.push('answer_redaction_unavailable');
-    } finally {
-      closeSync(journal);
-    }
-  }
   const history = phases.flatMap(({ recording }, phase) =>
     (recording ?? []).map(({ status, tool, arguments: args, ...step }) => ({
       ...step,
       phase,
-      tool: isPublic
-        ? publicAgentTools.includes(tool)
-          ? tool
-          : publicOutOfScopeTool
-        : redactText
-          ? redactText(tool)
-          : '[redacted]',
-      arguments: redactText ? redactArguments(args, redactText) : {},
+      tool:
+        isPublic && !publicAgentTools.includes(tool)
+          ? publicOutOfScopeTool
+          : tool,
+      arguments: isPublic ? {} : args,
       action_status:
         status === 'success' ? ('SUCCESS' as const) : ('FAILED' as const),
     })),
   );
-  const finalAnswer = phases.at(-1)?.run?.finalAnswer ?? null;
-  const answer =
-    redactText && finalAnswer !== null ? redactText(finalAnswer) : null;
 
   // The shared browser keeps its service files in the suite workspace.
-  if (
-    cleanup.browserStopped !== false &&
-    (isPublic || cleanup.agentCleanedUp !== false)
-  ) {
+  if (cleanup.browserStopped !== false && cleanup.agentCleanedUp !== false) {
     try {
       rmSync(workspace, { recursive: true, force: true });
       cleanup.workspaceRemoved = true;
@@ -530,9 +424,6 @@ async function attempt(
       'browser_stop_unverified',
       'phase_control_unverified',
       'script_revocation_unverified',
-      'recorder_cleanup_unverified',
-      'recorder_status_unavailable',
-      'trajectory_write_failed',
       'trajectory_step_invalid',
       'trajectory_unavailable',
       'workspace_remove_failed',
@@ -574,7 +465,7 @@ async function attempt(
     task_id: task.id,
     task_version: task.version,
     task: instructions.join('\n\n'),
-    agent_final_answer: answer,
+    agent_final_answer: null,
     action_history: history,
     repetition,
     runner: {
@@ -717,7 +608,7 @@ export async function runBatch(input: BatchInput) {
     workspaceRemoved: false,
   };
   const reuseBlocked =
-    /^(start_failed|prepare_failed|phase_control_unverified|script_revocation_unverified|recorder_(cleanup_unverified|status_unavailable))$/;
+    /^(start_failed|prepare_failed|phase_control_unverified|script_revocation_unverified)$/;
   try {
     attempts: for (const task of input.tasks) {
       for (let n = 1; n <= input.repetitions; n++) {
