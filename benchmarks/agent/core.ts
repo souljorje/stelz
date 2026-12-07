@@ -5,7 +5,6 @@ import {
   mkdirSync,
   mkdtempSync,
   openSync,
-  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -13,7 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 
 import { evaluate } from '#benchmarks/agent/evaluators/fixture-state.ts';
@@ -30,7 +29,6 @@ import {
   type AgentAdapter,
   type AgentRun,
   type Fixture,
-  type FixtureFactory,
   LifecycleFailure,
   type McpConfig,
   type NumberedStep,
@@ -41,13 +39,10 @@ import {
   type Usage,
 } from '#benchmarks/agent/runners/contracts.ts';
 import resultSchema from '#benchmarks/agent/schema/result.schema.json';
-import taskSchema from '#benchmarks/agent/schema/task.schema.json';
 import { Ajv2020 } from '#benchmarks/agent/schema/validator.ts';
 import {
   publicAgentTools,
-  publicInstruction,
   publicOutOfScopeTool,
-  publicRules,
 } from '#benchmarks/agent/tasks/public-sites.ts';
 import { pending } from '#benchmarks/public-sites/site.ts';
 import {
@@ -60,14 +55,7 @@ import {
 const schemaVersion = 2;
 const recorder = join(import.meta.dir, 'recorder/mcp-proxy.ts');
 const ajv = new Ajv2020();
-const validTask = ajv.compile<Task>(taskSchema);
 export const validResult = ajv.compile<Result>(resultSchema);
-
-function assertTask(task: unknown, label: string): asserts task is Task {
-  if (!validTask(task)) {
-    throw Error(`Invalid task ${label}: ${ajv.errorsText(validTask.errors)}.`);
-  }
-}
 
 export type Result = {
   schemaVersion: number;
@@ -123,56 +111,10 @@ export type BatchInput = {
   timeoutMs: number;
   agent: AgentAdapter;
   createStack: StackFactory;
-  createFixture?: FixtureFactory;
   runner: { agent: string; stack: string; model: string; effort: string };
   gitCommit: string | null;
   signal: AbortSignal;
 };
-
-/** Load the task files of one directory in file-name order. */
-export function loadTasks(directory: string): Task[] {
-  return readdirSync(directory)
-    .filter((name) => name.endsWith('.json'))
-    .sort()
-    .map((name) => {
-      let task: unknown;
-      try {
-        task = JSON.parse(readFileSync(join(directory, name), 'utf8'));
-      } catch {
-        throw Error(`Cannot read task JSON: ${name}.`);
-      }
-      assertTask(task, name);
-      if (task.id !== basename(name, '.json')) {
-        throw Error(`Task ID must match the file name: ${name}.`);
-      }
-      return task;
-    });
-}
-
-function placeholders(
-  task: Task,
-  url: string,
-  workspace: string,
-  fileReferences: Record<string, string> = {},
-) {
-  const values: Record<string, string> = { url, workspace };
-  for (const [key, reference] of Object.entries(fileReferences)) {
-    values[`files.${key}`] = reference;
-  }
-  for (const [key, value] of Object.entries(task.params ?? {})) {
-    values[`params.${key}`] = value;
-  }
-  return values;
-}
-
-export function render(template: string, values: Record<string, string>) {
-  return template.replace(/\{\{([^{}]*)\}\}/g, (_, key: string) => {
-    if (!Object.hasOwn(values, key)) {
-      throw Error(`Unknown placeholder {{${key}}}.`);
-    }
-    return values[key]!;
-  });
-}
 
 const preamble = (name: string) =>
   [
@@ -262,11 +204,11 @@ async function attempt(
   );
   const prefix = join(workspace, 'phase-');
   const { hashes } = recordingPaths(prefix);
-  const templates = [task.instruction];
+  const prompts = [task.instruction];
   if (task.postRestartInstruction !== undefined) {
-    templates.push(task.postRestartInstruction);
+    prompts.push(task.postRestartInstruction);
   }
-  const phases: Phase[] = templates.map(() => ({
+  const phases: Phase[] = prompts.map(() => ({
     status: 'not_run',
     durationMs: null,
   }));
@@ -281,7 +223,7 @@ async function attempt(
     ...reportEnvironment(input.gitCommit),
     capabilities: null,
   };
-  let instructions = templates;
+  let instructions = [task.summary ?? task.id];
   let fixture: Fixture | undefined;
   let stack: ReturnType<StackFactory> | undefined;
   let started = false;
@@ -309,28 +251,20 @@ async function attempt(
     signal.throwIfAborted();
     if (task.requires.every((name) => capabilities.includes(name))) {
       stage = 'start';
-      if (task.fixture) {
-        if (!input.createFixture) {
-          throw Error(`No fixture factory for task ${task.id}.`);
-        }
-        fixture = input.createFixture(task);
-      }
+      fixture = task.createFixture?.();
       started = true;
-      const { fileReferences, humanHandoff, ...mcp } = await stack.start(task);
-      if (isPublic) {
-        // The stack reads the profile's humanHandoff switch after acquire.
-        templates[0] = publicInstruction(
-          publicRules(task.id),
-          humanHandoff === true,
-        );
+      const {
+        fileReferences = {},
+        humanHandoff,
+        ...mcp
+      } = await stack.start(task);
+      const url = fixture?.url ?? task.startUrl;
+      if (!url) {
+        throw Error(`Task ${task.id} has no start page.`);
       }
-      const values = placeholders(
-        task,
-        fixture?.url ?? task.startUrl!,
-        workspace,
-        fileReferences,
+      instructions = prompts.map((prompt) =>
+        prompt({ url, fileReferences, humanHandoff }),
       );
-      instructions = templates.map((template) => render(template, values));
       const deadline = performance.now() + input.timeoutMs;
       for (const [index, phase] of phases.entries()) {
         current = phase;
@@ -821,9 +755,6 @@ export function summarize(attempts: Sample[]) {
 }
 
 export async function runBatch(input: BatchInput) {
-  for (const [index, task] of input.tasks.entries()) {
-    assertTask(task, `#${index + 1}`);
-  }
   const directory = realpathSync(
     mkdtempSync(join(tmpdir(), 'benchmark-results-')),
   );

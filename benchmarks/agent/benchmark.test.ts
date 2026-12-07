@@ -13,7 +13,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { evaluate } from '#benchmarks/agent/evaluators/fixture-state.ts';
-import { startFixture } from '#benchmarks/agent/fixtures/local.ts';
 import {
   journalIdentity,
   recordingPaths,
@@ -32,6 +31,14 @@ import {
   LifecycleFailure,
   type Task,
 } from '#benchmarks/agent/runners/contracts.ts';
+import { downloadName } from '#benchmarks/agent/tasks/local/download.ts';
+import { localTasks } from '#benchmarks/agent/tasks/local/index.ts';
+import { report, section } from '#benchmarks/agent/tasks/local/long-form.ts';
+import {
+  password,
+  username,
+} from '#benchmarks/agent/tasks/local/session-restart.ts';
+import { shortcut } from '#benchmarks/agent/tasks/local/shortcut.ts';
 import {
   publicOutOfScopeTool,
   publicTasks,
@@ -39,21 +46,20 @@ import {
 
 import {
   type BatchInput,
-  loadTasks,
   type Result,
   runBatch,
   summarize,
   validResult,
 } from './core.ts';
 
-const taskDirectory = join(import.meta.dir, 'tasks/local');
-const loadedTasks = loadTasks(taskDirectory);
-const tasks = Object.fromEntries(loadedTasks.map((task) => [task.id, task]));
+const tasks: Record<string, Task> = Object.fromEntries(
+  localTasks.map((task) => [task.id, task]),
+);
 const publicCases = Object.fromEntries(
   publicTasks().map((task) => [task.id, task]),
 );
 
-type Site = ReturnType<typeof startFixture>;
+type Site = ReturnType<NonNullable<Task['createFixture']>>;
 const visit = (site: Site, path = '') =>
   fetch(new URL(path, site.url), { redirect: 'manual' });
 const post = (
@@ -70,7 +76,7 @@ const post = (
   });
 function withFixture(id: string, check: (site: Site, task: Task) => unknown) {
   return async () => {
-    const site = startFixture(tasks[id]!);
+    const site = tasks[id]!.createFixture!();
     try {
       await check(site, tasks[id]!);
     } finally {
@@ -78,44 +84,13 @@ function withFixture(id: string, check: (site: Site, task: Task) => unknown) {
     }
   };
 }
-const login = (task: Task) => ({
-  name: task.params!.username!,
-  password: task.params!.password!,
-});
-
-test.each([
-  { patch: { id: '../outside' }, error: 'Invalid task' },
-  { patch: { startUrl: 'https://example.test/' }, error: 'Invalid task' },
-  { patch: { id: 'different' }, error: 'Task ID must match the file name' },
-  {
-    patch: { inputFiles: { sample: { name: '../outside', base64: '' } } },
-    error: 'Invalid task',
-  },
-  {
-    patch: { evaluation: { ...tasks.upload!.evaluation, type: 'unknown' } },
-    error: 'Invalid task',
-  },
-])(
-  'task loader rejects unsafe or invalid task data (%o)',
-  ({ patch, error }) => {
-    const directory = mkdtempSync(join(tmpdir(), 'benchmark-task-'));
-    try {
-      writeFileSync(
-        join(directory, 'upload.json'),
-        JSON.stringify({ ...tasks.upload!, ...patch }),
-      );
-      expect(() => loadTasks(directory)).toThrow(error);
-    } finally {
-      rmSync(directory, { recursive: true, force: true });
-    }
-  },
-);
+const login = { name: username, password };
 
 test(
   'session fixture requires one login, a saved checkpoint and the same cookie after restart',
-  withFixture('session-restart', async (site, task) => {
+  withFixture('session-restart', async (site) => {
     await visit(site);
-    const signIn = await post(site, 'login', login(task));
+    const signIn = await post(site, 'login', login);
     const cookie = signIn.headers.get('set-cookie')!.split(';')[0]!;
     expect(signIn.status).toBe(303);
     await post(site, 'save', {}, { cookie });
@@ -128,15 +103,14 @@ test(
       (await fetch(site.url + 'checkpoint', { headers: { cookie } })).status,
     ).toBe(200);
     expect(Object.values(site.state()).every(Boolean)).toBe(true);
-    await post(site, 'login', login(task));
+    await post(site, 'login', login);
     expect(site.state().sameSessionAfterRestart).toBe(false);
   }),
 );
 
 test(
   'form fixture checks all three steps and the exact multiline report',
-  withFixture('long-form', async (site, task) => {
-    const { section, report } = task.params!;
+  withFixture('long-form', async (site) => {
     await visit(site);
     await post(site, '', { report: report! });
     await post(site, '', { section: section! });
@@ -210,12 +184,12 @@ test(
 test(
   'download fixture accepts only the fresh attachment value',
   withFixture('download', async (first, task) => {
-    const second = startFixture(task);
+    const second = task.createFixture!();
     try {
       const html = await (await visit(first)).text();
       const attachment = await visit(first, 'attachment');
       expect(attachment.headers.get('content-disposition')).toBe(
-        `attachment; filename="${task.params!.attachment}"`,
+        `attachment; filename="${downloadName}"`,
       );
       const value = (await attachment.text()).trim();
       const otherValue = (
@@ -235,8 +209,8 @@ test(
 
 test(
   'shortcut fixture requires the specified key and modifiers',
-  withFixture('shortcut', async (site, task) => {
-    expect(task.params!.shortcut).toBe('Control+Shift+Y');
+  withFixture('shortcut', async (site) => {
+    expect(shortcut).toBe('Control+Shift+Y');
     await visit(site);
     const key = {
       key: 'y',
@@ -341,27 +315,45 @@ function fakeStack(overrides: Partial<BrowserStack> = {}): BrowserStack {
 }
 
 async function checkBatch(
-  input: Partial<BatchInput> & { run?: AgentAdapter['run'] },
+  input: Partial<BatchInput> & {
+    run?: AgentAdapter['run'];
+    createFixture?: Task['createFixture'];
+  },
   check: (
     result: Result,
     summary: Record<string, unknown>,
     batch: Awaited<ReturnType<typeof runBatch>>,
   ) => void,
 ) {
-  const { run, ...config } = input;
-  const task = config.tasks?.[0] ?? tasks.shortcut!;
+  const {
+    run,
+    createFixture,
+    tasks: selected = [tasks.shortcut!],
+    ...config
+  } = input;
+  const task = selected[0]!;
   const batch = await runBatch({
-    tasks: [task],
+    tasks: selected.map((task) =>
+      task.createFixture
+        ? {
+            ...task,
+            createFixture:
+              createFixture ??
+              (() => ({
+                url: 'http://fixture.test/',
+                state: () =>
+                  Object.fromEntries(
+                    task.evaluation.checks.map((key) => [key, true]),
+                  ),
+                stop() {},
+              })),
+          }
+        : task,
+    ),
     repetitions: 1,
     timeoutMs: 30_000,
     signal: new AbortController().signal,
     createStack: () => fakeStack(),
-    createFixture: () => ({
-      url: 'http://fixture.test/',
-      state: () =>
-        Object.fromEntries(task.evaluation.checks.map((key) => [key, true])),
-      stop() {},
-    }),
     agent: { harness: 'fake', provider: null, run: run ?? (async () => done) },
     runner: { agent: 'fake', stack: 'fake', model: 'm', effort: 'low' },
     gitCommit: 'fake-commit',
@@ -878,7 +870,8 @@ test('the core skips an unsupported task before fixture or browser startup', asy
 });
 
 test('the core renders an opaque file reference from the stack', async () => {
-  const instruction = 'Attach {{files.sample}} at {{url}}.';
+  const instruction: Task['instruction'] = ({ fileReferences, url }) =>
+    `Attach ${fileReferences.sample} at ${url}.`;
   const task = { ...tasks.upload!, instruction };
   const reference = 'fake:sample#1';
   const rendered = `Attach ${reference} at http://fixture.test/.`;

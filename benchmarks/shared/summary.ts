@@ -2,13 +2,9 @@ import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
-import {
-  loadTasks,
-  type Result,
-  summarize,
-  validResult,
-} from '#benchmarks/agent/core.ts';
+import { type Result, summarize, validResult } from '#benchmarks/agent/core.ts';
 import type { Task } from '#benchmarks/agent/runners/contracts.ts';
+import { localTasks } from '#benchmarks/agent/tasks/local/index.ts';
 import { publicTasks } from '#benchmarks/agent/tasks/public-sites.ts';
 import { PLAYGROUND_LABELS } from '#benchmarks/public-sites/sites/fingerprint-playground.ts';
 import { SITES } from '#benchmarks/public-sites/sites/index.ts';
@@ -840,7 +836,7 @@ function main(args: string[]) {
   }
   const [a, b, c, d] = args;
   const root = join(import.meta.dir, '..', '..');
-  const tasks = loadTasks(join(root, 'benchmarks/agent/tasks/local'));
+  const tasks = localTasks;
   const results = projectBenchmark(
     readJson(a, 'A summary'),
     (taskId, repetition) => {

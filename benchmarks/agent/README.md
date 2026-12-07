@@ -4,10 +4,9 @@ See the [testing guide](../../docs/development/testing.md#agent-benchmark) for c
 
 ## Tasks and adapters
 
-Store each task at `tasks/<suite>/<id>.json`. Set either `fixture` or `startUrl`.
-Set `instruction`. Add `postRestartInstruction` when the task needs a second phase after a browser restart.
-Use the placeholders in the [task schema](schema/task.schema.json).
-The local fixture reads expected values from the task. See the [adapter contracts](runners/contracts.ts).
+Define each [local task](tasks/local/index.ts) in a TypeScript module with its loopback fixture.
+Add `postRestartInstruction` when the task needs a second phase after a browser restart.
+See the [adapter contracts](runners/contracts.ts).
 
 ## Recordings
 

@@ -5,16 +5,21 @@ import type { PublicVerdict } from '#benchmarks/agent/evaluators/public-site.ts'
 
 export const root = resolve(import.meta.dir, '../../..');
 
+type Instruction = (context: {
+  url: string;
+  fileReferences: Record<string, string>;
+  humanHandoff?: boolean;
+}) => string;
+
 export type Task = {
   id: string;
   summary?: string;
-  fixture?: string;
+  createFixture?: () => Fixture;
   startUrl?: string;
-  params?: Record<string, string>;
   inputFiles?: Record<string, { name: string; base64: string }>;
   requires: string[];
-  instruction: string;
-  postRestartInstruction?: string;
+  instruction: Instruction;
+  postRestartInstruction?: Instruction;
   evaluation: {
     type: 'fixture-state' | 'public-site';
     checks: string[];
@@ -28,8 +33,6 @@ export type Fixture = {
   state(): Record<string, boolean>;
   stop(): void | Promise<void>;
 };
-
-export type FixtureFactory = (task: Task) => Fixture;
 
 export type McpConfig = {
   name: string;
@@ -81,7 +84,7 @@ export type BrowserStack = {
   readonly environment: Record<string, unknown>;
   readonly capabilities: readonly string[];
   prepare(): Promise<void>;
-  /** Return file references by input key for the instruction templates. */
+  /** Return file references by input key for the agent instructions. */
   start(task: Task): Promise<
     McpConfig & {
       fileReferences?: Record<string, string>;

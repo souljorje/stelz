@@ -21,6 +21,8 @@ import { assertTestHome } from '#tests/helpers/test-home.ts';
 import { mixedText } from './benchmark-mcp.ts';
 
 const tasks = publicTasks();
+const prompt = (task: (typeof tasks)[number]) =>
+  task.instruction({ url: task.startUrl!, fileReferences: {} });
 const profileId = 'public-fixture';
 const instanceId = 'fixture-instance';
 const tabId = '79bed5c4-d5b8-4369-9d13-b159451ece91';
@@ -37,25 +39,23 @@ test('public tasks derive their URL, actions, and goal from each site', () => {
   );
   for (const task of tasks) {
     const rules = publicRules(task.id);
-    expect(task.instruction).toContain(rules.checks);
-    expect(task.instruction).not.toMatch(/tab_snapshot|profile_release/);
+    expect(prompt(task)).toContain(rules.checks);
+    expect(prompt(task)).not.toMatch(/tab_snapshot|profile_release/);
     if (rules.captcha) {
-      expect(task.instruction).toContain('Solve the captcha.');
-      expect(task.instruction).toContain(
+      expect(prompt(task)).toContain('Solve the captcha.');
+      expect(prompt(task)).toContain(
         'Stop page actions when the verification passes.',
       );
       // The prompt stays generic. The solve loop comes from the Stelz tools and skill.
-      expect(task.instruction).not.toMatch(
-        /tab_click|tab_screenshot|coordinates/,
-      );
+      expect(prompt(task)).not.toMatch(/tab_click|tab_screenshot|coordinates/);
       for (const step of rules.steps ?? []) {
         if ('click' in step) {
-          expect(task.instruction).not.toContain(step.click.name);
+          expect(prompt(task)).not.toContain(step.click.name);
         }
       }
       continue;
     }
-    expect(task.instruction).toContain(
+    expect(prompt(task)).toContain(
       'After the declared steps, stop page actions.',
     );
     for (const step of rules.steps ?? []) {
@@ -67,22 +67,22 @@ test('public tasks derive their URL, actions, and goal from each site', () => {
             : 'text' in step.waitFor
               ? step.waitFor.text
               : step.waitFor.name;
-      expect(task.instruction).toContain(label);
+      expect(prompt(task)).toContain(label);
     }
   }
 });
 
 test('the stop-at-authentication line follows the human handoff switch', () => {
   for (const task of publicTasks(false)) {
-    expect(task.instruction).toContain(
+    expect(prompt(task)).toContain(
       'Stop if an action fails. Do not retry an action.',
     );
-    expect(task.instruction).not.toContain(
+    expect(prompt(task)).not.toContain(
       'Stop if the page requests human authentication.',
     );
   }
   for (const task of publicTasks(true)) {
-    expect(task.instruction).toContain(
+    expect(prompt(task)).toContain(
       'Stop if the page requests human authentication.',
     );
   }
@@ -131,7 +131,7 @@ test('a declared click is in scope only once', () => {
 test('a captcha task lists no steps and its scope caps the solve loop', () => {
   const id = 'nopecha-recaptcha-easy';
   const task = tasks.find((task) => task.id === id)!;
-  expect(task.instruction).not.toMatch(/I'm not a robot|tab_click/);
+  expect(prompt(task)).not.toMatch(/I'm not a robot|tab_click/);
   const inScope = publicScope(id);
   expect(inScope('tab_navigate', { tabId, url: publicRules(id).url })).toBe(
     true,

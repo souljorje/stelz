@@ -72,7 +72,11 @@ function instruction(step: Step) {
   return `Call tab_wait once with ${condition} and timeout ${timeout}. ${ifAbsent} if absent.`;
 }
 
-export function publicInstruction(rules: Rules, humanHandoff: boolean): string {
+function publicInstruction(
+  rules: Rules,
+  url: string,
+  humanHandoff: boolean,
+): string {
   const goal = rules.captcha
     ? ['Solve the captcha.', 'Stop page actions when the verification passes.']
     : [
@@ -80,7 +84,7 @@ export function publicInstruction(rules: Rules, humanHandoff: boolean): string {
         'After the declared steps, stop page actions.',
       ];
   return [
-    'Call tab_navigate on the supplied tab with URL {{url}}.',
+    `Call tab_navigate on the supplied tab with URL ${url}.`,
     `The private evaluator checks ${rules.checks}.`,
     'Stop if an action fails. Do not retry an action.',
     ...(humanHandoff
@@ -97,7 +101,8 @@ export function publicTasks(humanHandoff = false): Task[] {
     summary: rules.name,
     startUrl: rules.url,
     requires: [],
-    instruction: publicInstruction(rules, humanHandoff),
+    instruction: ({ url, humanHandoff: enabled }) =>
+      publicInstruction(rules, url, enabled ?? humanHandoff),
     evaluation: { type: 'public-site', checks: [], description: rules.checks },
   }));
 }

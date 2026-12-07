@@ -1,15 +1,13 @@
 // Benchmark CLI. See docs/development/testing.md#agent-benchmark.
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { startFixture } from '#benchmarks/agent/fixtures/local.ts';
 import { bbOpenCode } from '#benchmarks/agent/runners/bb-opencode.ts';
 import { command } from '#benchmarks/agent/runners/contracts.ts';
 import { createStelzStack } from '#benchmarks/agent/runners/stelz.ts';
+import { localTasks } from '#benchmarks/agent/tasks/local/index.ts';
 import { publicTasks } from '#benchmarks/agent/tasks/public-sites.ts';
 
-import { loadTasks, runBatch } from './core.ts';
+import { runBatch } from './core.ts';
 
 const adapters = {
   agents: { 'bb-opencode': bbOpenCode },
@@ -59,15 +57,10 @@ function options(args: string[]) {
       );
     }
   }
-  const directory = join(import.meta.dir, 'tasks', selected.suite);
-  const isPublic = selected.suite === 'public-sites';
-  if (
-    !/^[a-z0-9-]+$/.test(selected.suite) ||
-    (!isPublic && !existsSync(directory))
-  ) {
+  if (selected.suite !== 'local' && selected.suite !== 'public-sites') {
     throw Error(`Unknown suite: ${selected.suite}.`);
   }
-  const all = isPublic ? publicTasks() : loadTasks(directory);
+  const all = selected.suite === 'public-sites' ? publicTasks() : localTasks;
   for (const id of tasks) {
     if (!all.some((task) => task.id === id)) {
       throw Error(`Unknown task ID: ${id}. Run with --list.`);
@@ -108,7 +101,6 @@ async function main(args: string[]) {
       agent: adapters.agents[config.agent as keyof typeof adapters.agents](),
       createStack:
         adapters.stacks[config.stack as keyof typeof adapters.stacks],
-      createFixture: startFixture,
       runner: {
         agent: config.agent,
         stack: config.stack,
