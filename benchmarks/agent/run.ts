@@ -1,10 +1,10 @@
 // Benchmark CLI. See docs/development/testing.md#agent-benchmark.
 import { parseArgs } from 'node:util';
 
-import { command } from '#benchmarks/agent/runners/contracts.ts';
 import { directRunner, harnesses } from '#benchmarks/agent/runners/direct.ts';
 import { createStelzStack } from '#benchmarks/agent/runners/stelz.ts';
 import { agentPresets } from '#benchmarks/experiments.ts';
+import { command } from '#benchmarks/shared/stelz-cli.ts';
 
 import { runBatch } from './core.ts';
 

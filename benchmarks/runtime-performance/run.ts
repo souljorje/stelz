@@ -6,7 +6,6 @@ import { cpus, loadavg } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { profileLauncher } from '#benchmarks/shared/profile-launcher.ts';
 import {
   classifyOutcome,
   readReportRuntime,
@@ -14,6 +13,7 @@ import {
   reportEnvironment,
   writeReportPair,
 } from '#benchmarks/shared/run-report.ts';
+import { stelzCli } from '#benchmarks/shared/stelz-cli.ts';
 import type { ToolResult } from '#src/browser/catalog.ts';
 import {
   readDarwinBsdInfo,
@@ -554,16 +554,12 @@ try {
   runPhase = 'fixture';
   http = await fixture(0);
   const origin = http.url;
-  const sdk = await import('#src/sdk/index.ts');
   const { createSdk } = await import('#src/sdk/client.ts');
   const { connectLocal } = await import('#src/sdk/local-connection.ts');
-  const { ensureProfile } =
-    await import('#src/profiles/profile-configuration.ts');
   const {
     assertRunning,
     running,
     status: runtimeStatus,
-    stop: stopRuntime,
   } = await import('#src/runtime/runtime.ts');
 
   const {
@@ -571,23 +567,10 @@ try {
     start: startReady,
     stop: stopOwned,
     owned,
-  } = profileLauncher(
-    {
-      async create(id) {
-        const { created, profile } = await ensureProfile({ id, direct: true });
-        return {
-          created,
-          valid:
-            !profile.proxyEnv &&
-            !profile.expectedIPEnv &&
-            !profile.allowScripts,
-        };
-      },
-      start: sdk.start,
-      stop: async (id) => (await stopRuntime(id)).phase === 'stopped',
-    },
-    interruption.signal,
-  );
+  } = stelzCli(serviceHome, {
+    signal: interruption.signal,
+    env: { CAMOUFOX_EXECUTABLE: process.env.CAMOUFOX_EXECUTABLE! },
+  });
   async function stop(profileId: string) {
     assert(
       await stopOwned(profileId),

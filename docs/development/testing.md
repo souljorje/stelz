@@ -101,7 +101,7 @@ lockf -k /tmp/stelz-browser.lock bun run bench:runtime \
   device fingerprint. A cold start creates new profile state. A warm start
   uses the same profile after an explicit stop. Both start new processes with
   the host's current file caches. `--repetitions` sets the number of start pairs.
-- The SDK start timer uses a monotonic clock. Phase times use process birth
+- The Start timer uses a monotonic clock and includes the CLI invocation. Phase times use process birth
   times, server log timestamps, and the Ready file's modification time.
   The context phase includes preparation and verification. Keep the host clock stable.
 - Acquisition includes the SDK connection, profile status, and control acquisition.

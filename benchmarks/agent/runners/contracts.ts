@@ -1,9 +1,5 @@
-// Shared benchmark types and the subprocess helper. See ../README.md for the adapter contracts.
-import { resolve } from 'node:path';
-
+// Shared benchmark types. See ../README.md for the adapter contracts.
 import type { PublicVerdict } from '#benchmarks/agent/evaluators/public-site.ts';
-
-export const root = resolve(import.meta.dir, '../../..');
 
 type Instruction = (context: {
   url: string;
@@ -132,45 +128,4 @@ export class LifecycleFailure extends Error {
   ) {
     super(message);
   }
-}
-
-export type CommandOptions = {
-  env?: Record<string, string>;
-  input?: string;
-  timeout?: number;
-  signal?: AbortSignal;
-};
-
-export async function command(args: string[], config: CommandOptions = {}) {
-  const timeout = AbortSignal.timeout(config.timeout ?? 60_000);
-  config.signal?.throwIfAborted();
-  const p = Bun.spawn(args, {
-    cwd: root,
-    // Finish in-flight lifecycle commands even if the terminal interrupts the runner.
-    detached: true,
-    env: config.env,
-    stdin: config.input === undefined ? 'ignore' : Buffer.from(config.input),
-    stdout: 'pipe',
-    stderr: 'ignore',
-    signal: config.signal ? AbortSignal.any([timeout, config.signal]) : timeout,
-    killSignal: config.signal ? 'SIGKILL' : 'SIGTERM',
-  });
-  const [out, exit] = await Promise.all([
-    new Response(p.stdout).text(),
-    p.exited,
-  ]);
-  config.signal?.throwIfAborted();
-  if (exit) {
-    let code: string | null = null;
-    try {
-      const value: unknown = JSON.parse(out).error?.code;
-      if (typeof value === 'string' && /^[a-zA-Z0-9_-]+$/.test(value)) {
-        code = value;
-      }
-    } catch {
-      /* This command has no machine-readable error. */
-    }
-    throw Error(code ? `Command failed: ${code}` : 'Command failed');
-  }
-  return out;
 }

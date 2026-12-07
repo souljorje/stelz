@@ -2,8 +2,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 
 import {
   evaluatePublicPage,
@@ -17,8 +16,15 @@ import {
 } from '#benchmarks/agent/tasks/public-sites.ts';
 import { textResult, uuid } from '#benchmarks/public-sites/check-site.ts';
 import type { ToolReply } from '#benchmarks/public-sites/run.ts';
-import { profileLauncher, ready } from '#benchmarks/shared/profile-launcher.ts';
 import { readReportRuntime } from '#benchmarks/shared/run-report.ts';
+import {
+  type BrowserStatus,
+  command,
+  type CommandOptions,
+  connectStelz,
+  ready,
+  stelzCli,
+} from '#benchmarks/shared/stelz-cli.ts';
 import { entries } from '#src/browser/catalog.ts';
 import { profileTools } from '#src/mcp/dispatch.ts';
 import { anyProfileAllowsScripts } from '#src/profiles/allow-scripts.ts';
@@ -29,33 +35,14 @@ import {
 } from '#src/profiles/file-contract.ts';
 import { routeProfileTools } from '#tests/helpers/mcp-client.ts';
 import { useRuntimeCache } from '#tests/helpers/runtime-cache.ts';
-import { assertTestHome, createTestHome } from '#tests/helpers/test-home.ts';
+import { createTestHome } from '#tests/helpers/test-home.ts';
 
 import {
-  command,
-  type CommandOptions,
   LifecycleFailure,
   type NumberedStep,
-  root,
   type StackFactory,
   type Task,
 } from './contracts.ts';
-
-const cli = [process.execPath, '--no-env-file', join(root, 'src/cli/cli.ts')];
-
-type BrowserStatus = {
-  phase?: string;
-  instanceId?: string;
-  serverPid?: number;
-  supervisorPid?: number;
-  ownership?: { server?: string; supervisor?: string };
-  controller?: object | null;
-  controlError?: string;
-};
-const stopped = (status: BrowserStatus) =>
-  status.phase === 'stopped' &&
-  (!status.serverPid || status.ownership?.server === 'missing') &&
-  (!status.supervisorPid || status.ownership?.supervisor === 'missing');
 
 const capabilities = [
   'browser-restart',
@@ -87,15 +74,8 @@ async function withClient<T>(
   signal: AbortSignal,
   work: (client: Client) => Promise<T>,
 ) {
-  const [executable, ...args] = mcpCommand;
-  const transport = new StdioClientTransport({
-    command: executable!,
-    args,
-    stderr: 'ignore',
-  });
-  const client = new Client({ name, version: '1' });
+  const client = await connectStelz(mcpCommand, name, signal);
   try {
-    await client.connect(transport, { ...mcpTimeout, signal });
     return await work(client);
   } finally {
     await client.close();
@@ -123,43 +103,7 @@ export function createStelzStack(
     instanceId: string | null = null;
   let publicTabId: string | undefined;
 
-  async function stelz<T>(
-    args: string[],
-    options: CommandOptions = {
-      timeout: args[0] === 'setup' ? 180_000 : 90_000,
-      signal: args[0] === 'setup' ? signal : undefined,
-    },
-  ): Promise<T> {
-    assertTestHome(home!);
-    return JSON.parse(await run([...cli, ...args], { ...options, env }));
-  }
-  // Lifecycle commands finish even after an interruption. The next step does not start.
-  async function active<T>(...args: string[]) {
-    signal.throwIfAborted();
-    const result = await stelz<T>(args);
-    signal.throwIfAborted();
-    return result;
-  }
-  const launcher = profileLauncher(
-    {
-      async create(id) {
-        const { created, profile } = await active<{
-          created: boolean;
-          profile: { proxyConfigured: boolean; storage: string };
-        }>('profile', 'create', id, '--direct', '--json');
-        return {
-          created,
-          valid:
-            !profile.proxyConfigured &&
-            profile.storage === 'native' &&
-            !anyProfileAllowsScripts(home!),
-        };
-      },
-      start: (id) => active<BrowserStatus>('start', id, '--json'),
-      stop: async (id) => stopped(await stelz<BrowserStatus>(['stop', id])),
-    },
-    signal,
-  );
+  let cli: ReturnType<typeof stelzCli>;
   const sameReadyBrowser = (status: BrowserStatus) =>
     ready(status) && status.instanceId === instanceId;
   const controlFree = (status: BrowserStatus) =>
@@ -168,10 +112,9 @@ export function createStelzStack(
     field: 'phaseAgentReleased' | 'phaseEvidenceReleased',
     options?: CommandOptions,
   ) {
-    const status = await stelz<BrowserStatus>(
-      ['status', profileId, '--json'],
-      options,
-    ).catch(() => null);
+    const status = await cli
+      .json<BrowserStatus>(['status', profileId, '--json'], options)
+      .catch(() => null);
     if (
       !status ||
       !sameReadyBrowser(status) ||
@@ -183,16 +126,6 @@ export function createStelzStack(
       });
     }
   }
-
-  const mcpCommand = (tools: string) => [
-    '/usr/bin/env',
-    '-i',
-    ...Object.entries(env).map(([key, value]) => `${key}=${value}`),
-    ...cli,
-    'mcp',
-    '--tools',
-    tools,
-  ];
 
   async function controlled<T>(
     tools: string,
@@ -216,7 +149,7 @@ export function createStelzStack(
     try {
       sessionSignal.throwIfAborted();
       return await connect(
-        mcpCommand(tools),
+        cli.mcpCommand(tools),
         name,
         sessionSignal,
         async (client) => {
@@ -289,25 +222,12 @@ export function createStelzStack(
     home = createTestHome('service', workspace);
     const scratch = join(workspace, 'tmp');
     mkdirSync(scratch, { mode: 0o700 });
-    Object.assign(env, { STELZ_HOME: home, TMPDIR: scratch });
-    for (const key of [
-      'PATH',
-      'HOME',
-      'LANG',
-      'DISPLAY',
-      'WAYLAND_DISPLAY',
-      'XDG_RUNTIME_DIR',
-      'XAUTHORITY',
-    ]) {
-      if (process.env[key]) {
-        env[key] = process.env[key]!;
-      }
-    }
-    Object.assign(env, await prepareRuntime(home, signal));
-    await active('setup', '--yes', '--json');
+    Object.assign(env, { TMPDIR: scratch }, await prepareRuntime(home, signal));
+    cli = stelzCli(home, { signal, env, run });
+    await cli.active('setup', '--yes', '--json');
     Object.assign(environment, readReportRuntime(home));
     delete env.STELZ_RUNTIME;
-    await launcher.create(profileId);
+    await cli.create(profileId);
     Object.assign(environment, {
       profileSetup: 'fresh-native',
       networkMode: 'direct',
@@ -326,7 +246,7 @@ export function createStelzStack(
     await verifyUncontrolled('phaseAgentReleased', handoff);
     async function setScripts(allowed: boolean, options: CommandOptions) {
       const flag = allowed ? '--allow-scripts' : '--no-allow-scripts';
-      const grant = await stelz<{
+      const grant = await cli.json<{
         ok: boolean;
         profile: { id: string; allowScripts: boolean };
       }>(['profile', 'config', profileId, flag, '--json'], options);
@@ -341,7 +261,7 @@ export function createStelzStack(
     try {
       await setScripts(true, handoff);
       return await connect(
-        mcpCommand(publicReadTools.join(',')),
+        cli.mcpCommand(publicReadTools.join(',')),
         'stelz-benchmark-public-read',
         handoff.signal,
         (client) =>
@@ -408,7 +328,7 @@ export function createStelzStack(
       const upload = task.requires.includes('file-upload');
       const download = task.requires.includes('file-download');
       if (upload || download) {
-        const grant = await active<{
+        const grant = await cli.active<{
           ok: boolean;
           profile: { id: string; allowFiles: boolean };
         }>('profile', 'config', profileId, '--allow-files', '--json');
@@ -427,7 +347,7 @@ export function createStelzStack(
         const path = join(mkdtempSync(join(workspace, 'input-')), name);
         const bytes = Buffer.from(base64, 'base64');
         writeFileSync(path, bytes, { flag: 'wx', mode: 0o600 });
-        const staged = await active<UploadFile & { ok: boolean }>(
+        const staged = await cli.active<UploadFile & { ok: boolean }>(
           'profile',
           'files',
           'stage',
@@ -447,8 +367,8 @@ export function createStelzStack(
       }
       const reuse = isPublic && instanceId !== null;
       const status = reuse
-        ? await active<BrowserStatus>('status', profileId, '--json')
-        : await launcher.start(profileId);
+        ? await cli.active<BrowserStatus>('status', profileId, '--json')
+        : await cli.start(profileId);
       if (!ready(status) || (reuse && status.instanceId !== instanceId)) {
         throw Error('browser_not_ready');
       }
@@ -469,7 +389,7 @@ export function createStelzStack(
         return {
           name: 'stelz',
           command: (recording) =>
-            recorderCommand(recording, mcpCommand(tools.join(',')), {
+            recorderCommand(recording, cli.mcpCommand(tools.join(',')), {
               url: startUrl,
               tools,
             }),
@@ -487,7 +407,7 @@ export function createStelzStack(
         command: (recording) =>
           recorderCommand(
             recording,
-            mcpCommand(agentToolSelection(task.requires)),
+            cli.mcpCommand(agentToolSelection(task.requires)),
           ),
         tools: [
           ...profileTools.map(({ name }) => name),
@@ -531,17 +451,21 @@ export function createStelzStack(
         phaseAfter: null,
       };
       const fail = (reason: string) => new LifecycleFailure(reason, evidence);
-      const before = await active<BrowserStatus>('status', profileId, '--json');
+      const before = await cli.active<BrowserStatus>(
+        'status',
+        profileId,
+        '--json',
+      );
       evidence.phaseBefore = before.phase ?? null;
       evidence.controllerReleased = controlFree(before);
       if (!sameReadyBrowser(before) || !evidence.controllerReleased) {
         throw fail('restart_release_unverified');
       }
-      evidence.stoppedBetween = await launcher.stop(profileId);
+      evidence.stoppedBetween = await cli.stop(profileId);
       if (!evidence.stoppedBetween) {
         throw fail('restart_stop_unverified');
       }
-      const after = await launcher.start(profileId).catch(() => {
+      const after = await cli.start(profileId).catch(() => {
         throw fail('restart_new_instance_unverified');
       });
       evidence.phaseAfter = after.phase ?? null;
@@ -555,7 +479,7 @@ export function createStelzStack(
     },
 
     async stop() {
-      if (launcher.owned.has(profileId) && !(await launcher.stop(profileId))) {
+      if (cli?.owned.has(profileId) && !(await cli.stop(profileId))) {
         throw Error('browser_stop_unverified');
       }
     },
