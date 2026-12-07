@@ -41,7 +41,7 @@ modified: 2026-11-18T08:35:49Z
 | `benchmarks/agent/` | Agent tasks and runner tests | `bench:agent` on demand. `bun run check` runs the tests. |
 | `benchmarks/public-sites/` | Site verdict checks and runner tests | `bench:public` on demand. `bun run check` runs the tests. |
 | `benchmarks/runtime-performance/` | Runtime timing and resource measurements | `bench:runtime` on demand |
-| `benchmarks/shared/` | Shared benchmark report helpers | When a suite imports them |
+| `benchmarks/shared/` | Experiment launch and report helpers | When a suite imports them |
 
 - Use one test per behavior. Choose the cheapest level that proves it.
 - Use `test.each` rows for the boundary cases of one rule.
@@ -146,37 +146,35 @@ lockf -k /tmp/stelz-browser.lock bun run bench:runtime \
 
 See the [agent benchmark README](../../benchmarks/agent/README.md) for the layout, adapter contracts, and result format.
 
-Run `bun run build` first. The default adapters need a desktop session, the paired Camoufox build, and BB with the Stelz project.
-Configure an authenticated OpenCode 2 provider in BB. Setup uses the [browser suite cache](#browser-suite).
+Run `bun run build` first. Prepare the [browser suite cache](#browser-suite) and a [supported harness](../../benchmarks/agent/README.md#tasks-and-adapters).
 
 ```sh
 bun run bench:agent --list
 lockf -k /tmp/stelz-browser.lock bun run bench:agent
 lockf -k /tmp/stelz-browser.lock bun run bench:agent \
-  --task session-restart --task shortcut --repetitions 2
+  --provider claude-code --model claude-haiku-5-5 --effort low --task shortcut
 ```
 
-- `--suite` selects a task directory. The default is `local`. Repeat `--task` to select tasks. Tasks run in file-name order.
-- `--repetitions` defaults to 1. `--timeout-seconds` gives all phases in one attempt a shared 300-second budget by default.
-- The adapter flags default to `--agent bb-opencode --stack stelz --model opencode-go/deepseek-v4.1-flash --effort low`.
-- Each local attempt uses a temporary workspace, a loopback fixture, and a new direct profile with scripts off.
-- Set `STELZ_BENCH_OPENCODE_DB` if BB uses a different OpenCode database. The adapter opens the database read-only.
+- `--scope` selects `smoke`, `regression`, `evaluation`, or `publication`. The default is `regression`.
+- `--suite` selects `local`, `public-sites`, or `open-public`. Repeat `--task` to select tasks.
+- `--repetitions` overrides the preset. `--timeout-seconds` defaults to 300 seconds for all phases of an attempt.
+- The default provider is `opencode`, model `opencode-go/deepseek-v4.1-flash`, effort `low`, and stack `stelz`.
+- Each local attempt uses a temporary workspace, a loopback fixture, and a fresh direct profile.
 
-The command prints the [report](#shared-run-reports) paths. SIGINT and SIGTERM stop the attempt and save a partial summary.
-A cleanup failure stops the batch. The command keeps the workspace and prints its path.
-The command exits with status 1 if an attempt is incomplete or has issues, or if the batch stops early.
+The runner saves a partial summary on SIGINT or SIGTERM. A cleanup failure stops the batch and retains its temporary workspace.
+The command exits with status 1 for issues, incomplete attempts, or an interrupted batch.
 
-If a capability is missing, the runner skips the attempt and records `unsupported_capability`. If a phase does not complete, its status gives the reason.
-Otherwise, a failed fixture check gives `fixture_incomplete`. If all checks pass, the outcome is `human-assisted` after a recorded intervention and `auto` otherwise.
+A missing stack capability gives `unsupported_capability`. A failed fixture check gives `fixture_incomplete`.
+A completed task with a recorded pause and resume gives `human-assisted`. See the [outcome definitions](../benchmarks/methodology.md#outcomes).
 
-The action history gives the tool call count. Observation size measures UTF-8 bytes in decoded MCP text blocks. The recorder counts image blocks separately.
-BB counts resolved approvals and user answers as human interventions.
-OpenCode reports input, output, reasoning, cache read, and cache write tokens separately. Their sum gives total tokens. The USD field uses positive cost estimates where available.
-Completion rankings exclude skipped attempts and attempts with ranking exclusions. Mean usage also requires completed phases and a known token total.
+The report records elapsed time, tool calls, observation bytes and images, task and harness versions, and available token counts.
+Report totals include input, output, reasoning, cache read, and cache write tokens. The runner records a cost when the harness provides one.
 
 ## Shared run reports
 
-Each run writes reports in a private directory in `$TMPDIR` and prints their paths.
+Each run prints its paths under `~/.local/share/stelz-benchmarks/results/`.
+The benchmark root and run folders use mode `0700`. Temporary workspaces stay in `$TMPDIR`.
+Keep each raw harness stream and cleanup record private.
 A report pair uses the same base name for the versioned `.json` file and its `.md` summary.
 The files use mode `0600`. Reports include IDs, counts, and safe metadata. Keep credentials, control handles, and raw page or tool content out of reports.
 Unknown metadata and unavailable measurements use JSON `null`.

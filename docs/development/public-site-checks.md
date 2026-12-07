@@ -77,7 +77,7 @@ Each check also records an [execution outcome](../benchmarks/methodology.md#outc
 
 Fingerprint Playground excludes High-Activity Device because the signal measures how often the machine visits the site.
 
-The runner prints paths to private JSON and Markdown reports in `$TMPDIR`. The reports record the environment and network mode.
+The runner prints the [private report paths](testing.md#shared-run-reports). The reports record the environment and network mode.
 The runner saves raw evidence only before handoff. Keep snapshots and screenshots private and outside Git. If a handoff screenshot fails, the runner records a warning and still requests a pause.
 Follow the [publication rules](../benchmarks/methodology.md#publication) for shared results.
 
