@@ -1,21 +1,15 @@
 import { dlopen, ptr } from 'bun:ffi';
 // Local runtime baseline. Run from the worktree root under the browser lock.
 import assert from 'node:assert/strict';
-import {
-  cpSync,
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-} from 'node:fs';
-import { cpus, loadavg, tmpdir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { cpSync, existsSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { cpus, loadavg } from 'node:os';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import {
   classifyOutcome,
   readReportRuntime,
+  reportDirectory,
   reportEnvironment,
   writeReportPair,
 } from '#benchmarks/shared/run-report.ts';
@@ -152,7 +146,7 @@ while (tiers.at(-1)! < maxProfiles) {
   tiers.push(Math.min(tiers.at(-1)! * 2, maxProfiles));
 }
 
-const output = mkdtempSync(join(tmpdir(), 'stelz-runtime-performance-'));
+const output = reportDirectory('runtime-');
 const loadStart = loadavg();
 const startedAt = new Date().toISOString();
 // Set the isolated service environment before any runtime module captures it.
@@ -507,7 +501,7 @@ try {
   environment.machTimebase = sampler.timebase;
 
   runPhase = 'setup';
-  const serviceHome = (home = createTestHome('service', output));
+  const serviceHome = (home = createTestHome('stelz-runtime'));
   process.env.STELZ_HOME = serviceHome;
   const { projectCache } = await import('#tests/helpers/runtime-cache.ts');
   const cache = projectCache();
@@ -1190,15 +1184,10 @@ const markdown = [
         ...issues.map(({ phase, reason, profileId, repetition, tier }) => {
           const serverLog =
             profileId && report.diagnosticHome
-              ? join(
-                  basename(report.diagnosticHome),
-                  'profiles',
-                  profileId,
-                  'server.log',
-                )
+              ? join(report.diagnosticHome, 'profiles', profileId, 'server.log')
               : undefined;
           const link =
-            serverLog && existsSync(join(output, serverLog))
+            serverLog && existsSync(serverLog)
               ? ` [Server log](${serverLog})`
               : '';
           return `- ${[repetition && `repetition ${repetition}`, tier && `tier ${tier}`, profileId, phase].filter(Boolean).join(' / ')} — ${reason

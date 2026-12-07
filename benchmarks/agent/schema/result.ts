@@ -69,6 +69,7 @@ export type Result = {
     status: RunStatus | 'not_run';
     harnessRef: string | null;
     durationMs: number | null;
+    loadedExtras?: string[];
   }[];
   lifecycle: Record<string, unknown>[];
   rankingExclusions: string[];

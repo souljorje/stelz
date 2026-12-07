@@ -11,6 +11,7 @@ import {
   releaseControl,
 } from '#benchmarks/agent/evaluators/public-site.ts';
 import {
+  publicAgentTools,
   publicReadTools,
   publicRules,
   publicTransportTools,
@@ -19,6 +20,7 @@ import { textResult, uuid } from '#benchmarks/public-sites/check-site.ts';
 import type { ToolReply } from '#benchmarks/public-sites/run.ts';
 import { readReportRuntime } from '#benchmarks/shared/run-report.ts';
 import { entries } from '#src/browser/catalog.ts';
+import { profileTools } from '#src/mcp/dispatch.ts';
 import { anyProfileAllowsScripts } from '#src/profiles/allow-scripts.ts';
 import {
   FILE_ID,
@@ -344,6 +346,7 @@ export function createStelzStack(
         return {
           name: 'stelz',
           command: mcpCommand(publicTransportTools.join(',')),
+          tools: publicAgentTools,
           humanHandoff: publicHandoff,
           instructions: [
             `Call profile_acquire with profileId "${profileId}".`,
@@ -355,6 +358,11 @@ export function createStelzStack(
       return {
         name: 'stelz',
         command: mcpCommand(agentToolSelection(task.requires)),
+        tools: [
+          ...profileTools.map(({ name }) => name),
+          ...tabTools,
+          ...agentToolSelection(task.requires).split(',').slice(1),
+        ],
         fileReferences,
         instructions: [
           `Call profile_list first. Use only profile ${profileId}, which the operator started.`,

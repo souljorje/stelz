@@ -1,6 +1,5 @@
 // Opt-in live checks through the same MCP connection used by browser clients.
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -9,6 +8,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { type SiteId, SITES } from '#benchmarks/public-sites/sites/index.ts';
 import {
   readReportRuntime,
+  reportDirectory,
   reportEnvironment,
   type RunOutcome,
 } from '#benchmarks/shared/run-report.ts';
@@ -403,7 +403,7 @@ export async function runPublicSites(
   const stamp = () => new Date(now()).toISOString();
   const home = assertTestHome(options.home);
   const outputDir = resolve(
-    options.outputDir ?? mkdtempSync(join(tmpdir(), 'stelz-public-sites-')),
+    options.outputDir ?? reportDirectory('public-sites-'),
   );
   mkdirSync(outputDir, { recursive: true, mode: 0o700 });
   const report: PublicReport = {

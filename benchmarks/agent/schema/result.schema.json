@@ -185,6 +185,11 @@
             "enum": ["completed", "failed", "timeout", "interrupted", "not_run"]
           },
           "harnessRef": { "$ref": "#/$defs/nullableString" },
+          "loadedExtras": {
+            "type": "array",
+            "items": { "type": "string" },
+            "uniqueItems": true
+          },
           "durationMs": { "$ref": "#/$defs/nullableCount" }
         }
       }

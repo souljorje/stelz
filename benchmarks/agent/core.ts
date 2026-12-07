@@ -38,6 +38,7 @@ import {
 import { pending } from '#benchmarks/public-sites/site.ts';
 import {
   classifyOutcome,
+  reportDirectory,
   reportEnvironment,
   writeReportPair,
 } from '#benchmarks/shared/run-report.ts';
@@ -52,6 +53,7 @@ export type BatchInput = {
   runner: { agent: string; stack: string; model: string; effort: string };
   gitCommit: string | null;
   signal: AbortSignal;
+  outputRoot?: string;
 };
 
 const preamble = (name: string) =>
@@ -219,13 +221,14 @@ async function attempt(
           break;
         }
         const recording = prefix + index;
+        const evidence = join(base, `phase-${index + 1}`);
         stage = 'agent';
         const runBegin = performance.now();
         try {
           phase.run = await agent.run({
             instruction: [
               isPublic
-                ? `Use only the ${mcp.name} MCP tools. Search for the needed tools together in the dispatcher.`
+                ? `Use only the ${mcp.name} MCP tools.`
                 : preamble(mcp.name),
               mcp.instructions,
               instructions[index],
@@ -238,6 +241,8 @@ async function attempt(
             effort: input.runner.effort,
             timeoutMs: remaining,
             workspace,
+            phase: index,
+            evidence,
             title: `${task.id} #${repetition} phase ${index + 1}`,
             signal,
             omitFinalAnswer: true,
@@ -258,6 +263,16 @@ async function attempt(
         issues.push(...(run.issues ?? []));
         cleanup.agentCleanedUp =
           (cleanup.agentCleanedUp ?? true) && run.cleanedUp;
+        if (run.loadedExtras?.length) {
+          phase.status = 'failed';
+          issues.push('harness_loaded_extras');
+          if (isPublic) {
+            publicSite = pending(
+              'The harness loaded extra tools or configuration.',
+            );
+          }
+          break;
+        }
         if (isPublic) {
           if (
             phase.recording.some(({ tool }) => !publicAgentTools.includes(tool))
@@ -445,7 +460,23 @@ async function attempt(
       (total, step) => total + step.observationImages,
       0,
     ),
-    humanInterventions: sum(runs, (run) => run.humanInterventions),
+    humanInterventions:
+      phases.reduce((total, phase) => {
+        const steps = phase.recording ?? [];
+        return (
+          total +
+          Math.min(
+            steps.filter(
+              ({ tool, status }) =>
+                tool === 'profile_pause' && status === 'success',
+            ).length,
+            steps.filter(
+              ({ tool, status }) =>
+                tool === 'profile_resume' && status === 'success',
+            ).length,
+          )
+        );
+      }, 0) + (sum(runs, (run) => run.humanInterventions) ?? 0),
   };
   const pageComplete =
     !signal.aborted &&
@@ -486,6 +517,7 @@ async function attempt(
       status,
       durationMs,
       harnessRef: isPublic ? null : (run?.harnessRef ?? null),
+      ...(run?.loadedExtras && { loadedExtras: run.loadedExtras }),
     })),
     lifecycle,
     rankingExclusions: [...exclusions],
@@ -593,9 +625,7 @@ export function summarize(attempts: Sample[]) {
 }
 
 export async function runBatch(input: BatchInput) {
-  const directory = realpathSync(
-    mkdtempSync(join(tmpdir(), 'benchmark-results-')),
-  );
+  const directory = realpathSync(reportDirectory('agent-', input.outputRoot));
   const results: Result[] = [];
   let aborted = false;
   const shared: SharedStack | undefined =

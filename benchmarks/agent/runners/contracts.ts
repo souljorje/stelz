@@ -39,6 +39,7 @@ export type McpConfig = {
   name: string;
   command: string[];
   instructions: string;
+  tools?: readonly string[];
 };
 
 export type Usage = {
@@ -62,6 +63,7 @@ export type AgentRun = {
   issues?: string[];
   harnessRef?: string | null;
   cleanedUp: boolean;
+  loadedExtras?: string[];
 };
 
 export type AgentAdapter = {
@@ -75,6 +77,8 @@ export type AgentAdapter = {
     effort: string;
     timeoutMs: number;
     workspace: string;
+    evidence?: string;
+    phase?: number;
     title: string;
     signal: AbortSignal;
     omitFinalAnswer?: boolean;

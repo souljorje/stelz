@@ -341,6 +341,7 @@ async function checkBatch(
   } = input;
   const task = selected[0]!;
   const batch = await runBatch({
+    outputRoot: tmpdir(),
     tasks: selected.map((task) =>
       task.createFixture
         ? {
@@ -834,6 +835,18 @@ test('the core skips an unsupported task before fixture or browser startup', asy
       expect(result.reason).toBe('unsupported_capability');
       expect(result.phases[0]?.status).toBe('not_run');
       expect(result).not.toHaveProperty('usage');
+    },
+  );
+});
+
+test('extra harness tools fail an otherwise complete fixture', async () => {
+  await checkBatch(
+    { run: async () => ({ ...done, loadedExtras: ['other_mcp_server'] }) },
+    (result, _, { exitCode }) => {
+      expect(exitCode).toBe(1);
+      expect(result.outcome).toBe('incomplete');
+      expect(result.issues).toContain('harness_loaded_extras');
+      expect(result.phases[0]?.loadedExtras).toEqual(['other_mcp_server']);
     },
   );
 });

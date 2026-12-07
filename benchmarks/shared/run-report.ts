@@ -1,8 +1,39 @@
-import { readFileSync, writeFileSync } from 'node:fs';
-import { arch, cpus, platform, release, totalmem } from 'node:os';
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
+import { arch, cpus, homedir, platform, release, totalmem } from 'node:os';
 import { join } from 'node:path';
 
 export type RunOutcome = 'auto' | 'human-assisted' | 'incomplete';
+
+export const benchmarkHome = join(homedir(), '.local/share/stelz-benchmarks');
+
+export function privateDirectory(path: string) {
+  mkdirSync(path, { recursive: true, mode: 0o700 });
+  const info = lstatSync(path);
+  if (
+    !info.isDirectory() ||
+    info.uid !== process.getuid?.() ||
+    info.mode & 0o077
+  ) {
+    throw Error('The benchmark data directory must be owner-only.');
+  }
+  return path;
+}
+
+export function reportDirectory(prefix: string, parent?: string) {
+  return mkdtempSync(
+    join(
+      parent ??
+        privateDirectory(join(privateDirectory(benchmarkHome), 'results')),
+      prefix,
+    ),
+  );
+}
 
 export function classifyOutcome(
   completed: boolean,

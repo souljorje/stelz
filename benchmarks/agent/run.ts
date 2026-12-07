@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 
 import { bbOpenCode } from '#benchmarks/agent/runners/bb-opencode.ts';
 import { command } from '#benchmarks/agent/runners/contracts.ts';
+import { directRunner, harnesses } from '#benchmarks/agent/runners/direct.ts';
 import { createStelzStack } from '#benchmarks/agent/runners/stelz.ts';
 import { localTasks } from '#benchmarks/agent/tasks/local/index.ts';
 import { publicTasks } from '#benchmarks/agent/tasks/public-sites.ts';
@@ -10,7 +11,7 @@ import { publicTasks } from '#benchmarks/agent/tasks/public-sites.ts';
 import { runBatch } from './core.ts';
 
 const adapters = {
-  agents: { 'bb-opencode': bbOpenCode },
+  agents: { ...harnesses, 'bb-opencode': null },
   stacks: { stelz: createStelzStack },
 };
 
@@ -21,7 +22,8 @@ function options(args: string[]) {
     tokens: true,
     options: {
       suite: { type: 'string', default: 'local' },
-      agent: { type: 'string', default: 'bb-opencode' },
+      agent: { type: 'string', default: 'opencode' },
+      provider: { type: 'string' },
       model: { type: 'string', default: 'opencode-go/deepseek-v4.1-flash' },
       effort: { type: 'string', default: 'low' },
       stack: { type: 'string', default: 'stelz' },
@@ -48,7 +50,7 @@ function options(args: string[]) {
   const repetitions = positiveInteger('repetitions');
   const timeoutSeconds = positiveInteger('timeout-seconds');
   for (const [kind, name] of [
-    ['agents', selected.agent],
+    ['agents', selected.provider ?? selected.agent],
     ['stacks', selected.stack],
   ] as const) {
     if (!Object.hasOwn(adapters[kind], name)) {
@@ -67,7 +69,7 @@ function options(args: string[]) {
     }
   }
   return {
-    agent: selected.agent,
+    agent: selected.provider ?? selected.agent,
     stack: selected.stack,
     model: selected.model,
     effort: selected.effort,
@@ -91,21 +93,26 @@ async function main(args: string[]) {
   process.on('SIGINT', onInt);
   process.on('SIGTERM', onTerm);
   try {
-    const [gitCommit, harnessVersion] = await Promise.all(
-      [
-        ['git', 'rev-parse', 'HEAD'],
-        ['bb', '--version'],
-      ].map(
-        async (args) => (await command(args).catch(() => '')).trim() || null,
-      ),
-    );
-    const agent =
-      adapters.agents[config.agent as keyof typeof adapters.agents]();
+    const [gitCommit, agent] = await Promise.all([
+      command(['git', 'rev-parse', 'HEAD'])
+        .then((value) => value.trim())
+        .catch(() => null),
+      config.agent === 'bb-opencode'
+        ? command(['bb', '--version']).then((value) => ({
+            ...bbOpenCode(),
+            harnessVersion: value.trim(),
+          }))
+        : directRunner(
+            harnesses[config.agent as keyof typeof harnesses],
+            config.model,
+            config.effort,
+          ),
+    ]);
     const { exitCode } = await runBatch({
       tasks: config.tasks,
       repetitions: config.repetitions,
       timeoutMs: config.timeoutSeconds * 1000,
-      agent: { ...agent, harnessVersion },
+      agent,
       createStack:
         adapters.stacks[config.stack as keyof typeof adapters.stacks],
       runner: {
