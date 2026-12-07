@@ -14,6 +14,8 @@ Each [local task](tasks/local/index.ts) contains its instructions and loopback f
 | `codex`       | Codex on PATH. Create the dedicated home and login link below. The runner uses a fresh home for each phase's user configuration.  |
 | `pi`          | Pi and the local MLX model server at `http://127.0.0.1:11234/v1`. The runner creates a private Pi agent directory for each phase. |
 
+For Pi, pass `--model mlx/<model-id>`. Set `STELZ_BENCHMARK_PI_ENDPOINT` to use a different loopback endpoint.
+
 For Codex, run these commands once. The link lets Codex use your existing login.
 
 ```sh

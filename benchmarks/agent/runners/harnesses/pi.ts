@@ -12,7 +12,23 @@ import {
   writeMcp,
 } from './contracts.ts';
 
-const endpoint = 'http://127.0.0.1:11234/v1';
+function endpoint() {
+  const value =
+    process.env.STELZ_BENCHMARK_PI_ENDPOINT ?? 'http://127.0.0.1:11234/v1';
+  const url = URL.parse(value);
+  if (
+    !url ||
+    !['http:', 'https:'].includes(url.protocol) ||
+    !['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname) ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash
+  ) {
+    throw Error('Pi needs a loopback MLX endpoint without credentials.');
+  }
+  return url.href.replace(/\/$/, '');
+}
 const smallWindow = 32768;
 const agentDir = (path: string) => join(path, 'pi');
 
@@ -24,13 +40,13 @@ export const pi: Harness = {
     if (!model.startsWith('mlx/') || model.length === 4) {
       throw Error('Pi requires --model mlx/<local model id>.');
     }
-    const listing = await fetch(endpoint + '/models', {
+    const listing = await fetch(endpoint() + '/models', {
       signal: AbortSignal.timeout(3000),
     })
       .then(async (reply) => (reply.ok ? reply.json() : null))
       .catch(() => null);
     if (!listing) {
-      throw Error('Pi needs the local MLX server at 127.0.0.1:11234.');
+      throw Error('Pi could not read the local MLX model list.');
     }
     const entry = array(object(listing).data)
       .map(object)
@@ -52,7 +68,7 @@ export const pi: Harness = {
     writeReportJson(join(path, 'models.json'), {
       providers: {
         mlx: {
-          baseUrl: endpoint,
+          baseUrl: endpoint(),
           api: 'openai-completions',
           apiKey: 'local',
           models: [
