@@ -139,7 +139,5 @@ Return to the first tab. Read the changed page. Click Finish in first tab.`,
   evaluation: {
     type: 'fixture-state',
     checks: ['visited', 'delayedAction', 'secondAction', 'tabsFinished'],
-    description:
-      'Complete the delayed actions in two distinct tabs. Submit the finish action from the first tab.',
   },
 } satisfies Task;

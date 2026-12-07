@@ -10,7 +10,7 @@ modified: 2026-12-04T14:12:42Z
 
 ## Experiments
 
-An [experiment preset](../../benchmarks/experiments.ts) sets the tasks, driver, stack, provider, model, effort, and repetitions.
+An [experiment preset](../../benchmarks/experiments.ts) sets the tasks, stack, provider, model, effort, and repetitions.
 Compare one setting at a time on the same host.
 
 ## Suites

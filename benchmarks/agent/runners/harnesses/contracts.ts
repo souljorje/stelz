@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 
-import type { Usage } from '#benchmarks/agent/runners/contracts.ts';
+import { type Usage, usageKeys } from '#benchmarks/agent/runners/contracts.ts';
 import { writeReportJson } from '#benchmarks/shared/run-report.ts';
 
 export type Workspace = {
@@ -10,7 +10,6 @@ export type Workspace = {
 };
 
 export type AttemptOutput = {
-  finalAnswer: string | null;
   usage: Usage | null;
   loadedExtras: Set<string>;
   error?: string;
@@ -20,7 +19,7 @@ export type Harness = {
   id: string;
   binary: string;
   efforts: (model: string) => readonly string[];
-  prepare: (ws: Workspace, mcp: string[]) => void;
+  prepare: (ws: Workspace) => void;
   command: (run: {
     model: string;
     effort: string;
@@ -53,27 +52,20 @@ export const count = (value: unknown) =>
     ? value
     : null;
 
-const usageKeys = [
-  'inputTokens',
-  'outputTokens',
-  'reasoningTokens',
-  'cacheReadTokens',
-  'cacheWriteTokens',
-  'costUsd',
-] as const;
-
 export function addUsage(out: AttemptOutput, values: Partial<Usage>) {
   const total = Object.fromEntries(
-    usageKeys.map((key) => {
-      const previous = out.usage?.[key] ?? null;
-      const amount = values[key] ?? null;
-      return [
-        key,
-        amount === null && previous === null
-          ? null
-          : (previous ?? 0) + (amount ?? 0),
-      ];
-    }),
+    usageKeys
+      .filter((key) => key !== 'totalTokens')
+      .map((key) => {
+        const previous = out.usage?.[key] ?? null;
+        const amount = values[key] ?? null;
+        return [
+          key,
+          amount === null && previous === null
+            ? null
+            : (previous ?? 0) + (amount ?? 0),
+        ];
+      }),
   ) as Omit<Usage, 'totalTokens'>;
   const { inputTokens, outputTokens } = total;
   out.usage = {

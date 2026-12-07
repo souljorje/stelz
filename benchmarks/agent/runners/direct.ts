@@ -151,15 +151,8 @@ function workspaceProcesses(
 }
 
 export async function stopGroup(pid: number) {
-  if (signalGroup(pid, 'SIGTERM')) {
-    for (
-      let elapsed = 0;
-      elapsed < graceMs && signalGroup(pid, 0);
-      elapsed += 50
-    ) {
-      await sleep(50);
-    }
-    if (signalGroup(pid, 'SIGKILL')) {
+  async function send(signal: 'SIGTERM' | 'SIGKILL') {
+    if (signalGroup(pid, signal)) {
       for (
         let elapsed = 0;
         elapsed < graceMs && signalGroup(pid, 0);
@@ -169,6 +162,8 @@ export async function stopGroup(pid: number) {
       }
     }
   }
+  await send('SIGTERM');
+  await send('SIGKILL');
   return !signalGroup(pid, 0);
 }
 
@@ -179,21 +174,18 @@ async function launch(
   const { evidence, effort, instruction, model, signal, timeoutMs, workspace } =
     input;
   const out: AttemptOutput = {
-    finalAnswer: null,
     usage: null,
     loadedExtras: new Set(),
   };
   if (signal.aborted) {
-    return { status: 'interrupted', finalAnswer: null, cleanedUp: true };
+    return { status: 'interrupted', cleanedUp: true };
   }
   const extras = harness.inspect?.() ?? [];
   if (extras.length) {
     return {
       status: 'failed',
-      finalAnswer: null,
       cleanedUp: true,
       loadedExtras: extras,
-      issues: ['harness_loaded_extras'],
     };
   }
   const ws = {
@@ -202,7 +194,7 @@ async function launch(
     mcp: input.mcp.command,
   };
   mkdirSync(ws.path, { mode: 0o700 });
-  harness.prepare(ws, input.mcp.command);
+  harness.prepare(ws);
   const config = harness.command({ ws, effort, model, prompt: instruction });
   if (evidence) {
     mkdirSync(evidence, { mode: 0o700 });
@@ -304,7 +296,7 @@ async function launch(
     ? 'interrupted'
     : timedOut
       ? 'timeout'
-      : code === 0 && !out.error && !loadedExtras.length
+      : code === 0 && !out.error
         ? 'completed'
         : 'failed';
   return {
@@ -312,10 +304,7 @@ async function launch(
     cleanedUp,
     loadedExtras,
     usage: out.usage,
-    finalAnswer: out.finalAnswer,
-    humanInterventions: 0,
     issues: [
-      ...(loadedExtras.length ? ['harness_loaded_extras'] : []),
       ...(out.error
         ? [out.error]
         : code && !stop.aborted

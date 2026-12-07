@@ -155,10 +155,9 @@ lockf -k /tmp/stelz-browser.lock bun run bench:agent \
   --provider claude-code --model claude-haiku-5-5 --effort low --task shortcut
 ```
 
-- `--scope` selects `smoke`, `regression`, `evaluation`, or `publication`. The default is `regression`.
+- `--scope` selects a [preset](../../benchmarks/experiments.ts).
 - `--suite` selects `local`, `public-sites`, or `open-public`. Repeat `--task` to select tasks.
 - `--repetitions` overrides the preset. `--timeout-seconds` defaults to 300 seconds for all phases of an attempt.
-- The default provider is `opencode`, model `opencode-go/deepseek-v4.1-flash`, effort `low`, and stack `stelz`.
 - Each local attempt uses a temporary workspace, a loopback fixture, and a fresh direct profile.
 
 The runner saves a partial summary on SIGINT or SIGTERM. A cleanup failure stops the batch and retains its temporary workspace.

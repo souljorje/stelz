@@ -85,7 +85,6 @@ export function publicTasks(humanHandoff = false): Task[] {
             evaluation: {
               type: 'public-site',
               checks: [],
-              description: rules.checks,
             },
           } satisfies Task,
         ]
@@ -93,38 +92,9 @@ export function publicTasks(humanHandoff = false): Task[] {
   );
 }
 
-export function publicScope(id: string) {
-  const { url } = publicRules(id);
-  const limits = {
-    clicks: 16,
-    screenshots: 24,
-    waits: 8,
-    scrolls: 4,
-    snapshots: 12,
-  };
-  const counts = {
-    clicks: 0,
-    screenshots: 0,
-    waits: 0,
-    scrolls: 0,
-    snapshots: 0,
-  };
+export function navigationGate(url: string) {
   let tabId: string | undefined;
-  const finitePoint = (value: unknown) => {
-    const { x, y } = (value ?? {}) as Record<string, unknown>;
-    return (
-      typeof x === 'number' &&
-      typeof y === 'number' &&
-      Number.isFinite(x) &&
-      Number.isFinite(y) &&
-      x >= 0 &&
-      y >= 0
-    );
-  };
   return (name: string, args: Record<string, unknown>) => {
-    if (name === 'profile_acquire') {
-      return true;
-    }
     if (name === 'tab_navigate') {
       if (
         tabId ||
@@ -136,52 +106,64 @@ export function publicScope(id: string) {
         return false;
       }
       tabId = args.tabId;
+    }
+    return !!tabId && args.tabId === tabId;
+  };
+}
+
+const budgets = new Map([
+  ['tab_click', 16],
+  ['tab_screenshot', 24],
+  ['tab_wait', 8],
+  ['tab_scroll', 4],
+  ['tab_snapshot', 12],
+]);
+
+const finitePoint = (value: unknown) => {
+  const { x, y } = (value ?? {}) as Record<string, unknown>;
+  return (
+    typeof x === 'number' &&
+    typeof y === 'number' &&
+    Number.isFinite(x) &&
+    Number.isFinite(y) &&
+    x >= 0 &&
+    y >= 0
+  );
+};
+
+const allowedClick = (args: Record<string, unknown>) =>
+  args.coordinates !== undefined
+    ? args.target === undefined &&
+      args.ref === undefined &&
+      args.selector === undefined &&
+      finitePoint(args.coordinates) &&
+      (args.button === undefined || args.button === 'left')
+    : typeof (args.target as { role?: unknown } | undefined)?.role ===
+        'string' &&
+      typeof (args.target as { name?: unknown } | undefined)?.name === 'string';
+
+export function publicScope(id: string) {
+  const navigate = navigationGate(publicRules(id).url);
+  const used = new Map<string, number>();
+  return (name: string, args: Record<string, unknown>) => {
+    if (name === 'profile_acquire') {
       return true;
     }
-    if (!tabId || args.tabId !== tabId) {
+    if (!navigate(name, args)) {
       return false;
     }
-    if (name === 'tab_snapshot') {
-      return counts.snapshots++ < limits.snapshots;
-    }
-    if (name === 'tab_screenshot') {
-      if (args.scale !== 'css' || counts.screenshots >= limits.screenshots) {
-        return false;
-      }
-      counts.screenshots++;
+    if (name === 'tab_navigate') {
       return true;
     }
-    if (name === 'tab_wait') {
-      if (counts.waits >= limits.waits) {
-        return false;
-      }
-      counts.waits++;
-      return true;
-    }
-    if (name === 'tab_scroll') {
-      if (counts.scrolls >= limits.scrolls) {
-        return false;
-      }
-      counts.scrolls++;
-      return true;
-    }
-    if (name !== 'tab_click' || counts.clicks >= limits.clicks) {
+    const count = used.get(name) ?? 0;
+    if (
+      count >= (budgets.get(name) ?? 0) ||
+      (name === 'tab_screenshot' && args.scale !== 'css') ||
+      (name === 'tab_click' && !allowedClick(args))
+    ) {
       return false;
     }
-    const allowed =
-      args.coordinates !== undefined
-        ? args.target === undefined &&
-          args.ref === undefined &&
-          args.selector === undefined &&
-          finitePoint(args.coordinates) &&
-          (args.button === undefined || args.button === 'left')
-        : typeof (args.target as { role?: unknown } | undefined)?.role ===
-            'string' &&
-          typeof (args.target as { name?: unknown } | undefined)?.name ===
-            'string';
-    if (allowed) {
-      counts.clicks++;
-    }
-    return allowed;
+    used.set(name, count + 1);
+    return true;
   };
 }

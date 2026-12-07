@@ -1,7 +1,6 @@
 // Benchmark CLI. See docs/development/testing.md#agent-benchmark.
 import { parseArgs } from 'node:util';
 
-import { bbOpenCode } from '#benchmarks/agent/runners/bb-opencode.ts';
 import { command } from '#benchmarks/agent/runners/contracts.ts';
 import { directRunner, harnesses } from '#benchmarks/agent/runners/direct.ts';
 import { createStelzStack } from '#benchmarks/agent/runners/stelz.ts';
@@ -10,7 +9,7 @@ import { agentPresets, openAgent } from '#benchmarks/experiments.ts';
 import { runBatch } from './core.ts';
 
 const adapters = {
-  agents: { ...harnesses, 'bb-opencode': null },
+  providers: harnesses,
   stacks: { stelz: createStelzStack },
 };
 
@@ -22,7 +21,6 @@ function options(args: string[]) {
     options: {
       suite: { type: 'string' },
       scope: { type: 'string' },
-      agent: { type: 'string' },
       provider: { type: 'string' },
       model: { type: 'string' },
       effort: { type: 'string' },
@@ -58,7 +56,7 @@ function options(args: string[]) {
     throw Error(`Unknown scope: ${scope}.`);
   }
   const preset = agentPresets[scope as keyof typeof agentPresets];
-  const provider = selected.provider ?? selected.agent ?? preset.provider;
+  const provider = selected.provider ?? preset.provider;
   const stack = selected.stack ?? preset.stack;
   const tasks = selected.task;
   const repetitions = positiveInteger(
@@ -70,7 +68,7 @@ function options(args: string[]) {
     'timeout-seconds',
   );
   for (const [kind, name] of [
-    ['agents', provider],
+    ['providers', provider],
     ['stacks', stack],
   ] as const) {
     if (!Object.hasOwn(adapters[kind], name)) {
@@ -98,7 +96,6 @@ function options(args: string[]) {
     }
   }
   return {
-    driver: preset.driver,
     provider,
     stack,
     model: selected.model ?? preset.model,
@@ -127,16 +124,11 @@ async function main(args: string[]) {
       command(['git', 'rev-parse', 'HEAD'])
         .then((value) => value.trim())
         .catch(() => null),
-      config.provider === 'bb-opencode'
-        ? command(['bb', '--version']).then((value) => ({
-            ...bbOpenCode(),
-            harnessVersion: value.trim(),
-          }))
-        : directRunner(
-            harnesses[config.provider as keyof typeof harnesses],
-            config.model,
-            config.effort,
-          ),
+      directRunner(
+        harnesses[config.provider as keyof typeof harnesses],
+        config.model,
+        config.effort,
+      ),
     ]);
     const { exitCode } = await runBatch({
       tasks: config.tasks,

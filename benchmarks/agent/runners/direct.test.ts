@@ -4,13 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { AttemptOutput } from '#benchmarks/agent/runners/harnesses/contracts.ts';
+import { benchmarkHome } from '#benchmarks/shared/run-report.ts';
 
 import { directRunner, harnesses, stopGroup } from './direct.ts';
 
 const mcp = ['/bin/echo', 'recorder'];
 const output = (): AttemptOutput => ({
   usage: null,
-  finalAnswer: null,
   loadedExtras: new Set(),
 });
 
@@ -20,31 +20,39 @@ test.each(Object.values(harnesses))(
     const path = mkdtempSync(join(tmpdir(), 'bench-harness-test-'));
     try {
       const ws = { path, tools: ['tab_list'], mcp };
-      harness.prepare(ws, mcp);
-      const { argv, cwd, env } = harness.command({
+      harness.prepare(ws);
+      const { argv, env } = harness.command({
         ws,
         prompt: 'Task.',
         model: 'fixture-model',
         effort: 'low',
       });
-      expect(argv).toContain('Task.');
-      expect(argv.join(' ')).toContain('fixture-model');
       if (harness.id === 'codex') {
-        expect(argv).toContain('mcp_servers.stelz.args=["recorder"]');
-        expect(argv).toContain('--approve-for-me');
-        expect(env?.CODEX_HOME).toEndWith('/stelz-benchmarks/codex-home');
+        const servers = argv.filter((arg) => arg.startsWith('mcp_servers.'));
+        expect(new Set(servers.map((arg) => arg.split('.')[1]))).toEqual(
+          new Set(['stelz']),
+        );
+        expect(servers).toContain(
+          `mcp_servers.stelz.command=${JSON.stringify(mcp[0])}`,
+        );
+        expect(servers).toContain(
+          `mcp_servers.stelz.args=${JSON.stringify(mcp.slice(1))}`,
+        );
+        expect(env?.CODEX_HOME).toBe(join(benchmarkHome, 'codex-home'));
         expect(env?.HOME).toBe(join(path, 'home'));
-        expect(cwd).toBe(join(path, 'work'));
       } else if (harness.id === 'opencode') {
         const config = JSON.parse(
           readFileSync(join(path, 'opencode.json'), 'utf8'),
         );
         expect(Object.keys(config.mcp.servers)).toEqual(['stelz']);
         expect(config.mcp.servers.stelz.command).toEqual(mcp);
-        expect(
-          config.permissions.map(({ action }: { action: string }) => action),
-        ).toEqual(['*', 'stelz_*']);
-        expect(env?.XDG_CONFIG_HOME).toBe(join(path, 'config'));
+        expect(config.permissions).toEqual([
+          { action: '*', resource: '*', effect: 'deny' },
+          { action: 'stelz_*', resource: '*', effect: 'allow' },
+        ]);
+        expect(env?.OPENCODE_DISABLE_CLAUDE_CODE).toBe('1');
+        expect(env?.OPENCODE_CONFIG_DIR).toBe(join(path, 'config'));
+        expect(env?.XDG_CONFIG_HOME).toBe(env?.OPENCODE_CONFIG_DIR);
       } else {
         const pi = harness.id === 'pi';
         const config = JSON.parse(
@@ -57,9 +65,24 @@ test.each(Object.values(harnesses))(
           env: {},
           ...(pi ? { exposure: 'direct' } : {}),
         });
-        expect(argv).toContain(
-          pi ? 'mcp__stelz__tab_list' : '--strict-mcp-config',
-        );
+        if (pi) {
+          expect(
+            argv.slice(
+              argv.indexOf('--agent-dir'),
+              argv.indexOf('--agent-dir') + 2,
+            ),
+          ).toEqual(['--agent-dir', join(path, 'pi')]);
+          expect(argv).toContain('--no-context-files');
+          expect(argv).toContain('--no-skills');
+        } else {
+          expect(argv).toContain('--strict-mcp-config');
+          expect(
+            argv.slice(
+              argv.indexOf('--setting-sources'),
+              argv.indexOf('--setting-sources') + 2,
+            ),
+          ).toEqual(['--setting-sources', '']);
+        }
       }
     } finally {
       rmSync(path, { recursive: true });
@@ -92,7 +115,6 @@ test.each([
       },
       {
         type: 'result',
-        result: 'Done',
         usage: {
           input_tokens: 10,
           output_tokens: 3,
@@ -111,7 +133,6 @@ test.each([
         type: 'item.started',
         item: { type: 'mcp_tool_call', server: 'another' },
       },
-      { type: 'item.completed', item: { type: 'agent_message', text: 'Done' } },
       {
         type: 'turn.completed',
         usage: {
@@ -140,7 +161,6 @@ test.each([
           },
         },
       },
-      { type: 'text', part: { text: 'Done' } },
       {
         type: 'step_finish',
         part: {
@@ -164,7 +184,6 @@ test.each([
         type: 'message_end',
         message: {
           role: 'assistant',
-          content: [{ type: 'text', text: 'Done' }],
           usage: { input: 3, output: 2, cacheRead: 6, cacheWrite: 1 },
         },
       },
@@ -173,13 +192,12 @@ test.each([
     12,
   ],
 ] as const)(
-  '%s extracts usage, answer, and extras from events',
+  '%s extracts usage and extras from events',
   (id, events, extra, tokens) => {
     const result = output();
     for (const event of events) {
       harnesses[id].read(event, result);
     }
-    expect(result.finalAnswer).toBe('Done');
     expect([...result.loadedExtras]).toEqual([extra]);
     expect(result.usage?.totalTokens).toBe(tokens);
   },

@@ -6,7 +6,7 @@ import { constants } from 'node:os';
 import { finished } from 'node:stream/promises';
 
 import type { TrajectoryStep } from '#benchmarks/agent/runners/contracts.ts';
-import type { NealEvent } from '#benchmarks/agent/tasks/neal.ts';
+import type { NealEvent, NealTarget } from '#benchmarks/agent/tasks/neal.ts';
 import { parseToolText } from '#tests/helpers/mcp-client.ts';
 
 import { redactArguments, sensitiveStrings } from './redactions.ts';
@@ -81,6 +81,22 @@ function toolData(message: Message, parseText = JSON.parse) {
     }
   }
 }
+
+export const recorderCommand = (
+  prefix: string,
+  command: string[],
+  site?: string,
+  target?: NealTarget,
+) => [
+  process.execPath,
+  '--no-env-file',
+  import.meta.path,
+  prefix,
+  ...(site ? [`--public-site=${site}`] : []),
+  ...(target ? [target.profileId, target.tabId] : []),
+  '--',
+  ...command,
+];
 
 export const recordingPath = (prefix: string) => prefix + '.jsonl';
 

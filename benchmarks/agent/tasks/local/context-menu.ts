@@ -64,7 +64,5 @@ Select Approve sample from that menu. Read the result.`,
   evaluation: {
     type: 'fixture-state',
     checks: ['visited', 'menuOpened', 'menuAction'],
-    description:
-      'A right click opens the custom menu, then the page receives the Approve sample action.',
   },
 } satisfies Task;

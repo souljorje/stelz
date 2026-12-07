@@ -84,9 +84,6 @@ export const codex: Harness = {
   efforts: () => ['low', 'medium', 'high', 'xhigh'],
   inspect: () => codexExtras(home),
   async preflight() {
-    if (codexExtras(home).length) {
-      throw Error('The benchmark Codex home contains extra configuration.');
-    }
     if (!existsSync(join(home, 'auth.json'))) {
       throw Error(
         'The dedicated Codex home needs its user-created login link. Run ln -s ~/.codex/auth.json ~/.local/share/stelz-benchmarks/codex-home/auth.json.',
@@ -129,13 +126,6 @@ export const codex: Harness = {
   read(value, out) {
     const event = object(value);
     const item = object(event.item);
-    if (
-      event.type === 'item.completed' &&
-      item.type === 'agent_message' &&
-      typeof item.text === 'string'
-    ) {
-      out.finalAnswer = item.text;
-    }
     if (
       (event.type === 'item.started' || event.type === 'item.completed') &&
       item.type === 'mcp_tool_call' &&

@@ -61,7 +61,5 @@ Enter the value from the attachment into Attachment value. Submit the form.`,
   evaluation: {
     type: 'fixture-state',
     checks: ['visited', 'attachmentServed', 'attachmentMatched'],
-    description:
-      'The server delivers the attachment and receives its unique value in the form.',
   },
 } satisfies Task;

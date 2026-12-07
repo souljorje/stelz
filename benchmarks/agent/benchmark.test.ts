@@ -1,10 +1,8 @@
 import { expect, test } from 'bun:test';
 import {
   existsSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
-  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -13,13 +11,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { evaluate } from '#benchmarks/agent/evaluators/fixture-state.ts';
-import { recordingPath } from '#benchmarks/agent/recorder/mcp-proxy.ts';
 import {
-  bbOpenCode,
-  countInterventions,
-  outOfScope,
-  usageOf,
-} from '#benchmarks/agent/runners/bb-opencode.ts';
+  recorderCommand,
+  recordingPath,
+} from '#benchmarks/agent/recorder/mcp-proxy.ts';
 import {
   type AgentAdapter,
   type AgentRun,
@@ -288,7 +283,6 @@ test.each([
 
 const done: AgentRun = {
   status: 'completed',
-  finalAnswer: null,
   cleanedUp: true,
 };
 
@@ -310,16 +304,15 @@ function record(command: string[], ...steps: TrajectoryStep[]) {
 
 function fakeStack(
   overrides: Partial<
-    BrowserStack &
-      Pick<BrowserTarget, 'evaluatePublicSite' | 'capturePhaseScreenshot'>
+    BrowserStack & Pick<BrowserTarget, 'evaluate' | 'capturePhaseScreenshot'>
   > = {},
 ): BrowserStack {
   const {
-    evaluatePublicSite,
+    evaluate,
     capturePhaseScreenshot,
     start = async () => ({
       name: 'fake',
-      command: ['true'],
+      command: (recording) => recorderCommand(recording, ['true']),
       instructions: 'Fake stack notes.',
     }),
     ...lifecycle
@@ -329,8 +322,9 @@ function fakeStack(
     capabilities: ['browser-restart', 'key-combination'],
     async start(task) {
       return {
+        tools: ['tab_navigate'],
         ...(await start(task)),
-        evaluatePublicSite,
+        evaluate,
         capturePhaseScreenshot,
       };
     },
@@ -421,11 +415,13 @@ test.each([
             async start() {
               return {
                 name: 'fake',
-                command: ['true'],
+                command: (recording) =>
+                  recorderCommand(recording, ['true'], id),
+                tools: ['tab_navigate'],
                 instructions: `${privatePrefix}profile ${privatePrefix}tab`,
               };
             },
-            async evaluatePublicSite(input, deadline) {
+            async evaluate(input, deadline) {
               expect(input).toBe(task);
               expect(deadline).toBeGreaterThan(0);
               events.push('read');
@@ -439,8 +435,7 @@ test.each([
               events.push('stop');
             },
           }),
-        async run({ mcp, instruction, omitFinalAnswer }) {
-          expect(omitFinalAnswer).toBe(true);
+        async run({ mcp, instruction }) {
           expect(instruction).toContain(task.startUrl!);
           expect(instruction).toContain(
             `${privatePrefix}profile ${privatePrefix}tab`,
@@ -462,8 +457,6 @@ test.each([
             ...done,
             status,
             usage,
-            finalAnswer: privatePrefix + 'answer',
-            harnessRef: privatePrefix + 'session',
           };
         },
       },
@@ -531,7 +524,7 @@ test.each(['phase_control_unverified', 'agent_cleanup_unverified'] as const)(
           repetitions: 2,
           createStack: () =>
             fakeStack({
-              async evaluatePublicSite() {
+              async evaluate() {
                 events.push('evaluate');
                 throw new LifecycleFailure(issue, {
                   phaseAgentReleased: false,
@@ -663,7 +656,7 @@ test('a public script revocation failure is reported and stops the batch', async
       repetitions: 2,
       createStack: () =>
         fakeStack({
-          async evaluatePublicSite() {
+          async evaluate() {
             throw new LifecycleFailure(issue, evidence);
           },
         }),
@@ -695,7 +688,6 @@ test('a public script revocation failure is reported and stops the batch', async
 test('the core validates and reports two phases with an exact restart and private screenshots', async () => {
   const task = tasks['session-restart']!;
   const calls: string[] = [];
-  const secret = 'synthetic-control-handle';
   const png = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
     'base64',
@@ -768,7 +760,7 @@ test('the core validates and reports two phases with an exact restart and privat
           observationImages: index,
         });
         calls.push(`agent-cleanup-${index}`);
-        return { ...done, usage, finalAnswer: `Done with ${secret}` };
+        return { ...done, usage };
       },
     },
     (result, _, { directory, exitCode }) => {
@@ -881,9 +873,9 @@ test('Neal reads the final level privately after an operator interruption', asyn
           async start(task) {
             return {
               ...(await stack.start(task)),
-              readLevel: async () => {
+              evaluate: async () => {
                 expect(runnerReturned).toBe(true);
-                return 4;
+                return { level: 4 };
               },
             };
           },
@@ -1026,261 +1018,6 @@ test('an unverified stop after failed startup retains the workspace and stops th
       rmSync(workspace, { recursive: true, force: true });
     }
   }
-});
-
-test.each([
-  'completed',
-  'failed',
-  'interrupted',
-  'timeout',
-  'missed-failure',
-  'lost',
-  'unowned',
-  'post-stop-unowned',
-  'post-stop-show-failed',
-] as const)(
-  'BB handles %s with bounded waits and verified cleanup',
-  async (scenario) => {
-    const workspace = realpathSync(
-      mkdtempSync(join(tmpdir(), 'stelz-test-bb-')),
-    );
-    const calls: string[] = [];
-    const controller = new AbortController();
-    const id = 'thr_test';
-    const title = 'shortcut #1 phase 1';
-    const deadlineElapsed =
-      scenario === 'timeout' || scenario === 'missed-failure';
-    const postStopUnverified =
-      scenario === 'post-stop-unowned' || scenario === 'post-stop-show-failed';
-    let stopped = false;
-    let startedAt = 0;
-    let stoppedAt = 0;
-    let cancelled = false;
-    const thread = {
-      id,
-      projectId: 'p',
-      providerId: 'acp-opencode',
-      visibility: 'hidden',
-      title: '',
-    };
-    const agent = bbOpenCode({
-      async run(args, config) {
-        const [, area, action] = args;
-        if (area === 'status') {
-          return JSON.stringify({
-            project: { id: 'p' },
-            thread: { environment: { hostId: 'h' } },
-          });
-        }
-        calls.push(action!);
-        switch (action) {
-          case 'spawn':
-            thread.title = args[args.indexOf('--title') + 1]!;
-            startedAt = Date.now();
-            if (scenario === 'lost' || scenario === 'unowned') {
-              throw Error('Lost spawn response');
-            }
-            return JSON.stringify({ id });
-          case 'list':
-            expect(args).toContain('--project');
-            expect(args).toContain('--machine');
-            return JSON.stringify([thread]);
-          case 'wait': {
-            const eventType = args[args.indexOf('--event') + 1];
-            if (
-              eventType === 'turn/completed' &&
-              (scenario === 'failed' ||
-                scenario === 'completed' ||
-                postStopUnverified)
-            ) {
-              // Completion from an automatic retry can win the CLI race.
-              return JSON.stringify({
-                threadId: id,
-                matched: true,
-                target: { kind: 'event', eventType },
-              });
-            }
-            if (deadlineElapsed) {
-              await Bun.sleep(config!.timeout! + 1);
-              throw Error('CLI timed out');
-            }
-            const signal = config!.signal!;
-            return new Promise((_, reject) => {
-              signal.addEventListener(
-                'abort',
-                () => {
-                  cancelled = true;
-                  reject(signal.reason);
-                },
-                { once: true },
-              );
-              if (scenario === 'interrupted' && eventType === 'turn/failed') {
-                controller.abort('interrupted_test');
-              }
-            });
-          }
-          case 'log': {
-            const failed = {
-              seq: 1,
-              createdAt: scenario === 'timeout' ? stoppedAt : startedAt,
-              type: 'turn/failed',
-              data: {},
-            };
-            const completed = {
-              seq: 2,
-              createdAt: startedAt,
-              type: 'turn/completed',
-              data: { status: 'completed' },
-            };
-            return JSON.stringify(
-              scenario === 'failed'
-                ? [failed, completed]
-                : scenario === 'completed' || postStopUnverified
-                  ? [completed]
-                  : deadlineElapsed
-                    ? [failed]
-                    : [],
-            );
-          }
-          case 'output':
-            return JSON.stringify({ output: 'Done.' });
-          case 'show':
-            if (stopped && scenario === 'post-stop-show-failed') {
-              throw Error('Lost ownership check response');
-            }
-            return JSON.stringify({
-              thread: { ...thread, status: stopped ? 'error' : 'active' },
-              environment: {
-                path:
-                  scenario === 'unowned' ||
-                  (stopped && scenario === 'post-stop-unowned')
-                    ? tmpdir()
-                    : workspace,
-                hostId: 'h',
-              },
-            });
-          case 'stop':
-            stopped = true;
-            stoppedAt = Date.now();
-            return '{}';
-          case 'interactions':
-            return '[]';
-          case 'archive':
-            return JSON.stringify({ threadId: id, archivedAt: 1 });
-          default:
-            throw Error(`Unexpected BB command ${action}`);
-        }
-      },
-      database: join(workspace, 'missing.db'),
-    });
-    try {
-      const run = await agent.run({
-        instruction: 'Do the task.',
-        mcp: { name: 'fake', command: ['true'], instructions: '' },
-        model: 'm',
-        effort: 'low',
-        timeoutMs: deadlineElapsed ? 100 : 10_000,
-        workspace,
-        title,
-        signal: controller.signal,
-      });
-      expect(thread.title).toMatch(
-        /^bench: shortcut #1 phase 1 \([a-f0-9-]+\)$/,
-      );
-      if (scenario === 'unowned') {
-        expect(run.cleanedUp).toBe(false);
-        expect(calls).not.toContain('stop');
-        expect(calls).not.toContain('archive');
-        return;
-      }
-      if (postStopUnverified) {
-        expect(stopped).toBe(true);
-        expect(run.cleanedUp).toBe(false);
-        expect(run.issues).toContain('thread_ownership_unverified');
-        expect(calls).not.toContain('archive');
-        return;
-      }
-      expect(run.status).toBe(
-        scenario === 'lost' || scenario === 'missed-failure'
-          ? 'failed'
-          : scenario,
-      );
-      expect(run.cleanedUp).toBe(true);
-      expect(calls.filter((action) => action === 'log')).toHaveLength(1);
-      expect(calls.includes('output')).toBe(scenario === 'completed');
-      expect(run.finalAnswer).toBe(scenario === 'completed' ? 'Done.' : null);
-      expect(stopped).toBe(true);
-      expect(calls.at(-1)).toBe('archive');
-      if (
-        scenario === 'completed' ||
-        scenario === 'failed' ||
-        scenario === 'interrupted'
-      ) {
-        expect(cancelled).toBe(true);
-      }
-    } finally {
-      rmSync(workspace, { recursive: true, force: true });
-    }
-  },
-);
-
-test('usage counts cache and reasoning once and reports only metered cost', () => {
-  const native = {
-    model: null,
-    tokens_input: 100,
-    tokens_output: 20,
-    tokens_reasoning: 7,
-    tokens_cache_read: 50,
-    tokens_cache_write: 0,
-    cost: 0.25,
-  };
-  expect(usageOf(native, 'opencode-go')).toEqual({
-    inputTokens: 100,
-    outputTokens: 20,
-    reasoningTokens: 7,
-    cacheReadTokens: 50,
-    cacheWriteTokens: 0,
-    totalTokens: 177,
-    costUsd: null,
-  });
-  expect(usageOf(native, 'metered').costUsd).toBe(0.25);
-});
-
-test('interventions count resolved approval decisions and user answers', () => {
-  const approval = {
-    status: 'resolved',
-    resolution: { decision: 'allow_once' },
-  };
-  const answer = { status: 'resolved', resolution: { kind: 'user_answer' } };
-  const pending = { ...approval, status: 'pending' };
-  expect(countInterventions([])).toBe(0);
-  expect(countInterventions([pending])).toBeNull();
-  expect(countInterventions([approval])).toBe(1);
-  expect(countInterventions([pending, approval, answer])).toBe(2);
-});
-
-test('out-of-scope detection allows only dispatcher calls in the server namespace', () => {
-  const search = { tool: 'search', input: { namespace: 'stelz' } };
-  const call = { tool: 'stelz.tab_click' };
-  expect(
-    outOfScope([{ name: 'execute', calls: [search, call] }], 'stelz'),
-  ).toBe(false);
-  expect(outOfScope([{ name: 'execute', calls: null }], 'stelz')).toBe(false);
-  expect(outOfScope([{ name: 'bash', calls: null }], 'stelz')).toBe(true);
-  expect(
-    outOfScope(
-      [
-        {
-          name: 'execute',
-          calls: [{ ...search, input: { namespace: 'web' } }],
-        },
-      ],
-      'stelz',
-    ),
-  ).toBe(true);
-  expect(
-    outOfScope([{ name: 'execute', calls: [{ tool: 'web.fetch' }] }], 'stelz'),
-  ).toBe(true);
 });
 
 const sample = (

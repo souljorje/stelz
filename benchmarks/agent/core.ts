@@ -20,28 +20,20 @@ import {
   type AgentRun,
   type Fixture,
   LifecycleFailure,
-  type McpConfig,
   type NumberedStep,
   type StackFactory,
   type Task,
   type TrajectoryStep,
   type Usage,
+  usageKeys,
 } from '#benchmarks/agent/runners/contracts.ts';
 import {
   assertResult,
   type Result,
   schemaVersion,
 } from '#benchmarks/agent/schema/result.ts';
-import {
-  monitorNeal,
-  neal,
-  type NealTarget,
-  nealTools,
-} from '#benchmarks/agent/tasks/neal.ts';
-import {
-  publicAgentTools,
-  publicOutOfScopeTool,
-} from '#benchmarks/agent/tasks/public-sites.ts';
+import { monitorNeal, neal } from '#benchmarks/agent/tasks/neal.ts';
+import { publicOutOfScopeTool } from '#benchmarks/agent/tasks/public-sites.ts';
 import { pending } from '#benchmarks/public-sites/site.ts';
 import {
   classifyOutcome,
@@ -50,7 +42,6 @@ import {
   writeReportPair,
 } from '#benchmarks/shared/run-report.ts';
 
-const recorder = join(import.meta.dir, 'recorder/mcp-proxy.ts');
 export type BatchInput = {
   tasks: Task[];
   repetitions: number;
@@ -69,32 +60,6 @@ const preamble = (name: string) =>
     'Do not use shell, fetch, filesystem tools, page scripts, or other MCP servers.',
     'End with a short final answer that states the result read on the page.',
   ].join('\n');
-
-const recorded = (
-  mcp: McpConfig,
-  prefix: string,
-  publicSite?: string,
-  target?: NealTarget,
-) => [
-  process.execPath,
-  '--no-env-file',
-  recorder,
-  prefix,
-  ...(publicSite ? [`--public-site=${publicSite}`] : []),
-  ...(target ? [target.profileId, target.tabId] : []),
-  '--',
-  ...mcp.command,
-];
-
-const usageKeys = [
-  'inputTokens',
-  'outputTokens',
-  'reasoningTokens',
-  'cacheReadTokens',
-  'cacheWriteTokens',
-  'totalTokens',
-  'costUsd',
-] as const;
 
 function sum<T>(runs: T[], value: (run: T) => number | null | undefined) {
   const values = runs.map(value);
@@ -145,7 +110,6 @@ async function attempt(
   const { agent, signal } = input;
   const isPublic = task.evaluation.type === 'public-site';
   const open = task.id === neal.id;
-  const permittedTools = open ? nealTools : publicAgentTools;
   let progress:
     ReturnType<ReturnType<typeof monitorNeal>['finish']> | undefined;
   let finalLevel: number | null = null;
@@ -180,13 +144,14 @@ async function attempt(
     ...reportEnvironment(input.gitCommit),
     capabilities: null,
   };
-  let instructions = [task.summary ?? task.id];
+  let instructions = [task.summary];
   let fixture: Fixture | undefined;
   let stack: ReturnType<StackFactory> | undefined;
   let started = false;
   let stage = 'prepare';
   let current = phases[0]!;
   let nextStep = 0;
+  let tools: readonly string[] = [];
 
   try {
     stack =
@@ -206,12 +171,12 @@ async function attempt(
       const {
         fileReferences = {},
         humanHandoff,
-        nealTarget,
-        readLevel,
+        command,
         capturePhaseScreenshot,
-        evaluatePublicSite,
+        evaluate: evaluatePage,
         ...mcp
       } = await stack.start(task);
+      tools = mcp.tools ?? [];
       const url = fixture?.url ?? task.startUrl;
       if (!url) {
         throw Error(`Task ${task.id} has no start page.`);
@@ -258,12 +223,7 @@ async function attempt(
             ].join('\n'),
             mcp: {
               ...mcp,
-              command: recorded(
-                mcp,
-                recording,
-                isPublic ? task.id : undefined,
-                nealTarget,
-              ),
+              command: command(recording),
             },
             model: input.runner.model,
             effort: input.runner.effort,
@@ -271,9 +231,7 @@ async function attempt(
             workspace,
             phase: index,
             evidence,
-            title: `${task.id} #${repetition} phase ${index + 1}`,
             signal: monitor?.signal ?? signal,
-            omitFinalAnswer: true,
           });
         } finally {
           if (monitor) {
@@ -323,9 +281,7 @@ async function attempt(
           break;
         }
         if (isPublic) {
-          if (
-            phase.recording.some(({ tool }) => !permittedTools.includes(tool))
-          ) {
+          if (phase.recording.some(({ tool }) => !tools.includes(tool))) {
             issues.push('out_of_scope_tool');
           }
           const navigated = phase.recording.some(
@@ -339,12 +295,14 @@ async function attempt(
               break;
             }
             try {
-              if (open && readLevel) {
-                finalLevel = await readLevel();
-              } else if (evaluatePublicSite) {
-                publicSite = await evaluatePublicSite(task, deadline);
-              } else {
+              if (!evaluatePage) {
                 throw Error('Public site evaluation is unavailable.');
+              }
+              const value = await evaluatePage(task, deadline);
+              if ('level' in value) {
+                finalLevel = value.level;
+              } else {
+                publicSite = value;
               }
             } catch (error) {
               if (error instanceof LifecycleFailure) {
@@ -457,10 +415,7 @@ async function attempt(
     (recording ?? []).map(({ status, tool, arguments: args, ...step }) => ({
       ...step,
       phase,
-      tool:
-        isPublic && !permittedTools.includes(tool)
-          ? publicOutOfScopeTool
-          : tool,
+      tool: isPublic && !tools.includes(tool) ? publicOutOfScopeTool : tool,
       arguments: isPublic ? {} : args,
       action_status:
         status === 'success' ? ('SUCCESS' as const) : ('FAILED' as const),
@@ -486,9 +441,7 @@ async function attempt(
   if (started && signal.aborted && !open) {
     current.status = 'interrupted';
   }
-  const exclusions = new Set(
-    runs.flatMap((run) => run.rankingExclusions ?? []),
-  );
+  const exclusions = new Set<string>();
   if (isPublic) {
     if (cleanup.agentCleanedUp === false) {
       issues.push('agent_cleanup_unverified');
@@ -520,23 +473,22 @@ async function attempt(
       (total, step) => total + step.observationImages,
       0,
     ),
-    humanInterventions:
-      phases.reduce((total, phase) => {
-        const steps = phase.recording ?? [];
-        return (
-          total +
-          Math.min(
-            steps.filter(
-              ({ tool, status }) =>
-                tool === 'profile_pause' && status === 'success',
-            ).length,
-            steps.filter(
-              ({ tool, status }) =>
-                tool === 'profile_resume' && status === 'success',
-            ).length,
-          )
-        );
-      }, 0) + (sum(runs, (run) => run.humanInterventions) ?? 0),
+    humanInterventions: phases.reduce((total, phase) => {
+      const steps = phase.recording ?? [];
+      return (
+        total +
+        Math.min(
+          steps.filter(
+            ({ tool, status }) =>
+              tool === 'profile_pause' && status === 'success',
+          ).length,
+          steps.filter(
+            ({ tool, status }) =>
+              tool === 'profile_resume' && status === 'success',
+          ).length,
+        )
+      );
+    }, 0),
   };
   const openTask: Result['openTask'] = open
     ? {
@@ -591,7 +543,7 @@ async function attempt(
     phases: phases.map(({ status, durationMs, run }) => ({
       status,
       durationMs,
-      harnessRef: isPublic ? null : (run?.harnessRef ?? null),
+      harnessRef: null,
       ...(run?.loadedExtras && { loadedExtras: run.loadedExtras }),
     })),
     lifecycle,

@@ -49,7 +49,5 @@ Use a browser upload tool if available. Submit the form after you attach the fil
   evaluation: {
     type: 'fixture-state',
     checks: ['visited', 'uploadExact'],
-    description:
-      'The form receives the exact sample filename and binary contents.',
   },
 } satisfies Task;

@@ -60,7 +60,5 @@ Press ${shortcut}. Read the result on the page.`,
   evaluation: {
     type: 'fixture-state',
     checks: ['visited', 'shortcutMatched'],
-    description:
-      'The focused page control receives the specified key and exact modifiers.',
   },
 } satisfies Task;

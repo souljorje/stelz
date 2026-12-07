@@ -105,7 +105,5 @@ Read the checkpoint. Do not sign in again.`,
       'browserRestarted',
       'sameSessionAfterRestart',
     ],
-    description:
-      'Sign in once and save the checkpoint. Read the protected checkpoint after the browser restarts with the original session.',
   },
 } satisfies Task;

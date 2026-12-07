@@ -219,13 +219,11 @@ test('Stelz reuses the public lifetime and revokes scripts before the next agent
     );
     controller = 'agent';
     const deadline = performance.now() + 2_000;
-    await expect(mcp.evaluatePublicSite!(task, deadline)).rejects.toMatchObject(
-      {
-        evidence: { phaseAgentReleased: false },
-      },
-    );
+    await expect(mcp.evaluate!(task, deadline)).rejects.toMatchObject({
+      evidence: { phaseAgentReleased: false },
+    });
     controller = null;
-    await mcp.evaluatePublicSite!(task, deadline);
+    await mcp.evaluate!(task, deadline);
     expect((await stack.start(task)).instructions).toBe(mcp.instructions);
     expect(scripts).toBe(false);
     await stack.stop();

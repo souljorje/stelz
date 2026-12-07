@@ -5,7 +5,6 @@ import { writeReportJson } from '#benchmarks/shared/run-report.ts';
 
 import {
   addUsage,
-  array,
   checkTool,
   count,
   type Harness,
@@ -29,10 +28,10 @@ export const pi: Harness = {
       throw Error('Pi needs the local MLX server at 127.0.0.1:11234.');
     }
   },
-  prepare(ws, mcp) {
+  prepare(ws) {
     const path = agentDir(ws.path);
     mkdirSync(path, { mode: 0o700 });
-    writeMcp(path, mcp, { exposure: 'direct' });
+    writeMcp(path, ws.mcp, { exposure: 'direct' });
     writeReportJson(join(path, 'models.json'), {
       providers: {
         mlx: {
@@ -102,14 +101,6 @@ export const pi: Harness = {
           ? (object(usage.cost).total as number)
           : null,
     });
-    const text = array(message.content)
-      .map(object)
-      .filter(({ type }) => type === 'text')
-      .map(({ text }) => (typeof text === 'string' ? text : ''))
-      .join('');
-    if (text) {
-      out.finalAnswer = text;
-    }
     if (message.stopReason === 'error') {
       out.error = 'harness_error';
     }

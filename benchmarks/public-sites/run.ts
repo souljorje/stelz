@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
-import { publicScript } from '#benchmarks/experiments.ts';
+import { SITES } from '#benchmarks/public-sites/sites/index.ts';
 import type { SiteId } from '#benchmarks/public-sites/sites/index.ts';
 import { profileLauncher } from '#benchmarks/shared/profile-launcher.ts';
 import {
@@ -34,8 +34,6 @@ import {
   parsePublicNetwork,
   PUBLIC_PROFILE,
 } from './profile.ts';
-
-const SITES = publicScript.tasks;
 import { persist } from './report.ts';
 import { type Verdict } from './site.ts';
 

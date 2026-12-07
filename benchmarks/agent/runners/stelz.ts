@@ -10,6 +10,7 @@ import {
   publicReadMarginMs,
   releaseControl,
 } from '#benchmarks/agent/evaluators/public-site.ts';
+import { recorderCommand } from '#benchmarks/agent/recorder/mcp-proxy.ts';
 import {
   neal,
   nealLevel,
@@ -207,66 +208,93 @@ export function createStelzStack(
     tools,
   ];
 
+  async function controlled<T>(
+    tools: string,
+    name: string,
+    work: (
+      request: (
+        name: string,
+        args?: Record<string, unknown>,
+      ) => Promise<ToolReply>,
+      status: ReturnType<typeof textResult>,
+    ) => Promise<T>,
+    {
+      sessionSignal = signal,
+      verify = false,
+      timeout = mcpTimeout.timeout,
+    } = {},
+  ) {
+    if (verify) {
+      await verifyUncontrolled('phaseAgentReleased', { signal: sessionSignal });
+    }
+    try {
+      sessionSignal.throwIfAborted();
+      return await connect(
+        mcpCommand(tools),
+        name,
+        sessionSignal,
+        async (client) => {
+          routeProfileTools(client, profileId);
+          const request = async (
+            name: string,
+            args?: Record<string, unknown>,
+          ) => {
+            sessionSignal.throwIfAborted();
+            return (await client.callTool(
+              { name, arguments: args },
+              undefined,
+              {
+                signal: sessionSignal,
+                timeout,
+              },
+            )) as ToolReply;
+          };
+          const acquired = await request('profile_acquire');
+          try {
+            const status = textResult(acquired);
+            if (!sameReadyBrowser(status)) {
+              throw Error('The original browser is unavailable.');
+            }
+            return await work(request, status);
+          } finally {
+            await releaseControl(client, 2_000);
+          }
+        },
+      );
+    } finally {
+      if (verify) {
+        await verifyUncontrolled('phaseEvidenceReleased', { timeout: 2_000 });
+      }
+    }
+  }
+
   function initialTab() {
-    return connect(
-      mcpCommand('profile_acquire,tab_list,profile_release'),
+    return controlled(
+      'profile_acquire,tab_list,profile_release',
       'stelz-benchmark-public-tab',
-      signal,
-      async (client) => {
-        routeProfileTools(client, profileId);
-        const call = async (name: string) =>
-          textResult(
-            (await client.callTool({ name }, undefined, {
-              ...mcpTimeout,
-              signal,
-            })) as ToolReply,
-          );
-        const status = await call('profile_acquire');
-        try {
-          if (status.phase !== 'ready' || status.instanceId !== instanceId) {
-            throw Error('The original browser is unavailable.');
-          }
-          const { tabs } = await call('tab_list');
-          const matches =
-            Array.isArray(tabs) &&
-            tabs.filter((tab) => tab?.url === 'about:blank');
-          const id = matches && matches.length === 1 && matches[0]?.tabId;
-          if (typeof id !== 'string' || !uuid.test(id)) {
-            throw Error('The initial tab is unavailable.');
-          }
-          return { id, humanHandoff: status.humanHandoff === true };
-        } finally {
-          await releaseControl(client, 2_000);
+      async (request, status) => {
+        const { tabs } = textResult(await request('tab_list'));
+        const matches =
+          Array.isArray(tabs) &&
+          tabs.filter((tab) => tab?.url === 'about:blank');
+        const id = matches && matches.length === 1 && matches[0]?.tabId;
+        if (typeof id !== 'string' || !uuid.test(id)) {
+          throw Error('The initial tab is unavailable.');
         }
+        return { id, humanHandoff: status.humanHandoff === true };
       },
     );
   }
 
-  // Hash-only navigations do not reload the page. Between public tasks,
-  // reset the shared tab to a neutral page so each task starts a real load.
+  // Reset the shared tab so a hash-only navigation still loads a fresh page.
   async function resetPublicTab(tabId: string) {
-    await connect(
-      mcpCommand('profile_acquire,tab_navigate,profile_release'),
+    await controlled(
+      'profile_acquire,tab_navigate,profile_release',
       'stelz-benchmark-public-reset',
-      signal,
-      async (client) => {
-        routeProfileTools(client, profileId);
-        const call = async (name: string, args?: Record<string, unknown>) =>
-          textResult(
-            (await client.callTool({ name, arguments: args }, undefined, {
-              ...mcpTimeout,
-              signal,
-            })) as ToolReply,
-          );
-        const status = await call('profile_acquire');
-        try {
-          if (status.phase !== 'ready' || status.instanceId !== instanceId) {
-            throw Error('The original browser is unavailable.');
-          }
-          await call('tab_navigate', { tabId, url: 'https://example.com/' });
-        } finally {
-          await releaseControl(client, 2_000);
-        }
+      async (request) => {
+        textResult(
+          await request('tab_navigate', { tabId, url: 'https://example.com/' }),
+        );
       },
     );
   }
@@ -352,47 +380,22 @@ export function createStelzStack(
     }
   }
 
-  async function readLevel() {
-    const signal = AbortSignal.timeout(publicReadMarginMs);
-    await verifyUncontrolled('phaseAgentReleased', { signal });
-    try {
-      return await connect(
-        mcpCommand('profile_acquire,tab_snapshot,profile_release'),
-        'stelz-benchmark-neal-read',
-        signal,
-        async (client) => {
-          routeProfileTools(client, profileId);
-          const request = async (
-            name: string,
-            args: Record<string, unknown> = {},
-          ) => {
-            signal.throwIfAborted();
-            return (await client.callTool(
-              { name, arguments: args },
-              undefined,
-              {
-                signal,
-                timeout: publicReadMarginMs,
-              },
-            )) as ToolReply;
-          };
-          const status = textResult(await request('profile_acquire'));
-          try {
-            if (!sameReadyBrowser(status)) {
-              return null;
-            }
-            const page = await observePage(request, publicTabId);
-            return onNealOrigin(page.url) && !humanChallenge(page.nodes)
-              ? nealLevel(page.nodes)
-              : null;
-          } finally {
-            await releaseControl(client, 2000);
-          }
-        },
-      );
-    } finally {
-      await verifyUncontrolled('phaseEvidenceReleased', { timeout: 2000 });
-    }
+  function readLevel() {
+    return controlled(
+      'profile_acquire,tab_snapshot,profile_release',
+      'stelz-benchmark-neal-read',
+      async (request) => {
+        const page = await observePage(request, publicTabId);
+        return onNealOrigin(page.url) && !humanChallenge(page.nodes)
+          ? nealLevel(page.nodes)
+          : null;
+      },
+      {
+        sessionSignal: AbortSignal.timeout(publicReadMarginMs),
+        timeout: publicReadMarginMs,
+        verify: true,
+      },
+    );
   }
 
   async function capturePhaseScreenshot(steps: readonly NumberedStep[]) {
@@ -406,55 +409,24 @@ export function createStelzStack(
     if (!step) {
       return null;
     }
-    const tabId = step.arguments.tabId as string;
-    signal.throwIfAborted();
-    await verifyUncontrolled('phaseAgentReleased');
-    signal.throwIfAborted();
-    try {
-      const png = await withClient(
-        mcpCommand('full'),
-        'stelz-benchmark-evidence',
-        signal,
-        async (client) => {
-          routeProfileTools(client, profileId);
-          signal.throwIfAborted();
-          const acquired = await client.callTool(
-            { name: 'profile_acquire' },
-            undefined,
-            {
-              ...mcpTimeout,
-              signal,
-            },
-          );
-          if (acquired.isError) {
-            throw Error('Screenshot control could not be acquired');
-          }
-          try {
-            signal.throwIfAborted();
-            const screenshot = await client.callTool(
-              { name: 'tab_screenshot', arguments: { tabId } },
-              undefined,
-              { ...mcpTimeout, signal },
-            );
-            const image = (
-              Array.isArray(screenshot.content) ? screenshot.content : []
-            ).find(
-              (block) =>
-                block.type === 'image' && block.mimeType === 'image/png',
-            );
-            if (screenshot.isError || !image?.data) {
-              throw Error('Screenshot returned no PNG');
-            }
-            return Buffer.from(image.data, 'base64');
-          } finally {
-            await releaseControl(client, mcpTimeout.timeout);
-          }
-        },
-      );
-      return { step: step.step, png };
-    } finally {
-      await verifyUncontrolled('phaseEvidenceReleased');
-    }
+    const png = await controlled(
+      'profile_acquire,tab_screenshot,profile_release',
+      'stelz-benchmark-evidence',
+      async (request) => {
+        const screenshot = await request('tab_screenshot', {
+          tabId: step.arguments.tabId,
+        });
+        const image = (screenshot.content ?? []).find(
+          (block) => block.type === 'image' && block.mimeType === 'image/png',
+        );
+        if (screenshot.isError || !image?.data) {
+          throw Error('Screenshot returned no PNG');
+        }
+        return Buffer.from(image.data, 'base64');
+      },
+      { verify: true },
+    );
+    return { step: step.step, png };
   }
 
   return {
@@ -527,28 +499,37 @@ export function createStelzStack(
         }
         return {
           name: 'stelz',
-          command: mcpCommand(
-            (open
-              ? [...nealTools, 'profile_release']
-              : publicTransportTools
-            ).join(','),
-          ),
+          command: (recording) =>
+            recorderCommand(
+              recording,
+              mcpCommand(
+                (open
+                  ? [...nealTools, 'profile_release']
+                  : publicTransportTools
+                ).join(','),
+              ),
+              task.id,
+              open ? { profileId, tabId: publicTabId! } : undefined,
+            ),
           tools: open ? nealTools : publicAgentTools,
-          ...(open
-            ? { readLevel, nealTarget: { profileId, tabId: publicTabId } }
-            : { evaluatePublicSite }),
+          evaluate: open
+            ? async () => ({ level: await readLevel() })
+            : evaluatePublicSite,
           humanHandoff: publicHandoff,
           instructions: [
             `Call profile_acquire with profileId "${profileId}".`,
             'Pass that profileId and the returned controlHandle to each tab tool.',
             `The initial tab and target tab are both "${publicTabId}".`,
-            ...(open ? [`Game URL ${neal.startUrl}`] : []),
           ].join('\n'),
         };
       }
       return {
         name: 'stelz',
-        command: mcpCommand(agentToolSelection(task.requires)),
+        command: (recording) =>
+          recorderCommand(
+            recording,
+            mcpCommand(agentToolSelection(task.requires)),
+          ),
         tools: [
           ...profileTools.map(({ name }) => name),
           ...tabTools,

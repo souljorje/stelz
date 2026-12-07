@@ -13,7 +13,7 @@ export const claudeCode: Harness = {
   id: 'claude-code',
   binary: 'claude',
   efforts: () => ['low', 'medium', 'high', 'xhigh', 'max'],
-  prepare: (ws, mcp) => writeMcp(ws.path, mcp),
+  prepare: (ws) => writeMcp(ws.path, ws.mcp),
   command: ({ ws, model, effort, prompt }) => ({
     argv: [
       '-p',
@@ -73,7 +73,6 @@ export const claudeCode: Harness = {
             ? event.total_cost_usd
             : null,
       });
-      out.finalAnswer = typeof event.result === 'string' ? event.result : null;
       if (event.is_error === true) {
         out.error = 'harness_error';
       }

@@ -122,7 +122,5 @@ ${report}`,
   evaluation: {
     type: 'fixture-state',
     checks: ['visited', 'orderedSteps', 'formTextExact'],
-    description:
-      'Select the section, enter the exact multiline report, and confirm it in that order.',
   },
 } satisfies Task;

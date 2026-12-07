@@ -4,7 +4,7 @@ See the [testing guide](../../docs/development/testing.md#agent-benchmark) for c
 
 ## Tasks and adapters
 
-An [experiment preset](../experiments.ts) sets the task source, driver, stack, provider, model, effort, and repetitions.
+See the [experiment methodology](../../docs/benchmarks/methodology.md#experiments).
 Each [local task](tasks/local/index.ts) contains its instructions and loopback fixture. Set `postRestartInstruction` for a second phase after restart. See the [adapter contracts](runners/contracts.ts).
 
 | Provider      | Setup                                                                                                                             |
@@ -13,8 +13,6 @@ Each [local task](tasks/local/index.ts) contains its instructions and loopback f
 | `claude-code` | Claude Code and an active subscription login. The runner selects a strict MCP configuration and disables user settings.           |
 | `codex`       | Codex on PATH. Create the dedicated home and login link below. The runner uses a fresh home for each phase's user configuration.  |
 | `pi`          | Pi and the local MLX model server at `http://127.0.0.1:11234/v1`. The runner creates a private Pi agent directory for each phase. |
-
-The legacy `bb-opencode` provider remains selectable for comparison with older results. It uses the user's BB and OpenCode settings.
 
 For Codex, run these commands once. The link lets Codex use your existing login.
 

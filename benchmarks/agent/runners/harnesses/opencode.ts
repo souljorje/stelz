@@ -18,14 +18,14 @@ export const openCode: Harness = {
     model === 'opencode-go/deepseek-v4.1-flash'
       ? ['default', 'low', 'high', 'max']
       : ['default', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
-  prepare(ws, command) {
+  prepare(ws) {
     mkdirSync(join(ws.path, 'config'), { mode: 0o700 });
     writeReportJson(join(ws.path, 'opencode.json'), {
       mcp: {
         servers: {
           stelz: {
             type: 'local',
-            command,
+            command: ws.mcp,
             environment: {},
             enabled: true,
             timeout: 180000,
@@ -61,12 +61,6 @@ export const openCode: Harness = {
     const part = object(event.part);
     if (event.type === 'tool_use') {
       checkTool(out, part.tool ?? part.name, 'stelz_');
-    }
-    if (event.type === 'step_start') {
-      out.finalAnswer = null;
-    }
-    if (event.type === 'text' && typeof part.text === 'string') {
-      out.finalAnswer = (out.finalAnswer ?? '') + part.text;
     }
     if (event.type === 'step_finish') {
       const tokens = object(part.tokens);

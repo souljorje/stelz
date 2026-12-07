@@ -50,16 +50,15 @@ function fixture(host = {}, runnerOverrides: Partial<Result['runner']> = {}) {
       evaluation: {
         type: 'fixture-state' as const,
         checks: [],
-        description: 'Verify the edit.',
       },
     },
     {
       id: 'transfer-task',
+      summary: 'Verify the transfer.',
       requires: ['transfer'],
       evaluation: {
         type: 'fixture-state' as const,
         checks: [],
-        description: 'Verify the transfer.',
       },
     },
   ];
@@ -699,12 +698,6 @@ test('README describes each suite with its measured date, version, and runner', 
   expect(readme).toContain(
     '### Public sites\n\nOn 2026-12-04 (Stelz 0.6.2), the Bun public-site runner used Stelz MCP to read verdicts on public bot-detection pages in a dedicated profile.\n',
   );
-});
-
-test('README uses task summaries and falls back to evaluation descriptions', () => {
-  const readme = renderReadme();
-  expect(readme).toContain('| `edit-task` | Edit a field |');
-  expect(readme).toContain('| `transfer-task` | Verify the transfer. |');
 });
 
 test('README reports automatic results and explains unsupported tasks', () => {

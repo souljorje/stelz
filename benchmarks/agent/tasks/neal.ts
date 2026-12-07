@@ -8,6 +8,8 @@ import {
 } from '#benchmarks/public-sites/check-site.ts';
 import { type AriaNode, parseAria } from '#src/browser/aria.ts';
 
+import { navigationGate } from './public-sites.ts';
+
 const url = 'https://neal.fun/not-a-robot/';
 
 export const neal = {
@@ -19,6 +21,7 @@ export const neal = {
   instruction: () =>
     [
       'Play the I’m Not a Robot game and complete as many levels as you can.',
+      `Game URL ${url}`,
       'Navigate the supplied tab and read a full snapshot.',
       'Use only controls you observe. Use a CSS-scale screenshot for a visual puzzle.',
       'Call one browser tool at a time. Keep the supplied tab on the game origin.',
@@ -28,7 +31,6 @@ export const neal = {
   evaluation: {
     type: 'public-site',
     checks: [],
-    description: 'Read the visible game level.',
   },
 } satisfies Task;
 
@@ -58,7 +60,7 @@ export function onNealOrigin(value: unknown) {
 }
 
 export function nealScope(target: NealTarget) {
-  let navigated = false;
+  const navigate = navigationGate(url);
   return (name: string, args: Record<string, unknown>) => {
     if (args.profileId !== target.profileId) {
       return false;
@@ -66,16 +68,11 @@ export function nealScope(target: NealTarget) {
     if (name === 'profile_acquire') {
       return true;
     }
-    if (args.tabId !== target.tabId || !nealTools.includes(name)) {
-      return false;
-    }
-    if (name === 'tab_navigate') {
-      if (navigated || args.url !== url || Object.hasOwn(args, 'macro')) {
-        return false;
-      }
-      navigated = true;
-    }
-    return navigated;
+    return (
+      args.tabId === target.tabId &&
+      nealTools.includes(name) &&
+      navigate(name, args)
+    );
   };
 }
 

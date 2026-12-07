@@ -2,7 +2,6 @@
 import { resolve } from 'node:path';
 
 import type { PublicVerdict } from '#benchmarks/agent/evaluators/public-site.ts';
-import type { NealTarget } from '#benchmarks/agent/tasks/neal.ts';
 
 export const root = resolve(import.meta.dir, '../../..');
 
@@ -15,7 +14,7 @@ type Instruction = (context: {
 export type Task = {
   id: string;
   version: number;
-  summary?: string;
+  summary: string;
   createFixture?: () => Fixture;
   startUrl?: string;
   inputFiles?: Record<string, { name: string; base64: string }>;
@@ -25,7 +24,6 @@ export type Task = {
   evaluation: {
     type: 'fixture-state' | 'public-site';
     checks: string[];
-    description: string;
   };
 };
 
@@ -53,16 +51,22 @@ export type Usage = {
   costUsd: number | null;
 };
 
+export const usageKeys = [
+  'inputTokens',
+  'outputTokens',
+  'reasoningTokens',
+  'cacheReadTokens',
+  'cacheWriteTokens',
+  'totalTokens',
+  'costUsd',
+] as const;
+
 export type RunStatus = 'completed' | 'failed' | 'timeout' | 'interrupted';
 
 export type AgentRun = {
   status: RunStatus;
-  finalAnswer: string | null;
   usage?: Usage | null;
-  humanInterventions?: number | null;
-  rankingExclusions?: string[];
   issues?: string[];
-  harnessRef?: string | null;
   cleanedUp: boolean;
   loadedExtras?: string[];
 };
@@ -80,21 +84,21 @@ export type AgentAdapter = {
     workspace: string;
     evidence?: string;
     phase?: number;
-    title: string;
     signal: AbortSignal;
-    omitFinalAnswer?: boolean;
   }): Promise<AgentRun>;
 };
 
-export type BrowserTarget = McpConfig & {
+export type BrowserTarget = Omit<McpConfig, 'command'> & {
+  command(recording: string): string[];
   fileReferences?: Record<string, string>;
   humanHandoff?: boolean;
-  nealTarget?: NealTarget;
-  readLevel?: () => Promise<number | null>;
   capturePhaseScreenshot?: (
     steps: readonly NumberedStep[],
   ) => Promise<PhaseScreenshot | null>;
-  evaluatePublicSite?: (task: Task, deadline: number) => Promise<PublicVerdict>;
+  evaluate?: (
+    task: Task,
+    deadline: number,
+  ) => Promise<PublicVerdict | { level: number | null }>;
 };
 
 export type BrowserStack = {

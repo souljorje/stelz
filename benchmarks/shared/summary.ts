@@ -189,37 +189,17 @@ function loadAttempts(
   read: ReadAttempt,
   catalog: BenchmarkTask[],
   part: 'A' | 'D',
-  repetitions?: number,
 ) {
   const taskIds = new Set(
     catalog.map(({ id }) => identifier(id, `${part} task ID`)),
   );
-  if (repetitions !== undefined) {
-    check(
-      taskIds.size === catalog.length,
-      'Part A coverage duplicate task IDs',
-    );
-  }
-  const seen = new Set<string>();
   return list(summary.attempts, `${part} attempts`).map((value) => {
     const entry = object(value, `${part} attempt reference`);
     const taskId = identifier(entry.task_id, `${part} attempt task ID`);
     check(taskIds.has(taskId), `${part} attempt (unknown task ID)`);
     const repetition = count(entry.repetition, `${part} attempt repetition`);
     const resultPath = `${taskId}-${repetition}/result.json`;
-    if (repetitions !== undefined) {
-      check(
-        repetition > 0 && repetition <= repetitions,
-        `Part A coverage (${taskId} repetitions)`,
-      );
-      check(
-        !seen.has(resultPath),
-        `Part A coverage (${taskId} duplicate repetition)`,
-      );
-      seen.add(resultPath);
-    } else {
-      check(repetition > 0, `${part} attempt repetition`);
-    }
+    check(repetition > 0, `${part} attempt repetition`);
     check(entry.result === resultPath, `${part} attempt result path`);
     const result = read(taskId, repetition);
     assertResult(
@@ -251,18 +231,22 @@ function projectA(
     repetitions > 0 && Number.isInteger(repetitions),
     `${coverage} plannedAttempts`,
   );
-  const attempts = loadAttempts(
-    summary,
-    readAttempt,
-    catalog,
-    'A',
-    repetitions,
+  check(
+    new Set(catalog.map(({ id }) => id)).size === catalog.length,
+    `${coverage} duplicate task IDs`,
   );
+  const attempts = loadAttempts(summary, readAttempt, catalog, 'A');
   const grouped = Map.groupBy(attempts, ({ task_id }) => task_id);
   for (const { id } of catalog) {
+    const group = grouped.get(id) ?? [];
     check(
-      grouped.get(id)?.length === repetitions,
+      group.length === repetitions &&
+        group.every((row) => row.repetition <= repetitions),
       `${coverage} (${id} repetitions)`,
+    );
+    check(
+      new Set(group.map((row) => row.repetition)).size === repetitions,
+      `${coverage} (${id} duplicate repetition)`,
     );
   }
   const totals = summarize(attempts);
@@ -675,7 +659,7 @@ const markdownUrl = (value: string) =>
 export function updateReadme(
   readme: string,
   { a, b, c, d }: ReturnType<typeof projectBenchmark>,
-  tasks: readonly Pick<Task, 'id' | 'summary' | 'evaluation'>[],
+  tasks: readonly Pick<Task, 'id' | 'summary'>[],
   legacyAgentHeading = false,
 ) {
   const first = readme.indexOf(start + '\n');
@@ -714,7 +698,7 @@ export function updateReadme(
       if (unsupported > 0) {
         results.push(attempted ? `${unsupported} ${skipped}` : skipped);
       }
-      return `| \`${id}\` | ${markdownText(task.summary ?? task.evaluation.description)} | ${results.join(', ')} | ${seconds(elapsedMs.median, '–')} |`;
+      return `| \`${id}\` | ${markdownText(task.summary)} | ${results.join(', ')} | ${seconds(elapsedMs.median, '–')} |`;
     },
   );
   const highestTier = b.load.tiers
@@ -886,6 +870,7 @@ function main(args: string[]) {
     results,
     tasks,
     results.d.status === 'complete' &&
+      // Keep the published heading until the clean publication rerun.
       results.d.provenance.runner.agent === 'bb-opencode',
   );
   const output = join(root, 'docs/benchmarks');
