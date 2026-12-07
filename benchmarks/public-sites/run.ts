@@ -5,7 +5,9 @@ import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
-import { type SiteId, SITES } from '#benchmarks/public-sites/sites/index.ts';
+import { publicScript } from '#benchmarks/experiments.ts';
+import type { SiteId } from '#benchmarks/public-sites/sites/index.ts';
+import { profileLauncher } from '#benchmarks/shared/profile-launcher.ts';
 import {
   readReportRuntime,
   reportDirectory,
@@ -32,6 +34,8 @@ import {
   parsePublicNetwork,
   PUBLIC_PROFILE,
 } from './profile.ts';
+
+const SITES = publicScript.tasks;
 import { persist } from './report.ts';
 import { type Verdict } from './site.ts';
 
@@ -588,6 +592,29 @@ if (import.meta.main) {
       process.once('SIGINT', onInt);
       process.once('SIGTERM', onTerm);
       const status = () => profileStatus(profile, home);
+      const launcher = profileLauncher(
+        {
+          async create(id) {
+            const created = JSON.parse(
+              await command('profile', 'create', id, '--direct', '--json'),
+            );
+            return {
+              created: created.created === true,
+              valid:
+                created.profile?.storage === 'native' &&
+                created.profile.proxyConfigured === false,
+            };
+          },
+          async start(id) {
+            return JSON.parse(await command('start', id));
+          },
+          async stop(id) {
+            const stopped = JSON.parse(await command('stop', id));
+            return stopped.phase === 'stopped';
+          },
+        },
+        abort.signal,
+      );
       try {
         const report = await runPublicSites({
           profile,
@@ -596,6 +623,11 @@ if (import.meta.main) {
           site: args.site,
           redact,
           signal: abort.signal,
+          stop: async (id) => {
+            if (!(await launcher.stop(id))) {
+              throw Error('The benchmark profile did not confirm shutdown.');
+            }
+          },
           launch: async (environment, markStart) => {
             if (proxy) {
               writePrivate(
@@ -608,7 +640,9 @@ if (import.meta.main) {
             }
             await command('setup', '--yes');
             if (needsProfile) {
-              await command('profile', 'create', profile, '--direct');
+              await launcher.create(profile);
+            } else {
+              launcher.adopt(profile);
             }
             Object.assign(environment, readReportRuntime(home));
             mayBeRunning = (await status()).phase !== 'stopped';
@@ -622,10 +656,7 @@ if (import.meta.main) {
               'The dedicated public-check profile enables scripts for read-only DOM checks on every site. Sites whose results a script could change are read once after a script-free completion signal. Each check has a 120-second deadline.';
             markStart();
             mayBeRunning = true;
-            const started = JSON.parse(await command('start', profile));
-            if (typeof started.instanceId !== 'string' || !started.instanceId) {
-              throw Error('Start did not return a browser lifetime ID.');
-            }
+            const started = await launcher.start(profile);
             return started.instanceId;
           },
         });

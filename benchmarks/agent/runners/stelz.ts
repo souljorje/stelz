@@ -18,6 +18,7 @@ import {
 } from '#benchmarks/agent/tasks/public-sites.ts';
 import { textResult, uuid } from '#benchmarks/public-sites/check-site.ts';
 import type { ToolReply } from '#benchmarks/public-sites/run.ts';
+import { profileLauncher, ready } from '#benchmarks/shared/profile-launcher.ts';
 import { readReportRuntime } from '#benchmarks/shared/run-report.ts';
 import { entries } from '#src/browser/catalog.ts';
 import { profileTools } from '#src/mcp/dispatch.ts';
@@ -78,8 +79,6 @@ export function agentToolSelection(requires: readonly string[]) {
   }
   return tools.join(',');
 }
-const ready = (status: BrowserStatus) =>
-  status.phase === 'ready' && !!status.instanceId;
 
 const mcpTimeout = { timeout: 15_000 };
 
@@ -125,7 +124,6 @@ export function createStelzStack(
     instanceId: string | null = null;
   let publicTabId: string | undefined;
   let publicHandoff = false;
-  let profileCreated = false;
 
   async function stelz<T>(
     args: string[],
@@ -144,6 +142,26 @@ export function createStelzStack(
     signal.throwIfAborted();
     return result;
   }
+  const launcher = profileLauncher(
+    {
+      async create(id) {
+        const { created, profile } = await active<{
+          created: boolean;
+          profile: { proxyConfigured: boolean; storage: string };
+        }>('profile', 'create', id, '--direct', '--json');
+        return {
+          created,
+          valid:
+            !profile.proxyConfigured &&
+            profile.storage === 'native' &&
+            !anyProfileAllowsScripts(home!),
+        };
+      },
+      start: (id) => active<BrowserStatus>('start', id, '--json'),
+      stop: async (id) => stopped(await stelz<BrowserStatus>(['stop', id])),
+    },
+    signal,
+  );
   const sameReadyBrowser = (status: BrowserStatus) =>
     ready(status) && status.instanceId === instanceId;
   const controlFree = (status: BrowserStatus) =>
@@ -264,19 +282,7 @@ export function createStelzStack(
     await active('setup', '--yes', '--json');
     Object.assign(environment, readReportRuntime(home));
     delete env.STELZ_RUNTIME;
-    const created = await active<{
-      created: boolean;
-      profile: { proxyConfigured: boolean; storage: string };
-    }>('profile', 'create', profileId, '--direct', '--json');
-    if (
-      !created.created ||
-      created.profile.proxyConfigured ||
-      created.profile.storage !== 'native' ||
-      anyProfileAllowsScripts(home)
-    ) {
-      throw Error('profile_configuration_mismatch');
-    }
-    profileCreated = true;
+    await launcher.create(profileId);
     Object.assign(environment, {
       profileSetup: 'fresh-native',
       networkMode: 'direct',
@@ -446,8 +452,9 @@ export function createStelzStack(
         fileReferences[key] = staged.uploadId;
       }
       const reuse = isPublic && instanceId !== null;
-      const verb = reuse ? 'status' : 'start';
-      const status = await active<BrowserStatus>(verb, profileId, '--json');
+      const status = reuse
+        ? await active<BrowserStatus>('status', profileId, '--json')
+        : await launcher.start(profileId);
       if (!ready(status) || (reuse && status.instanceId !== instanceId)) {
         throw Error('browser_not_ready');
       }
@@ -527,13 +534,13 @@ export function createStelzStack(
       if (!sameReadyBrowser(before) || !evidence.controllerReleased) {
         throw fail('restart_release_unverified');
       }
-      evidence.stoppedBetween = stopped(
-        await active<BrowserStatus>('stop', profileId),
-      );
+      evidence.stoppedBetween = await launcher.stop(profileId);
       if (!evidence.stoppedBetween) {
         throw fail('restart_stop_unverified');
       }
-      const after = await active<BrowserStatus>('start', profileId, '--json');
+      const after = await launcher.start(profileId).catch(() => {
+        throw fail('restart_new_instance_unverified');
+      });
       evidence.phaseAfter = after.phase ?? null;
       evidence.newInstance =
         !!after.instanceId && after.instanceId !== instanceId;
@@ -545,10 +552,7 @@ export function createStelzStack(
     },
 
     async stop() {
-      if (
-        profileCreated &&
-        !stopped(await stelz<BrowserStatus>(['stop', profileId]))
-      ) {
+      if (launcher.owned.has(profileId) && !(await launcher.stop(profileId))) {
         throw Error('browser_stop_unverified');
       }
     },

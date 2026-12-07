@@ -6,6 +6,7 @@ import { cpus, loadavg } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
+import { profileLauncher } from '#benchmarks/shared/profile-launcher.ts';
 import {
   classifyOutcome,
   readReportRuntime,
@@ -467,7 +468,6 @@ process.on('SIGINT', onInterrupt);
 process.on('SIGTERM', onTerminate);
 const runs: Repetition[] = [];
 const resourceTiers: Tier[] = [];
-const owned = new Set<string>();
 const cpuInfo = cpus();
 const environment = {
   stelzVersion: STELZ_VERSION,
@@ -566,41 +566,33 @@ try {
     stop: stopRuntime,
   } = await import('#src/runtime/runtime.ts');
 
-  async function create(profileId: string) {
-    interruption.signal.throwIfAborted();
-    const { created, profile } = await ensureProfile({
-      id: profileId,
-      direct: true,
-    });
-    if (created) {
-      owned.add(profileId);
-    }
-    assert(
-      created &&
-        !profile.proxyEnv &&
-        !profile.expectedIPEnv &&
-        !profile.allowScripts,
-      `${profileId}: expected a new direct profile with scripts off.`,
-    );
-  }
+  const {
+    create,
+    start: startReady,
+    stop: stopOwned,
+    owned,
+  } = profileLauncher(
+    {
+      async create(id) {
+        const { created, profile } = await ensureProfile({ id, direct: true });
+        return {
+          created,
+          valid:
+            !profile.proxyEnv &&
+            !profile.expectedIPEnv &&
+            !profile.allowScripts,
+        };
+      },
+      start: sdk.start,
+      stop: async (id) => (await stopRuntime(id)).phase === 'stopped',
+    },
+    interruption.signal,
+  );
   async function stop(profileId: string) {
     assert(
-      owned.has(profileId),
-      `${profileId}: refusing to stop a profile this run did not create.`,
-    );
-    assert(
-      (await stopRuntime(profileId)).phase === 'stopped',
+      await stopOwned(profileId),
       `${profileId}: stop did not finish cleanly.`,
     );
-  }
-  async function startReady(profileId: string) {
-    interruption.signal.throwIfAborted();
-    const status = await sdk.start(profileId);
-    assert(
-      status.phase === 'ready',
-      `${profileId}: start returned ${status.phase}.`,
-    );
-    return status;
   }
   async function startup(
     profileId: string,
