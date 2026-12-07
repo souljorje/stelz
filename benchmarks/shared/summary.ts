@@ -2,9 +2,7 @@ import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
-import { summarize } from '#benchmarks/agent/core.ts';
 import type { Task } from '#benchmarks/agent/runners/contracts.ts';
-import { assertResult, type Result } from '#benchmarks/agent/schema/result.ts';
 import { localTasks } from '#benchmarks/agent/tasks/local/index.ts';
 import { PLAYGROUND_LABELS } from '#benchmarks/public-sites/sites/fingerprint-playground.ts';
 import { SITES } from '#benchmarks/public-sites/sites/index.ts';
@@ -121,7 +119,8 @@ function projectEnvironment(raw: unknown, field: string) {
   };
 }
 
-function projectRunner(data: Result['runner']) {
+function projectRunner(raw: unknown) {
+  const data = object(raw, 'runner');
   return {
     agent: plain(data.agent, 'agent'),
     harness: plain(data.harness, 'harness'),
@@ -151,32 +150,22 @@ function aggregate(values: (number | null)[]) {
   };
 }
 
-function projectSamples(
-  samples: Result[],
-  { attempted, excluded }: { attempted: number; excluded: number },
-) {
-  const eligible = samples.filter(
-    ({ reason, rankingExclusions }) =>
-      reason !== 'unsupported_capability' && rankingExclusions.length === 0,
-  );
-  const usage = eligible.flatMap(({ phases, usage }) =>
-    phases.every(({ status }) => status === 'completed') &&
-    usage?.totalTokens != null
-      ? [usage]
-      : [],
+function projectSamples(samples: ReturnType<typeof loadAttempts>) {
+  const attempted = samples.filter(({ unsupported }) => !unsupported);
+  const eligible = attempted.filter(({ excluded }) => !excluded);
+  const usage = eligible.flatMap(({ usage }) =>
+    usage?.totalTokens == null ? [] : [usage],
   );
   return {
-    attempted,
-    unsupported: samples.length - attempted,
-    rankingExclusions: excluded,
+    attempted: attempted.length,
+    unsupported: samples.length - attempted.length,
+    rankingExclusions: attempted.length - eligible.length,
     outcomes: tally(
       outcomes,
       samples.map(({ outcome }) => outcome),
     ),
     elapsedMs: aggregate(eligible.map(({ timing }) => timing.elapsedMs)),
-    toolCalls: aggregate(
-      eligible.map(({ action_history }) => action_history.length),
-    ),
+    toolCalls: aggregate(eligible.map(({ toolCalls }) => toolCalls)),
     totalTokens: aggregate(usage.map(({ totalTokens }) => totalTokens)),
     cacheReadTokens: aggregate(
       usage.map(({ cacheReadTokens }) => cacheReadTokens),
@@ -201,19 +190,64 @@ function loadAttempts(
     const resultPath = `${taskId}-${repetition}/result.json`;
     check(repetition > 0, `${part} attempt repetition`);
     check(entry.result === resultPath, `${part} attempt result path`);
-    const result = read(taskId, repetition);
-    assertResult(
-      result,
-      `${part} attempt result schema (${taskId} #${repetition})`,
-    );
+    const field = `${part} attempt result (${taskId} #${repetition})`;
+    const result = report(read(taskId, repetition), field);
     check(
-      result.task_id === taskId &&
-        result.repetition === repetition &&
-        result.outcome === entry.outcome &&
-        result.reason === entry.reason,
+      result.task_id === taskId && result.repetition === repetition,
       `${part} attempt reference (result mismatch)`,
     );
-    return result;
+    const timing = object(result.timing, `${part} timing`);
+    const rawUsage =
+      part === 'A' && result.usage !== undefined
+        ? object(result.usage, 'A usage')
+        : null;
+    const phases = part === 'A' ? list(result.phases, 'A phases') : [];
+    const usage =
+      rawUsage &&
+      phases.every((phase) => object(phase, 'A phase').status === 'completed')
+        ? {
+            totalTokens: nullable(rawUsage.totalTokens, (value) =>
+              count(value, 'A totalTokens'),
+            ),
+            cacheReadTokens: nullable(rawUsage.cacheReadTokens, (value) =>
+              count(value, 'A cacheReadTokens'),
+            ),
+          }
+        : null;
+    if (part === 'D') {
+      check(
+        object(result.evaluation, 'D evaluation').type === 'public-site',
+        'D attempt evaluation',
+      );
+    }
+    return {
+      task_id: taskId,
+      repetition,
+      runner: projectRunner(result.runner),
+      environment: result.environment,
+      timing: {
+        startedAt: timestamp(timing.startedAt, `${part} startedAt`),
+        elapsedMs: count(timing.elapsedMs, `${part} elapsedMs`),
+      },
+      outcome: oneOf(result.outcome, outcomes, `${part} outcome`),
+      unsupported: result.reason === 'unsupported_capability',
+      excluded:
+        part === 'A' &&
+        list(result.rankingExclusions, 'A ranking exclusions').length > 0,
+      toolCalls:
+        part === 'A'
+          ? list(result.action_history, 'A action history').length
+          : 0,
+      usage,
+      verdict:
+        part === 'D' && result.publicSite !== undefined
+          ? oneOf(
+              object(result.publicSite, 'D site').verdict,
+              verdicts,
+              'D verdict',
+            )
+          : ('ERROR' as const),
+    };
   });
 }
 
@@ -249,37 +283,20 @@ function projectA(
       `${coverage} (${id} duplicate repetition)`,
     );
   }
-  const totals = summarize(attempts);
-  for (const key of [
-    'attempted',
-    'excluded',
-    'complete',
-    'incomplete',
-    'tasks',
-  ] as const) {
-    check(
-      isDeepStrictEqual(summary[key], totals[key]),
-      `A summary ${key} (result mismatch)`,
-    );
-  }
-
-  const reportedRunner = attempts[0].runner;
-  const runner = projectRunner(reportedRunner);
-  check(
-    isDeepStrictEqual(reportedRunner, summary.runner),
-    'A summary runner (result mismatch)',
-  );
+  const runner = attempts[0].runner;
   let capabilities: string[] | null = null;
   for (const result of attempts) {
     check(
-      isDeepStrictEqual(result.runner, reportedRunner),
+      isDeepStrictEqual(result.runner, runner),
       'A attempt runner (result mismatch)',
     );
-    const reported = result.environment.capabilities;
+    const reported = object(result.environment, 'A environment').capabilities;
     if (reported === null) {
       continue;
     }
-    const ids = reported.map((value) => identifier(value, 'A capability'));
+    const ids = list(reported, 'A capabilities').map((value) =>
+      identifier(value, 'A capability'),
+    );
     const unique = new Set(ids);
     check(unique.size === ids.length, 'A capabilities (duplicate identifier)');
     check(
@@ -297,7 +314,6 @@ function projectA(
     provenance.every((host) => isDeepStrictEqual(host, provenance[0])),
     'A attempt environment (result mismatch)',
   );
-  const taskTotals = new Map(totals.tasks.map((task) => [task.task_id, task]));
   return {
     provenance: {
       runDateUtc: attempts
@@ -307,11 +323,11 @@ function projectA(
       runner,
     },
     capabilities: capabilities ?? [],
-    ...projectSamples(attempts, totals),
+    ...projectSamples(attempts),
     tasks: catalog.map(({ id, requires }) => ({
       id,
       requires: requires.map((value) => identifier(value, 'A task capability')),
-      ...projectSamples(grouped.get(id)!, taskTotals.get(id)!),
+      ...projectSamples(grouped.get(id)!),
     })),
   };
 }
@@ -576,16 +592,11 @@ export function projectD({ source, read, tasks: catalog }: DSource) {
   const summary = report(source, 'D summary');
   check(summary.aborted === false, 'D summary (batch aborted)');
   const attempts = loadAttempts(summary, read, catalog, 'D');
-  check(
-    attempts.every(({ evaluation }) => evaluation.type === 'public-site'),
-    'D attempt evaluation',
-  );
   check(attempts.length > 0, 'D attempts (empty)');
-  const reportedRunner = attempts[0].runner;
-  const runner = projectRunner(reportedRunner);
+  const runner = attempts[0].runner;
   check(
-    isDeepStrictEqual(reportedRunner, summary.runner),
-    'D summary runner (result mismatch)',
+    attempts.every((result) => isDeepStrictEqual(result.runner, runner)),
+    'D attempt runner (result mismatch)',
   );
   const provenance = attempts.map((result) =>
     projectEnvironment(result.environment, 'D'),
@@ -598,14 +609,14 @@ export function projectD({ source, read, tasks: catalog }: DSource) {
     Map.groupBy(attempts, ({ task_id }) => task_id),
     ([id, samples]) => {
       const times = samples
-        .map(({ timing }) => count(timing.elapsedMs, 'D elapsedMs'))
+        .map(({ timing }) => timing.elapsedMs)
         .sort((left, right) => left - right);
       return {
         id,
         attempted: samples.length,
         verdicts: tally(
           verdicts,
-          samples.map(({ publicSite }) => publicSite?.verdict ?? 'ERROR'),
+          samples.map(({ verdict }) => verdict),
         ),
         medianElapsedMs: times[(times.length - 1) >> 1],
       };

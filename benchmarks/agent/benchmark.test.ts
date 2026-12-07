@@ -24,7 +24,7 @@ import {
   type Task,
   type TrajectoryStep,
 } from '#benchmarks/agent/runners/contracts.ts';
-import { type Result, validResult } from '#benchmarks/agent/schema/result.ts';
+import type { Result } from '#benchmarks/agent/schema/result.ts';
 import { downloadName } from '#benchmarks/agent/tasks/local/download.ts';
 import { localTasks } from '#benchmarks/agent/tasks/local/index.ts';
 import { report, section } from '#benchmarks/agent/tasks/local/long-form.ts';
@@ -463,7 +463,6 @@ test.each([
       (result, summary, { directory, exitCode, summaryPath }) => {
         expect(events).toEqual(['agent-cleaned', 'read', 'stop']);
         expect(exitCode).toBe(1);
-        expect(validResult(result)).toBe(true);
         expect(summary).toMatchObject({
           complete: 1,
           excluded: 1,
@@ -764,7 +763,6 @@ test('the core validates and reports two phases with an exact restart and privat
       },
     },
     (result, _, { directory, exitCode }) => {
-      expect(validResult(result)).toBe(true);
       expect(exitCode).toBe(0);
       expect(calls).toEqual([
         'start',

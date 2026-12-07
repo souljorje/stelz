@@ -681,7 +681,7 @@ test('Part D rejects an aborted batch, unknown task, and result mismatch', () =>
   expect(() =>
     project({ source: base.dSummary, read: () => undefined, tasks: dCatalog }),
   ).toThrow(
-    'Invalid benchmark data for D attempt result schema (nopecha-recaptcha-easy #1).',
+    'Invalid benchmark data for D attempt result (nopecha-recaptcha-easy #1).',
   );
 });
 

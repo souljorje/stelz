@@ -42,5 +42,5 @@ A private snapshot measures the final level after agent cleanup. The first stop 
 ## Recordings
 
 The recorder forwards local MCP traffic and records redacted action metadata.
-The result links each local screenshot to its recorded tab action. The [result schema](schema/result.schema.json) uses selected [Online-Mind2Web v2 fields](https://github.com/OSU-NLP-Group/Online-Mind2Web/tree/main/data/schema_v2).
+The result links each local screenshot to its recorded tab action. The [result type](schema/result.ts) uses selected [Online-Mind2Web v2 fields](https://github.com/OSU-NLP-Group/Online-Mind2Web/tree/main/data/schema_v2).
 Keep the raw harness stream private. See [run reports](../../docs/development/testing.md#shared-run-reports) and [publication rules](../../docs/benchmarks/methodology.md#publication).

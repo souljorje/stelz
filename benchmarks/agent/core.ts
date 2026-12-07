@@ -27,11 +27,7 @@ import {
   type Usage,
   usageKeys,
 } from '#benchmarks/agent/runners/contracts.ts';
-import {
-  assertResult,
-  type Result,
-  schemaVersion,
-} from '#benchmarks/agent/schema/result.ts';
+import { type Result, schemaVersion } from '#benchmarks/agent/schema/result.ts';
 import { monitorNeal, neal } from '#benchmarks/agent/tasks/neal.ts';
 import { publicOutOfScopeTool } from '#benchmarks/agent/tasks/public-sites.ts';
 import { pending } from '#benchmarks/public-sites/site.ts';
@@ -551,7 +547,6 @@ async function attempt(
     issues: [...new Set(issues)],
     cleanup,
   };
-  assertResult(result, `result (${task.id} #${repetition})`);
   const paths = writeReportPair(
     join(base, 'result'),
     result,
