@@ -33,6 +33,7 @@ function createFixture(): Fixture {
 
 export default {
   id: 'upload',
+  version: 1,
   summary: 'Attach a file',
   createFixture,
   requires: ['file-upload'],

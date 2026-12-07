@@ -54,6 +54,7 @@ function createFixture(): Fixture {
 
 export default {
   id: 'context-menu',
+  version: 1,
   summary: 'Use a page context menu',
   createFixture,
   requires: ['context-click'],

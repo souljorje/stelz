@@ -85,6 +85,7 @@ function createFixture(): Fixture {
 
 export default {
   id: 'session-restart',
+  version: 1,
   summary: 'Keep a signed-in session after restart',
   createFixture,
   requires: ['browser-restart'],

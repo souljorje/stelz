@@ -98,6 +98,7 @@ function publicInstruction(
 export function publicTasks(humanHandoff = false): Task[] {
   return SITES.map((rules) => ({
     id: rules.id,
+    version: 1,
     summary: rules.name,
     startUrl: rules.url,
     requires: [],

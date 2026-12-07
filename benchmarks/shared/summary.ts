@@ -2,8 +2,9 @@ import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
-import { type Result, summarize, validResult } from '#benchmarks/agent/core.ts';
+import { summarize } from '#benchmarks/agent/core.ts';
 import type { Task } from '#benchmarks/agent/runners/contracts.ts';
+import { assertResult, type Result } from '#benchmarks/agent/schema/result.ts';
 import { localTasks } from '#benchmarks/agent/tasks/local/index.ts';
 import { publicTasks } from '#benchmarks/agent/tasks/public-sites.ts';
 import { PLAYGROUND_LABELS } from '#benchmarks/public-sites/sites/fingerprint-playground.ts';
@@ -184,6 +185,59 @@ function projectSamples(
   };
 }
 
+function loadAttempts(
+  summary: Record<string, unknown>,
+  read: ReadAttempt,
+  catalog: BenchmarkTask[],
+  part: 'A' | 'D',
+  repetitions?: number,
+) {
+  const taskIds = new Set(
+    catalog.map(({ id }) => identifier(id, `${part} task ID`)),
+  );
+  if (repetitions !== undefined) {
+    check(
+      taskIds.size === catalog.length,
+      'Part A coverage duplicate task IDs',
+    );
+  }
+  const seen = new Set<string>();
+  return list(summary.attempts, `${part} attempts`).map((value) => {
+    const entry = object(value, `${part} attempt reference`);
+    const taskId = identifier(entry.task_id, `${part} attempt task ID`);
+    check(taskIds.has(taskId), `${part} attempt (unknown task ID)`);
+    const repetition = count(entry.repetition, `${part} attempt repetition`);
+    const resultPath = `${taskId}-${repetition}/result.json`;
+    if (repetitions !== undefined) {
+      check(
+        repetition > 0 && repetition <= repetitions,
+        `Part A coverage (${taskId} repetitions)`,
+      );
+      check(
+        !seen.has(resultPath),
+        `Part A coverage (${taskId} duplicate repetition)`,
+      );
+      seen.add(resultPath);
+    } else {
+      check(repetition > 0, `${part} attempt repetition`);
+    }
+    check(entry.result === resultPath, `${part} attempt result path`);
+    const result = read(taskId, repetition);
+    assertResult(
+      result,
+      `${part} attempt result schema (${taskId} #${repetition})`,
+    );
+    check(
+      result.task_id === taskId &&
+        result.repetition === repetition &&
+        result.outcome === entry.outcome &&
+        result.reason === entry.reason,
+      `${part} attempt reference (result mismatch)`,
+    );
+    return result;
+  });
+}
+
 function projectA(
   source: unknown,
   readAttempt: ReadAttempt,
@@ -198,39 +252,13 @@ function projectA(
     repetitions > 0 && Number.isInteger(repetitions),
     `${coverage} plannedAttempts`,
   );
-  const taskIds = new Set(catalog.map(({ id }) => identifier(id, 'A task ID')));
-  check(taskIds.size === catalog.length, `${coverage} duplicate task IDs`);
-  const seen = new Set<string>();
-  const attempts = list(summary.attempts, 'A attempts').map((value) => {
-    const entry = object(value, 'A attempt reference');
-    const taskId = identifier(entry.task_id, 'A attempt task ID');
-    check(taskIds.has(taskId), 'A attempt (unknown task ID)');
-    const repetition = count(entry.repetition, 'A attempt repetition');
-    check(
-      repetition > 0 && repetition <= repetitions,
-      `${coverage} (${taskId} repetitions)`,
-    );
-    const resultPath = `${taskId}-${repetition}/result.json`;
-    check(
-      !seen.has(resultPath),
-      `${coverage} (${taskId} duplicate repetition)`,
-    );
-    seen.add(resultPath);
-    check(entry.result === resultPath, 'A attempt result path');
-    const result = readAttempt(taskId, repetition);
-    check(
-      validResult(result),
-      `A attempt result schema (${taskId} #${repetition})`,
-    );
-    check(
-      result.task_id === taskId &&
-        result.repetition === repetition &&
-        result.outcome === entry.outcome &&
-        result.reason === entry.reason,
-      'A attempt reference (result mismatch)',
-    );
-    return result;
-  });
+  const attempts = loadAttempts(
+    summary,
+    readAttempt,
+    catalog,
+    'A',
+    repetitions,
+  );
   const grouped = Map.groupBy(attempts, ({ task_id }) => task_id);
   for (const { id } of catalog) {
     check(
@@ -252,15 +280,16 @@ function projectA(
     );
   }
 
-  const runner = projectRunner(attempts[0].runner);
+  const reportedRunner = attempts[0].runner;
+  const runner = projectRunner(reportedRunner);
   check(
-    isDeepStrictEqual(runner, summary.runner),
+    isDeepStrictEqual(reportedRunner, summary.runner),
     'A summary runner (result mismatch)',
   );
   let capabilities: string[] | null = null;
   for (const result of attempts) {
     check(
-      isDeepStrictEqual(result.runner, runner),
+      isDeepStrictEqual(result.runner, reportedRunner),
       'A attempt runner (result mismatch)',
     );
     const reported = result.environment.capabilities;
@@ -563,34 +592,16 @@ type DSource = { source: unknown; read: ReadAttempt; tasks: BenchmarkTask[] };
 export function projectD({ source, read, tasks: catalog }: DSource) {
   const summary = report(source, 'D summary');
   check(summary.aborted === false, 'D summary (batch aborted)');
-  const taskIds = new Set(catalog.map(({ id }) => identifier(id, 'D task ID')));
-  const attempts = list(summary.attempts, 'D attempts').map((value) => {
-    const entry = object(value, 'D attempt reference');
-    const taskId = identifier(entry.task_id, 'D attempt task ID');
-    check(taskIds.has(taskId), 'D attempt (unknown task ID)');
-    const repetition = count(entry.repetition, 'D attempt repetition');
-    check(repetition > 0, 'D attempt repetition');
-    const resultPath = `${taskId}-${repetition}/result.json`;
-    check(entry.result === resultPath, 'D attempt result path');
-    const result = read(taskId, repetition);
-    check(
-      validResult(result),
-      `D attempt result schema (${taskId} #${repetition})`,
-    );
-    check(
-      result.task_id === taskId &&
-        result.repetition === repetition &&
-        result.outcome === entry.outcome &&
-        result.reason === entry.reason,
-      'D attempt reference (result mismatch)',
-    );
-    check(result.evaluation.type === 'public-site', 'D attempt evaluation');
-    return result;
-  });
-  check(attempts.length > 0, 'D attempts (empty)');
-  const runner = projectRunner(attempts[0].runner);
+  const attempts = loadAttempts(summary, read, catalog, 'D');
   check(
-    isDeepStrictEqual(runner, summary.runner),
+    attempts.every(({ evaluation }) => evaluation.type === 'public-site'),
+    'D attempt evaluation',
+  );
+  check(attempts.length > 0, 'D attempts (empty)');
+  const reportedRunner = attempts[0].runner;
+  const runner = projectRunner(reportedRunner);
+  check(
+    isDeepStrictEqual(reportedRunner, summary.runner),
     'D summary runner (result mismatch)',
   );
   const provenance = attempts.map((result) =>
@@ -828,6 +839,21 @@ export function updateReadme(
   );
 }
 
+function readAttemptFile(summaryPath: string, part: 'A' | 'D'): ReadAttempt {
+  return (taskId, repetition) => {
+    const path = join(
+      dirname(summaryPath),
+      `${taskId}-${repetition}`,
+      'result.json',
+    );
+    check(
+      lstatSync(path, { throwIfNoEntry: false })?.isFile(),
+      `${part} attempt file`,
+    );
+    return readJson(path, `${part} attempt`);
+  };
+}
+
 function main(args: string[]) {
   if (args.length !== 3 && args.length !== 4) {
     throw Error(
@@ -839,14 +865,7 @@ function main(args: string[]) {
   const tasks = localTasks;
   const results = projectBenchmark(
     readJson(a, 'A summary'),
-    (taskId, repetition) => {
-      const path = join(dirname(a), `${taskId}-${repetition}`, 'result.json');
-      check(
-        lstatSync(path, { throwIfNoEntry: false })?.isFile(),
-        'A local attempt file',
-      );
-      return readJson(path, 'A attempt');
-    },
+    readAttemptFile(a, 'A'),
     tasks,
     readJson(b, 'B report'),
     readJson(c, 'C report'),
@@ -854,18 +873,7 @@ function main(args: string[]) {
     d
       ? {
           source: readJson(d, 'D summary'),
-          read: (taskId, repetition) => {
-            const path = join(
-              dirname(d),
-              `${taskId}-${repetition}`,
-              'result.json',
-            );
-            check(
-              lstatSync(path, { throwIfNoEntry: false })?.isFile(),
-              'D attempt file',
-            );
-            return readJson(path, 'D attempt');
-          },
+          read: readAttemptFile(d, 'D'),
           tasks: publicTasks().map(({ id, requires }) => ({ id, requires })),
         }
       : undefined,

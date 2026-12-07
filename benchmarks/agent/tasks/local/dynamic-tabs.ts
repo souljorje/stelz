@@ -127,6 +127,7 @@ function createFixture(): Fixture {
 
 export default {
   id: 'dynamic-tabs',
+  version: 1,
   summary: 'Complete delayed actions across tabs',
   createFixture,
   requires: [],

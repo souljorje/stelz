@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 
-import { type Result, summarize } from '#benchmarks/agent/core.ts';
+import { summarize } from '#benchmarks/agent/core.ts';
+import type { Result } from '#benchmarks/agent/schema/result.ts';
 import { SITES } from '#benchmarks/public-sites/sites/index.ts';
 
 import { projectBenchmark, updateReadme } from './summary.ts';

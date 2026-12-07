@@ -33,6 +33,7 @@
   "properties": {
     "schemaVersion": { "const": 2 },
     "task_id": { "type": "string" },
+    "task_version": { "type": "integer", "minimum": 1 },
     "task": { "type": "string" },
     "agent_final_answer": { "$ref": "#/$defs/nullableString" },
     "action_history": {
@@ -75,6 +76,7 @@
       "properties": {
         "agent": { "type": "string" },
         "harness": { "type": "string" },
+        "harnessVersion": { "$ref": "#/$defs/nullableString" },
         "provider": { "$ref": "#/$defs/nullableString" },
         "model": { "type": "string" },
         "effort": { "type": "string" },

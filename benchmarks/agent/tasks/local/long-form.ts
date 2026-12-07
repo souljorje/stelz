@@ -109,6 +109,7 @@ function createFixture(): Fixture {
 
 export default {
   id: 'long-form',
+  version: 1,
   summary: 'Enter and confirm multiline text',
   createFixture,
   requires: [],

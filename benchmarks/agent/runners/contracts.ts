@@ -13,6 +13,7 @@ type Instruction = (context: {
 
 export type Task = {
   id: string;
+  version: number;
   summary?: string;
   createFixture?: () => Fixture;
   startUrl?: string;
@@ -65,6 +66,7 @@ export type AgentRun = {
 
 export type AgentAdapter = {
   harness: string;
+  harnessVersion?: string | null;
   provider: string | null;
   run(input: {
     instruction: string;

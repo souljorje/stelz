@@ -32,14 +32,16 @@ import {
   LifecycleFailure,
   type McpConfig,
   type NumberedStep,
-  type RunStatus,
   type StackFactory,
   type Task,
   type TrajectoryStep,
   type Usage,
 } from '#benchmarks/agent/runners/contracts.ts';
-import resultSchema from '#benchmarks/agent/schema/result.schema.json';
-import { Ajv2020 } from '#benchmarks/agent/schema/validator.ts';
+import {
+  assertResult,
+  type Result,
+  schemaVersion,
+} from '#benchmarks/agent/schema/result.ts';
 import {
   publicAgentTools,
   publicOutOfScopeTool,
@@ -48,63 +50,10 @@ import { pending } from '#benchmarks/public-sites/site.ts';
 import {
   classifyOutcome,
   reportEnvironment,
-  type RunOutcome,
   writeReportPair,
 } from '#benchmarks/shared/run-report.ts';
 
-const schemaVersion = 2;
 const recorder = join(import.meta.dir, 'recorder/mcp-proxy.ts');
-const ajv = new Ajv2020();
-export const validResult = ajv.compile<Result>(resultSchema);
-
-export type Result = {
-  schemaVersion: number;
-  task_id: string;
-  task: string;
-  agent_final_answer: string | null;
-  action_history: {
-    step: number;
-    phase: number;
-    tool: string;
-    arguments: Record<string, unknown>;
-    action_status: 'SUCCESS' | 'FAILED';
-    durationMs: number;
-    observationBytes: number;
-    observationImages: number;
-    screenshot: string | null;
-  }[];
-  repetition: number;
-  runner: Record<
-    'agent' | 'harness' | 'provider' | 'model' | 'effort' | 'stack',
-    string | null
-  >;
-  environment: Record<string, unknown> & { capabilities: string[] | null };
-  outcome: RunOutcome;
-  reason: string | null;
-  evaluation: { type: string; checks: Record<string, boolean> };
-  publicSite?: PublicVerdict;
-  timing: { startedAt: string; elapsedMs: number };
-  usage?: Usage;
-  metrics: {
-    observationBytes: number;
-    observationImages: number;
-    humanInterventions: number | null;
-  };
-  phases: {
-    status: RunStatus | 'not_run';
-    harnessRef: string | null;
-    durationMs: number | null;
-  }[];
-  lifecycle: Record<string, unknown>[];
-  rankingExclusions: string[];
-  issues: string[];
-  cleanup: {
-    browserStopped: boolean | null;
-    agentCleanedUp: boolean | null;
-    workspaceRemoved: boolean | null;
-  };
-};
-
 export type BatchInput = {
   tasks: Task[];
   repetitions: number;
@@ -623,6 +572,7 @@ async function attempt(
   const result: Result = {
     schemaVersion,
     task_id: task.id,
+    task_version: task.version,
     task: instructions.join('\n\n'),
     agent_final_answer: answer,
     action_history: history,
@@ -630,6 +580,7 @@ async function attempt(
     runner: {
       ...input.runner,
       harness: agent.harness,
+      harnessVersion: agent.harnessVersion ?? null,
       provider: agent.provider,
     },
     environment,
@@ -650,11 +601,7 @@ async function attempt(
     issues: [...new Set(issues)],
     cleanup,
   };
-  if (!validResult(result)) {
-    throw Error(
-      `Invalid result for ${task.id}: ${ajv.errorsText(validResult.errors)}.`,
-    );
-  }
+  assertResult(result, `result (${task.id} #${repetition})`);
   const paths = writeReportPair(
     join(base, 'result'),
     result,

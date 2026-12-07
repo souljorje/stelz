@@ -31,6 +31,7 @@ import {
   LifecycleFailure,
   type Task,
 } from '#benchmarks/agent/runners/contracts.ts';
+import { type Result, validResult } from '#benchmarks/agent/schema/result.ts';
 import { downloadName } from '#benchmarks/agent/tasks/local/download.ts';
 import { localTasks } from '#benchmarks/agent/tasks/local/index.ts';
 import { report, section } from '#benchmarks/agent/tasks/local/long-form.ts';
@@ -44,13 +45,7 @@ import {
   publicTasks,
 } from '#benchmarks/agent/tasks/public-sites.ts';
 
-import {
-  type BatchInput,
-  type Result,
-  runBatch,
-  summarize,
-  validResult,
-} from './core.ts';
+import { type BatchInput, runBatch, summarize } from './core.ts';
 
 const tasks: Record<string, Task> = Object.fromEntries(
   localTasks.map((task) => [task.id, task]),

@@ -51,6 +51,7 @@ function createFixture(): Fixture {
 
 export default {
   id: 'download',
+  version: 1,
   summary: 'Read a downloaded file',
   createFixture,
   requires: ['file-download'],

@@ -50,6 +50,7 @@ function createFixture(): Fixture {
 
 export default {
   id: 'shortcut',
+  version: 1,
   summary: 'Send an exact key combination',
   createFixture,
   requires: ['key-combination'],

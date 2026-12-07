@@ -1,5 +1,5 @@
-import type { Result } from '#benchmarks/agent/core.ts';
 import type { Task } from '#benchmarks/agent/runners/contracts.ts';
+import type { Result } from '#benchmarks/agent/schema/result.ts';
 // Evaluate fixture state before writing the report.
 import {
   classifyOutcome,

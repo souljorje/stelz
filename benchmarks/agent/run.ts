@@ -91,14 +91,21 @@ async function main(args: string[]) {
   process.on('SIGINT', onInt);
   process.on('SIGTERM', onTerm);
   try {
-    const gitCommit =
-      (await command(['git', 'rev-parse', 'HEAD']).catch(() => '')).trim() ||
-      null;
+    const [gitCommit, harnessVersion] = await Promise.all(
+      [
+        ['git', 'rev-parse', 'HEAD'],
+        ['bb', '--version'],
+      ].map(
+        async (args) => (await command(args).catch(() => '')).trim() || null,
+      ),
+    );
+    const agent =
+      adapters.agents[config.agent as keyof typeof adapters.agents]();
     const { exitCode } = await runBatch({
       tasks: config.tasks,
       repetitions: config.repetitions,
       timeoutMs: config.timeoutSeconds * 1000,
-      agent: adapters.agents[config.agent as keyof typeof adapters.agents](),
+      agent: { ...agent, harnessVersion },
       createStack:
         adapters.stacks[config.stack as keyof typeof adapters.stacks],
       runner: {
