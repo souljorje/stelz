@@ -407,8 +407,8 @@ export function bbOpenCode({
       signal,
       omitFinalAnswer,
     }) {
-      const deadline = performance.now() + timeoutMs;
-      const eventDeadline = Date.now() + timeoutMs;
+      const deadline = performance.now() + (timeoutMs ?? 300_000);
+      const eventDeadline = Date.now() + (timeoutMs ?? 300_000);
       const noThread = (status: AgentRun['status']): AgentRun => ({
         status,
         finalAnswer: null,

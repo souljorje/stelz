@@ -11,12 +11,23 @@ import {
   releaseControl,
 } from '#benchmarks/agent/evaluators/public-site.ts';
 import {
+  neal,
+  nealLevel,
+  nealTools,
+  onNealOrigin,
+} from '#benchmarks/agent/tasks/neal.ts';
+import {
   publicAgentTools,
   publicReadTools,
   publicRules,
   publicTransportTools,
 } from '#benchmarks/agent/tasks/public-sites.ts';
-import { textResult, uuid } from '#benchmarks/public-sites/check-site.ts';
+import {
+  humanChallenge,
+  observePage,
+  textResult,
+  uuid,
+} from '#benchmarks/public-sites/check-site.ts';
 import type { ToolReply } from '#benchmarks/public-sites/run.ts';
 import { profileLauncher, ready } from '#benchmarks/shared/profile-launcher.ts';
 import { readReportRuntime } from '#benchmarks/shared/run-report.ts';
@@ -341,6 +352,49 @@ export function createStelzStack(
     }
   }
 
+  async function readLevel() {
+    const signal = AbortSignal.timeout(publicReadMarginMs);
+    await verifyUncontrolled('phaseAgentReleased', { signal });
+    try {
+      return await connect(
+        mcpCommand('profile_acquire,tab_snapshot,profile_release'),
+        'stelz-benchmark-neal-read',
+        signal,
+        async (client) => {
+          routeProfileTools(client, profileId);
+          const request = async (
+            name: string,
+            args: Record<string, unknown> = {},
+          ) => {
+            signal.throwIfAborted();
+            return (await client.callTool(
+              { name, arguments: args },
+              undefined,
+              {
+                signal,
+                timeout: publicReadMarginMs,
+              },
+            )) as ToolReply;
+          };
+          const status = textResult(await request('profile_acquire'));
+          try {
+            if (!sameReadyBrowser(status)) {
+              return null;
+            }
+            const page = await observePage(request, publicTabId);
+            return onNealOrigin(page.url) && !humanChallenge(page.nodes)
+              ? nealLevel(page.nodes)
+              : null;
+          } finally {
+            await releaseControl(client, 2000);
+          }
+        },
+      );
+    } finally {
+      await verifyUncontrolled('phaseEvidenceReleased', { timeout: 2000 });
+    }
+  }
+
   async function capturePhaseScreenshot(steps: readonly NumberedStep[]) {
     const step = steps.findLast(
       ({ tool, arguments: args }) =>
@@ -460,6 +514,7 @@ export function createStelzStack(
       }
       instanceId = status.instanceId!;
       if (isPublic) {
+        const open = task.id === neal.id;
         if (anyProfileAllowsScripts(home!)) {
           throw Error('Scripts are still on.');
         }
@@ -472,14 +527,22 @@ export function createStelzStack(
         }
         return {
           name: 'stelz',
-          command: mcpCommand(publicTransportTools.join(',')),
-          tools: publicAgentTools,
-          evaluatePublicSite,
+          command: mcpCommand(
+            (open
+              ? [...nealTools, 'profile_release']
+              : publicTransportTools
+            ).join(','),
+          ),
+          tools: open ? nealTools : publicAgentTools,
+          ...(open
+            ? { readLevel, nealTarget: { profileId, tabId: publicTabId } }
+            : { evaluatePublicSite }),
           humanHandoff: publicHandoff,
           instructions: [
             `Call profile_acquire with profileId "${profileId}".`,
             'Pass that profileId and the returned controlHandle to each tab tool.',
             `The initial tab and target tab are both "${publicTabId}".`,
+            ...(open ? [`Game URL ${neal.startUrl}`] : []),
           ].join('\n'),
         };
       }

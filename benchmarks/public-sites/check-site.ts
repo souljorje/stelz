@@ -132,7 +132,7 @@ async function confirmHuman(
   }
 }
 
-function scalarLabel(text: string) {
+export function scalarLabel(text: string) {
   // Playwright uses YAML double quotes for values and single quotes for keys.
   const scalar =
     /^-\s+(?:'(?:''|[^'])*'|[\w-]+(?:\s+"(?:[^"\\]|\\.)*")?(?:\s+\[[^\]]*\])*)\s*:\s*(.*)$/.exec(

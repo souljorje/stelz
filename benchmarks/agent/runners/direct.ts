@@ -218,8 +218,11 @@ async function launch(
     detached: true,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  const timeout = AbortSignal.timeout(Math.max(1, timeoutMs));
-  const stop = AbortSignal.any([signal, timeout]);
+  const timeout =
+    timeoutMs === null
+      ? undefined
+      : AbortSignal.timeout(Math.max(1, timeoutMs));
+  const stop = timeout ? AbortSignal.any([signal, timeout]) : signal;
   const exits = new AbortController();
   const interrupted = stop.aborted
     ? Promise.resolve(null)
@@ -261,7 +264,7 @@ async function launch(
       }),
     interrupted,
   ]);
-  const timedOut = timeout.aborted;
+  const timedOut = timeout?.aborted;
   exits.abort();
   let cleanedUp = !child.pid;
   if (child.pid) {

@@ -1,5 +1,6 @@
 // Generic runner core. Adapters supply the agent and the browser stack. See README.md.
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -32,6 +33,12 @@ import {
   schemaVersion,
 } from '#benchmarks/agent/schema/result.ts';
 import {
+  monitorNeal,
+  neal,
+  type NealTarget,
+  nealTools,
+} from '#benchmarks/agent/tasks/neal.ts';
+import {
   publicAgentTools,
   publicOutOfScopeTool,
 } from '#benchmarks/agent/tasks/public-sites.ts';
@@ -63,12 +70,18 @@ const preamble = (name: string) =>
     'End with a short final answer that states the result read on the page.',
   ].join('\n');
 
-const recorded = (mcp: McpConfig, prefix: string, publicSite?: string) => [
+const recorded = (
+  mcp: McpConfig,
+  prefix: string,
+  publicSite?: string,
+  target?: NealTarget,
+) => [
   process.execPath,
   '--no-env-file',
   recorder,
   prefix,
   ...(publicSite ? [`--public-site=${publicSite}`] : []),
+  ...(target ? [target.profileId, target.tabId] : []),
   '--',
   ...mcp.command,
 ];
@@ -131,6 +144,11 @@ async function attempt(
 ): Promise<Result> {
   const { agent, signal } = input;
   const isPublic = task.evaluation.type === 'public-site';
+  const open = task.id === neal.id;
+  const permittedTools = open ? nealTools : publicAgentTools;
+  let progress:
+    ReturnType<ReturnType<typeof monitorNeal>['finish']> | undefined;
+  let finalLevel: number | null = null;
   let publicSite: PublicVerdict | undefined = isPublic
     ? pending('The page check did not run.')
     : undefined;
@@ -188,6 +206,8 @@ async function attempt(
       const {
         fileReferences = {},
         humanHandoff,
+        nealTarget,
+        readLevel,
         capturePhaseScreenshot,
         evaluatePublicSite,
         ...mcp
@@ -220,6 +240,10 @@ async function attempt(
           break;
         }
         const recording = prefix + index;
+        const progressFile = recording + '.progress.jsonl';
+        const monitor = open
+          ? monitorNeal(progressFile, remaining, signal)
+          : undefined;
         const evidence = join(base, `phase-${index + 1}`);
         stage = 'agent';
         const runBegin = performance.now();
@@ -234,19 +258,37 @@ async function attempt(
             ].join('\n'),
             mcp: {
               ...mcp,
-              command: recorded(mcp, recording, isPublic ? task.id : undefined),
+              command: recorded(
+                mcp,
+                recording,
+                isPublic ? task.id : undefined,
+                nealTarget,
+              ),
             },
             model: input.runner.model,
             effort: input.runner.effort,
-            timeoutMs: remaining,
+            timeoutMs: monitor ? null : remaining,
             workspace,
             phase: index,
             evidence,
             title: `${task.id} #${repetition} phase ${index + 1}`,
-            signal,
+            signal: monitor?.signal ?? signal,
             omitFinalAnswer: true,
           });
         } finally {
+          if (monitor) {
+            progress = monitor.finish(phase.run?.status);
+            if (!progress.readable) {
+              issues.push('open_evidence_unavailable');
+            }
+            if (existsSync(progressFile)) {
+              writeFileSync(
+                join(base, 'progress.jsonl'),
+                readFileSync(progressFile),
+                { mode: 0o600 },
+              );
+            }
+          }
           phase.durationMs = Math.round(performance.now() - runBegin);
           phase.recording = readTrajectory(
             recordingPath(recording),
@@ -259,6 +301,14 @@ async function attempt(
         }
         const { run } = phase;
         phase.status = signal.aborted ? 'interrupted' : run.status;
+        if (
+          progress?.stopReason === 'stalled' ||
+          progress?.stopReason === 'setup_failed'
+        ) {
+          phase.status = 'timeout';
+        } else if (progress?.stopReason === 'left-page') {
+          phase.status = 'failed';
+        }
         issues.push(...(run.issues ?? []));
         cleanup.agentCleanedUp =
           (cleanup.agentCleanedUp ?? true) && run.cleanedUp;
@@ -274,7 +324,7 @@ async function attempt(
         }
         if (isPublic) {
           if (
-            phase.recording.some(({ tool }) => !publicAgentTools.includes(tool))
+            phase.recording.some(({ tool }) => !permittedTools.includes(tool))
           ) {
             issues.push('out_of_scope_tool');
           }
@@ -284,29 +334,40 @@ async function attempt(
           );
           if (!run.cleanedUp) {
             publicSite = pending('Agent cleanup is unverified.');
-          } else if (!navigated) {
-            publicSite = pending('The agent did not confirm navigation.');
-          } else if (phase.status !== 'interrupted') {
+          } else if (open || navigated) {
+            if (!open && phase.status === 'interrupted') {
+              break;
+            }
             try {
-              if (!evaluatePublicSite) {
+              if (open && readLevel) {
+                finalLevel = await readLevel();
+              } else if (evaluatePublicSite) {
+                publicSite = await evaluatePublicSite(task, deadline);
+              } else {
                 throw Error('Public site evaluation is unavailable.');
               }
-              publicSite = await evaluatePublicSite(task, deadline);
             } catch (error) {
               if (error instanceof LifecycleFailure) {
                 lifecycle.push(error.evidence);
-                if (error.message === 'script_revocation_unverified') {
-                  issues.push('script_revocation_unverified');
-                  publicSite = pending('Script revocation is unverified.');
-                } else {
-                  issues.push('phase_control_unverified');
-                  publicSite = pending('Control release is unverified.');
-                }
-              } else if (!signal.aborted) {
+                const revocationFailed =
+                  error.message === 'script_revocation_unverified';
+                issues.push(
+                  revocationFailed
+                    ? 'script_revocation_unverified'
+                    : 'phase_control_unverified',
+                );
+                publicSite = pending(
+                  revocationFailed
+                    ? 'Script revocation is unverified.'
+                    : 'Control release is unverified.',
+                );
+              } else if (open || !signal.aborted) {
                 issues.push('public_site_read_failed');
                 publicSite = pending('The read-only page check failed.');
               }
             }
+          } else {
+            publicSite = pending('The agent did not confirm navigation.');
           }
           break;
         }
@@ -397,7 +458,7 @@ async function attempt(
       ...step,
       phase,
       tool:
-        isPublic && !publicAgentTools.includes(tool)
+        isPublic && !permittedTools.includes(tool)
           ? publicOutOfScopeTool
           : tool,
       arguments: isPublic ? {} : args,
@@ -422,7 +483,7 @@ async function attempt(
     );
   }
   await setImmediate();
-  if (started && signal.aborted) {
+  if (started && signal.aborted && !open) {
     current.status = 'interrupted';
   }
   const exclusions = new Set(
@@ -477,9 +538,24 @@ async function attempt(
         );
       }, 0) + (sum(runs, (run) => run.humanInterventions) ?? 0),
   };
-  const pageComplete =
-    !signal.aborted &&
-    (publicSite?.verdict === 'PASS' || publicSite?.verdict === 'FAIL');
+  const openTask: Result['openTask'] = open
+    ? {
+        stopReason:
+          progress?.stopReason ??
+          (signal.aborted ? 'operator_interrupt' : 'setup_failed'),
+        elapsedMs: progress?.elapsedMs ?? 0,
+        toolCalls: progress?.toolCalls ?? history.length,
+        finalLevel,
+        highestLevel:
+          finalLevel === null
+            ? (progress?.highestLevel ?? null)
+            : Math.max(finalLevel, progress?.highestLevel ?? 0),
+      }
+    : undefined;
+  const pageComplete = open
+    ? finalLevel !== null
+    : !signal.aborted &&
+      (publicSite?.verdict === 'PASS' || publicSite?.verdict === 'FAIL');
   const { outcome, reason, checks } = publicSite
     ? {
         outcome: classifyOutcome(
@@ -508,7 +584,7 @@ async function attempt(
     outcome,
     reason,
     evaluation: { type: task.evaluation.type, checks },
-    ...(publicSite && { publicSite }),
+    ...(openTask ? { openTask } : publicSite && { publicSite }),
     timing: { startedAt, elapsedMs },
     ...(usage && { usage }),
     metrics,
@@ -531,15 +607,19 @@ async function attempt(
       `# ${task.id} #${repetition}`,
       '',
       `Outcome **${outcome}**${reason ? ` (${reason})` : ''}.`,
-      ...(publicSite
+      ...(openTask
         ? [
-            `Page verdict **${publicSite.verdict}**. ${publicSite.reason}`,
-            ...(publicSite.score === undefined
-              ? []
-              : [`Score ${publicSite.score}.`]),
-            `Agent phase ${phases[0]!.status}.`,
+            `Final level ${openTask.finalLevel ?? 'unavailable'}. Stop reason ${openTask.stopReason}.`,
           ]
-        : []),
+        : publicSite
+          ? [
+              `Page verdict **${publicSite.verdict}**. ${publicSite.reason}`,
+              ...(publicSite.score === undefined
+                ? []
+                : [`Score ${publicSite.score}.`]),
+              `Agent phase ${phases[0]!.status}.`,
+            ]
+          : []),
       `Steps ${history.length}. Observation bytes ${result.metrics.observationBytes}. Images ${result.metrics.observationImages}. ` +
         `Tokens ${usage?.totalTokens ?? 'unavailable'}. Elapsed ${(elapsedMs / 1000).toFixed(1)} s.`,
       ...(result.issues.length ? [`Issues ${result.issues.join(', ')}.`] : []),
@@ -624,6 +704,9 @@ export function summarize(attempts: Sample[]) {
 }
 
 export async function runBatch(input: BatchInput) {
+  if (input.repetitions !== 1 && input.tasks.some(({ id }) => id === neal.id)) {
+    throw Error('Use one repetition for the open public task.');
+  }
   const directory = realpathSync(reportDirectory('agent-', input.outputRoot));
   const results: Result[] = [];
   let aborted = false;

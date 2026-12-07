@@ -128,6 +128,33 @@
         "tokenIssued": { "type": "boolean" }
       }
     },
+    "openTask": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stopReason",
+        "elapsedMs",
+        "toolCalls",
+        "highestLevel",
+        "finalLevel"
+      ],
+      "properties": {
+        "stopReason": {
+          "enum": [
+            "setup_failed",
+            "stalled",
+            "left-page",
+            "operator_interrupt",
+            "agent_completed",
+            "agent_failed"
+          ]
+        },
+        "elapsedMs": { "$ref": "#/$defs/count" },
+        "toolCalls": { "$ref": "#/$defs/count" },
+        "highestLevel": { "$ref": "#/$defs/nullableCount" },
+        "finalLevel": { "$ref": "#/$defs/nullableCount" }
+      }
+    },
     "timing": {
       "type": "object",
       "additionalProperties": false,

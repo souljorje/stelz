@@ -2,6 +2,7 @@
 import { resolve } from 'node:path';
 
 import type { PublicVerdict } from '#benchmarks/agent/evaluators/public-site.ts';
+import type { NealTarget } from '#benchmarks/agent/tasks/neal.ts';
 
 export const root = resolve(import.meta.dir, '../../..');
 
@@ -75,7 +76,7 @@ export type AgentAdapter = {
     mcp: McpConfig;
     model: string;
     effort: string;
-    timeoutMs: number;
+    timeoutMs: number | null;
     workspace: string;
     evidence?: string;
     phase?: number;
@@ -88,6 +89,8 @@ export type AgentAdapter = {
 export type BrowserTarget = McpConfig & {
   fileReferences?: Record<string, string>;
   humanHandoff?: boolean;
+  nealTarget?: NealTarget;
+  readLevel?: () => Promise<number | null>;
   capturePhaseScreenshot?: (
     steps: readonly NumberedStep[],
   ) => Promise<PhaseScreenshot | null>;

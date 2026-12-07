@@ -6,6 +6,7 @@ import { constants } from 'node:os';
 import { finished } from 'node:stream/promises';
 
 import type { TrajectoryStep } from '#benchmarks/agent/runners/contracts.ts';
+import type { NealEvent } from '#benchmarks/agent/tasks/neal.ts';
 import { parseToolText } from '#tests/helpers/mcp-client.ts';
 
 import { redactArguments, sensitiveStrings } from './redactions.ts';
@@ -88,8 +89,20 @@ async function main([prefix, ...command]: string[]) {
   const siteId = command[0]?.startsWith(publicFlag)
     ? command.shift()!.slice(publicFlag.length)
     : null;
+  const candidate = siteId
+    ? await import('#benchmarks/agent/tasks/neal.ts')
+    : null;
+  const open = candidate && candidate.neal.id === siteId ? candidate : null;
+  const nealTarget = open
+    ? { profileId: command.shift()!, tabId: command.shift()! }
+    : undefined;
   const [separator, executable, ...args] = command;
-  if (!prefix || separator !== '--' || !executable) {
+  if (
+    !prefix ||
+    separator !== '--' ||
+    !executable ||
+    (nealTarget && (!nealTarget.profileId || !nealTarget.tabId))
+  ) {
     throw Error(
       'Usage: mcp-proxy.ts <prefix> [--public-site=ID] -- <command...>',
     );
@@ -97,11 +110,15 @@ async function main([prefix, ...command]: string[]) {
   const publicSite = siteId
     ? await import('#benchmarks/agent/tasks/public-sites.ts')
     : null;
-  const inScope = publicSite?.publicScope(siteId!);
+  const inScope = open
+    ? open.nealScope(nealTarget!)
+    : publicSite?.publicScope(siteId!);
+  const permitted = open?.nealTools ?? publicSite?.publicAgentTools;
   const trajectory = recordingPath(prefix);
   const requests = new Map<Id, Call | null>();
   const secrets = new Set<string>();
   let trajectoryFailed = false;
+  let leftPage = false;
   let acquired:
     | {
         id: Id;
@@ -117,6 +134,47 @@ async function main([prefix, ...command]: string[]) {
   let releaseId: string | undefined;
   let released = false;
   let shutdown: ReturnType<typeof setTimeout> | undefined;
+  function mark(type: NealEvent['type'], level?: number) {
+    if (!open) {
+      return;
+    }
+    try {
+      appendFileSync(
+        prefix + '.progress.jsonl',
+        JSON.stringify({
+          type,
+          at: open.nealNow(),
+          ...(level === undefined ? {} : { level }),
+        }) + '\n',
+        { mode: 0o600 },
+      );
+    } catch {
+      trajectoryFailed = true;
+    }
+  }
+
+  function observeNeal(
+    data:
+      { url?: unknown; snapshot?: unknown; truncated?: unknown } | undefined,
+  ) {
+    if (!open) {
+      return;
+    }
+    if (
+      typeof data?.url === 'string' &&
+      !open.onNealOrigin(data.url) &&
+      !leftPage
+    ) {
+      leftPage = true;
+      mark('left-page');
+    }
+    const nodes = open.nealObservation(data);
+    const level = nodes ? open.nealLevel(nodes) : null;
+    if (level !== null) {
+      mark('level', level);
+    }
+    return nodes;
+  }
   function remember(...values: unknown[]) {
     if (publicSite) {
       return;
@@ -158,10 +216,19 @@ async function main([prefix, ...command]: string[]) {
         ? (value as Record<string, unknown>)
         : {};
     const name = message.params.name;
-    const actsOnPage = name === 'tab_click' || name === 'tab_scroll';
+    const actsOnPage =
+      name === 'tab_click' ||
+      name === 'tab_scroll' ||
+      (open &&
+        name.startsWith('tab_') &&
+        name !== 'tab_navigate' &&
+        name !== 'tab_snapshot');
+    mark('call');
     const allowed =
       !inScope ||
       (!guard &&
+        !leftPage &&
+        (!open || ![...requests.values()].some(Boolean)) &&
         (name !== 'profile_acquire' ||
           (typeof args.profileId === 'string' &&
             (!acquired ||
@@ -170,7 +237,7 @@ async function main([prefix, ...command]: string[]) {
         inScope(name, args));
     requests.set(message.id, {
       tool:
-        publicSite && !publicSite.publicAgentTools.includes(name)
+        publicSite && !permitted?.includes(name)
           ? publicSite.publicOutOfScopeTool
           : name,
       arguments: publicSite ? {} : args,
@@ -222,7 +289,13 @@ async function main([prefix, ...command]: string[]) {
     if (publicSite && success && call.tool === 'tab_navigate') {
       const data = toolData(message);
       navigated =
-        data?.ok === true && publicSite.reachedPublicPage(siteId!, data.url);
+        data?.ok === true &&
+        (open
+          ? open.onNealOrigin(data.url)
+          : publicSite.reachedPublicPage(siteId!, data.url));
+      if (open && navigated) {
+        mark('navigation');
+      }
       success = navigated;
     }
     const durationMs = Math.round(performance.now() - call.began);
@@ -368,12 +441,11 @@ async function main([prefix, ...command]: string[]) {
             !process.stdin.readableEnded &&
             !output.destroyed
           ) {
+            const data = toolData(message, parseToolText);
             if (
-              publicSite.clearPublicSnapshot(
-                siteId!,
-                toolData(message, parseToolText),
-                humanHandoff,
-              )
+              open
+                ? observeNeal(data)
+                : publicSite.clearPublicSnapshot(siteId!, data, humanHandoff)
             ) {
               send(action);
             } else {
@@ -398,10 +470,24 @@ async function main([prefix, ...command]: string[]) {
           }
           sendRelease();
         }
+        const tracked = message.id == null ? null : requests.get(message.id);
+        if (open && tracked?.tool.startsWith('tab_')) {
+          const data = toolData(message, parseToolText);
+          if (
+            tracked.tool !== 'tab_navigate' ||
+            !open.onNealOrigin(data?.url)
+          ) {
+            observeNeal(data?.observation ?? data);
+          }
+          if (leftPage) {
+            rejectCall(message.id!, 'The tab left the game origin.');
+            return;
+          }
+        }
         fromServer(message);
         if (Array.isArray(message.result?.tools)) {
           message.result.tools = message.result.tools.filter(({ name }) =>
-            publicSite.publicAgentTools.includes(name),
+            permitted?.includes(name),
           );
         }
         if (typeof message.result?.instructions === 'string') {

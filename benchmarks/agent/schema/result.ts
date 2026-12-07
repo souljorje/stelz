@@ -4,6 +4,7 @@ import type { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validatio
 
 import type { PublicVerdict } from '#benchmarks/agent/evaluators/public-site.ts';
 import type { RunStatus, Usage } from '#benchmarks/agent/runners/contracts.ts';
+import type { NealResult } from '#benchmarks/agent/tasks/neal.ts';
 import type { RunOutcome } from '#benchmarks/shared/run-report.ts';
 
 import resultSchema from './result.schema.json';
@@ -58,6 +59,7 @@ export type Result = {
   reason: string | null;
   evaluation: { type: string; checks: Record<string, boolean> };
   publicSite?: PublicVerdict;
+  openTask?: NealResult;
   timing: { startedAt: string; elapsedMs: number };
   usage?: Usage;
   metrics: {

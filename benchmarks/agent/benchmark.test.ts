@@ -38,6 +38,7 @@ import {
   username,
 } from '#benchmarks/agent/tasks/local/session-restart.ts';
 import { shortcut } from '#benchmarks/agent/tasks/local/shortcut.ts';
+import { neal, nealNow } from '#benchmarks/agent/tasks/neal.ts';
 import {
   publicOutOfScopeTool,
   publicTasks,
@@ -754,7 +755,7 @@ test('the core validates and reports two phases with an exact restart and privat
         );
         expect(instruction).not.toContain('{{');
         if (!index) {
-          deadline = timeoutMs;
+          deadline = timeoutMs!;
           await Bun.sleep(5);
         } else {
           expect(timeoutMs).toBeLessThan(deadline);
@@ -862,6 +863,56 @@ test('extra harness tools fail an otherwise complete fixture', async () => {
       expect(result.outcome).toBe('incomplete');
       expect(result.issues).toContain('harness_loaded_extras');
       expect(result.phases[0]?.loadedExtras).toEqual(['other_mcp_server']);
+    },
+  );
+});
+
+test('Neal reads the final level privately after an operator interruption', async () => {
+  const controller = new AbortController();
+  let runnerReturned = false;
+  await checkBatch(
+    {
+      tasks: [neal],
+      signal: controller.signal,
+      createStack() {
+        const stack = fakeStack();
+        return {
+          ...stack,
+          async start(task) {
+            return {
+              ...(await stack.start(task)),
+              readLevel: async () => {
+                expect(runnerReturned).toBe(true);
+                return 4;
+              },
+            };
+          },
+        };
+      },
+      async run({ mcp, timeoutMs }) {
+        expect(timeoutMs).toBeNull();
+        const at = nealNow();
+        writeFileSync(
+          mcp.command[3] + '.progress.jsonl',
+          [
+            { type: 'navigation', at },
+            { type: 'level', level: 3, at },
+          ]
+            .map((event) => JSON.stringify(event) + '\n')
+            .join(''),
+        );
+        controller.abort('test interruption');
+        runnerReturned = true;
+        return done;
+      },
+    },
+    (result) => {
+      expect(result.openTask).toMatchObject({
+        stopReason: 'operator_interrupt',
+        highestLevel: 4,
+        finalLevel: 4,
+      });
+      expect(result.phases[0]?.status).toBe('interrupted');
     },
   );
 });
