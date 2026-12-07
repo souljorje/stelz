@@ -3,13 +3,14 @@ import { once } from 'node:events';
 import {
   appendFileSync,
   mkdirSync,
-  readlinkSync,
+  readFileSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import { recorderPidsPath } from '#benchmarks/agent/recorder/mcp-proxy.ts';
 import { claudeCode } from '#benchmarks/agent/runners/harnesses/claude-code.ts';
 import { codex } from '#benchmarks/agent/runners/harnesses/codex.ts';
 import type {
@@ -19,7 +20,6 @@ import type {
 import { openCode } from '#benchmarks/agent/runners/harnesses/opencode.ts';
 import { pi } from '#benchmarks/agent/runners/harnesses/pi.ts';
 import { writeReportJson } from '#benchmarks/shared/run-report.ts';
-import { readDarwinPidInfo } from '#src/runtime/darwin-process.ts';
 
 import type { AgentAdapter, AgentRun } from './contracts.ts';
 
@@ -61,93 +61,37 @@ function signalGroup(pid: number, signal: NodeJS.Signals | 0) {
   }
 }
 
-// Darwin's PROC_PIDVNODEPATHINFO holds two vnode paths with 152-byte headers.
-const vnodeHeader = 152;
-const vnodePath = 1024;
-const vnodeInfo = Buffer.alloc(2 * (vnodeHeader + vnodePath));
-
-function processDirectory(pid: number) {
-  if (process.platform === 'darwin') {
-    if (readDarwinPidInfo(pid, 9, vnodeInfo)) {
-      const end = vnodeInfo.indexOf(0, vnodeHeader);
-      return vnodeInfo.toString(
-        'utf8',
-        vnodeHeader,
-        end < 0 ? vnodeHeader + vnodePath : end,
-      );
-    }
-    return;
-  }
+function recordedPids(prefix: string) {
   try {
-    return readlinkSync('/proc/' + pid + '/cwd');
-  } catch {
-    return;
+    return [
+      ...new Set(
+        readFileSync(recorderPidsPath(prefix), 'utf8')
+          .trim()
+          .split('\n')
+          .map((line) => {
+            const pid = Number(line);
+            if (!Number.isSafeInteger(pid) || pid <= 0) {
+              throw Error('Invalid benchmark process record.');
+            }
+            return pid;
+          }),
+      ),
+    ];
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return [];
+    }
+    throw error;
   }
 }
 
-function workspaceProcesses(
-  pid: number,
-  workspace: string,
-  recorderPrefix?: string,
-  known = new Set<number>(),
-) {
-  const command = Bun.spawnSync(
-    ['/bin/ps', '-axo', 'pid=,ppid=,pgid=,command='],
-    {
-      stdout: 'pipe',
-      stderr: 'ignore',
-      timeout: 3000,
-    },
-  );
-  if (command.exitCode !== 0) {
-    throw Error('Process listing failed.');
+function running(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== 'ESRCH';
   }
-  const processes = command.stdout
-    .toString()
-    .split('\n')
-    .flatMap((line) => {
-      const row = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/.exec(line);
-      return row
-        ? [
-            {
-              pid: Number(row[1]),
-              parent: Number(row[2]),
-              group: Number(row[3]),
-              argv: row[4]!,
-            },
-          ]
-        : [];
-    });
-  const owned = new Set(
-    processes
-      .filter(
-        (entry) =>
-          entry.group === pid ||
-          known.has(entry.pid) ||
-          entry.argv.includes(workspace) ||
-          (!!recorderPrefix && entry.argv.includes(recorderPrefix)),
-      )
-      .map((entry) => entry.pid),
-  );
-  for (let previous = -1; owned.size !== previous;) {
-    previous = owned.size;
-    for (const entry of processes) {
-      if (owned.has(entry.parent) || entry.parent === pid) {
-        owned.add(entry.pid);
-      }
-    }
-  }
-  for (const entry of processes) {
-    const cwd = processDirectory(entry.pid);
-    if (
-      cwd === workspace ||
-      cwd?.startsWith(workspace + '/') ||
-      cwd === workspace + ' (deleted)'
-    ) {
-      owned.add(entry.pid);
-    }
-  }
-  return owned;
 }
 
 export async function stopGroup(pid: number) {
@@ -170,6 +114,7 @@ export async function stopGroup(pid: number) {
 async function launch(
   harness: Harness,
   input: Parameters<AgentAdapter['run']>[0],
+  contextWindow?: number,
 ): Promise<AgentRun> {
   const { evidence, effort, instruction, model, signal, timeoutMs, workspace } =
     input;
@@ -180,18 +125,12 @@ async function launch(
   if (signal.aborted) {
     return { status: 'interrupted', cleanedUp: true };
   }
-  const extras = harness.inspect?.() ?? [];
-  if (extras.length) {
-    return {
-      status: 'failed',
-      cleanedUp: true,
-      loadedExtras: extras,
-    };
-  }
   const ws = {
     path: join(workspace, `agent-${input.phase ?? 0}`),
     tools: input.mcp.tools ?? [],
     mcp: input.mcp.command,
+    model,
+    contextWindow,
   };
   mkdirSync(ws.path, { mode: 0o700 });
   harness.prepare(ws);
@@ -261,36 +200,47 @@ async function launch(
   let cleanedUp = !child.pid;
   if (child.pid) {
     const pid = child.pid;
-    // The recorder's first argument is its attempt-specific trace prefix.
-    const recorderPrefix = input.mcp.command[3];
-    let known: Set<number> | undefined;
-    let remaining: Set<number> | undefined;
-    try {
-      known = workspaceProcesses(pid, ws.path, recorderPrefix);
-    } catch {
-      // Stop the process group even when the process list is unavailable.
-    }
     const groupStopped = await stopGroup(pid).catch(() => false);
+    let recorded: number[] | null = null;
+    let remaining: number[] | null = null;
     try {
-      remaining = workspaceProcesses(pid, ws.path, recorderPrefix, known);
-      cleanedUp = groupStopped && !!known && remaining.size === 0;
+      // The recorder's first argument is its attempt-specific trace prefix.
+      recorded = recordedPids(input.mcp.command[3]!);
+      remaining = recorded.filter(running);
+      for (
+        let elapsed = 0;
+        remaining.length && elapsed < graceMs;
+        elapsed += 50
+      ) {
+        await sleep(50);
+        remaining = remaining.filter(running);
+      }
     } catch {
-      cleanedUp = false;
+      // A missing process check is a cleanup failure.
     }
+    cleanedUp = groupStopped && remaining?.length === 0;
     if (evidence) {
       writeReportJson(join(evidence, 'cleanup.json'), {
         pid,
         groupStopped,
-        before: known ? [...known] : null,
-        remaining: remaining ? [...remaining] : null,
+        recorded,
+        remaining,
       });
     }
   }
-  if (!cleanedUp) {
-    child.stdout.destroy();
-    child.stderr.destroy();
-  }
-  await stdout;
+  let drainTimer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    stdout,
+    new Promise<void>((resolve) => {
+      drainTimer = setTimeout(() => {
+        child.stdout.destroy();
+        child.stderr.destroy();
+        out.error = 'harness_stream_failed';
+        resolve();
+      }, graceMs);
+    }),
+  ]);
+  clearTimeout(drainTimer);
   const loadedExtras = [...out.loadedExtras];
   const status = signal.aborted
     ? 'interrupted'
@@ -323,7 +273,7 @@ export async function directRunner(
   if (!harness.efforts(model).includes(effort)) {
     throw Error(`Unsupported effort for ${harness.id}: ${effort}.`);
   }
-  await harness.preflight?.();
+  const modelInfo = await harness.preflight?.(model);
   const version = Bun.spawnSync([harness.binary, '--version'], {
     env: environment(),
     stdout: 'pipe',
@@ -337,6 +287,6 @@ export async function directRunner(
     harness: harness.id,
     harnessVersion: version.stdout.toString().trim(),
     provider: harness.id,
-    run: (input) => launch(harness, input),
+    run: (input) => launch(harness, input, modelInfo?.contextWindow),
   };
 }

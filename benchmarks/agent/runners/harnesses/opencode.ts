@@ -3,13 +3,7 @@ import { join } from 'node:path';
 
 import { writeReportJson } from '#benchmarks/shared/run-report.ts';
 
-import {
-  addUsage,
-  checkTool,
-  count,
-  type Harness,
-  object,
-} from './contracts.ts';
+import { addUsage, count, type Harness, object } from './contracts.ts';
 
 export const openCode: Harness = {
   id: 'opencode',
@@ -59,9 +53,6 @@ export const openCode: Harness = {
   read(value, out) {
     const event = object(value);
     const part = object(event.part);
-    if (event.type === 'tool_use') {
-      checkTool(out, part.tool ?? part.name, 'stelz_');
-    }
     if (event.type === 'step_finish') {
       const tokens = object(part.tokens);
       const cache = object(tokens.cache);

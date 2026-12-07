@@ -99,6 +99,7 @@ export const recorderCommand = (
 ];
 
 export const recordingPath = (prefix: string) => prefix + '.jsonl';
+export const recorderPidsPath = (prefix: string) => prefix + '.pids';
 
 async function main([prefix, ...command]: string[]) {
   const publicFlag = '--public-site=';
@@ -350,9 +351,14 @@ async function main([prefix, ...command]: string[]) {
     }
   }
 
+  const pidFile = recorderPidsPath(prefix);
+  appendFileSync(pidFile, process.pid + '\n', { mode: 0o600 });
   const server = spawn(executable!, args, {
     stdio: ['pipe', 'pipe', publicSite ? 'ignore' : 'inherit'],
   });
+  if (server.pid) {
+    appendFileSync(pidFile, server.pid + '\n', { mode: 0o600 });
+  }
   server.stdin.on('error', () => {
     /* The server can close its input first. */
   });

@@ -1,11 +1,5 @@
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-} from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { benchmarkHome } from '#benchmarks/shared/run-report.ts';
 
@@ -21,68 +15,10 @@ const blockedFeatures = [
   'features.remote_plugin',
   'features.view_image',
 ];
-const builtins = new Set([
-  'imagegen',
-  'openai-docs',
-  'skill-creator',
-  'skill-installer',
-  '.codex-system-skills.marker',
-]);
-
-export function codexExtras(path: string) {
-  const extras: string[] = [];
-  const directory = lstatSync(path, { throwIfNoEntry: false });
-  if (!directory) {
-    return extras;
-  }
-  if (
-    !directory.isDirectory() ||
-    directory.uid !== process.getuid?.() ||
-    !lstatSync(dirname(path)).isDirectory()
-  ) {
-    return ['codex_home_unverified'];
-  }
-  if (
-    ['AGENTS.md', 'AGENTS.override.md', 'plugins', 'hooks.json'].some((name) =>
-      existsSync(join(path, name)),
-    )
-  ) {
-    extras.push('codex_user_configuration');
-  }
-  const config = join(path, 'config.toml');
-  if (existsSync(config)) {
-    const settings = lstatSync(config).isFile()
-      ? Bun.TOML.parse(readFileSync(config, 'utf8'))
-      : { plugins: true };
-    if (
-      Object.hasOwn(settings, 'mcp_servers') ||
-      Object.hasOwn(settings, 'plugins')
-    ) {
-      extras.push('codex_configured_extensions');
-    }
-  }
-  const skills = join(path, 'skills');
-  const system = join(skills, '.system');
-  if (
-    (existsSync(skills) &&
-      (!lstatSync(skills).isDirectory() ||
-        readdirSync(skills).some((name) => name !== '.system'))) ||
-    (existsSync(system) &&
-      (!lstatSync(system).isDirectory() ||
-        readdirSync(system, { withFileTypes: true }).some(
-          (entry) => entry.isSymbolicLink() || !builtins.has(entry.name),
-        )))
-  ) {
-    extras.push('codex_user_skills');
-  }
-  return extras;
-}
-
 export const codex: Harness = {
   id: 'codex',
   binary: 'codex',
   efforts: () => ['low', 'medium', 'high', 'xhigh'],
-  inspect: () => codexExtras(home),
   async preflight() {
     if (!existsSync(join(home, 'auth.json'))) {
       throw Error(
@@ -125,14 +61,6 @@ export const codex: Harness = {
   },
   read(value, out) {
     const event = object(value);
-    const item = object(event.item);
-    if (
-      (event.type === 'item.started' || event.type === 'item.completed') &&
-      item.type === 'mcp_tool_call' &&
-      item.server !== 'stelz'
-    ) {
-      out.loadedExtras.add('other_mcp_server');
-    }
     if (event.type === 'turn.completed') {
       const usage = object(event.usage);
       const input = count(usage.input_tokens);

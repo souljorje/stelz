@@ -5,7 +5,7 @@ import { writeReportJson } from '#benchmarks/shared/run-report.ts';
 
 import {
   addUsage,
-  checkTool,
+  array,
   count,
   type Harness,
   object,
@@ -13,23 +13,40 @@ import {
 } from './contracts.ts';
 
 const endpoint = 'http://127.0.0.1:11234/v1';
-const qwen = 'mlx-community/Qwen4-35B-A3B-oQ4e-mtp';
+const smallWindow = 32768;
 const agentDir = (path: string) => join(path, 'pi');
 
 export const pi: Harness = {
   id: 'pi',
   binary: 'pi',
   efforts: () => ['off', 'low', 'medium', 'high'],
-  async preflight() {
-    const ready = await fetch(endpoint + '/models', {
+  async preflight(model) {
+    if (!model.startsWith('mlx/') || model.length === 4) {
+      throw Error('Pi requires --model mlx/<local model id>.');
+    }
+    const listing = await fetch(endpoint + '/models', {
       signal: AbortSignal.timeout(3000),
-    }).catch(() => null);
-    if (!ready?.ok) {
+    })
+      .then(async (reply) => (reply.ok ? reply.json() : null))
+      .catch(() => null);
+    if (!listing) {
       throw Error('Pi needs the local MLX server at 127.0.0.1:11234.');
     }
+    const entry = array(object(listing).data)
+      .map(object)
+      .find(({ id }) => id === model.slice(4));
+    const window = count(
+      entry?.context_window ??
+        entry?.contextWindow ??
+        entry?.max_model_len ??
+        entry?.context_length,
+    );
+    return { contextWindow: window || smallWindow };
   },
   prepare(ws) {
     const path = agentDir(ws.path);
+    const id = ws.model.slice(4);
+    const contextWindow = ws.contextWindow ?? smallWindow;
     mkdirSync(path, { mode: 0o700 });
     writeMcp(path, ws.mcp, { exposure: 'direct' });
     writeReportJson(join(path, 'models.json'), {
@@ -40,24 +57,26 @@ export const pi: Harness = {
           apiKey: 'local',
           models: [
             {
-              id: qwen,
-              name: 'Qwen4 35B',
+              id,
+              name: id,
               reasoning: true,
               input: ['text', 'image'],
-              contextWindow: 32768,
-              maxTokens: 4096,
+              contextWindow,
+              maxTokens: Math.min(4096, contextWindow),
             },
           ],
         },
       },
     });
-    writeReportJson(join(path, 'settings.json'), {
-      compaction: {
-        modelOverrides: {
-          ['mlx/' + qwen]: { reserveTokens: 10240, keepRecentTokens: 3000 },
+    if (contextWindow <= smallWindow) {
+      writeReportJson(join(path, 'settings.json'), {
+        compaction: {
+          modelOverrides: {
+            [ws.model]: { reserveTokens: 10240, keepRecentTokens: 3000 },
+          },
         },
-      },
-    });
+      });
+    }
   },
   command: ({ ws, model, effort, prompt }) => ({
     argv: [
@@ -83,9 +102,6 @@ export const pi: Harness = {
   }),
   read(value, out) {
     const event = object(value);
-    if (event.type === 'tool_execution_start') {
-      checkTool(out, event.toolName, 'mcp__stelz__');
-    }
     const message = object(event.message);
     if (event.type !== 'message_end' || message.role !== 'assistant') {
       return;

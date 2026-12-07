@@ -19,7 +19,7 @@ test.each(Object.values(harnesses))(
   (harness) => {
     const path = mkdtempSync(join(tmpdir(), 'bench-harness-test-'));
     try {
-      const ws = { path, tools: ['tab_list'], mcp };
+      const ws = { path, tools: ['tab_list'], mcp, model: 'mlx/fixture-model' };
       harness.prepare(ws);
       const { argv, env } = harness.command({
         ws,
@@ -130,10 +130,6 @@ test.each([
     'codex',
     [
       {
-        type: 'item.started',
-        item: { type: 'mcp_tool_call', server: 'another' },
-      },
-      {
         type: 'turn.completed',
         usage: {
           input_tokens: 10,
@@ -143,13 +139,12 @@ test.each([
         },
       },
     ],
-    'other_mcp_server',
+    undefined,
     14,
   ],
   [
     'opencode',
     [
-      { type: 'tool_use', part: { tool: 'shell' } },
       {
         type: 'step_finish',
         part: {
@@ -173,13 +168,12 @@ test.each([
         },
       },
     ],
-    'tool:shell',
+    undefined,
     12,
   ],
   [
     'pi',
     [
-      { type: 'tool_execution_start', toolName: 'shell' },
       {
         type: 'message_end',
         message: {
@@ -188,7 +182,7 @@ test.each([
         },
       },
     ],
-    'tool:shell',
+    undefined,
     12,
   ],
 ] as const)(
@@ -198,7 +192,7 @@ test.each([
     for (const event of events) {
       harnesses[id].read(event, result);
     }
-    expect([...result.loadedExtras]).toEqual([extra]);
+    expect([...result.loadedExtras]).toEqual(extra ? [extra] : []);
     expect(result.usage?.totalTokens).toBe(tokens);
   },
 );

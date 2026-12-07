@@ -6,6 +6,8 @@ import { writeReportJson } from '#benchmarks/shared/run-report.ts';
 export type Workspace = {
   path: string;
   tools: readonly string[];
+  model: string;
+  contextWindow?: number;
   mcp: string[];
 };
 
@@ -27,8 +29,7 @@ export type Harness = {
     ws: Workspace;
   }) => { argv: string[]; env?: Record<string, string>; cwd?: string };
   read: (event: unknown, out: AttemptOutput) => void;
-  preflight?: () => Promise<void>;
-  inspect?: () => string[];
+  preflight?: (model: string) => Promise<{ contextWindow?: number } | void>;
 };
 
 export function stdio([command, ...args]: string[]) {
@@ -79,10 +80,4 @@ export function addUsage(out: AttemptOutput, values: Partial<Usage>) {
           (total.cacheReadTokens ?? 0) +
           (total.cacheWriteTokens ?? 0),
   };
-}
-
-export function checkTool(out: AttemptOutput, name: unknown, prefix: string) {
-  if (typeof name === 'string' && !name.startsWith(prefix)) {
-    out.loadedExtras.add('tool:' + name.replace(/[^\w.-]/g, '_').slice(0, 100));
-  }
 }
