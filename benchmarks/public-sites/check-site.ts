@@ -286,6 +286,35 @@ export function assessReading(rules: Rules, reading: Reading) {
   return (rules.verdict as (reading: Reading) => Assessment)(reading);
 }
 
+/** Return the screenshot click point, or null when the widget has not rendered. */
+async function readPoint(
+  call: Call,
+  tabId: string,
+  rules: Rules,
+): Promise<{ x: number; y: number } | null> {
+  if (!rules.checkboxPoint) {
+    return null;
+  }
+  const output = await call('tab_evaluate', {
+    tabId,
+    expression: readExpression(rules.checkboxPoint),
+    timeoutMs: 1_000,
+  });
+  const value = Object.hasOwn(output, 'result') ? output.result : null;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return null;
+  }
+  const { x, y } = value as Record<string, unknown>;
+  return typeof x === 'number' &&
+    typeof y === 'number' &&
+    Number.isFinite(x) &&
+    Number.isFinite(y) &&
+    x >= 0 &&
+    y >= 0
+    ? { x: Math.round(x), y: Math.round(y) }
+    : null;
+}
+
 export async function observePage(
   request: Request,
   tabId: string | undefined,
@@ -432,6 +461,7 @@ export async function checkSite({
     now = Date.now,
     timeoutMs = SITE_DEADLINE_MS,
     pollMs = 2_000,
+    humanHandoff = false,
   } = options;
   const deadline = now() + timeoutMs;
   const remaining = () => deadline - now();
@@ -546,7 +576,7 @@ export async function checkSite({
     site.tabId = tabId;
     while (remaining() > 0) {
       const { url, nodes } = await evidence.observe(request);
-      if (humanChallenge(nodes)) {
+      if (humanHandoff && humanChallenge(nodes)) {
         if (!(await handoff())) {
           halt = true;
           break;
@@ -575,6 +605,20 @@ export async function checkSite({
         if (control) {
           await call('tab_click', { tabId, target, observe: 'none' });
           stepIndex++;
+        } else if (step.screenshot) {
+          // The control stays out of the accessibility tree. Click the probed point.
+          const point = await readPoint(call, tabId, rules);
+          if (point) {
+            await call('tab_click', {
+              tabId,
+              coordinates: point,
+              observe: 'none',
+            });
+            stepIndex++;
+          } else {
+            apply(pending(`Waiting for the ${target.name} ${target.role}.`));
+            await pollAgain();
+          }
         } else {
           apply(pending(`Waiting for the ${target.name} ${target.role}.`));
           if (await waitFor({ target })) {
@@ -642,9 +686,17 @@ export async function checkSite({
     }
   }
   if (remaining() <= 0) {
-    site.status = 'INCONCLUSIVE';
-    site.outcome = 'incomplete';
-    site.reason = `Deadline ${timeoutMs / 1000} s reached. ${lastObservation ?? 'No page observation.'}`;
+    if (rules.failAtDeadline && site.status === 'INCONCLUSIVE') {
+      site.status = 'FAIL';
+      site.outcome = classifyOutcome(true, assisted);
+      site.reason =
+        `Deadline ${timeoutMs / 1000} s reached. The captcha was not passed. ` +
+        (lastObservation ?? 'No page observation.');
+    } else {
+      site.status = 'INCONCLUSIVE';
+      site.outcome = 'incomplete';
+      site.reason = `Deadline ${timeoutMs / 1000} s reached. ${lastObservation ?? 'No page observation.'}`;
+    }
   }
   return halt;
 }

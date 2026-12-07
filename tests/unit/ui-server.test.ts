@@ -31,6 +31,7 @@ function profile(id = 'profile-02'): UiProfile {
     },
     allowScripts: false,
     allowFiles: false,
+    humanHandoff: false,
     exitIp: null,
     checkedAt: null,
     fixedIpVerified: false,
@@ -148,6 +149,10 @@ function fixture(
     async updateFiles(id, update) {
       calls.push(`files:${id}:${update.allow}`);
       return { ...profile(id), allowFiles: update.allow === true };
+    },
+    async updateHandoff(id, update) {
+      calls.push(`handoff:${id}:${update.allow}`);
+      return { ...profile(id), humanHandoff: update.allow === true };
     },
     async renameProfile(id, update) {
       if (
@@ -282,6 +287,7 @@ test('write routes dispatch one call to the model and return the saved profile',
       200,
       { allowFiles: true, allowScripts: false },
     ],
+    ['PUT', `${id}/handoff`, { allow: true }, 200, { humanHandoff: true }],
     [
       'PATCH',
       id,
@@ -306,6 +312,7 @@ test('write routes dispatch one call to the model and return the saved profile',
     'typing:profile-02',
     'scripts:profile-02:true',
     'files:profile-02:true',
+    'handoff:profile-02:true',
     'rename:profile-02',
   ]);
 });

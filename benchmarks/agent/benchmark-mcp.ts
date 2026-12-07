@@ -64,7 +64,11 @@ async function publicReplies(trace: string, mode: string) {
     }
     const body =
       name === 'profile_acquire'
-        ? { controlHandle: recoveryFailed ? undefined : handle }
+        ? {
+            controlHandle: recoveryFailed ? undefined : handle,
+            // Only the challenge-refusal mode turns the profile's human handoff on.
+            humanHandoff: mode === 'public-challenge',
+          }
         : name === 'profile_release'
           ? { released: mode !== 'public-refuse' }
           : name === 'tab_wait'
@@ -81,7 +85,8 @@ async function publicReplies(trace: string, mode: string) {
               truncated: guardMode === 'public-truncated',
             }),
             `- heading "${privateSnapshotText}"`,
-            ...(guardMode === 'public-challenge'
+            ...(guardMode === 'public-challenge' ||
+            guardMode === 'public-challenge-open'
               ? ['- heading "Verify you are human"']
               : []),
           ].join('\n')

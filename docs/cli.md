@@ -4,7 +4,7 @@ description: "Commands, options, outputs, and exit status of the installed stelz
 tags: [cli, reference]
 sources: []
 created: 2026-11-06T13:49:16Z
-modified: 2026-11-18T13:52:49Z
+modified: 2026-12-06T13:30:58Z
 ---
 
 # CLI reference
@@ -103,6 +103,19 @@ stelz profile config work --no-allow-files
 - The grant covers both uploads and downloads in the profile's own `files/` folder. MCP and SDK file tools identify files only by ID.
 - The saved setting applies to the next file call and capture. Turn it off to stop access and new captures. The browser stays open.
 - Stelz keeps files in `$STELZ_HOME/profiles/<id>/files/` through revocation, release, stop, and restart. Profile archives omit the files and the grant.
+
+### Human handoff
+
+```sh
+stelz profile config work --human-handoff
+stelz profile config work --no-human-handoff --json
+```
+
+- Set `humanHandoff` for one profile here or with **Human handoff** in the UI. The default is off. See [Human handoff](mcp.md#human-handoff).
+- The setting applies without a restart. It does not change the browser configuration.
+- Give exactly one of `--human-handoff` and `--no-human-handoff`. A repeated or unknown option fails.
+- Without `--json`: `Human handoff is on for profile work.` or `Human handoff is off for profile work.`.
+- With `--json`: `{ "ok": true, "home": "...", "profile": { "id": "work", "humanHandoff": true } }`.
 
 ### Manage files
 

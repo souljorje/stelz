@@ -13,6 +13,7 @@ export const publicAgentTools: readonly string[] = [
   'profile_acquire',
   'tab_navigate',
   'tab_click',
+  'tab_screenshot',
   'tab_scroll',
   'tab_wait',
 ];
@@ -47,12 +48,13 @@ export function reachedPublicPage(id: string, url: unknown) {
 export function clearPublicSnapshot(
   id: string,
   data?: { url?: unknown; snapshot?: unknown; truncated?: unknown },
+  humanHandoff = false,
 ) {
   return (
     data?.truncated === false &&
     typeof data.snapshot === 'string' &&
     reachedPublicPage(id, data.url) &&
-    !humanChallenge(parseAria(data.snapshot))
+    (!humanHandoff || !humanChallenge(parseAria(data.snapshot)))
   );
 }
 
@@ -70,25 +72,119 @@ function instruction(step: Step) {
   return `Call tab_wait once with ${condition} and timeout ${timeout}. ${ifAbsent} if absent.`;
 }
 
-export function publicTasks(): Task[] {
+export function publicInstruction(rules: Rules, humanHandoff: boolean): string {
+  const goal = rules.captcha
+    ? ['Solve the captcha.', 'Stop page actions when the verification passes.']
+    : [
+        ...(rules.steps ?? []).map((step) => instruction(step)),
+        'After the declared steps, stop page actions.',
+      ];
+  return [
+    'Call tab_navigate on the supplied tab with URL {{url}}.',
+    `The private evaluator checks ${rules.checks}.`,
+    'Stop if an action fails. Do not retry an action.',
+    ...(humanHandoff
+      ? ['Stop if the page requests human authentication.']
+      : []),
+    ...goal,
+    'Leave the tab open for the private evaluator. Give a short status. Omit identifiers, tokens, and page text.',
+  ].join('\n');
+}
+
+export function publicTasks(humanHandoff = false): Task[] {
   return SITES.map((rules) => ({
     id: rules.id,
     summary: rules.name,
     startUrl: rules.url,
     requires: [],
-    instruction: [
-      'Call tab_navigate on the supplied tab with URL {{url}}.',
-      `The private evaluator checks ${rules.checks}.`,
-      'Stop if the page requests human authentication or an action fails. Do not retry an action.',
-      ...(rules.steps ?? []).map(instruction),
-      'After the declared steps, stop page actions. Leave the tab open for the private evaluator. Give a short status. Omit identifiers, tokens, and page text.',
-    ].join('\n'),
+    instruction: publicInstruction(rules, humanHandoff),
     evaluation: { type: 'public-site', checks: [], description: rules.checks },
   }));
 }
 
+/** Action policy for a captcha solve. The task lists no exact steps, so scope caps each tool instead. */
+function captchaScope(url: string) {
+  const limits = { clicks: 16, screenshots: 24, waits: 8, scrolls: 4 };
+  const counts = { clicks: 0, screenshots: 0, waits: 0, scrolls: 0 };
+  let tabId: string | undefined;
+  const finitePoint = (value: unknown) => {
+    const { x, y } = (value ?? {}) as Record<string, unknown>;
+    return (
+      typeof x === 'number' &&
+      typeof y === 'number' &&
+      Number.isFinite(x) &&
+      Number.isFinite(y) &&
+      x >= 0 &&
+      y >= 0
+    );
+  };
+  return (name: string, args: Record<string, unknown>) => {
+    if (name === 'profile_acquire') {
+      return true;
+    }
+    if (name === 'tab_navigate') {
+      if (
+        tabId ||
+        Object.hasOwn(args, 'macro') ||
+        typeof args.tabId !== 'string' ||
+        !args.tabId ||
+        args.url !== url
+      ) {
+        return false;
+      }
+      tabId = args.tabId;
+      return true;
+    }
+    if (!tabId || args.tabId !== tabId) {
+      return false;
+    }
+    if (name === 'tab_screenshot') {
+      if (args.scale !== 'css' || counts.screenshots >= limits.screenshots) {
+        return false;
+      }
+      counts.screenshots++;
+      return true;
+    }
+    if (name === 'tab_wait') {
+      if (counts.waits >= limits.waits) {
+        return false;
+      }
+      counts.waits++;
+      return true;
+    }
+    if (name === 'tab_scroll') {
+      if (counts.scrolls >= limits.scrolls) {
+        return false;
+      }
+      counts.scrolls++;
+      return true;
+    }
+    if (name !== 'tab_click' || counts.clicks >= limits.clicks) {
+      return false;
+    }
+    const allowed =
+      args.coordinates !== undefined
+        ? args.target === undefined &&
+          args.ref === undefined &&
+          args.selector === undefined &&
+          finitePoint(args.coordinates) &&
+          (args.button === undefined || args.button === 'left')
+        : typeof (args.target as { role?: unknown } | undefined)?.role ===
+            'string' &&
+          typeof (args.target as { name?: unknown } | undefined)?.name ===
+            'string';
+    if (allowed) {
+      counts.clicks++;
+    }
+    return allowed;
+  };
+}
+
 export function publicScope(id: string) {
-  const { url, steps = [] } = publicRules(id);
+  const { url, steps = [], captcha } = publicRules(id);
+  if (captcha) {
+    return captchaScope(url);
+  }
   const remaining = [...steps];
   let tabId: string | undefined;
   return (name: string, args: Record<string, unknown>) => {
@@ -134,9 +230,10 @@ export function publicScope(id: string) {
             args.amount === step.scroll.amount)
         );
       }
+      if (name !== 'tab_click' || !('click' in step)) {
+        return false;
+      }
       return (
-        name === 'tab_click' &&
-        'click' in step &&
         target?.role === step.click.role &&
         target.name === step.click.name &&
         !Object.hasOwn(target, 'nth') &&

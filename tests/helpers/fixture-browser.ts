@@ -48,6 +48,13 @@ async function refresh() {
       ? `Storage marker: ${value}`
       : 'Storage marker is incomplete';
 }
+el('header').onclick = (event) => {
+  if (event.isTrusted) {
+    el('header').textContent =
+      `Clicked at ${event.clientX},${event.clientY} in ${innerWidth}×${innerHeight}`;
+  }
+};
+
 // The task section appears above the storage form, so the controls below it move.
 el('begin').onclick = () => {
   el('task').hidden = false;

@@ -9,6 +9,7 @@ import {
   validResult,
 } from '#benchmarks/agent/core.ts';
 import type { Task } from '#benchmarks/agent/runners/contracts.ts';
+import { publicTasks } from '#benchmarks/agent/tasks/public-sites.ts';
 import { PLAYGROUND_LABELS } from '#benchmarks/public-sites/sites/fingerprint-playground.ts';
 import { SITES } from '#benchmarks/public-sites/sites/index.ts';
 import { PIXELSCAN_CARDS } from '#benchmarks/public-sites/sites/pixelscan.ts';
@@ -561,6 +562,83 @@ function projectC(source: unknown) {
   };
 }
 
+type DSource = { source: unknown; read: ReadAttempt; tasks: BenchmarkTask[] };
+
+export function projectD({ source, read, tasks: catalog }: DSource) {
+  const summary = report(source, 'D summary');
+  check(summary.aborted === false, 'D summary (batch aborted)');
+  const taskIds = new Set(catalog.map(({ id }) => identifier(id, 'D task ID')));
+  const attempts = list(summary.attempts, 'D attempts').map((value) => {
+    const entry = object(value, 'D attempt reference');
+    const taskId = identifier(entry.task_id, 'D attempt task ID');
+    check(taskIds.has(taskId), 'D attempt (unknown task ID)');
+    const repetition = count(entry.repetition, 'D attempt repetition');
+    check(repetition > 0, 'D attempt repetition');
+    const resultPath = `${taskId}-${repetition}/result.json`;
+    check(entry.result === resultPath, 'D attempt result path');
+    const result = read(taskId, repetition);
+    check(
+      validResult(result),
+      `D attempt result schema (${taskId} #${repetition})`,
+    );
+    check(
+      result.task_id === taskId &&
+        result.repetition === repetition &&
+        result.outcome === entry.outcome &&
+        result.reason === entry.reason,
+      'D attempt reference (result mismatch)',
+    );
+    check(result.evaluation.type === 'public-site', 'D attempt evaluation');
+    return result;
+  });
+  check(attempts.length > 0, 'D attempts (empty)');
+  const runner = projectRunner(attempts[0].runner);
+  check(
+    isDeepStrictEqual(runner, summary.runner),
+    'D summary runner (result mismatch)',
+  );
+  const provenance = attempts.map((result) =>
+    projectEnvironment(result.environment, 'D'),
+  );
+  check(
+    provenance.every((host) => isDeepStrictEqual(host, provenance[0])),
+    'D attempt environment (result mismatch)',
+  );
+  const tasks = Array.from(
+    Map.groupBy(attempts, ({ task_id }) => task_id),
+    ([id, samples]) => {
+      const times = samples
+        .map(({ timing }) => count(timing.elapsedMs, 'D elapsedMs'))
+        .sort((left, right) => left - right);
+      return {
+        id,
+        attempted: samples.length,
+        verdicts: tally(
+          verdicts,
+          samples.map(({ publicSite }) => publicSite?.verdict ?? 'ERROR'),
+        ),
+        medianElapsedMs: times[(times.length - 1) >> 1],
+      };
+    },
+  );
+  return {
+    status: 'complete' as const,
+    provenance: {
+      runDateUtc: attempts
+        .map(({ timing }) => date(timing.startedAt))
+        .sort()[0],
+      stelzVersion: provenance[0].stelzVersion,
+      runner: {
+        agent: runner.agent,
+        model: runner.model,
+        effort: runner.effort,
+        stack: runner.stack,
+      },
+    },
+    tasks,
+  };
+}
+
 export function projectBenchmark(
   a: unknown,
   readAttempt: ReadAttempt,
@@ -568,6 +646,7 @@ export function projectBenchmark(
   b: unknown,
   c: unknown,
   generatedAt = new Date(),
+  d?: DSource,
 ) {
   return {
     schemaVersion: 2,
@@ -575,7 +654,7 @@ export function projectBenchmark(
     a: projectA(a, readAttempt, tasks),
     b: projectB(b),
     c: projectC(c),
-    d: { status: 'pending' },
+    d: d ? projectD(d) : { status: 'pending' as const },
   };
 }
 
@@ -589,7 +668,7 @@ const markdownUrl = (value: string) =>
 
 export function updateReadme(
   readme: string,
-  { a, b, c }: ReturnType<typeof projectBenchmark>,
+  { a, b, c, d }: ReturnType<typeof projectBenchmark>,
   tasks: readonly Pick<Task, 'id' | 'summary' | 'evaluation'>[],
 ) {
   const first = readme.indexOf(start + '\n');
@@ -604,8 +683,10 @@ export function updateReadme(
   const stamp = ({
     runDateUtc,
     stelzVersion,
-  }: typeof a.provenance | typeof b.provenance | typeof c.provenance) =>
-    `${runDateUtc} (Stelz ${stelzVersion})`;
+  }: {
+    runDateUtc: string;
+    stelzVersion: string;
+  }) => `${runDateUtc} (Stelz ${stelzVersion})`;
   const seconds = (ms: number | null | undefined, missing = 'unavailable') =>
     ms == null ? missing : `${(ms / 1000).toFixed(1)} s`;
   const agentRows = a.tasks.map(
@@ -674,6 +755,37 @@ export function updateReadme(
     },
   );
   const { agent, model, effort, stack } = a.provenance.runner;
+  const captcha =
+    d.status === 'complete'
+      ? [
+          '',
+          '### Public captcha runs',
+          '',
+          `On ${stamp(d.provenance)}, the ${markdownText(d.provenance.runner.agent)} agent with ${markdownText(d.provenance.runner.model)} (${markdownText(d.provenance.runner.effort)}) drove the ${markdownText(d.provenance.runner.stack)} stack through MCP on public captcha demos.`,
+          '',
+          '| Site | What it checks | Result | Median time |',
+          '| --- | --- | --- | --- |',
+          ...d.tasks.map(
+            ({ id, attempted, verdicts: counts, medianElapsedMs }) => {
+              const site = SITES.find((site) => site.id === id);
+              check(site, 'README captcha site ' + id);
+              const passed = counts.PASS;
+              const verdictsOf = Object.entries(counts).filter(
+                ([, n]) => n > 0,
+              );
+              const result =
+                verdictsOf.length === 1 && attempted === 1
+                  ? verdictsOf[0][0]
+                  : `${passed}/${attempted} PASS, ` +
+                    verdictsOf
+                      .filter(([name]) => name !== 'PASS')
+                      .map(([name, n]) => `${n} ${name}`)
+                      .join(', ');
+              return `| [${markdownText(site.name)}](${markdownUrl(site.url)}) | ${markdownText(site.checks)} | ${result} | ${seconds(medianElapsedMs, '–')} |`;
+            },
+          ),
+        ]
+      : [];
   const repetitions = (a.attempted + a.unsupported) / a.tasks.length;
   const lines = [
     '## Benchmarks',
@@ -685,6 +797,7 @@ export function updateReadme(
     '| Site | What it checks | Verdict | Time |',
     '| --- | --- | --- | --- |',
     ...siteRows,
+    ...captcha,
     '',
     '### Agent tasks',
     '',
@@ -720,12 +833,12 @@ export function updateReadme(
 }
 
 function main(args: string[]) {
-  if (args.length !== 3) {
+  if (args.length !== 3 && args.length !== 4) {
     throw Error(
-      'Usage: bun benchmarks/shared/summary.ts <A-summary> <B-report> <C-report>',
+      'Usage: bun benchmarks/shared/summary.ts <A-summary> <B-report> <C-report> [<D-summary>]',
     );
   }
-  const [a, b, c] = args;
+  const [a, b, c, d] = args;
   const root = join(import.meta.dir, '..', '..');
   const tasks = loadTasks(join(root, 'benchmarks/agent/tasks/local'));
   const results = projectBenchmark(
@@ -741,6 +854,25 @@ function main(args: string[]) {
     tasks,
     readJson(b, 'B report'),
     readJson(c, 'C report'),
+    new Date(),
+    d
+      ? {
+          source: readJson(d, 'D summary'),
+          read: (taskId, repetition) => {
+            const path = join(
+              dirname(d),
+              `${taskId}-${repetition}`,
+              'result.json',
+            );
+            check(
+              lstatSync(path, { throwIfNoEntry: false })?.isFile(),
+              'D attempt file',
+            );
+            return readJson(path, 'D attempt');
+          },
+          tasks: publicTasks().map(({ id, requires }) => ({ id, requires })),
+        }
+      : undefined,
   );
   const readmePath = join(root, 'README.md');
   const readme = updateReadme(readFileSync(readmePath, 'utf8'), results, tasks);

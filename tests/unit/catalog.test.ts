@@ -103,7 +103,6 @@ test('no exposed schema has a routing field or an excluded property, and the ups
     for (const name of [
       'userId',
       'sessionKey',
-      'coordinates',
       'annotateScreenshot',
       'dismissConsent',
     ]) {
@@ -117,6 +116,7 @@ test('no exposed schema has a routing field or an excluded property, and the ups
     'tabId',
     'ref',
     'selector',
+    'coordinates',
     'expected_role',
     'expected_accessible_name',
     'target',
@@ -126,7 +126,22 @@ test('no exposed schema has a routing field or an excluded property, and the ups
   expect(Object.keys(tool('tab_screenshot').inputSchema.properties!)).toEqual([
     'tabId',
     'fullPage',
+    'scale',
+    'region',
   ]);
+  const screenshot = tool('tab_screenshot').inputSchema;
+  expect(screenshot.required).toEqual(['tabId']);
+  expect(screenshot.properties?.region).toMatchObject({
+    type: 'object',
+    required: ['x', 'y', 'width', 'height'],
+    additionalProperties: false,
+    properties: {
+      x: { type: 'number' },
+      y: { type: 'number' },
+      width: { type: 'number' },
+      height: { type: 'number' },
+    },
+  });
   expect(Object.keys(tool('tab_wait').inputSchema.properties!)).toEqual([
     'tabId',
     'timeout',
@@ -153,6 +168,18 @@ test('no exposed schema has a routing field or an excluded property, and the ups
   );
 });
 
+test('the upstream screenshot request carries both the CSS scale and region', () => {
+  const region = { x: 3.5, y: 4, width: 20, height: 30 };
+  const { path } = upstream.buildRequest(
+    'camofox_screenshot',
+    { tabId, region, scale: 'css' },
+    { userId: 'fixture-user', sessionKey: 'fixture-key' },
+  );
+  const { searchParams } = new URL(path, 'http://localhost');
+  expect(searchParams.get('scale')).toBe('css');
+  expect(searchParams.get('region')).toBe(JSON.stringify(region));
+});
+
 test('descriptions use Stelz names and do not promote the engine', () => {
   for (const { tool } of tools.values()) {
     expect(tool.description, tool.name).not.toMatch(
@@ -165,7 +192,7 @@ test('descriptions use Stelz names and do not promote the engine', () => {
   expect(tool('tab_mouse_wheel').description).toContain('tab_scroll');
   expect(tool('tab_press').description).toContain('tab_type');
   expect(tool('tab_init_script').description).toContain('tab_evaluate');
-  expect(tool('tab_click').description).not.toContain('coordinates');
+  expect(tool('tab_click').description).toContain('tab_screenshot');
 });
 
 test('no description names a field that the snapshot text drops, and tab_snapshot describes the reply', () => {
@@ -392,7 +419,6 @@ test('the service accepts only exposed properties, and only Stelz sets the inter
     ['tab_type', { tabId, text: 'hello', typingMode: 'instant' }],
     ['tab_snapshot', { tabId, unknown: true }],
     ['tab_list', { tabId }],
-    ['tab_click', { tabId, coordinates: { x: 1, y: 1 } }],
     ['tab_snapshot', { tabId, annotateScreenshot: true }],
     ['tab_wait', { tabId, dismissConsent: true }],
   ] as const) {
@@ -548,6 +574,48 @@ test('click, type, select, and press expose observe, and click, type, select, an
     'string',
   );
   expect(tool('tab_wait').inputSchema.required).toEqual(['tabId']);
+});
+
+test('a coordinate click requires a finite viewport point and accepts only left input', () => {
+  const click = tool('tab_click');
+  const coordinates = { x: 0, y: 3.5 };
+  for (const invalid of [
+    null,
+    [],
+    { x: 0 },
+    { x: '0', y: 3 },
+    { x: 0, y: -1 },
+    { x: Infinity, y: 3 },
+    { x: 0, y: 3, z: 5 },
+  ]) {
+    expect(() => toolArguments(click, { tabId, coordinates: invalid })).toThrow(
+      'coordinates must contain non-negative numbers x and y.',
+    );
+  }
+  for (const named of [
+    { target: { role: 'button', name: 'Save' } },
+    { ref: 'e1' },
+    { selector: '#save' },
+  ]) {
+    expect(() =>
+      toolArguments(click, { tabId, coordinates, ...named }),
+    ).toThrow('Pass coordinates as the only click target.');
+  }
+  for (const field of [
+    { expected_role: 'button' },
+    { expected_accessible_name: 'Save' },
+    { button: 'right' },
+  ]) {
+    expect(() =>
+      toolArguments(click, { tabId, coordinates, ...field }),
+    ).toThrow('Element checks and right clicks require an element target.');
+  }
+});
+
+test('screenshot scale accepts CSS or device pixels', () => {
+  expect(() =>
+    toolArguments(tool('tab_screenshot'), { tabId, scale: 'page' }),
+  ).toThrow('scale must be "device" or "css".');
 });
 
 test('a target names one element, and an element is named by exactly one of ref, selector, and target', () => {

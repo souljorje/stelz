@@ -35,6 +35,7 @@ import {
   renameProfile,
   typingRevision,
   updateFiles,
+  updateHandoff,
   updateNetwork,
   updateScripts,
   updateTyping,
@@ -478,6 +479,7 @@ function profile(
     },
     allowScripts: p.allowScripts === true,
     allowFiles: p.allowFiles === true,
+    humanHandoff: p.humanHandoff === true,
   };
 }
 
@@ -743,5 +745,6 @@ export function createUiModel(): UiModel {
       }),
     updateScripts: (id, input) => saveGrant(updateScripts, id, input),
     updateFiles: (id, input) => saveGrant(updateFiles, id, input),
+    updateHandoff: (id, input) => saveGrant(updateHandoff, id, input),
   };
 }

@@ -1272,24 +1272,35 @@ if (process.argv.includes('--serve')) {
       name: 'Allow scripts',
       exact: true,
     });
-    if (await filesSetting.isChecked()) {
-      throw Error('The file grant defaults to on.');
-    }
-    for (const allow of [true, false]) {
-      await filesSetting.setChecked(allow);
-      await page
-        .getByText('Files setting saved. Applies to the next call.', {
-          exact: true,
-        })
-        .waitFor();
-      const saved = JSON.parse(readFileSync(configFile, 'utf8')).profiles.find(
-        (profile: { id: string }) => profile.id === 'profile-01',
-      );
-      if (
-        (saved.allowFiles === true) !== allow ||
-        (await scriptsSetting.isChecked())
-      ) {
-        throw Error('The UI did not save the independent file grant.');
+    const handoffSetting = page.getByRole('checkbox', {
+      name: 'Human handoff',
+      exact: true,
+    });
+    for (const [setting, key, title] of [
+      [filesSetting, 'allowFiles', 'Files'],
+      [handoffSetting, 'humanHandoff', 'Human handoff'],
+    ] as const) {
+      if (await setting.isChecked()) {
+        throw Error(`${title} defaults to on.`);
+      }
+      for (const allow of [true, false]) {
+        await setting.setChecked(allow);
+        await page
+          .getByText(`${title} setting saved. Applies to the next call.`, {
+            exact: true,
+          })
+          .waitFor();
+        const saved = JSON.parse(
+          readFileSync(configFile, 'utf8'),
+        ).profiles.find(
+          (profile: { id: string }) => profile.id === 'profile-01',
+        );
+        if (
+          (saved[key] === true) !== allow ||
+          (await scriptsSetting.isChecked())
+        ) {
+          throw Error(`The UI did not save the independent ${title} setting.`);
+        }
       }
     }
     await captureScreen('browser-windows');

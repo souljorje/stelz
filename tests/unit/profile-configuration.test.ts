@@ -289,6 +289,43 @@ test('the scripts switch rejects invalid values, extra fields, and unknown profi
   });
 });
 
+test('the human handoff switch saves live without changing launch state or revisions', async () => {
+  const home = fixture();
+  const result = await run(
+    home,
+    `
+    const { configurationHash } = await import(${JSON.stringify(join(root, 'src/profiles/config.ts'))});
+    const before = settings().profiles[0], hash = configurationHash(before), network = revision(), typing = typingRevision();
+    const states = [];
+    for (const allow of [true, false]) {
+      const saved = await domain.updateHandoff('test', { allow });
+      const now = settings().profiles[0];
+      if (configurationHash(now) !== hash) throw Error('The human handoff switch changed launch state');
+      if (revision() !== network || typingRevision() !== typing) throw Error('The human handoff switch changed a revision');
+      states.push([saved.profile.humanHandoff, now.humanHandoff, Object.hasOwn(now, 'humanHandoff')]);
+    }
+    return { before, states, after: settings().profiles[0] };
+  `,
+  );
+  expect(result.ok).toBe(true);
+  expect(result.value.states).toEqual([
+    [true, true, true],
+    [null, null, false],
+  ]);
+  expect(result.value.after).toEqual(result.value.before);
+  // A hand-edited catalog with a bad value does not load.
+  writeFileSync(
+    join(home, 'profiles.json'),
+    JSON.stringify({
+      profiles: [{ id: 'test', port: 19471, humanHandoff: 'yes' }],
+    }),
+  );
+  expect(await run(home, 'return settings();')).toMatchObject({
+    ok: false,
+    message: expect.stringContaining('humanHandoff'),
+  });
+});
+
 test('concurrent network and typing edits merge while competing typing edits conflict', async () => {
   const home = fixture();
   const result = await run(

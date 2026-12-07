@@ -120,6 +120,7 @@ export function createStelzStack(
   let home: string | null = null,
     instanceId: string | null = null;
   let publicTabId: string | undefined;
+  let publicHandoff = false;
 
   async function stelz<T>(
     args: string[],
@@ -199,7 +200,36 @@ export function createStelzStack(
           if (typeof id !== 'string' || !uuid.test(id)) {
             throw Error('The initial tab is unavailable.');
           }
-          return id;
+          return { id, humanHandoff: status.humanHandoff === true };
+        } finally {
+          await releaseControl(client, 2_000);
+        }
+      },
+    );
+  }
+
+  // Hash-only navigations do not reload the page. Between public tasks,
+  // reset the shared tab to a neutral page so each task starts a real load.
+  async function resetPublicTab(tabId: string) {
+    await connect(
+      mcpCommand('profile_acquire,tab_navigate,profile_release'),
+      'stelz-benchmark-public-reset',
+      signal,
+      async (client) => {
+        routeProfileTools(client, profileId);
+        const call = async (name: string, args?: Record<string, unknown>) =>
+          textResult(
+            (await client.callTool({ name, arguments: args }, undefined, {
+              ...mcpTimeout,
+              signal,
+            })) as ToolReply,
+          );
+        const status = await call('profile_acquire');
+        try {
+          if (status.phase !== 'ready' || status.instanceId !== instanceId) {
+            throw Error('The original browser is unavailable.');
+          }
+          await call('tab_navigate', { tabId, url: 'https://example.com/' });
         } finally {
           await releaseControl(client, 2_000);
         }
@@ -304,10 +334,17 @@ export function createStelzStack(
         if (anyProfileAllowsScripts(home!)) {
           throw Error('Scripts are still on.');
         }
-        publicTabId ??= await initialTab();
+        if (publicTabId === undefined) {
+          const initial = await initialTab();
+          publicTabId = initial.id;
+          publicHandoff = initial.humanHandoff;
+        } else {
+          await resetPublicTab(publicTabId);
+        }
         return {
           name: 'stelz',
           command: mcpCommand(publicTransportTools.join(',')),
+          humanHandoff: publicHandoff,
           instructions: [
             `Call profile_acquire with profileId "${profileId}".`,
             'Pass that profileId and the returned controlHandle to each tab tool.',

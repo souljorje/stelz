@@ -667,6 +667,12 @@ const malformedManifests: [string, (value: ProfileArchiveManifest) => void][] =
       },
     ],
     [
+      'human handoff setting',
+      (value) => {
+        Object.assign(value.profiles[0]!, { humanHandoff: true });
+      },
+    ],
+    [
       'invalid expected IP',
       (value) => {
         value.profiles[0]!.expectedIp = 'proxy.example';

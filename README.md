@@ -50,6 +50,18 @@ On 2026-12-05 (Stelz 0.7.0), the Bun public-site runner used Stelz MCP to read v
 | [reCAPTCHA v3 score demo](https://recaptcha-demo.appspot.com/recaptcha-v3-request-scores.php) | reCAPTCHA v3 score | PASS (score 0.9) | 3.6 s |
 | [Turnstile non-interactive demo](https://peet.ws/turnstile-test/non-interactive.html) | Non-interactive challenge completion | PASS | 4.2 s |
 
+### Public captcha runs
+
+On 2026-12-06 (Stelz 0.7.0), the bb-opencode agent with opencode-go/deepseek-v4.1-flash (low) drove the stelz stack through MCP on public captcha demos.
+
+| Site | What it checks | Result | Median time |
+| --- | --- | --- | --- |
+| [NopeCHA reCAPTCHA v2 easy](https://nopecha.com/demo/recaptcha#easy) | reCAPTCHA v2 verification solved from screenshots | PASS | 46.1 s |
+| [NopeCHA reCAPTCHA v2 moderate](https://nopecha.com/demo/recaptcha#moderate) | reCAPTCHA v2 verification solved from screenshots | PASS | 23.0 s |
+| [NopeCHA reCAPTCHA v2 hard](https://nopecha.com/demo/recaptcha#hard) | reCAPTCHA v2 verification solved from screenshots | PASS | 34.2 s |
+| [NopeCHA hCaptcha](https://nopecha.com/demo/hcaptcha?sitekey=58366d97-3e8c-4b57-a679-4a41c8423be3) | hCaptcha verification solved from screenshots | PASS | 57.8 s |
+| [NopeCHA Turnstile](https://nopecha.com/demo/turnstile) | Turnstile verification solved from screenshots | UNSUPPORTED | 17.9 s |
+
 ### Agent tasks
 
 On 2026-12-05 (Stelz 0.7.0), the bb-opencode agent with opencode-go/deepseek-v4.1-flash (low) drove the stelz stack through MCP on 7 local tasks, with 3 planned attempts per task.

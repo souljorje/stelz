@@ -54,6 +54,7 @@ export function ProfileDetail({
   onTypingSave,
   onScriptsSave,
   onFilesSave,
+  onHandoffSave,
   onBack,
   onDirtyChange,
   onDelete,
@@ -70,6 +71,7 @@ export function ProfileDetail({
   onTypingSave: (id: string, update: UiTypingUpdate) => Promise<UiProfile>;
   onFilesSave: (id: string, update: UiScriptsUpdate) => Promise<UiProfile>;
   onScriptsSave: (id: string, update: UiScriptsUpdate) => Promise<UiProfile>;
+  onHandoffSave: (id: string, update: UiScriptsUpdate) => Promise<UiProfile>;
   onDelete: (profile: UiProfile) => void;
   onBack: () => void;
   onDirtyChange: (dirty: boolean) => void;
@@ -417,6 +419,13 @@ export function ProfileDetail({
           connected={context.connected}
           busy={context.pending}
           onSave={onFilesSave}
+        />
+        <ProfileGrantForm
+          grant="handoff"
+          profile={profile}
+          connected={context.connected}
+          busy={context.pending}
+          onSave={onHandoffSave}
         />
         {tab === 'Overview' &&
           ['ready', 'paused', 'verification_failed'].includes(

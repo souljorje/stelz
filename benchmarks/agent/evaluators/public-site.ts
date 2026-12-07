@@ -76,6 +76,7 @@ export async function evaluatePublicPage({
     }) as Promise<ToolReply>;
   };
   const status = textResult(await request('profile_acquire'));
+  const humanHandoff = status.humanHandoff === true;
   const call = async (name: string, args?: Record<string, unknown>) =>
     textResult(await request(name, args));
   try {
@@ -118,7 +119,7 @@ export async function evaluatePublicPage({
         return pending('The original target tab is unavailable.');
       }
       const { url, nodes } = await observePage(request, tabId);
-      if (humanChallenge(nodes)) {
+      if (humanHandoff && humanChallenge(nodes)) {
         return pending('Human authentication is unconfirmed.');
       }
       if (!samePage(rules.url, url)) {
@@ -155,9 +156,15 @@ export async function evaluatePublicPage({
         reading,
       );
       if (verdict !== 'INCONCLUSIVE' || rules.mode === 'once' || finalRead) {
+        const missed =
+          rules.failAtDeadline === true &&
+          finalRead &&
+          verdict === 'INCONCLUSIVE';
         return {
-          verdict,
-          reason,
+          verdict: missed ? 'FAIL' : verdict,
+          reason: missed
+            ? `The captcha was not passed by the deadline. ${reason}`
+            : reason,
           ...(typeof score === 'number' && Number.isFinite(score) && { score }),
           ...(typeof tokenIssued === 'boolean' && { tokenIssued }),
         };

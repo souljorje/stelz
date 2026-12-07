@@ -4,7 +4,7 @@ description: "How to run, read, and add public-site checks."
 tags: [development, testing, acceptance]
 sources: []
 created: 2026-11-11T14:53:43Z
-modified: 2026-12-04T12:00:00Z
+modified: 2026-12-06T13:30:58Z
 ---
 
 # Public fingerprint checks
@@ -50,10 +50,11 @@ Use one run per home. After a crash, check that both the browser and runner exit
 
 The runner enables scripts for the test profile with `profile config public-check --allow-scripts`. The setting persists in the test profile. To disable scripts, use `profile config public-check --no-allow-scripts` with `STELZ_HOME` set to that test home.
 
-The runner checks accessibility snapshots for authentication before it calls a script. Complete authentication in the same Camoufox window. Type `done` in the terminal to resume. Press Enter to end the run.
+The runner checks accessibility snapshots for authentication before it calls a script. This guard follows the profile's `humanHandoff` setting. The default is off: the check performs its declared steps without a pause. Turn it on with `profile config public-check --human-handoff` and `STELZ_HOME` set to that test home. With the setting on, complete authentication in the same Camoufox window. Type `done` in the terminal to resume. Press Enter to end the run.
 A service deadline blocks further actions. See [Browser action or IP check timed out](../troubleshooting/lifetime-and-state.md#browser-action-or-ip-check-timed-out).
 
 Each [registered site](../../benchmarks/public-sites/sites/index.ts) declares its steps, read mode, and verdict rules. The runner executes clicks and uses `tab_wait` for text or role conditions.
+Captcha sites declare no clickable control in the accessibility tree. The runner clicks the point probed by `checkboxPoint` from the widget frame, then polls. A visible challenge is work in progress. These sites record `FAIL` at the deadline: the captcha was not passed.
 The Pixelscan check scrolls up once to bring the tab to the front before it waits for the Bot check.
 The Bot check can stall when other windows cover the profile window.
 The read-only `tab_evaluate` call reads the DOM in Camoufox's isolated world. It returns only labels, states, counts, scores, and flags.
@@ -70,7 +71,7 @@ Use `once` after a script-free completion signal if a script could change the re
 | `UNSUPPORTED` | The check cannot run in this environment. |
 | `ERROR` | An error prevents the check from completing. |
 
-Each site has a 120-second deadline. At the deadline, the runner records `INCONCLUSIVE` and an `incomplete` outcome.
+Each site has a 120-second deadline. At the deadline, the runner records `INCONCLUSIVE` and an `incomplete` outcome. Captcha sites record `FAIL` instead: the captcha was not passed.
 The reason starts with `Deadline 120 s reached.` and includes the last observation or `No page observation.`
 Each check also records an [execution outcome](../benchmarks/methodology.md#outcomes). Any nonpassing verdict or run error gives a nonzero exit code.
 

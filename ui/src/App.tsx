@@ -211,6 +211,11 @@ export function App({ session }: { session: Promise<void> }) {
       service.mutate(id, 'scripts', update),
     [service.mutate],
   );
+  const saveHandoff = useCallback(
+    (id: string, update: UiScriptsUpdate) =>
+      service.mutate(id, 'handoff', update),
+    [service.mutate],
+  );
   const saveName = useCallback(
     (id: string, update: UiProfileRename) =>
       service.mutate(id, 'rename', update),
@@ -496,16 +501,18 @@ export function App({ session }: { session: Promise<void> }) {
                       ? 'save files setting'
                       : service.pending.action === 'scripts'
                         ? 'save scripts setting'
-                        : service.pending.action === 'show'
-                          ? 'show window'
-                          : service.pending.action === 'save'
-                            ? 'save network'
-                            : service.pending.action === 'create' ||
-                                service.pending.action === 'delete'
-                              ? service.pending.action
-                              : actionLabels[
-                                  service.pending.action
-                                ].toLowerCase()}
+                        : service.pending.action === 'handoff'
+                          ? 'save human handoff setting'
+                          : service.pending.action === 'show'
+                            ? 'show window'
+                            : service.pending.action === 'save'
+                              ? 'save network'
+                              : service.pending.action === 'create' ||
+                                  service.pending.action === 'delete'
+                                ? service.pending.action
+                                : actionLabels[
+                                    service.pending.action
+                                  ].toLowerCase()}
                 .
                 {(service.pending.action === 'start' ||
                   service.pending.action === 'stop') &&
@@ -544,6 +551,7 @@ export function App({ session }: { session: Promise<void> }) {
                       onTypingSave={saveTyping}
                       onScriptsSave={saveScripts}
                       onFilesSave={saveFiles}
+                      onHandoffSave={saveHandoff}
                       onBack={() => navigate({ page: 'profiles' })}
                       onDirtyChange={setNetworkDirty}
                       onDelete={setDeletion}

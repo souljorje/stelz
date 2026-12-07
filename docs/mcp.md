@@ -4,7 +4,7 @@ description: "The MCP tools of stelz mcp, the --tools groups, the scripts switch
 tags: [mcp, agent, reference]
 sources: []
 created: 2026-11-06T16:47:49Z
-modified: 2026-11-15T16:45:00Z
+modified: 2026-12-06T13:30:58Z
 ---
 
 # Shared MCP tools
@@ -57,7 +57,7 @@ Run `bun scripts/mcp-tools.ts` to regenerate this table from the catalog. A unit
 | `tab_navigate` | core | default | Go to a URL in a tab, or use a search macro such as @google_search or @youtube_search. |
 | `tab_back` | core | default | Go back one entry in a Camoufox tab's history. |
 | `tab_snapshot` | core | default | Read the page of a tab as an accessibility snapshot. |
-| `tab_click` | core | default | Click an element in a Camoufox tab. |
+| `tab_click` | core | default | Click an element or a viewport point in a Camoufox tab. |
 | `tab_type` | core | default | Type text into an element in a Camoufox tab. |
 | `tab_press` | core | default | Press a single keyboard key in a Camoufox tab (e.g., Enter, Escape, Tab, ArrowDown). |
 | `tab_select` | core | default | Choose an option in a native \<select> dropdown in a Camoufox tab. |
@@ -87,7 +87,8 @@ Run `bun scripts/mcp-tools.ts` to regenerate this table from the catalog. A unit
 - `tab_snapshot` has its own arguments. See [Snapshots](#snapshots).
 - Element actions accept a [`target`](#targets). Element actions and `tab_press` accept [`observe`](#observe). See [Files](#files).
 - `tab_wait` accepts a `target` or `contains` condition. See [Wait](#wait).
-- `tab_screenshot` takes `fullPage`. The table ids for `tab_table_rows` come from `tab_snapshot` with `includeStructure`.
+- `tab_screenshot` takes `fullPage`, `scale`, and [`region`](#capture-a-screenshot-region).
+- The table ids for `tab_table_rows` come from `tab_snapshot` with `includeStructure`.
 - `tab_type` accepts `mode`. See [Typing](configuration/typing.md).
 - Stelz holds `tab_activate` and every upstream tool that it has not reviewed. It lists none of them. Stelz excludes tools for cookies, storage, raw file paths, and the viewport. Cookie import and storage import stay in the CLI or UI.
 - A call with a `progressToken` gets a progress notification every 10 seconds until it ends.
@@ -100,7 +101,7 @@ Run `bun scripts/mcp-tools.ts` to regenerate this table from the catalog. A unit
 - `tab_snapshot`: the first line is JSON with `url`, `refsCount`, `truncated`, `nextOffset`, `viewId`, and `baseline`. `nextOffset` appears only when more text remains. `baseline` appears only when it is `true`. The page text follows as plain text, not JSON-escaped. A screenshot, when present, is an image block. See [Snapshots](#snapshots).
 - A `tab_click` that fails its `expected_role` or `expected_accessible_name` check, and a failed `tab_extract`, do not return the page. Their reply has `hint`: `Read tab_snapshot for the current page.`
 - An action with `observe` `diff` (the default) is one text block with three parts: one line of compact JSON with the result of the action, the snapshot header line, and the page text. If the read of the page failed, the second line is a note instead. See [Observe](#observe).
-- `tab_screenshot`: one image block.
+- `tab_screenshot` returns one PNG image block. A [region capture](#capture-a-screenshot-region) also returns one JSON text line.
 - A failed call returns `isError: true` and one text block. A location failure is JSON with `error` and `location`.
 - Results have no `structuredContent`.
 
@@ -170,7 +171,7 @@ Run `bun scripts/mcp-tools.ts` to regenerate this table from the catalog. A unit
 
 ## Targets
 
-`tab_click`, `tab_type`, `tab_select`, `tab_upload`, and `tab_download` name the element with one of `target`, `ref`, and `selector`. Pass exactly one. `target` is the preferred way, because it does not depend on a ref that can shift.
+`tab_click`, `tab_type`, `tab_select`, `tab_upload`, and `tab_download` accept `target`, `ref`, or `selector`. Prefer `target` for elements. For a visual control, `tab_click` also accepts [coordinates](#click-from-a-screenshot). Pass exactly one.
 
 | Field | Effect |
 | --- | --- |
@@ -190,6 +191,25 @@ Run `bun scripts/mcp-tools.ts` to regenerate this table from the catalog. A unit
 - A failed target is a mistake in the call. It does not block the browser.
 - The snapshot of a target is not a view. It does not change the baseline, the latest view, or the refs that the connection can rely on.
 - Stelz does not add `expected_role` or `expected_accessible_name`. Camofox takes a second snapshot for each one. You can still pass them.
+
+### Click from a screenshot
+
+1. Call `tab_screenshot` with `scale: "css"` and `fullPage: false` on the tab.
+2. Find the point in the original image. Measure `x` from the left edge and `y` from the top edge.
+3. If the page moves or changes, take a new screenshot and locate the point again.
+4. Call `tab_click` with `coordinates: { x, y }` on that tab.
+5. Read the [action diff](#observe).
+
+Coordinates support left clicks. Use an element target for right clicks and expected-role or expected-name checks.
+The default screenshot scale is `"device"`.
+
+#### Capture a screenshot region
+
+Pass `region: { x, y, width, height }` in CSS pixels from the top-left corner of the viewport.
+Omit `fullPage` or set it to `false`.
+
+The text line gives the captured `region` in viewport CSS pixels and the `ratio` of image pixels to CSS pixels.
+See the `tab_screenshot` tool description for sizing and coordinate conversion.
 
 ## Observe
 
@@ -298,6 +318,15 @@ File errors provide `code` and `message`. An action error can include `actionSta
 - Turning the setting off does not remove scripts that `tab_init_script` registered. They stay until their tab closes.
 - A `tab_evaluate` that passes its `timeoutMs` returns an error. The script can still run in the page. Read a snapshot. Do not run the script again. The profile stays ready.
 - A `tab_evaluate` that passes the service time limit blocks the browser lifetime, like any other action. See [Typing](configuration/typing.md).
+
+## Human handoff
+
+- The `humanHandoff` setting controls who performs routine sign-in. The default is off.
+- `profile_status`, `profile_list`, and `profile_acquire` show the setting.
+- If it is on, the agent pauses and asks the operator to sign in. If it is off, the agent follows the task instructions for routine sign-in.
+- When a page requires human verification, the agent always pauses. The operator completes verification in the same window.
+- A person sets it with `stelz profile config ID --human-handoff` or with **Human handoff** in the UI. MCP cannot change it. `--no-human-handoff` turns it off.
+- The setting applies without a restart. Profile archives omit it.
 
 ## Control handles
 

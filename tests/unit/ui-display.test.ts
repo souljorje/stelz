@@ -53,6 +53,7 @@ function profile(phase: UiPhase, changes: Partial<UiProfile> = {}): UiProfile {
     },
     allowScripts: false,
     allowFiles: false,
+    humanHandoff: false,
     restartToUpdate: false,
     instanceId: null,
     exitIp: null,
@@ -311,10 +312,15 @@ describe('typing preferences', () => {
 });
 
 describe('scripts switch', () => {
-  const render = (row: UiProfile, connected = true, busy = false) =>
+  const render = (
+    row: UiProfile,
+    connected = true,
+    busy = false,
+    grant: 'scripts' | 'files' | 'handoff' = 'scripts',
+  ) =>
     renderToStaticMarkup(
       createElement(ProfileGrantForm, {
-        grant: 'scripts',
+        grant,
         profile: row,
         connected,
         busy,
@@ -336,6 +342,16 @@ describe('scripts switch', () => {
     expect(render(profile('ready', { allowScripts: true }))).toMatch(
       /<input[^>]*checked/,
     );
+  });
+  test('the human handoff switch is off by default and explains the pause', () => {
+    const html = render(profile('ready'), true, false, 'handoff');
+    expect(html).toContain('Human handoff');
+    expect(html).not.toMatch(/<input[^>]*checked/);
+    expect(html).toContain('Human verification always requires your help.');
+    expect(html).toContain('Only you can change this setting.');
+    expect(
+      render(profile('ready', { humanHandoff: true }), true, false, 'handoff'),
+    ).toMatch(/<input[^>]*checked/);
   });
   test('offline, local pending, and another pending operation disable the switch', () => {
     const row = profile('ready');
@@ -408,6 +424,7 @@ describe('display boundaries', () => {
           onTypingSave: async () => row,
           onScriptsSave: async () => row,
           onFilesSave: async () => row,
+          onHandoffSave: async () => row,
           onBack: () => {},
           onDirtyChange: () => {},
           onDelete: () => {},

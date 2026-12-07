@@ -8,6 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { evaluatePublicPage } from '#benchmarks/agent/evaluators/public-site.ts';
 import { createStelzStack } from '#benchmarks/agent/runners/stelz.ts';
 import {
+  clearPublicSnapshot,
   publicReadTools,
   publicRules,
   publicScope,
@@ -37,10 +38,26 @@ test('public tasks derive their URL, actions, and goal from each site', () => {
   for (const task of tasks) {
     const rules = publicRules(task.id);
     expect(task.instruction).toContain(rules.checks);
+    expect(task.instruction).not.toMatch(/tab_snapshot|profile_release/);
+    if (rules.captcha) {
+      expect(task.instruction).toContain('Solve the captcha.');
+      expect(task.instruction).toContain(
+        'Stop page actions when the verification passes.',
+      );
+      // The prompt stays generic. The solve loop comes from the Stelz tools and skill.
+      expect(task.instruction).not.toMatch(
+        /tab_click|tab_screenshot|coordinates/,
+      );
+      for (const step of rules.steps ?? []) {
+        if ('click' in step) {
+          expect(task.instruction).not.toContain(step.click.name);
+        }
+      }
+      continue;
+    }
     expect(task.instruction).toContain(
       'After the declared steps, stop page actions.',
     );
-    expect(task.instruction).not.toMatch(/tab_snapshot|profile_release/);
     for (const step of rules.steps ?? []) {
       const label =
         'click' in step
@@ -53,6 +70,40 @@ test('public tasks derive their URL, actions, and goal from each site', () => {
       expect(task.instruction).toContain(label);
     }
   }
+});
+
+test('the stop-at-authentication line follows the human handoff switch', () => {
+  for (const task of publicTasks(false)) {
+    expect(task.instruction).toContain(
+      'Stop if an action fails. Do not retry an action.',
+    );
+    expect(task.instruction).not.toContain(
+      'Stop if the page requests human authentication.',
+    );
+  }
+  for (const task of publicTasks(true)) {
+    expect(task.instruction).toContain(
+      'Stop if the page requests human authentication.',
+    );
+  }
+});
+
+test('the pre-click page check follows the human handoff switch', () => {
+  const id = 'nopecha-recaptcha-easy';
+  const data = {
+    url: publicRules(id).url,
+    truncated: false,
+    snapshot: '- heading "Verify you are human"',
+  };
+  expect(clearPublicSnapshot(id, data, true)).toBe(false);
+  expect(clearPublicSnapshot(id, data, false)).toBe(true);
+  // The URL and truncation checks stay on regardless of the switch.
+  expect(clearPublicSnapshot(id, { ...data, url: wrongUrl }, false)).toBe(
+    false,
+  );
+  expect(clearPublicSnapshot(id, { ...data, truncated: true }, false)).toBe(
+    false,
+  );
 });
 
 test('a navigation macro is out of scope even with the declared URL', () => {
@@ -75,6 +126,52 @@ test('a declared click is in scope only once', () => {
   ).toBe(true);
   expect(inScope('tab_click', args)).toBe(true);
   expect(inScope('tab_click', args)).toBe(false);
+});
+
+test('a captcha task lists no steps and its scope caps the solve loop', () => {
+  const id = 'nopecha-recaptcha-easy';
+  const task = tasks.find((task) => task.id === id)!;
+  expect(task.instruction).not.toMatch(/I'm not a robot|tab_click/);
+  const inScope = publicScope(id);
+  expect(inScope('tab_navigate', { tabId, url: publicRules(id).url })).toBe(
+    true,
+  );
+  expect(inScope('tab_navigate', { tabId, url: publicRules(id).url })).toBe(
+    false,
+  );
+  const shot = { tabId, scale: 'css' as const };
+  expect(inScope('tab_screenshot', { tabId })).toBe(false);
+  expect(inScope('tab_screenshot', shot)).toBe(true);
+  expect(inScope('tab_screenshot', { ...shot, tabId: otherTabId })).toBe(false);
+  expect(inScope('tab_click', { tabId, coordinates: { x: -1, y: 10 } })).toBe(
+    false,
+  );
+  expect(
+    inScope('tab_click', {
+      tabId,
+      coordinates: { x: 31, y: 121 },
+      target: { role: 'checkbox', name: 'x' },
+    }),
+  ).toBe(false);
+  expect(inScope('tab_click', { tabId, coordinates: { x: 31, y: 121 } })).toBe(
+    true,
+  );
+  expect(
+    inScope('tab_click', {
+      tabId,
+      target: { role: 'checkbox', name: "I'm not a robot" },
+    }),
+  ).toBe(true);
+  for (let n = 0; n < 14; n++) {
+    expect(inScope('tab_click', { tabId, coordinates: { x: 5, y: 5 } })).toBe(
+      true,
+    );
+  }
+  // The click cap is 16 total.
+  expect(inScope('tab_click', { tabId, coordinates: { x: 5, y: 5 } })).toBe(
+    false,
+  );
+  expect(inScope('tab_evaluate', { tabId, expression: '1' })).toBe(false);
 });
 
 test('Pixelscan permits its declared wait before its declared scroll, once each', () => {
@@ -150,6 +247,7 @@ test('Stelz reuses the public lifetime and revokes scripts before the next agent
           tabs: [{ tabId, url: read ? rules.url : 'about:blank' }],
         },
         tab_snapshot: { url: rules.url, snapshot: '- heading "Demo"' },
+        tab_navigate: { ok: true, url: 'https://example.com/' },
         tab_evaluate: { ok: true, result: 'issued' },
         profile_release: { released: true },
       };
@@ -200,6 +298,9 @@ test('Stelz reuses the public lifetime and revokes scripts before the next agent
       'revoke',
       'status',
       'status',
+      'connect-tab',
+      'profile_acquire',
+      'profile_release',
       'stop',
     ]);
   } finally {
@@ -216,6 +317,7 @@ function page(
     readings?: unknown[];
     ready?: boolean;
     atDeadline?: boolean;
+    humanHandoff?: boolean;
   } = {},
 ) {
   const rules = publicRules(id);
@@ -249,6 +351,7 @@ function page(
             controlHandle: privateHandle,
             phase: 'ready',
             instanceId,
+            humanHandoff: options.humanHandoff ?? false,
           });
         }
         expect(args.controlHandle).toBe(privateHandle);
@@ -367,7 +470,10 @@ test.each([
   ],
   [{ snapshotUrl: wrongUrl }, 'Unexpected final URL'],
   [
-    { snapshot: '- heading "Verify you are human"' },
+    {
+      snapshot: '- heading "Verify you are human"',
+      humanHandoff: true,
+    },
     'authentication is unconfirmed',
   ],
 ] as const)(
@@ -381,3 +487,15 @@ test.each([
     expect(target.calls.at(-1)).toBe('profile_release');
   },
 );
+
+test('the private reader reads a challenge page when human handoff is off', async () => {
+  const target = page('turnstile-demo', {
+    snapshot: '- heading "Verify you are human"',
+    humanHandoff: false,
+    readings: ['issued'],
+  });
+  const result = await target.run();
+  expect(result.verdict).toBe('PASS');
+  expect(target.calls).toContain('tab_evaluate');
+  expect(target.calls.at(-1)).toBe('profile_release');
+});

@@ -82,6 +82,7 @@ export type Profile = {
   typingMode?: TypingMode;
   allowScripts?: boolean;
   allowFiles?: boolean;
+  humanHandoff?: boolean;
 };
 export type Settings = { profiles: Profile[] };
 export function parseProfileName(value: unknown): string {
@@ -111,8 +112,8 @@ export function initialize() {
     writeFileSync(secrets, '', { mode: 0o600, flag: 'wx' });
   }
 }
-export function settings(): Settings {
-  const value = json<unknown>(CONFIG_FILE);
+export function settings(home = HOME_DIR): Settings {
+  const value = json<unknown>(join(home, 'profiles.json'));
   if (!value) {
     throw Error('Run stelz setup first.');
   }
@@ -158,6 +159,7 @@ export function validateSettings(input: unknown): Settings {
             'typingMode',
             'allowScripts',
             'allowFiles',
+            'humanHandoff',
           ].includes(key),
       )
     ) {
@@ -174,7 +176,11 @@ export function validateSettings(input: unknown): Settings {
     if (p.typingMode !== undefined && !isTypingMode(p.typingMode)) {
       throw Error('Typing mode must be balanced, keyboard, or instant.');
     }
-    for (const grant of ['allowScripts', 'allowFiles'] as const) {
+    for (const grant of [
+      'allowScripts',
+      'allowFiles',
+      'humanHandoff',
+    ] as const) {
       if (p[grant] !== undefined && typeof p[grant] !== 'boolean') {
         throw Error(`${grant} must be true or false.`);
       }
@@ -287,6 +293,7 @@ export function configurationHash(p: Profile) {
     typingMode: _typingMode,
     allowScripts: _allowScripts,
     allowFiles: _allowFiles,
+    humanHandoff: _humanHandoff,
     ...launchProfile
   } = p;
   const interval = ipCheckIntervalMs(),

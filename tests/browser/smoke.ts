@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 
 import type { DownloadFile, UploadFile } from '#src/profiles/file-contract.ts';
 import { attachmentText, blobText, fixture } from '#tests/helpers/fixture.ts';
@@ -26,6 +27,14 @@ import { assertSingleStartupWindow } from '#tests/helpers/startup-window.ts';
 import { assertTestHome, createTestHome } from '#tests/helpers/test-home.ts';
 
 import { runTyping } from './typing.ts';
+
+const { PNG } = require('playwright-core/lib/utilsBundle') as {
+  PNG: {
+    sync: {
+      read(input: Buffer): { width: number; height: number; data: Buffer };
+    };
+  };
+};
 const root = resolve(import.meta.dir, '../..');
 // Package acceptance lends a home that the installed CLI prepared.
 const lent = !!process.env.STELZ_TEST_HOME;
@@ -528,9 +537,78 @@ try {
   ).tabId as string;
   let scrollX = 0,
     scrollY = 0;
-  // The click leaves the pointer on the header. Each scroll must still move the feed below it.
+  // The button begins near the top-left corner of the viewport.
   await call(a.client, 'tab_snapshot', { tabId: work });
-  await call(a.client, 'tab_click', { tabId: work, selector: '#header' });
+  const screenshot = (await a.client.callTool({
+    name: 'tab_screenshot',
+    arguments: { tabId: work, scale: 'css' },
+  })) as CallToolResult;
+  const image = screenshot.content.find((block) => block.type === 'image');
+  assert(
+    !screenshot.isError &&
+      image?.type === 'image' &&
+      image.mimeType === 'image/png',
+    'Screenshot response changed',
+  );
+  const png = Buffer.from(image.data, 'base64');
+  assert(png.length > 1000 && hasPngHeader(png), 'Screenshot is not a PNG');
+  const point = { x: 25, y: 25 };
+  const clicked = await acted(a.client, 'tab_click', {
+    tabId: work,
+    coordinates: point,
+  });
+  const viewport = `${png.readUInt32BE(16)}×${png.readUInt32BE(20)}`;
+  assert(
+    clicked.page.includes(`Clicked at ${point.x},${point.y} in ${viewport}`),
+    'Coordinate click did not reach the button in screenshot space',
+  );
+  report.push({
+    check: 'A viewport screenshot and a coordinate click use the same pixels',
+    result: 'passed',
+  });
+
+  const region = { x: 200, y: 20, width: 64, height: 48 };
+  const { devicePixelRatio: ratio } = (await observed('before-profile-01'))
+    .window as { devicePixelRatio: number };
+  const cropped = (await a.client.callTool({
+    name: 'tab_screenshot',
+    arguments: { tabId: work, region },
+  })) as CallToolResult;
+  const [cropImage, cropMetadata] = cropped.content;
+  assert(
+    !cropped.isError &&
+      cropped.content.length === 2 &&
+      cropImage?.type === 'image' &&
+      cropImage.mimeType === 'image/png' &&
+      cropMetadata?.type === 'text' &&
+      cropMetadata.text === JSON.stringify({ region, ratio }),
+    'Screenshot region has unexpected content or metadata',
+  );
+  const crop = PNG.sync.read(Buffer.from(cropImage.data, 'base64'));
+  assert(
+    crop.width === Math.round(region.width * ratio) &&
+      crop.height === Math.round(region.height * ratio),
+    'Screenshot region does not match its device pixel dimensions',
+  );
+  for (const [x, y, rgba] of [
+    [218, 34, 'ff0088ff'],
+    [237, 53, 'ff0088ff'],
+    [214, 40, '112233ff'],
+    [228, 58, '112233ff'],
+  ] as const) {
+    const col = Math.round((x - region.x) * ratio);
+    const row = Math.round((y - region.y) * ratio);
+    const offset = (row * crop.width + col) * 4;
+    assert(
+      crop.data.toString('hex', offset, offset + 4) === rgba,
+      `Screenshot region has the wrong pixel at viewport point ${x},${y}`,
+    );
+  }
+  report.push({
+    check: 'A screenshot region has the expected device pixels',
+    result: 'passed',
+  });
+  // The click leaves the pointer on the header. Each scroll must still move the feed below it.
   for (const direction of ['down', 'up', 'right', 'left']) {
     await call(a.client, 'tab_scroll', { tabId: work, direction, amount: 500 });
     const snapshot = await call(a.client, 'tab_snapshot', { tabId: work });
@@ -553,35 +631,9 @@ try {
     scrollX = x;
     scrollY = y;
   }
-  const screenshot = await a.client.callTool({
-    name: 'tab_screenshot',
-    arguments: { tabId: work },
-  });
-  assert(
-    !screenshot.isError &&
-      (
-        screenshot.content as {
-          type: string;
-          mimeType?: string;
-          data?: string;
-        }[]
-      ).some(
-        (block) =>
-          block.type === 'image' &&
-          block.mimeType === 'image/png' &&
-          block.data &&
-          block.data.length > 1000 &&
-          hasPngHeader(Buffer.from(block.data, 'base64')),
-      ),
-    'Screenshot response changed',
-  );
   report.push({
     check:
       'Scroll moves a nested feed in all four directions after a header click',
-    result: 'passed',
-  });
-  report.push({
-    check: 'Explicit screenshots return PNG images',
     result: 'passed',
   });
   // Snapshot shaping on a real page. These checks do not write the storage marker: the profile keeps one marker for the origin of the fixture.

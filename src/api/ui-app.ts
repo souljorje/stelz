@@ -32,6 +32,7 @@ export type UiSessionState = {
     | 'typing'
     | 'scripts'
     | 'files'
+    | 'handoff'
     | 'rename'
     | 'delete'
     | 'show'
@@ -259,6 +260,7 @@ export function createUiApp(options: UiAppOptions = {}) {
       | 'typing'
       | 'scripts'
       | 'files'
+      | 'handoff'
       | 'rename'
       | 'delete'
       | 'show',
@@ -539,6 +541,14 @@ export function createUiApp(options: UiAppOptions = {}) {
     return c.json({
       profile: await exclusive(id, 'files', () =>
         model.updateFiles(id, c.var.body),
+      ),
+    });
+  });
+  app.put(`${profilePath}/handoff`, jsonObject, async (c) => {
+    const id = c.req.param('id');
+    return c.json({
+      profile: await exclusive(id, 'handoff', () =>
+        model.updateHandoff(id, c.var.body),
       ),
     });
   });

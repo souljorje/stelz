@@ -60,6 +60,7 @@ function mock(site: SiteId = 'turnstile-demo', handle?: Handler) {
   const events: string[] = [];
   let now = 0;
   let phase = 'ready';
+  let humanHandoff = false;
   const tabs = new Map<string, (typeof SITES)[number]>();
   const options = {
     profile: 'test',
@@ -92,6 +93,7 @@ function mock(site: SiteId = 'turnstile-demo', handle?: Handler) {
               instanceId: 'original',
               phase,
               verificationRequired: false,
+              humanHandoff,
             });
           case 'profile_acquire':
             return reply({ controlHandle: 'test-handle' });
@@ -165,6 +167,9 @@ function mock(site: SiteId = 'turnstile-demo', handle?: Handler) {
     setPhase: (value: string) => {
       phase = value;
     },
+    setHandoff: (value: boolean) => {
+      humanHandoff = value;
+    },
     advance: (ms: number) => {
       now += ms;
     },
@@ -219,6 +224,42 @@ test('a navigation timeout leaves no page observation', async () => {
     errors: ['Request timed out.'],
   });
   expect(result.snapshot).toBeUndefined();
+});
+
+test('a captcha check clicks the probed point and fails only at the deadline', async () => {
+  const run = mock('nopecha-recaptcha-easy', ({ name, args }) => {
+    if (name === 'tab_snapshot') {
+      return reply({
+        url: 'https://nopecha.com/demo/recaptcha#easy',
+        snapshot: '- iframe\n- iframe',
+        viewId: 'view',
+        nextOffset: null,
+      });
+    }
+    if (name === 'tab_evaluate') {
+      run.advance(100);
+      return String(args.expression).includes('anchor')
+        ? reply({ ok: true, result: { x: 31, y: 121 } })
+        : reply({ ok: true, result: 'pending' });
+    }
+  });
+  const report = await runPublicSites({
+    ...run.options,
+    timeoutMs: 500,
+    pollMs: 100,
+  });
+  expect(report.results[0]).toMatchObject({
+    status: 'FAIL',
+    outcome: 'auto',
+    reason: expect.stringContaining('The captcha was not passed.'),
+  });
+  expect(run.calls.some(({ name }) => name === 'tab_wait')).toBe(false);
+  expect(run.calls).toContainEqual(
+    expect.objectContaining({
+      name: 'tab_click',
+      args: { tabId, coordinates: { x: 31, y: 121 }, observe: 'none' },
+    }),
+  );
 });
 
 test('a snapshot arriving after the deadline cannot trigger a DOM read', async () => {
@@ -409,6 +450,7 @@ test('a quoted challenge split across snapshot pages still pauses', async () => 
       );
     }
   });
+  run.setHandoff(true);
   await runPublicSites({ ...run.options, confirmHuman: async () => false });
   expect(run.events).toContain('profile_pause');
   expect(run.events).not.toContain('tab_evaluate');
@@ -670,9 +712,31 @@ test.each([
       );
     }
   });
+  run.setHandoff(true);
   const result = (await runPublicSites(run.options)).results[0]!;
   expect(run.events).not.toContain('profile_pause');
   expect(result.status).toBe('PASS');
+});
+
+test('a challenge does not pause when human handoff is off', async () => {
+  const run = mock('pixelscan', ({ name }) => {
+    if (name === 'tab_snapshot') {
+      return reply(
+        {
+          url: run.rules.url,
+          snapshot: '- heading "Verify you are human"',
+          nextOffset: null,
+        },
+        true,
+      );
+    }
+  });
+  const report = await runPublicSites(run.options);
+  expect(run.events).not.toContain('profile_pause');
+  expect(run.events).toContain('tab_scroll');
+  expect(run.events).toContain('tab_wait');
+  expect(run.events).toContain('tab_evaluate');
+  expect(report.results[0]!.status).toBe('PASS');
 });
 
 const verifyPrompt = '- heading "Verify you’re human."';
@@ -697,6 +761,7 @@ function challengeRun(prompt = verifyPrompt, screenshotFailure?: number) {
       return failure('Image unavailable.');
     }
   });
+  run.setHandoff(true);
   return run;
 }
 

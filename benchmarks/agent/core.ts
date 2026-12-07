@@ -45,7 +45,9 @@ import taskSchema from '#benchmarks/agent/schema/task.schema.json';
 import { Ajv2020 } from '#benchmarks/agent/schema/validator.ts';
 import {
   publicAgentTools,
+  publicInstruction,
   publicOutOfScopeTool,
+  publicRules,
 } from '#benchmarks/agent/tasks/public-sites.ts';
 import { pending } from '#benchmarks/public-sites/site.ts';
 import {
@@ -314,7 +316,14 @@ async function attempt(
         fixture = input.createFixture(task);
       }
       started = true;
-      const { fileReferences, ...mcp } = await stack.start(task);
+      const { fileReferences, humanHandoff, ...mcp } = await stack.start(task);
+      if (isPublic) {
+        // The stack reads the profile's humanHandoff switch after acquire.
+        templates[0] = publicInstruction(
+          publicRules(task.id),
+          humanHandoff === true,
+        );
+      }
       const values = placeholders(
         task,
         fixture?.url ?? task.startUrl!,

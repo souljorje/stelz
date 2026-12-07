@@ -719,6 +719,26 @@ test('the scripts switch shows in the profile row and detail', async () => {
   expect(off.allowScripts).toBe(false);
 });
 
+test('the human handoff switch shows in the profile row and detail', async () => {
+  const f = fixture();
+  const result = await run(
+    f,
+    `
+    const before = (await model.snapshot()).profiles[0];
+    const on = await model.updateHandoff('test', { allow: true });
+    const listed = (await model.snapshot()).profiles[0], detail = (await model.detail('test')).profile;
+    return { before, on, listed, detail, off: await model.updateHandoff('test', { allow: false }) };
+  `,
+  );
+  expect(result.ok).toBe(true);
+  const { before, on, listed, detail, off } = result.value;
+  expect(before.humanHandoff).toBe(false);
+  for (const row of [on, listed, detail]) {
+    expect(row.humanHandoff).toBe(true);
+  }
+  expect(off.humanHandoff).toBe(false);
+});
+
 test('typing inherits the active service fallback and permits explicit balanced and clearing the override', async () => {
   const f = fixture();
   const result = await run(
@@ -1083,6 +1103,7 @@ test('all outward state, diagnostics, devices, errors, and both logs redact cred
       'typing',
       'allowScripts',
       'allowFiles',
+      'humanHandoff',
       'phase',
       'restartToUpdate',
       'instanceId',

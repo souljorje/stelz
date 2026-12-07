@@ -4,7 +4,7 @@ description: "Operations in the local Stelz UI, for when you open it, create or 
 tags: [ui, profile, browser]
 sources: []
 created: 2026-11-03T12:47:22Z
-modified: 2026-11-11T15:01:55Z
+modified: 2026-12-06T13:30:58Z
 ---
 
 # Manage profiles
@@ -37,6 +37,7 @@ Local UI for visible browsers. Setup first: [Getting started](getting-started.md
 - Overview shows the shared MCP command and the `profileId`. See [Connect your agent](clients.md).
 - **Allow scripts** (below the typing mode) lets an agent run JavaScript in this profile's pages. It is off by default. It applies at the next call, with no restart. See [Scripts](mcp.md#scripts).
 - **Allow files** permits uploads and downloads in the profile's own `files/` folder. It is off by default. See [Allow files](cli.md#allow-files).
+- **Human handoff** makes agents ask you to sign in. It is off by default. See [Human handoff](mcp.md#human-handoff).
 
 ## Manual work
 

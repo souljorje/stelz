@@ -6,6 +6,7 @@ import {
   ProfileCatalogError,
   ProfileConfigurationError,
   updateFiles,
+  updateHandoff,
   updateScripts,
 } from '#src/profiles/profile-configuration.ts';
 
@@ -15,15 +16,23 @@ import { runProfileTransfer, transferUsage } from './profile-transfer.ts';
 const usage =
   'stelz profile create ID [--direct | --proxy-url URL | --proxy-env NAME] [--expected-ip IP | --expected-ip-env NAME] [--json]';
 const configUsage =
-  'stelz profile config ID --allow-scripts | --no-allow-scripts | --allow-files | --no-allow-files [--json]';
+  'stelz profile config ID --allow-scripts | --no-allow-scripts | --allow-files | --no-allow-files | --human-handoff | --no-human-handoff [--json]';
 function invalid(use = usage): never {
   throw new ProfileCatalogError(400, `Use: ${use}`);
 }
 const grants = {
-  '--allow-scripts': ['allowScripts', true, updateScripts, 'Scripts'],
-  '--no-allow-scripts': ['allowScripts', false, updateScripts, 'Scripts'],
-  '--allow-files': ['allowFiles', true, updateFiles, 'Files'],
-  '--no-allow-files': ['allowFiles', false, updateFiles, 'Files'],
+  '--allow-scripts': ['allowScripts', true, updateScripts],
+  '--no-allow-scripts': ['allowScripts', false, updateScripts],
+  '--allow-files': ['allowFiles', true, updateFiles],
+  '--no-allow-files': ['allowFiles', false, updateFiles],
+  '--human-handoff': ['humanHandoff', true, updateHandoff],
+  '--no-human-handoff': ['humanHandoff', false, updateHandoff],
+} as const;
+// Each grant prints its own on/off sentence.
+const grantText = {
+  allowScripts: { on: 'Scripts are allowed', off: 'Scripts are off' },
+  allowFiles: { on: 'Files are allowed', off: 'Files are off' },
+  humanHandoff: { on: 'Human handoff is on', off: 'Human handoff is off' },
 } as const;
 
 function configOptions(args: string[]) {
@@ -141,7 +150,7 @@ export async function runProfile(args: string[]) {
       return;
     }
     if ('grant' in input) {
-      const [key, allow, update, label] = input.grant;
+      const [key, allow, update] = input.grant;
       const { profile: p } = await update(input.id, { allow });
       const allowed = p[key] === true;
       console.log(
@@ -151,7 +160,7 @@ export async function runProfile(args: string[]) {
               home: HOME_DIR,
               profile: { id: p.id, [key]: allowed },
             })
-          : `${label} are ${allowed ? 'allowed' : 'off'} for profile ${p.id}.`,
+          : `${grantText[key][allowed ? 'on' : 'off']} for profile ${p.id}.`,
       );
       return;
     }

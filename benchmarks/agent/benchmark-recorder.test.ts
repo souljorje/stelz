@@ -211,6 +211,7 @@ test.each([
   ['SIGTERM', 'public-ack'],
   ['EOF', 'public-refuse'],
   ['EOF', 'public-challenge'],
+  ['EOF', 'public-challenge-open'],
   ['EOF', 'public-truncated'],
   ['EOF', 'public-other-page'],
   ['EOF', 'public-unavailable'],
@@ -225,6 +226,7 @@ test.each([
     const cancelsScroll = mode === 'public-cancel';
     const holdsSnapshot = mode === 'public-shutdown' || cancelsScroll;
     const reacquires = mode === 'public-reacquire';
+    const challengeOpen = mode === 'public-challenge-open';
     const checksScroll =
       fullTranscript ||
       !['public-ack', 'public-refuse', 'public-reacquire'].includes(mode);
@@ -346,7 +348,14 @@ test.each([
         expect(forwarded.at(-2)).toEqual(JSON.parse(cancel(11)));
         expect(received).not.toContain('"id":11,');
       }
-      if (checksScroll && !fullTranscript) {
+      if (checksScroll && !fullTranscript && challengeOpen) {
+        // Human handoff is off: the guarded scroll proceeds despite the challenge.
+        expect(
+          forwarded.some(({ params }) => params?.name === 'tab_scroll'),
+        ).toBe(true);
+        expect(received).not.toContain('The pre-action page check failed.');
+      }
+      if (checksScroll && !fullTranscript && !challengeOpen) {
         expect(
           forwarded.some(({ params }) => params?.name === 'tab_scroll'),
         ).toBe(false);
@@ -363,7 +372,11 @@ test.each([
       const journal = journalIdentity(statSync(hashes, { bigint: true }));
       const receipts = readFileSync(status, 'utf8');
       expect(receipts).toBe(
-        `00\n+\n${checksScroll ? 'v\n' : ''}${reacquires || (checksScroll && !holdsSnapshot) ? '!\n' : ''}${mode === 'public-refuse' ? 'x' : 'r'}\n-${journal}\n`,
+        `00\n+\n${checksScroll ? 'v\n' : ''}${
+          reacquires || (checksScroll && !holdsSnapshot && !challengeOpen)
+            ? '!\n'
+            : ''
+        }${mode === 'public-refuse' ? 'x' : 'r'}\n-${journal}\n`,
       );
       if (!fullTranscript) {
         return;
