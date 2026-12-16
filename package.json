@@ -86,11 +86,11 @@
     "@askjo/camofox-browser": "1.19.0",
     "@modelcontextprotocol/sdk": "1.32.2",
     "better-sqlite3": "13.0.1",
-    "camoufox": "0.5.9",
+    "camoufox": "0.5.11",
     "hono": "4.13.22",
     "impit": "0.14.9",
     "maxmind": "5.1.0",
-    "playwright-core": "1.62.1",
+    "playwright-core": "1.66.0",
     "yauzl": "3.4.0",
     "yazl": "3.3.1"
   },
