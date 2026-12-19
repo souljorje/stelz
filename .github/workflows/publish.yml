@@ -35,7 +35,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - id: plan
-        uses: changesets/action/select-mode@v2.1.2
+        uses: changesets/action/select-mode@v2.2.0
       - name: Skip versions already uploaded
         id: mode
         env:
@@ -63,7 +63,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - id: version
-        uses: changesets/action/version@v2.1.2
+        uses: changesets/action/version@v2.2.0
         with:
           script: bun run version:packages
           commit-message: "chore(release): version packages"
@@ -155,7 +155,7 @@ jobs:
       - run: sha256sum --check *.sha256
         working-directory: release-artifacts/packages
       - name: Publish, tag, and create the GitHub release
-        uses: changesets/action/publish@v2.1.2
+        uses: changesets/action/publish@v2.2.0
         with:
           script: bun run release
       - name: Attach package and checksum
